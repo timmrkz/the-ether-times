@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/internal/store"
@@ -53,32 +54,30 @@ type Card struct {
 	Story string `json:"story"`
 	One   Side   `json:"one"`
 	Other Side   `json:"other"`
-	// open says its brief has not gone out, so a press reaches its story at once,
-	// doubt how little the app knew, from 0 to 0.5, and round how many of the few
-	// the user turned down before this one.
-	open bool
-	// teaches says something was known of it before, so a press on it teaches when
-	// to go by the next, see Trust.
-	doubt   float64
-	round   int
-	teaches bool
+	// Open says its brief has not gone out, so a press reaches its story at once,
+	// and Teaches that something was known of it before, so a press on it teaches
+	// when to go by the next, see Trust.
+	Open    bool `json:"open"`
+	Teaches bool `json:"teaches"`
+	// doubt is how little the app knew, from 0 to 0.5, and round how many of the
+	// few the user turned down before this one.
+	doubt float64
+	round int
 }
 
 // On is what a press on c is of.
 func (c Card) On() store.Press { return store.Press{Kind: c.Kind, About: c.About, Of: c.Of} }
 
-// Deck is the next cards of one kind, and how many there are in all, Waiting, of
-// each kind, by the kind.
+// Deck is the next cards of each kind, how many there are in all, Waiting, and how
+// many presses stand, Pressed, by the kind.
 type Deck struct {
-	Kind    string         `json:"kind"`
-	Cards   []Card         `json:"cards"`
-	Waiting map[string]int `json:"waiting"`
-	// Pressed is how many presses of each kind stand.
-	Pressed map[string]int `json:"pressed"`
+	Cards   map[string][]Card `json:"cards"`
+	Waiting map[string]int    `json:"waiting"`
+	Pressed map[string]int    `json:"pressed"`
 }
 
 const (
-	// deckMost is how many cards the page is handed at once, so the next one is
+	// deckMost is how many cards of a kind the page is handed at once, so the next one is
 	// there the moment one was answered.
 	deckMost = 40
 	// deckBriefs is how many briefs, the newest, the cards are of. Older ones
@@ -86,20 +85,20 @@ const (
 	deckBriefs = 21
 )
 
-// NoCards is a deck of kind with no card, and none waiting of any.
-func NoCards(kind string) Deck {
-	d := Deck{Kind: kind, Cards: []Card{}, Waiting: map[string]int{}, Pressed: map[string]int{}}
+// NoCards is a deck with no card, and none waiting of any kind.
+func NoCards() Deck {
+	d := Deck{Cards: map[string][]Card{}, Waiting: map[string]int{}, Pressed: map[string]int{}}
 	for _, k := range Kinds() {
-		d.Waiting[k], d.Pressed[k] = 0, 0
+		d.Cards[k], d.Waiting[k], d.Pressed[k] = []Card{}, 0, 0
 	}
 	return d
 }
 
-// Deck is the next cards of kind: those of the brief being made first, where a
-// press still counts for what goes out, then those that teach, and of those the ones
-// the app was in most doubt of, which teach it most.
-func (m *Memory) Deck(kind string) (Deck, error) {
-	d := NoCards(kind)
+// Deck is the next cards of every kind: those of the brief being made first, where
+// a press still counts for what goes out, then those that teach, and of those the
+// ones the app was in most doubt of, which teach it most.
+func (m *Memory) Deck() (Deck, error) {
+	d := NoCards()
 	graded, err := m.graded()
 	if err != nil {
 		return d, err
@@ -120,41 +119,40 @@ func (m *Memory) Deck(kind string) (Deck, error) {
 	if err != nil {
 		return d, err
 	}
-	var all []Card
 	have := map[string]bool{}
 	for _, id := range slices.Backward(ids[max(0, len(ids)-deckBriefs):]) {
-		b, err := m.Store.Brief(id)
-		if errors.Is(err, store.ErrDamaged) {
-			continue
-		}
-		if err != nil {
-			return d, err
-		}
 		chosen, err := m.Store.Choices(id)
 		if err != nil {
 			return d, err
 		}
-		w := m.wordsOf(&b, told)
-		w.open = !b.Out() && id == ids[len(ids)-1]
-		for _, c := range cardsOf(w, slices.Concat(linked[id], chosen), graded) {
+		w := m.wordsOf(id, earlier)
+		if id == ids[len(ids)-1] {
+			b, err := w.read()
+			if err != nil {
+				return d, err
+			}
+			w.open = b != nil && !b.brief.Out()
+		}
+		cards, err := cardsOf(w, slices.Concat(linked[id], chosen), graded)
+		if err != nil {
+			return d, err
+		}
+		for _, c := range cards {
 			// A story that waited in Queued was asked of in two briefs, and the
 			// newest counts.
 			if key := asksOf(c.Kind, c.About, c.Of); !have[key] {
 				have[key] = true
-				all = append(all, c)
+				d.Waiting[c.Kind]++
+				d.Cards[c.Kind] = append(d.Cards[c.Kind], c)
 			}
 		}
 	}
-	for _, c := range all {
-		d.Waiting[c.Kind]++
-		if c.Kind == kind {
-			d.Cards = append(d.Cards, c)
-		}
+	for kind, cards := range d.Cards {
+		slices.SortStableFunc(cards, func(a, b Card) int {
+			return cmp.Or(cmp.Compare(a.round, b.round), cmp.Compare(one(b.Open), one(a.Open)), cmp.Compare(one(b.Teaches), one(a.Teaches)), cmp.Compare(b.doubt, a.doubt))
+		})
+		d.Cards[kind] = cards[:min(deckMost, len(cards))]
 	}
-	slices.SortStableFunc(d.Cards, func(a, b Card) int {
-		return cmp.Or(cmp.Compare(a.round, b.round), cmp.Compare(one(b.open), one(a.open)), cmp.Compare(one(b.teaches), one(a.teaches)), cmp.Compare(b.doubt, a.doubt))
-	})
-	d.Cards = d.Cards[:min(deckMost, len(d.Cards))]
 	return d, nil
 }
 
@@ -180,29 +178,36 @@ func byStory(told []store.Told) map[string]store.Told {
 }
 
 // cardsOf is one card for each choice of the brief of w the user has not settled.
-func cardsOf(w words, chosen []store.Choice, graded map[store.Press]int) []Card {
+func cardsOf(w words, chosen []store.Choice, graded map[store.Press]int) ([]Card, error) {
 	var out []Card
-	b := w.brief
 	all := chosenLast(chosen)
 	// Nothing goes by what the plan closed in a brief that went out, and nothing
 	// was known of it to learn from.
 	if w.open {
-		all = append(all, closed(b, chosen)...)
+		b, err := w.read()
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, closed(b.brief, chosen)...)
 	}
 	for _, c := range all {
 		of, round := next(c, graded)
 		if of < 0 {
 			continue
 		}
-		card := Card{Kind: c.Kind, About: c.About, Of: c.Of[of], Brief: b.ID, open: w.open, round: round, doubt: 0.5 - math.Abs(c.Sure-0.5), teaches: len(c.Hints) > 0}
+		card := Card{Kind: c.Kind, About: c.About, Of: c.Of[of], Brief: w.id, Open: w.open, Teaches: len(c.Hints) > 0, round: round, doubt: 0.5 - math.Abs(c.Sure-0.5)}
 		if c.Doubted {
 			card.doubt = 0.5
 		}
-		if w.fill(&card) {
+		full, err := w.fill(&card)
+		if err != nil {
+			return nil, err
+		}
+		if full {
 			out = append(out, card)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // linkedBefore is the links the Laboratory had the language model make on 29
@@ -314,61 +319,90 @@ func closedBy(story string, q store.Question, facts []store.Fact) store.Choice {
 	return c
 }
 
-// words finds what the IDs of a choice of brief stand for.
+// words finds what the IDs of a choice of the brief id stand for.
 type words struct {
-	brief *store.Brief
+	id string
 	// open says it is the brief being made.
 	open    bool
-	stories map[string]*store.Story
-	items   map[string]*store.Item
 	earlier map[string]store.Told
 	fact    func(id string, earlier map[string]store.Told) (store.Known, bool)
+	// read is the brief, nil for a damaged one. It is read once something of it is
+	// needed that the index of what was told does not say, since the page waits.
+	read func() (*read, error)
 }
 
-func (m *Memory) wordsOf(b *store.Brief, told []store.Told) words {
-	w := words{brief: b, stories: map[string]*store.Story{}, items: map[string]*store.Item{}, earlier: byStory(told), fact: m.factOf}
+// read is a brief, its stories and its items by their IDs.
+type read struct {
+	brief   *store.Brief
+	stories map[string]*store.Story
+	items   map[string]*store.Item
+}
+
+func (m *Memory) wordsOf(id string, earlier map[string]store.Told) words {
+	return words{id: id, earlier: earlier, fact: m.factOf, read: sync.OnceValues(func() (*read, error) { return m.readOf(id) })}
+}
+
+func (m *Memory) readOf(id string) (*read, error) {
+	b, err := m.Store.Brief(id)
+	if errors.Is(err, store.ErrDamaged) {
+		return nil, nil //nolint:nilnil // Nothing of it can be shown.
+	}
+	if err != nil {
+		return nil, err
+	}
+	r := &read{brief: &b, stories: map[string]*store.Story{}, items: map[string]*store.Item{}}
 	for i := range b.Stories {
-		w.stories[b.Stories[i].ID] = &b.Stories[i]
+		r.stories[b.Stories[i].ID] = &b.Stories[i]
 	}
 	for i := range b.Items {
-		w.items[b.Items[i].ID] = &b.Items[i]
+		r.items[b.Items[i].ID] = &b.Items[i]
 	}
-	return w
+	return r, nil
 }
 
 // fill puts the words of both sides on c, and says false where one has none left.
-func (w words) fill(c *Card) bool {
+func (w words) fill(c *Card) (bool, error) {
+	if t, there := w.earlier[c.About]; c.Kind == store.ChoiceGoesOn && there && t.Brief == w.id {
+		c.One, c.Other = tells(t), tells(w.earlier[c.Of])
+		return c.Other.Words != "", nil
+	}
+	r, err := w.read()
+	if err != nil || r == nil {
+		return false, err
+	}
+	s := r.stories[c.About]
 	switch c.Kind {
 	case store.ChoiceAnswers:
 		story, _, _ := strings.Cut(c.About, "?")
-		s := w.stories[story]
+		s = r.stories[story]
 		if s == nil || s.Found() == nil {
-			return false
+			return false, nil
 		}
 		q, of, ok := questionOf(s, c.About, c.Of)
 		if !ok {
-			return false
+			return false, nil
 		}
 		c.Story, c.One = w.told(s).Words, Side{Words: q.Text}
 		c.Other = onPage(Side{Words: of.Words, More: of.Title, Day: of.Day}, of.Page)
 	case store.ChoiceGoesOn:
-		s, of := w.stories[c.About], w.earlier[c.Of]
 		if s == nil {
-			return false
+			return false, nil
 		}
-		c.One, c.Other = w.told(s), Side{Words: of.Headline, More: of.Blurb, Brief: of.Brief}
+		c.One, c.Other = w.told(s), tells(w.earlier[c.Of])
 	case store.ChoiceKnown:
-		s := w.stories[c.About]
 		k, ok := w.fact(c.Of, w.earlier)
 		if s == nil || !ok {
-			return false
+			return false, nil
 		}
 		c.One, c.Other = w.told(s), onPage(Side{Words: k.Quote, Day: k.Day}, k.Page)
 	case store.ChoiceEvent:
-		c.One, c.Other = post(w.items[c.About]), post(w.items[c.Of])
+		c.One, c.Other = post(r.items[c.About]), post(r.items[c.Of])
 	}
-	return c.One.Words != "" && c.Other.Words != ""
+	return c.One.Words != "" && c.Other.Words != "", nil
 }
+
+// tells is t as its brief tells it.
+func tells(t store.Told) Side { return Side{Words: t.Headline, More: t.Blurb, Brief: t.Brief} }
 
 // onPage is s from the page at link. What research read of an earlier brief is
 // from that brief, and no page.
@@ -383,8 +417,9 @@ func onPage(s Side, link string) Side {
 
 // told is s as its brief tells it, or its headline before it has a draft.
 func (w words) told(s *store.Story) Side {
-	t := store.ToldAs(w.brief.ID, s)
-	return Side{Words: cmp.Or(t.Headline, s.Headline), More: t.Blurb, Brief: w.brief.ID}
+	t := store.ToldAs(w.id, s)
+	t.Headline = cmp.Or(t.Headline, s.Headline)
+	return tells(t)
 }
 
 // postMost is how much of a post a card shows.
@@ -614,17 +649,13 @@ func (m *Memory) Needed(brief, story string) (*store.Known, error) {
 
 // Page is the page the card p is of links to, "" for none.
 func (m *Memory) Page(brief string, p store.Press) (string, error) {
-	b, err := m.Store.Brief(brief)
-	if err != nil {
-		return "", err
-	}
 	told, _, err := m.told()
 	if err != nil {
 		return "", err
 	}
-	w, c := m.wordsOf(&b, told), Card{Kind: p.Kind, About: p.About, Of: p.Of}
-	if !w.fill(&c) {
-		return "", nil
+	c := Card{Kind: p.Kind, About: p.About, Of: p.Of}
+	if full, err := m.wordsOf(brief, byStory(told)).fill(&c); err != nil || !full {
+		return "", err
 	}
 	return c.Other.Page, nil
 }

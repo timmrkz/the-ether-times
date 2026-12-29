@@ -51,7 +51,8 @@ const (
 	inDoubt  = 0.1
 	checkOne = 10
 	// asMuchAs is how many answers of the model one of the user's counts for.
-	asMuchAs = 5
+	// nearAs is that for a press on Memory beside the middle, half of it.
+	asMuchAs, nearAs = 5, 2.5
 	// eventBriefs is how many briefs, the newest, they learn from.
 	eventBriefs = 60
 	// askedMost is how many pairs of one Collect the model is asked about. With a
@@ -102,7 +103,7 @@ func standingOf(b store.Brief) map[string]standing {
 
 // eventLessons is what the choices made for a brief teach, by what the user made of
 // its stories since. A merge says something of a post on either side of it alone.
-func eventLessons(in map[string]standing, chosen []store.Choice) []weigh.Case {
+func eventLessons(in map[string]standing, chosen []store.Choice, graded map[store.Press]int) []weigh.Case {
 	var out []weigh.Case
 	at := map[[2]string]int{}
 	for _, c := range chosen {
@@ -120,6 +121,8 @@ func eventLessons(in map[string]standing, chosen []store.Choice) []weigh.Case {
 			lesson.Right, lesson.Counts = true, asMuchAs
 		case c.By == store.ChosenByUser:
 			lesson.Counts = asMuchAs
+		case graded[store.Press{Kind: c.Kind, About: c.About, Of: c.Of[0]}] != store.GradeLeft:
+			lesson.Right, lesson.Counts = graded[store.Press{Kind: c.Kind, About: c.About, Of: c.Of[0]}] > 0, nearAs
 		case c.By == store.ChosenByWeights:
 			continue
 		}
@@ -171,6 +174,10 @@ func (m *Memory) Events() (Events, error) {
 		return Events{}, err
 	}
 	ids = ids[max(0, len(ids)-eventBriefs):]
+	graded, err := m.graded()
+	if err != nil {
+		return Events{}, err
+	}
 	var cases [][]weigh.Case
 	for _, id := range ids {
 		chosen, err := m.Choices(id)
@@ -187,7 +194,7 @@ func (m *Memory) Events() (Events, error) {
 		if err != nil {
 			return Events{}, err
 		}
-		cases = append(cases, eventLessons(in, chosen))
+		cases = append(cases, eventLessons(in, chosen, graded))
 	}
 	m.stood.Keep(ids)
 	return eventsFrom(cases), nil

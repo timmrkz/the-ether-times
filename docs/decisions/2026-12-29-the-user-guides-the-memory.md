@@ -74,6 +74,9 @@ left with one key.
   exactly that back, and does the same again when a run of research ends, so a press
   made while it ran stands. Right and Wrong on a storyline are Connect and Take this
   story out, and Z on Today takes the press back with the act, `Press.Acted`.
+- **Closer and Farther teach on every tab.** On Same news they did nothing until the
+  evening of the first day. There a press beside the middle counts for 2.5 answers of
+  the language model, half of one on an end.
 - **A question the plan alone closed is a card only until its brief goes out.** Nobody
   goes by it after that, and nothing was known of it that a press could teach.
   Cards that teach come before those that do not.
@@ -92,6 +95,32 @@ the page, frontend/src/screens/Memory.svelte
 
 Research asks nobody. It is handed two questions it may ask, how near the user said
 a sentence comes, and whether a pick is doubted, `Run.Graded` and `Run.Doubts`.
+
+## What the first evening changed
+
+The user used the page for 13 presses on 29 December 2026 and sent a report.
+
+- **The cards that teach come first each time the page is opened.** 11 of the 13
+  presses taught nothing: the window kept the cards it held from before, all of them
+  of questions the plan had closed, in front of the new ones. Now only the card on
+  the screen keeps its place.
+- **It opens on a tab with something to do.** An emptied tab still stays, so nobody is
+  sent to another kind of question.
+- **A tab says what it is for while the pointer rests on it,** and on the page while it
+  has no card: "I don't know what background means and the explanation there is
+  sparse".
+- **Storylines asks if the two belong to one,** not if the later goes on from the
+  earlier. A link has no direction, the days give the order, so the question asked
+  more than a press ever said.
+- **What came of it is shown:** "I'm just doing tasks, and now I don't know what comes
+  of it". A line says what the last press did to its story and whether it was a
+  lesson. The tab Progress, `memory.Learnt`, says for each kind and brief how often
+  the app was right by itself where the user pressed, how many lessons there are and
+  whether they are used. It is worked out from the log and the choices when asked
+  for. It sets no goal and marks nothing.
+- **One answer holds the cards of every tab,** and a brief is read only where a card
+  needs its words. On the user's folder the page is ready in 35 ms where it took
+  about 200, in a cloud session.
 
 ## What follows
 

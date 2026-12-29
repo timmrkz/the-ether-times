@@ -423,7 +423,8 @@ export const api = {
   forgetTag: (id: number) => call<void>("ForgetTag", id),
   // The Memory page, see guiding.go: the next cards of a kind, how near the user
   // says the two things of one are, that taken back, and the page of its second.
-  memory: (kind: MemoryKind) => call<MemoryDeck>("Memory", kind),
+  memory: () => call<MemoryDeck>("Memory"),
+  memoryLearnt: () => call<MemoryLearnt[]>("MemoryLearnt"),
   pressMemory: (brief: string, press: MemoryPress) => call<void>("PressMemory", brief, press),
   unpressMemory: (brief: string, press: MemoryPress) => call<void>("UnpressMemory", brief, press),
   openMemory: (brief: string, press: MemoryPress) => call<void>("OpenMemory", brief, press),
@@ -1044,14 +1045,29 @@ export interface MemoryCard {
   story: string;
   one: MemorySide;
   other: MemorySide;
+  // Its brief has not gone out, and whether a press on it teaches anything.
+  open: boolean;
+  teaches: boolean;
 }
 
 export interface MemoryDeck {
-  kind: MemoryKind;
-  cards: MemoryCard[];
+  cards: Record<string, MemoryCard[]>;
   // By kind, how many cards are left and how many presses stand.
   waiting: Record<string, number>;
   pressed: Record<string, number>;
+}
+
+// What became of the presses of a kind, see internal/memory/learnt.go.
+export interface MemoryLearnt {
+  kind: MemoryKind;
+  pressed: number;
+  judged: { brief: string; of: number; same: number }[];
+  lessons: number;
+  needs: number;
+  tried: number;
+  right: number;
+  start: number;
+  used: boolean;
 }
 
 // The Laboratory: the tests of this build, what came of each and the run

@@ -91,8 +91,8 @@ func TestResearchHearsWhatWasPressed(t *testing.T) {
 	if got := s.graded(p.About); len(got) != 1 || got[p.Of] != istore.GradeWrong {
 		t.Errorf("research is told %v", got)
 	}
-	d, err := s.Memory(istore.ChoiceAnswers)
-	if err != nil || len(d.Cards) != 3 || d.Pressed[istore.ChoiceAnswers] != 1 {
+	d, err := s.Memory()
+	if err != nil || len(d.Cards[istore.ChoiceAnswers]) != 3 || d.Pressed[istore.ChoiceAnswers] != 1 {
 		t.Errorf("the deck is %+v, %v, want the other sentence and the two other questions", d, err)
 	}
 }
@@ -157,13 +157,13 @@ func TestUndoOnTodayTakesThePressBack(t *testing.T) {
 	if err := s.PressMemory(brief, istore.Press{Kind: istore.ChoiceGoesOn, About: "m1", Of: "m0", Grade: istore.GradeRight}); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := s.Memory(istore.ChoiceGoesOn); err != nil || len(d.Cards) != 0 {
+	if d, err := s.Memory(); err != nil || len(d.Cards[istore.ChoiceGoesOn]) != 0 {
 		t.Fatalf("the deck is %+v, %v, want none left", d, err)
 	}
 	if _, err := s.review.Undo(brief); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := s.Memory(istore.ChoiceGoesOn); err != nil || len(d.Cards) != 1 {
+	if d, err := s.Memory(); err != nil || len(d.Cards[istore.ChoiceGoesOn]) != 1 {
 		t.Errorf("the deck is %+v, %v, want the card back", d, err)
 	}
 }

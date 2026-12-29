@@ -3,8 +3,8 @@
 // said is kept behind it, one press after the other, so an Undo never overtakes
 // the press it takes back.
 
-import { api, errorText, type MemoryCard, type MemoryDeck, type MemoryKind } from "./api";
-import { cardKey, dealt, stepped, type Grade } from "./guiding";
+import { api, errorText, type MemoryCard, type MemoryDeck, type MemoryKind, type MemoryLearnt } from "./api";
+import { cardKey, dealt, GUIDED, PROGRESS, stepped, tabWithCards, type Grade, type Tab } from "./guiding";
 import { toasts } from "./toast.svelte";
 
 // Once this few cards are left more are asked for.
@@ -16,7 +16,7 @@ interface Answered {
 }
 
 class Guiding {
-  kind = $state<MemoryKind>("answers");
+  tab = $state<Tab>("answers");
   problem = $state("");
   // The one of the five chosen for the card shown, the middle to begin with.
   grade = $state<Grade>(0);
@@ -26,39 +26,68 @@ class Guiding {
   #answered = $state.raw<Partial<Record<MemoryKind, Answered[]>>>({});
   #kept: Promise<unknown> = Promise.resolve();
   #asked = 0;
+  // What came of the presses, for the tab Progress.
+  learnt = $state.raw<MemoryLearnt[]>();
 
-  cards = $derived(this.#cards[this.kind]);
+  kind = $derived(this.tab === PROGRESS ? undefined : this.tab);
+  cards = $derived(this.kind && this.#cards[this.kind]);
   card = $derived(this.cards?.[0]);
-  last = $derived(this.#answered[this.kind]?.at(-1));
+  last = $derived(this.kind && this.#answered[this.kind]?.at(-1));
 
   waiting(kind: MemoryKind): number | undefined {
     return this.#waiting[kind];
   }
 
-  show(kind: MemoryKind) {
-    if (kind === this.kind) return;
-    this.kind = kind;
+  // open is the page coming on the screen: the cards in the order that teaches
+  // most by now, not the ones left from before, and a tab with something to do,
+  // unless one was picked meanwhile.
+  open(): Promise<void> {
+    this.#cards = {};
+    this.grade = 0;
+    const from = this.tab;
+    return this.load().then(() => {
+      if (this.tab === from && !this.problem) this.tab = tabWithCards(from, this.#waiting);
+    });
+  }
+
+  show(tab: Tab) {
+    if (tab === this.tab) return;
+    this.tab = tab;
     this.grade = 0;
     void this.load();
   }
 
-  // load asks for the cards of the tab, once every press made is kept.
+  // load asks for the cards of every tab, once every press made is kept, or for
+  // what came of the presses.
   load = (): Promise<void> => {
-    const kind = this.kind;
+    const progress = this.tab === PROGRESS;
     const ticket = ++this.#asked;
     return this.#kept
-      .then(() => api.memory(kind))
-      .then((d: MemoryDeck) => {
+      .then(() => Promise.all([api.memory(), progress ? api.memoryLearnt() : undefined]))
+      .then(([deck, learnt]) => {
         if (ticket !== this.#asked) return;
-        const answered = new Set((this.#answered[kind] ?? []).map((a) => cardKey(a.card)));
-        this.#cards = { ...this.#cards, [kind]: dealt(this.#cards[kind] ?? [], d.cards, answered) };
-        this.#waiting = d.waiting;
+        this.#deal(deck);
+        if (learnt) this.learnt = learnt;
         this.problem = "";
       })
       .catch((e) => {
         if (ticket === this.#asked) this.problem = errorText(e);
       });
   };
+
+  #deal(d: MemoryDeck) {
+    const cards: Partial<Record<MemoryKind, MemoryCard[]>> = {};
+    const waiting: Partial<Record<MemoryKind, number>> = {};
+    for (const { kind } of GUIDED) {
+      const answered = new Set((this.#answered[kind] ?? []).map((a) => cardKey(a.card)));
+      const more = d.cards[kind] ?? [];
+      cards[kind] = dealt(kind === this.kind ? this.card : undefined, more, answered);
+      // One answered since the cards were asked for waits no more.
+      waiting[kind] = (d.waiting[kind] ?? 0) - more.filter((c) => answered.has(cardKey(c))).length;
+    }
+    this.#cards = cards;
+    this.#waiting = waiting;
+  }
 
   move(by: -1 | 1) {
     this.grade = stepped(this.grade, by);
@@ -68,7 +97,7 @@ class Guiding {
   take(grade: Grade = this.grade) {
     const card = this.card;
     const kind = this.kind;
-    if (!card) return;
+    if (!card || !kind) return;
     this.#put(kind, this.cards!.slice(1), -1);
     this.#answered = { ...this.#answered, [kind]: [...(this.#answered[kind] ?? []), { card, grade }] };
     this.grade = 0;
@@ -83,7 +112,7 @@ class Guiding {
   undo() {
     const last = this.last;
     if (!last) return;
-    this.#back(this.kind, last.card);
+    this.#back(last.card.kind, last.card);
     this.grade = last.grade;
     this.#keep(
       () => api.unpressMemory(last.card.brief, { ...of(last.card), grade: 0 }),
@@ -91,8 +120,8 @@ class Guiding {
     );
   }
 
-  // open opens the page of the card shown in the browser.
-  open() {
+  // read opens the page of the card shown in the browser.
+  read() {
     const card = this.card;
     if (card) api.openMemory(card.brief, { ...of(card), grade: 0 }).catch(failed);
   }

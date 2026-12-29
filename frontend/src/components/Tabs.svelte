@@ -1,5 +1,7 @@
 <script lang="ts" generics="T extends string">
+  import Bubble from "./Bubble.svelte";
   import Mark from "./Mark.svelte";
+  import { onDestroy } from "svelte";
 
   // A choice of the list a page shows, each tab with how many it holds,
   // a button each, the chosen one on, as Tim picked on 19 December 2026,
@@ -38,7 +40,7 @@
     of = "",
     share = false,
   }: {
-    tabs: { value: T; label: string; count?: number; busy?: boolean; running?: number; left?: string }[];
+    tabs: { value: T; label: string; count?: number; busy?: boolean; running?: number; left?: string; about?: string }[];
     value: T;
     onpick: (value: T) => void;
     label?: string;
@@ -47,6 +49,23 @@
     // share says the tabs share the width of the row, equally.
     share?: boolean;
   } = $props();
+
+  // What a tab is for, its about, opens in a bubble while the pointer rests on
+  // it, as the user asked on 29 December 2026, and not while it only crosses the
+  // tabs. A press on the tab closes it, since the page says it then. The page has
+  // the same words behind a mark, so nothing is said here alone.
+  const REST = 350;
+  let rested = $state<{ about: string; root: HTMLElement } | null>(null);
+  let waits: ReturnType<typeof setTimeout> | undefined;
+  function leave() {
+    clearTimeout(waits);
+    rested = null;
+  }
+  function rest(about: string | undefined, root: HTMLElement) {
+    leave();
+    if (about) waits = setTimeout(() => (rested = { about, root }), REST);
+  }
+  onDestroy(leave);
 </script>
 
 <div class="switch" class:share role="group" aria-label={label}>
@@ -57,6 +76,9 @@
       aria-pressed={value === t.value}
       data-tab={t.value}
       data-log={t.label}
+      onpointerenter={(e) => rest(t.about, e.currentTarget)}
+      onpointerleave={leave}
+      onpointerdown={leave}
       onclick={() => onpick(t.value)}
       ><span class="face"
         ><span class="words"
@@ -66,6 +88,7 @@
     >
   {/each}
 </div>
+{#if rested}<Bubble root={rested.root}>{rested.about}</Bubble>{/if}
 
 <style>
   /* Each tab is a button like Collect, the same height, face and words,

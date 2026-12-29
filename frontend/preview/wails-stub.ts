@@ -572,11 +572,11 @@ const guidedCards: Record<string, [MemorySide, MemorySide][]> = {
 function side(words: string, rest: Partial<MemorySide> = {}): MemorySide {
   return { words, more: "", brief: "", from: "", page: rest.from ? `https://${rest.from}/a` : "", ...rest };
 }
-function guidedDeck(kind: string) {
+function guidedDeck() {
   const left = (k: string) =>
-    guidedCards[k].map(([one, other], i) => ({ kind: k, about: `${k}${i}`, of: "a", brief: "2026-12-14", story: k === "answers" ? "Acme restarts its bridge" : "", one, other })).filter((c) => !guidedPresses.has(JSON.stringify([c.kind, c.about])));
+    guidedCards[k].map(([one, other], i) => ({ kind: k, about: `${k}${i}`, of: "a", brief: "2026-12-14", story: k === "answers" ? "Acme restarts its bridge" : "", one, other, open: true, teaches: i === 0 })).filter((c) => !guidedPresses.has(JSON.stringify([c.kind, c.about])));
   const kinds = Object.keys(guidedCards);
-  return { kind, cards: left(kind), waiting: Object.fromEntries(kinds.map((k) => [k, left(k).length])), pressed: Object.fromEntries(kinds.map((k) => [k, guidedCards[k].length - left(k).length])) };
+  return { cards: Object.fromEntries(kinds.map((k) => [k, left(k)])), waiting: Object.fromEntries(kinds.map((k) => [k, left(k).length])), pressed: Object.fromEntries(kinds.map((k) => [k, guidedCards[k].length - left(k).length])) };
 }
 
 const searchRows: SearchRow[] = [
@@ -1503,7 +1503,14 @@ const Answers = {
       }
       // A few made up cards of each kind but one, and one fewer after each press.
       case "Memory":
-        return guidedDeck(String(args[0]));
+        return guidedDeck();
+      case "MemoryLearnt":
+        return [
+          { kind: "answers", pressed: 41, judged: [{ brief: "2026-12-12", of: 12, same: 6 }, { brief: "2026-12-13", of: 14, same: 9 }, { brief: "2026-12-14", of: 11, same: 9 }], lessons: 37, needs: 30, tried: 26, right: 23, start: 17, used: true },
+          { kind: "goes on", pressed: 9, judged: [{ brief: "2026-12-13", of: 5, same: 3 }, { brief: "2026-12-14", of: 4, same: 3 }], lessons: 9, needs: 30, tried: 0, right: 0, start: 0, used: false },
+          { kind: "same event", pressed: 0, judged: [], lessons: 40, needs: 100, tried: 0, right: 0, start: 0, used: false },
+          { kind: "known before", pressed: 2, judged: [], lessons: 0, needs: 30, tried: 0, right: 0, start: 0, used: false },
+        ];
       case "PressMemory":
         guidedPresses.add(JSON.stringify([(args[1] as any).kind, (args[1] as any).about]));
         return null;

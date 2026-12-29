@@ -532,6 +532,7 @@ var filledWhereBuilt = map[string]bool{
 	"memory.Deck.cards":             true,
 	"memory.Deck.waiting":           true,
 	"memory.Deck.pressed":           true,
+	"memory.Learnt.judged":          true,
 	"main.TagsPage.suggested":       true,
 	"main.SourcePlaces.failed":      true,
 	"main.SourcePlaces.unread":      true,

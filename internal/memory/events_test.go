@@ -188,18 +188,20 @@ func TestOnlyAnActTeachesMore(t *testing.T) {
 		stories []store.Story
 		// counts is what the lesson counts for, -1 for none.
 		counts float64
+		grade  int
 	}{
-		"a split":                              {0, store.ChosenByWeights, split, asMuchAs},
-		"a merge that brought one of them":     {1, store.ChosenByWeights, []store.Story{{ID: "s", Items: []string{"d-a1", "d-b1"}, Merged: []string{"t"}, Came: []string{"d-b1"}}}, asMuchAs},
-		"a merge that brought another post":    {1, store.ChosenByWeights, []store.Story{{ID: "s", Items: []string{"d-a1", "d-b1", "x"}, Merged: []string{"t"}, Came: []string{"x"}}}, -1},
-		"a merge that brought both":            {1, store.ChosenByWeights, []store.Story{{ID: "s", Items: []string{"d-a1", "d-b1", "x"}, Merged: []string{"t"}, Came: []string{"d-a1", "d-b1"}}}, -1},
-		"two stories left as the app had them": {0, store.ChosenByWeights, []store.Story{{ID: "s", Items: []string{"d-a0"}, State: store.StateBrief}, {ID: "t", Items: []string{"d-b0"}, State: store.StateBrief}}, -1},
-		"the model":                            {0, store.ChosenByModel, nil, 0},
-		"an answer the user pressed":           {0, store.ChosenByUser, nil, asMuchAs},
+		"a split":                              {0, store.ChosenByWeights, split, asMuchAs, 0},
+		"a merge that brought one of them":     {1, store.ChosenByWeights, []store.Story{{ID: "s", Items: []string{"d-a1", "d-b1"}, Merged: []string{"t"}, Came: []string{"d-b1"}}}, asMuchAs, 0},
+		"a merge that brought another post":    {1, store.ChosenByWeights, []store.Story{{ID: "s", Items: []string{"d-a1", "d-b1", "x"}, Merged: []string{"t"}, Came: []string{"x"}}}, -1, 0},
+		"a merge that brought both":            {1, store.ChosenByWeights, []store.Story{{ID: "s", Items: []string{"d-a1", "d-b1", "x"}, Merged: []string{"t"}, Came: []string{"d-a1", "d-b1"}}}, -1, 0},
+		"two stories left as the app had them": {0, store.ChosenByWeights, []store.Story{{ID: "s", Items: []string{"d-a0"}, State: store.StateBrief}, {ID: "t", Items: []string{"d-b0"}, State: store.StateBrief}}, -1, 0},
+		"the model":                            {0, store.ChosenByModel, nil, 0, 0},
+		"an answer the user pressed":           {0, store.ChosenByUser, nil, asMuchAs, 0},
+		"one they moved closer":                {0, store.ChosenByModel, nil, nearAs, store.GradeCloser},
 	} {
 		p := pairs("d", 2, false)[c.pair]
 		chosen := store.Choice{Kind: store.ChoiceEvent, About: p.B.ID, Of: []string{p.A.ID}, Hints: [][]float64{p.Hints}, Way: eventWay, By: c.by, Best: 1 - c.pair}
-		got := eventLessons(standingOf(store.Brief{Step: store.StepSent, Stories: c.stories}), []store.Choice{chosen})
+		got := eventLessons(standingOf(store.Brief{Step: store.StepSent, Stories: c.stories}), []store.Choice{chosen}, map[store.Press]int{{Kind: chosen.Kind, About: chosen.About, Of: chosen.Of[0]}: c.grade})
 		if c.counts < 0 {
 			if len(got) != 0 {
 				t.Errorf("%s taught %+v", name, got)

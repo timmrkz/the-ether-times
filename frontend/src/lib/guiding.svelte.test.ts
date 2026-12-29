@@ -16,7 +16,8 @@ const said = (p: MemoryPress) => `${p.about} ${p.of} ${p.grade}`;
 vi.mock("./api", () => ({
   errorText: (e: Error) => e.message,
   api: {
-    memory: (kind: string) => go.ask(`deck ${kind}`),
+    memory: () => go.ask("deck"),
+    memoryLearnt: () => go.ask("learnt"),
     pressMemory: (_: string, p: MemoryPress) => go.ask(`press ${said(p)}`),
     unpressMemory: (_: string, p: MemoryPress) => go.ask(`undo ${p.about} ${p.of}`),
     openMemory: (_: string, p: MemoryPress) => go.ask(`open ${p.about} ${p.of}`),
@@ -25,8 +26,8 @@ vi.mock("./api", () => ({
 vi.mock("./toast.svelte", () => ({ toasts: { say: (_: string, text: string) => go.toasts.push(text) } }));
 
 const side = { words: "w", more: "", brief: "", from: "", page: "" };
-const card = (about: string, kind: MemoryKind = "answers"): MemoryCard => ({ kind, about, of: "a", brief: "day", story: "", one: side, other: side });
-const deck = (cards: MemoryCard[], waiting: number): MemoryDeck => ({ kind: "answers", cards, waiting: { answers: waiting, "goes on": 3 }, pressed: {} });
+const card = (about: string, kind: MemoryKind = "answers"): MemoryCard => ({ kind, about, of: "a", brief: "day", story: "", one: side, other: side, open: true, teaches: true });
+const deck = (cards: MemoryCard[], waiting: number, lines: MemoryCard[] = [card("s", "goes on")]): MemoryDeck => ({ cards: { answers: cards, "goes on": lines }, waiting: { answers: waiting, "goes on": lines.length }, pressed: {} });
 const run = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
@@ -43,7 +44,7 @@ describe("the cards of Memory", () => {
     go.asked.length = go.answers.length = go.toasts.length = 0;
     vi.resetModules();
     guiding = (await import("./guiding.svelte")).guiding;
-    void guiding.load();
+    void guiding.open();
     await answer(deck([card("q1"), card("q2")], 2));
     go.asked.length = 0;
   });
@@ -77,28 +78,75 @@ describe("the cards of Memory", () => {
     expect([guiding.card?.about, guiding.last, go.toasts]).toEqual(["q1", undefined, ["the disk is full"]]);
   });
 
-  test("another tab has its own cards and its own last one, and its answer is not put on this one", async () => {
+  test("another tab shows its own card at once, and its own last one", async () => {
     guiding.take(2);
     guiding.show("goes on");
-    expect([guiding.card, guiding.last]).toEqual([undefined, undefined]);
-    await answer();
+    expect([guiding.card?.about, guiding.last]).toEqual(["s", undefined]);
     guiding.show("answers");
     expect([guiding.card?.about, guiding.last?.card.about]).toEqual(["q2", "q1"]);
-    await answer({ ...deck([card("s", "goes on")], 1), kind: "goes on" });
-    expect(guiding.card?.about).toBe("q2");
   });
 
-  test("more are asked for before the last is reached, and none answered comes twice", async () => {
+  // The user's 11 answers of 29 December 2026 all went to cards held from before,
+  // which taught nothing, while the ones that teach stood behind them.
+  test("opened again, the cards that teach most come first, not the ones held from before", async () => {
+    void guiding.open();
+    await answer(deck([card("new"), card("q1"), card("q2")], 3));
+    expect(guiding.cards?.map((c) => c.about)).toEqual(["new", "q1", "q2"]);
+  });
+
+  test("while a card is on the screen it stays, and the rest come in their new order", async () => {
+    void guiding.load();
+    await answer(deck([card("new"), card("q2"), card("q1")], 3));
+    expect(guiding.cards?.map((c) => c.about)).toEqual(["q1", "new", "q2"]);
+  });
+
+  test("it opens on a tab with something to do, but an emptied tab stays, and so does one picked meanwhile", async () => {
+    guiding.take();
+    guiding.take();
+    await answer();
+    await answer();
+    expect(guiding.tab).toBe("answers");
+    void guiding.open();
+    guiding.show("known before");
     await run();
-    guiding.show("goes on");
+    go.answers.shift()!(deck([], 0));
     await answer(deck([], 0));
+    expect(guiding.tab).toBe("known before");
     guiding.show("answers");
+    await answer(deck([], 0));
+    void guiding.open();
+    await answer(deck([], 0));
+    expect([guiding.tab, guiding.card?.about]).toEqual(["goes on", "s"]);
+  });
+
+  test("the last tab asks what came of the presses, once they are kept", async () => {
+    guiding.take(1);
+    guiding.show("progress");
+    await run();
+    expect(go.asked).toEqual(["press q1 a 1"]);
+    await answer();
+    expect(go.asked).toEqual(["press q1 a 1", "deck", "learnt"]);
+    go.answers.shift()!(deck([card("q2")], 1));
+    await answer([{ kind: "answers" }]);
+    expect([guiding.learnt?.length, guiding.card, guiding.last]).toEqual([1, undefined, undefined]);
+  });
+
+  test("more are asked for before the last is reached", async () => {
+    void guiding.load();
     await answer(deck([card("q1"), card("q2"), card("q3")], 30));
     go.asked.length = 0;
     guiding.take(1);
     await answer();
-    expect(go.asked).toEqual(["press q1 a 1", "deck answers"]);
-    await answer(deck([card("q1"), card("q3"), card("q4")], 29));
+    expect(go.asked).toEqual(["press q1 a 1", "deck"]);
+    await answer(deck([card("q3"), card("q4")], 29));
     expect(guiding.cards?.map((c) => c.about)).toEqual(["q2", "q3", "q4"]);
+  });
+
+  test("one answered while more were on their way neither comes twice nor counts", async () => {
+    void guiding.load();
+    await run();
+    guiding.take(1);
+    await answer(deck([card("q1"), card("q2")], 2));
+    expect([guiding.cards?.map((c) => c.about), guiding.waiting("answers")]).toEqual([["q2"], 1]);
   });
 });

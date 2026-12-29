@@ -274,6 +274,10 @@ the page says. The icon is now moved by the page, by `top` in
   posts in one run of cards. The user, on 29 December 2026: "this is just
   super hard for my brain to like context switch". Each kind has a tab
   now, and the walk `memory.mjs` holds every card to the kind of its tab.
+- The first Memory explained a tab only on a card, so an empty tab said next to
+  nothing, and nothing said what a press did. The user, the same day: "now I
+  don't know what comes of it". A page that asks for work says what the work is
+  for before there is any, and what each piece of it did.
 - Continue left a Stopped row empty for six frames, and Cancel said
   Cancelling at once while the row said the old state for a second. The
   rule covers the control, the row and the fill, and a probe reads them

@@ -13,11 +13,19 @@ import (
 
 // Memory is the page of the same name, the next cards of kind, see
 // memory.Deck.
-func (s *EtherTimes) Memory(kind string) (memory.Deck, error) {
+func (s *EtherTimes) Memory() (memory.Deck, error) {
 	if s.memory == nil {
-		return memory.NoCards(kind), nil
+		return memory.NoCards(), nil
 	}
-	return s.memory.Deck(kind)
+	return s.memory.Deck()
+}
+
+// MemoryLearnt is what became of the user's presses, by kind, for the tab Progress.
+func (s *EtherTimes) MemoryLearnt() ([]memory.Learnt, error) {
+	if s.memory == nil {
+		return []memory.Learnt{}, nil
+	}
+	return s.memory.Learnt()
 }
 
 // PressMemory keeps what the user said on a card of Memory, in place of what they
