@@ -108,8 +108,14 @@ Design 1, with the learning of 2.
   is among the first three for 25 of 37 questions, and by nearness alone for 14.
 - **At most three tools a question**, 20 s together, and none where none is near.
 - **An answer has no way of its own.** A sentence stands among the passages a question
-  is looked for in. Why a story happened is asked of the tools too, and what they
-  say is read like a page and held to the same checks as any reason.
+  is looked for in.
+- **Why a story happened** is asked of the four tools that `Explain` a change: who
+  moved a chain, what moved with it, what filled the blocks, who bought into a fund.
+  They say nothing where nothing changed. The others only tell the number again,
+  and by nearness they came first: the fund tool was not asked why BlackRock BUIDL
+  climbed among the fees. What they say is read like a page and held to the same
+  checks as any reason. About a chain they are asked only when the headline comes
+  near to them, which 9 of 9 headlines of transactions or users did, and 6 of 36 of news.
 
 ```
 cmd/ethertimes-app     hands research its Toolbox, keeps the choices
@@ -126,7 +132,7 @@ fund was taken out again and is a tool alone. Its end is an issue of its own.
 ## What it costs
 
 A question the tools are asked costs a second or two, and who bought into a fund
-8 s, once and one run each, from a cloud session. A reason found in what a tool says costs one
+8 s, one run each, from a cloud session. A reason found in what a tool says costs one
 more page for the language model. None of it was timed on the user's Mac.
 
 The first shape of this change read every address a story named, asked or not, for

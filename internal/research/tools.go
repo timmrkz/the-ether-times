@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"ethertimes/engine/trace"
+	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -53,6 +54,10 @@ const (
 	// asked none.
 	asksMost  = 3
 	asksLeast = 0.01
+	// whyLeast is how near a story has to come to the tools that explain a change
+	// of a chain. Of 30 headlines of a dashboard's number that name a chain, 9 of
+	// them of its transactions or its users, it takes those 9, and of 36 of news 6.
+	whyLeast = 0.04
 	// fewestUsual is the fewest questions that say what is usual, see usually.
 	fewestUsual = 20
 	// asksOf is how many chains and apps a story whose question names none is
@@ -192,37 +197,19 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 		return nil
 	}
 	box := r.Tools
+	named := r.whom(st)
 	a := &st.tools
-	if !a.ready {
-		names := box.Names.Written(func(word string) (small, capital int) {
-			n := r.Archive.usage(word)
-			return int(n.small), int(n.capital)
-		})
-		*a = toolsAsked{ready: true, had: a.had, names: names, about: names.In(st.headline), gave: map[string]data.Answer{}, choices: map[string]*store.Choice{}, from: map[string]map[string]string{}}
-		// An address and a transaction are told by their digits, which a
-		// headline hardly has.
-		for _, t := range names.In(st.said) {
-			if (t.Kind == data.Address || t.Kind == data.Transaction) && !slices.Contains(a.about, t) {
-				a.about = append(a.about, t)
-			}
-		}
-	}
 	if a.choices[question] != nil {
 		return nil
 	}
 	about := a.names.In(question)
 	if len(about) == 0 {
-		about = a.about[:min(len(a.about), asksOf)]
+		about = named[:min(len(named), asksOf)]
 	}
 	if len(about) == 0 {
 		return nil
 	}
-	words := question
-	if q := st.reason(); q != nil && q.Text == question {
-		// Why it happened says nothing of what did.
-		words += " " + st.headline
-	}
-	near, err := r.toolsNear(ctx, words)
+	near, err := r.toolsNear(ctx, question)
 	if err != nil {
 		return nil
 	}
@@ -269,11 +256,32 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 	return r.closestTold(ctx, question, out, most)
 }
 
+// whom is the chains, the apps, the addresses and the transactions the story of st
+// names, those of its headline first.
+func (r Run) whom(st *state) []data.Thing {
+	a := &st.tools
+	if !a.ready {
+		names := r.Tools.Names.Written(func(word string) (small, capital int) {
+			n := r.Archive.usage(word)
+			return int(n.small), int(n.capital)
+		})
+		*a = toolsAsked{ready: true, had: a.had, names: names, about: names.In(st.headline), gave: map[string]data.Answer{}, choices: map[string]*store.Choice{}, from: map[string]map[string]string{}}
+		// An address and a transaction are told by their digits, which a
+		// headline hardly has.
+		for _, t := range names.In(st.said) {
+			if (t.Kind == data.Address || t.Kind == data.Transaction) && !slices.Contains(a.about, t) {
+				a.about = append(a.about, t)
+			}
+		}
+	}
+	return a.about
+}
+
 // askEach asks each of picks what the run did not ask it yet, side by side.
 func (r Run) askEach(ctx context.Context, st *state, question string, picks []toolAsk) {
 	ctx, cancel := context.WithTimeout(ctx, askTime)
 	defer cancel()
-	gave := make([]*data.Answer, len(picks))
+	gave, took := make([]*data.Answer, len(picks)), make([]time.Duration, len(picks))
 	var wait sync.WaitGroup
 	for i, p := range picks {
 		if _, had := st.tools.gave[p.name()]; had {
@@ -284,18 +292,25 @@ func (r Run) askEach(ctx context.Context, st *state, question string, picks []to
 			continue
 		}
 		wait.Go(func() {
+			defer func() {
+				// One tool that goes wrong is one that was not read.
+				if raised := recover(); raised != nil {
+					gave[i] = &data.Answer{Outcome: data.NotRead, Why: "a fault: " + sources.Caught(raised).String()}
+				}
+			}()
 			began := time.Now()
 			got := p.tool.Ask(ctx, data.Question{Words: st.headline + "\n" + question, About: p.of})
-			gave[i] = &got
-			if r.Tools.Told != nil {
-				r.Tools.Told(p.tool.Name, got, time.Since(began))
-			}
+			gave[i], took[i] = &got, time.Since(began)
 		})
 	}
 	wait.Wait()
 	for i, p := range picks {
-		if gave[i] != nil {
-			st.tools.gave[p.name()] = *gave[i]
+		if gave[i] == nil {
+			continue
+		}
+		st.tools.gave[p.name()] = *gave[i]
+		if _, had := st.tools.had[p.name()]; !had && r.Tools.Told != nil {
+			r.Tools.Told(p.tool.Name, *gave[i], took[i])
 		}
 	}
 }
@@ -406,11 +421,6 @@ func (st *state) toolAnswered(question, sentence string) {
 // chosen is the choice of tools for each question the run asked them, by the
 // story and the number of the question, so no word of either is kept.
 func (st *state) chosen(story string) []store.Choice {
-	if q := st.reason(); q != nil {
-		if why, ok := stories.ReasonToTell(st.res); ok {
-			st.toolAnswered(q.Text, why.Quote)
-		}
-	}
 	var out []store.Choice
 	for _, q := range st.tools.order {
 		c := *st.tools.choices[q]
@@ -429,34 +439,75 @@ const FromTool = "looked up for a question left open"
 // toolsMost is how many sentences of the tools one question is held against.
 const toolsMost = 4
 
-// lookUpWhy asks the tools why the story happened, of any story, and puts what
-// they say on the frontier, a page for each place that says it, as the pages
-// before the last turn are read: what a page gives as the reason is held to its
-// words, see findReason. It says how many pages there are.
+// lookUpWhy asks why the story happened, of any story, the tools that say what
+// made a change, about whom its headline names, and puts what they say on the
+// frontier, a page for each place that says it: what a page gives as the reason is
+// held to its words, see findReason. It says how many pages there are. They are
+// asked all or none, so there is no choice in it to learn from. By nearness alone
+// who bought into a fund was not asked why one climbed among the fees: the
+// question lies nearer to every tool of fees, whose numbers only tell the change
+// again.
 func (r Run) lookUpWhy(ctx context.Context, st *state) int {
 	q := st.reason()
-	if q == nil || q.State == store.QuestionAnswered || st.settled(q.Answer) {
+	if r.Tools == nil || q == nil || q.State == store.QuestionAnswered || st.settled(q.Answer) || ctx.Err() != nil {
 		return 0
 	}
-	n := 0
-	for _, t := range r.askTools(ctx, st, q.Text, toolsMost) {
-		link := clean(t.URL)
-		if link == "" || st.read(link) {
-			continue
-		}
-		if p, there := st.items[link]; there {
-			if st.given[link] && !strings.Contains(p.Text, t.Text) {
-				p.Text += "\n" + t.Text
-				st.items[link] = p
+	var picks []toolAsk
+	about := r.whom(st)
+	about = about[:min(len(about), asksOf)]
+	if !r.nearAChange(ctx, st.headline, q.Text) {
+		about = slices.DeleteFunc(slices.Clone(about), func(t data.Thing) bool { return t.Kind == data.Chain })
+	}
+	for _, of := range about {
+		for _, t := range r.Tools.Tools {
+			if _, had := st.tools.gave[data.AskedAs(t.Name, of)]; t.Explains && t.Of == of.Kind && !had {
+				picks = append(picks, toolAsk{tool: t, of: of})
 			}
-			continue
 		}
-		st.items[link] = Page{Link: link, Title: t.By, Text: t.Text}
-		st.given[link] = true
-		st.lead(store.Lead{Link: link, Why: FromTool, Step: 0, For: []int{q.ID}})
-		n++
+	}
+	if len(picks) == 0 {
+		return 0
+	}
+	r.doing(StepPlanning, "")
+	at, step := trace.Start(ctx, "ask the tools why", trace.Int("tools", len(picks)))
+	defer step.End(nil)
+	r.askEach(at, st, q.Text, picks)
+	n := 0
+	for _, p := range picks {
+		for _, t := range st.tools.gave[p.name()].Says {
+			link := clean(t.URL)
+			if link == "" || st.read(link) {
+				continue
+			}
+			if p, there := st.items[link]; there {
+				if st.given[link] && !strings.Contains(p.Text, t.Text) {
+					p.Text += "\n" + t.Text
+					st.items[link] = p
+				}
+				continue
+			}
+			st.items[link] = Page{Link: link, Title: t.By, Text: t.Text}
+			st.given[link] = true
+			st.lead(store.Lead{Link: link, Why: FromTool, Step: 0, For: []int{q.ID}})
+			n++
+		}
 	}
 	return n
+}
+
+// nearAChange says the news of headline is of what a chain is used for, so that who
+// moved it may be why: most news that names a chain is of something on it.
+func (r Run) nearAChange(ctx context.Context, headline, why string) bool {
+	near, err := r.toolsNear(ctx, why+" "+headline)
+	if err != nil {
+		return false
+	}
+	for i, t := range r.Tools.Tools {
+		if t.Explains && t.Of == data.Chain && asksStart.Weights.Chance([]float64{near[i], 0}) >= whyLeast {
+			return true
+		}
+	}
+	return false
 }
 
 // lookUpOpen asks the tools for the questions still wanted that lookAgain goes
@@ -478,7 +529,7 @@ func (r Run) lookUpOpen(ctx context.Context, st *state) bool {
 			st.titles[link] = t.By
 			st.had = append(st.had, Page{Link: link, Title: t.By, Text: t.Text})
 		}
-		if len(st.tools.order) > againQuestions {
+		if len(st.tools.order) >= againQuestions {
 			break
 		}
 	}

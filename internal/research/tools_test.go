@@ -148,6 +148,18 @@ func TestAToolIsAskedOnlyWhatItMayKnow(t *testing.T) {
 	}
 }
 
+// A fault in a tool ends neither the app nor the research: it was not read.
+func TestAFaultInAToolIsNoAnswer(t *testing.T) {
+	t.Parallel()
+	box, points, _ := lookups(t, data.Answer{})
+	box.Tools[0].Ask = func(context.Context, data.Question) data.Answer { panic("it broke") }
+	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
+	run := Run{Embed: points, Tools: box}
+	if told := run.askTools(t.Context(), st, "How much volume did it have?", 4); len(told) > 0 || st.tools.gave["trades | metric"].Outcome != data.NotRead {
+		t.Errorf("told %+v of %+v", told, st.tools.gave)
+	}
+}
+
 // A tool whose sentences were hardly ever the answer is asked no more, though it
 // lies as near to the question as one whose were, and choices of another way of
 // counting teach nothing.
@@ -216,32 +228,48 @@ func TestTheQuestionsOfBriefsAreKeptAsUsual(t *testing.T) {
 	}
 }
 
-// Why a story happened is asked of the tools like any other question, of news of a
-// post as of a number a dashboard gave: what a tool says is read like a page, and
-// is the reason only once the checks of a reason hold it. What was read behind the
-// story's own number is not asked for again. Who bought half a billion dollars of
-// a fund was looked up only for a finding until 29 December 2026.
+// Why a story happened is asked of the tools that explain a change, of news of a
+// post as of a number a dashboard gave: what one says is read like a page, and is
+// the reason only once the checks of a reason hold it. What was read behind the
+// story's own number is not asked for again, and news that only names a chain asks
+// nobody who moved it. Who bought half a billion dollars of a fund was looked up
+// only for a finding until 29 December 2026.
 func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 	t.Parallel()
 	const reason = "Metric: one account made 51 % of the rise of its volume in the week to 14 December 2026."
 	const own, account = "https://news.example/metric", "https://etherscan.io/token/0x1"
 	for _, c := range []struct {
-		name, kind string
-		had        map[string]data.Answer
-		asked      []string
+		name, kind, title string
+		had               map[string]data.Answer
+		asked             []string
+		why               bool
 	}{
-		{"a post", "post", nil, []string{"trades of metric"}},
-		{"a number of a dashboard", "finding", nil, []string{"trades of metric"}},
-		{"what was read already", "finding", map[string]data.Answer{"trades | metric": said(reason, account)}, nil},
+		{"a post", "post", "Metric has more volume than ever", nil, []string{"trades of metric, who"}, true},
+		{"a number of a dashboard", "finding", "Metric up 51 % in weekly volume", nil, []string{"trades of metric, who"}, true},
+		{"what was read already", "finding", "Metric up 51 % in weekly volume", map[string]data.Answer{"who traded | metric": said(reason, account)}, nil, true},
+		{"a chain busier than usual", "post", "Arbitrum pays more fees than ever", nil, []string{"chain fees of arbitrum, who"}, false},
+		{"something on a chain", "post", "A wallet opens on Arbitrum", nil, nil, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
+			box, points, asked := lookups(t, said(metricVolume, metricPage))
+			trades, fees := box.Tools[0], box.Tools[2]
+			explains := func(like data.Tool, name string, gives data.Answer) data.Tool {
+				ask := like.Ask
+				like.Name, like.Explains = name, true
+				like.Ask = func(ctx context.Context, q data.Question) data.Answer {
+					q.About.Key += ", who"
+					ask(ctx, q)
+					return gives
+				}
+				return like
+			}
 			gives := said(reason, account)
 			if c.had != nil {
 				gives = data.Answer{Outcome: data.Nothing}
 			}
-			box, points, asked := lookups(t, gives)
-			it := store.Item{ID: "a", Kind: c.kind, URL: own, Title: "Metric up 51 % in weekly volume", Text: "Metric had more volume than ever.", At: day}
+			box.Tools = append(box.Tools, explains(trades, "who traded", gives), explains(fees, "who paid", data.Answer{Outcome: data.Nothing}))
+			it := store.Item{ID: "a", Kind: c.kind, URL: own, Title: c.title, Text: c.title + ".", At: day}
 			m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` },
 				why: func(user string) string {
 					if !strings.Contains(user, reason) {
@@ -250,10 +278,8 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 					return `{"why":[{"quote":"` + reason + `","kind":"reason"}]}`
 				},
 				tied: tiedBy(reason, "one account made 51 % of the rise", "Metric's volume rose because one account made 51 % of the rise.")}
-			var chose []store.Choice
 			run := Run{Model: m.ask, Embed: points, Tools: box, Now: func() time.Time { return day }, Read: pages{own: {Text: it.Text}}.read,
-				Numbers: func(context.Context, store.Item) data.Behind { return data.Behind{Gave: c.had} },
-				Chose:   func(c []store.Choice) { chose = c }}
+				Numbers: func(context.Context, store.Item) data.Behind { return data.Behind{Gave: c.had} }}
 			res, _, err := run.Research(t.Context(), store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it})
 			if err != nil {
 				t.Fatal(err)
@@ -261,12 +287,8 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 			if got := asked(); !slices.Equal(got, c.asked) {
 				t.Errorf("the tools asked are %q, want %q", got, c.asked)
 			}
-			why, ok := res.Why()
-			if !ok || why.Quote != reason || why.Page != account {
+			if why, ok := res.Why(); ok != c.why || ok && (why.Quote != reason || why.Page != account) {
 				t.Errorf("the reason is %+v of the facts %+v", why, res.Facts)
-			}
-			if len(chose) != 1 || chose[0].Best != 1 {
-				t.Errorf("the choice kept is %+v", chose)
 			}
 		})
 	}

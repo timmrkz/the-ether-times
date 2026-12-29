@@ -42,13 +42,13 @@ func chainTools(client *http.Client, now func() time.Time) []Tool {
 	return []Tool{
 		{Name: "a transaction", Answers: "What a transaction did, who sent what to whom and what it was worth.", Of: Transaction, Ask: onChain},
 		{Name: "an address", Answers: "What an address or a wallet received and sent, when, from whom and what it was worth.", Of: Address, Ask: onChain},
-		{Name: whoMovedTool, Answers: "Who made the transactions of a chain rise or fall, which accounts and contracts.", Of: Chain,
+		{Name: whoMovedTool, Answers: "Who made the transactions of a chain rise or fall, which accounts and contracts.", Of: Chain, Explains: true,
 			Ask: func(ctx context.Context, q Question) Answer { return whoMoved(ctx, client, q, now()) }},
-		{Name: movedWithTool, Answers: "Which apps made a chain busier or quieter this week, and which other chains moved the same way.", Of: Chain,
+		{Name: movedWithTool, Answers: "Which apps made a chain busier or quieter this week, and which other chains moved the same way.", Of: Chain, Explains: true,
 			Ask: func(ctx context.Context, q Question) Answer { return movedWith(ctx, client, q, now()) }},
-		{Name: "what filled the blocks", Answers: "Why gas on Ethereum was expensive on a day, what filled its blocks.", Of: Chain,
+		{Name: "what filled the blocks", Answers: "Why gas on Ethereum was expensive on a day, what filled its blocks.", Of: Chain, Explains: true,
 			Ask: func(ctx context.Context, q Question) Answer { return filledBlocks(ctx, client, q, now()) }},
-		{Name: "who bought into a fund", Answers: "Who bought into a fund of tokenized assets or sold out of it in the last month.", Of: App,
+		{Name: "who bought into a fund", Answers: "Who bought into a fund of tokenized assets or sold out of it in the last month.", Of: App, Explains: true,
 			Ask: func(ctx context.Context, q Question) Answer { return whoBought(ctx, client, q, now()) }},
 	}
 }

@@ -26,8 +26,12 @@ type Tool struct {
 	// plain sentence, for a question to be held against.
 	Name, Answers string
 	// Of is the kind of Thing it can be asked about.
-	Of  string
-	Ask func(context.Context, Question) Answer
+	Of string
+	// Explains says it tells who or what made a change, and nothing where there
+	// was none, so it is asked why a story happened. The others tell a number,
+	// which is never why it moved.
+	Explains bool
+	Ask      func(context.Context, Question) Answer
 }
 
 // A Question is what a tool is asked: about whom, and up to which day. A zero To
