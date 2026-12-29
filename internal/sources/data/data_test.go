@@ -89,6 +89,11 @@ var recorded = map[string]string{
 	// the most in each, recorded on 21 December 2026 at 13:58 UTC and
 	// cut to the fields the reader reads.
 	ultrasoundGrouped: "ultrasound-grouped.json",
+	// The ETH held on exchanges on every day since Ethereum began,
+	// recorded on 28 December 2026 at 19:24 UTC, cut to the days to 17
+	// December, the newest of the other answers, to two decimals, and to
+	// the fields the reader reads, with the status of the last three days.
+	coinmetricsHeld: "coinmetrics-held.json",
 	// Recorded on 17 December 2026, at 16:34 UTC.
 	deriveNotional: "derive-notional.json",
 	deriveOIV2:     "derive-oi-v2.json",
@@ -135,6 +140,11 @@ var recorded = map[string]string{
 	// them, five that no longer trade, ETHBTC and ETHUSDC, and the
 	// fields the reader reads.
 	binanceTicker: "binance-ticker.json",
+	// Recorded on 28 December 2026, at 23:09 and 23:14 UTC: the 40 largest
+	// tokens on CoinGecko and the 60 largest on CoinMarketCap, both cut to
+	// the fields a person checks the order by.
+	geckoLargest: "gecko-largest.json",
+	capLargest:   "coinmarketcap-largest.json",
 }
 
 // answer is the file the recorded APIs answer address with: its recorded
@@ -196,6 +206,11 @@ func answer(address string) (string, bool) {
 		return "llama-protocol-dexs.json", true
 	case strings.HasPrefix(address, llamaPrices):
 		return "llama-prices.json", true
+	case strings.HasPrefix(address, closesOf):
+		// The market caps at the closes of 9 to 11 December 2026 of the
+		// tokens in gecko-largest.json, recorded on 28 December, given
+		// whatever tokens and days it asks for.
+		return "coinmetrics-closes.json", true
 	case pegAsked(address) && strings.Contains(address, "/candles?granularity=3600"):
 		// USDT's hours in dollars on Coinbase, given for every coin held
 		// at a dollar, see coinbaseUSDTFile.
@@ -963,6 +978,8 @@ func parsers() map[string]parser {
 			switch {
 			case k.chart():
 				out[s.Name+" "+name] = parser{address: address, parse: func(doc, _ []byte) (int, error) { p, err := k.parse(doc); return len(p), err }}
+			case s.ranks:
+				out[s.Name+" "+name] = parser{address: address, parse: func(doc, _ []byte) (int, error) { l, err := parseGeckoTokens(doc); return len(l), err }}
 			case k.pair != nil:
 				out[s.Name+" "+name] = parser{address: address, with: k.with("aave-v3"), parse: func(doc, with []byte) (int, error) { b, err := k.pair(doc, with); return len(b), err }}
 			default:

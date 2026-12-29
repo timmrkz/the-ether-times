@@ -32,7 +32,7 @@ func TestAFailedNightOpensItsIssueAndTheNextAddsToIt(t *testing.T) {
 	}
 	opened, again := gh.did[0], gh.did[1]
 	for _, want := range []string{
-		`open #1 "Nightly on a Mac failed on main" [tests priority/critical size/medium]`,
+		`open #1 "Nightly on a Mac failed on main" [tests priority/critical size/medium foundation]`,
 		"## Seen\n\n- 2026-11-22, [run](https://github.com/o/r/actions/runs/101), commit 0123456: failed [`unit`](https://j/1), [`outside`](https://j/2)\n",
 		"## Cause\n\nNot known yet.",
 	} {

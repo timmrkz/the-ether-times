@@ -990,6 +990,34 @@ func TestClickingWhatWasHeardBeforeAPause(t *testing.T) {
 	})
 }
 
+// A pass that still runs as the recording is stopped tells the window
+// nothing any more: the note opened next would show the words as its own.
+func TestAStoppedRecordingTellsNothingMore(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		v := &voices{}
+		f, mic, told := dictatingTo(t, v)
+		held, in := v.hold()
+		mic.say(tone(1.8))
+		<-in
+		var stopped Dictation
+		var err error
+		var stopping sync.WaitGroup
+		stopping.Go(func() { stopped, err = f.StopListening() })
+		synctest.Wait()
+		close(held)
+		stopping.Wait()
+		if err != nil || strings.Join(stopped.Said, "|") != "wort wort wort" {
+			t.Errorf("stopping gave %q, %v", stopped.Said, err)
+		}
+		select {
+		case d := <-told:
+			t.Errorf("after the stop the window was told %+v", d)
+		default:
+		}
+	})
+}
+
 // A new line typed at the end of what was said cuts the recording where
 // it was typed. What was said before it is the next piece, though the
 // speech model had not heard it yet, and what is said after it is heard

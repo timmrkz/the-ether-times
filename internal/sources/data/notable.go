@@ -842,7 +842,13 @@ func (f Finding) title(name string) string {
 func (f Finding) text(name string) string {
 	v, i, unit := f.Series.Values, f.At, f.Series.Unit
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s was %s on %s.", name, amount(v[i], unit), f.Day.Format("2 January 2006"))
+	was := amount(v[i], unit)
+	if f.Rule == RuleMilestone && unit == ETH && was == amount(f.Round, unit) {
+		// 14,986,444 ETH fell under 15 million, and three figures say
+		// it was 15 million.
+		was = amount(v[i], ETHWhole)
+	}
+	fmt.Fprintf(&b, "%s was %s on %s.", name, was, f.Day.Format("2 January 2006"))
 	if f.Rule == RuleMove || f.Rule == RuleWeek {
 		if c, ok := change(v, i, f.Days); ok {
 			fmt.Fprintf(&b, " %s: %s, %s.", beforeName(f.Days), amount(v[i-f.Days], unit), signed(c))

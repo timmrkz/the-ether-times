@@ -420,6 +420,9 @@ func leafOf(t *testing.T, team string, parent *x509.Certificate, parentKey *ecds
 	return leafMarked(t, team, parent, parentKey, true)
 }
 
+// leafEnds is when a certificate of leafOf ends.
+var leafEnds = time.Date(2036, 1, 1, 0, 0, 0, 0, time.UTC)
+
 // leafMarked is leafOf, with Apple's mark of a Developer ID Application
 // certificate or without it.
 func leafMarked(t *testing.T, team string, parent *x509.Certificate, parentKey *ecdsa.PrivateKey, marked bool) *x509.Certificate {
@@ -432,7 +435,7 @@ func leafMarked(t *testing.T, team string, parent *x509.Certificate, parentKey *
 		SerialNumber: big.NewInt(2),
 		Subject:      pkix.Name{CommonName: "Developer ID Application: an invented developer (" + team + ")", OrganizationalUnit: []string{team}},
 		NotBefore:    time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-		NotAfter:     time.Date(2036, 1, 1, 0, 0, 0, 0, time.UTC),
+		NotAfter:     leafEnds,
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning},
 	}
@@ -788,7 +791,7 @@ func TestApplesRealDeveloperIDIsTaken(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := devID{team: c.team, roots: roots, at: c.at}.byTeam(certs)
+			_, err := devID{team: c.team, roots: roots, at: c.at}.byTeam(certs)
 			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 				t.Errorf("it said %v, want %q", err, c.want)
 			}

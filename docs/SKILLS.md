@@ -23,7 +23,7 @@ or another project, is still the review's to catch.
 | `review` | how a pull request is reviewed by an agent that did none of the work, and how a review is answered | [The review skill in this project](WORKFLOW.md#the-review-skill-in-this-project) |
 | `ci` | how CI stays fast, trustworthy and cheap: which jobs a change starts, caches, scarce runners, nightly runs, measuring CI | [The ci skill in this project](#the-ci-skill-in-this-project) |
 | `pull-requests` | how a change travels from the first line to the merge: sizing, opening early, the description, watching it, ready, the go to merge | [The pull-requests skill in this project](#the-pull-requests-skill-in-this-project) |
-| `maintenance` | how a code base stays easy to change: evidence before work, root causes, problems that come back, issues and triage, keeping the architecture, big work a bit at each run, and how a product is made better in rounds, with prompts to start one | [The maintenance skill in this project](#the-maintenance-skill-in-this-project) |
+| `maintenance` | how a code base stays easy to change: evidence before work, root causes, problems that come back, issues and triage, keeping the architecture, big work a bit at each run, how a product is made better in rounds, with prompts to start one, and how it gets better by itself | [The maintenance skill in this project](#the-maintenance-skill-in-this-project) |
 | `interface` | how an interface nobody can see is changed: a harness that renders it, what to measure, proving a fix rather than claiming it, and what a hand feels | [The interface skill in this project](INTERFACE.md#the-interface-skill-in-this-project) |
 | `security` | how the product, its build and its repository stay safe: a threat model, untrusted input, paths, programs, secrets, signing and updates, the supply chain, CI, agents on a public repository, tests that try the attack, and the security line of a review | [The security skill in this project](#the-security-skill-in-this-project) |
 
@@ -72,10 +72,24 @@ or the doc of its part.
 | work that runs again, and the room of a run | Collect, which the user runs several times a day: `sources.Room`, handed to every reader, its length worked out by `rooms` in `internal/collect/collect.go`, with the exchanges' history and the links left over read within it, `venue.plan` in `internal/sources/data/fill.go` and `followLate` in `internal/collect/follow.go` |
 | a circuit breaker on every run | each source's cut-off, `sources.Request.Most`, worked out from its own usual count in `internal/collect/usual.go` once its health holds enough collections, on an exchange `sources.Request.Calls`, and the month's budget of each paid API |
 
+### A product that gets better by itself, here
+
+[LEARNING.md](LEARNING.md) is where the skill's `learning.md` meets this
+app.
+
+| The skill says | Here it is |
+| --- | --- |
+| the blocks, and which of them grow | [What grows today, and what stands still](LEARNING.md#what-grows-today-and-what-stands-still) |
+| the user's normal use | what they do with a story on Today, kept in the briefs and in `decisions.jsonl` |
+| a pick the product made and the user only left | `stories.AppsPicks`, the stories the app took into the brief by itself |
+| ways that compete, and the gate | `Trial.Better` in `internal/research/weights.go`, the one there is |
+| the gauge | a line of the app's log, or a number on Performance |
+| a laboratory in the product | [The Laboratory](LEARNING.md#the-laboratory) |
+
 ### Its rounds, and what they brought
 
 The angles in the skill's `prompts.md` are the user's own asks for this
-app, from 9 to 24 December 2026, put into general words and made stronger
+app, from 9 to 28 December 2026, put into general words and made stronger
 by what the rounds taught. A new one is added the same way: once a round
 has brought something, its prompt goes into `prompts.md` with the project
 taken out, and what it brought here goes into the second table.
@@ -110,6 +124,7 @@ What the angles brought here, so the next round knows what to expect:
 | From first principles | builds and updates | Build on this Mac, a second way beside GitHub's |
 | A fluke, or us | merge conflicts between pull requests | in 14 of 18 merges a row of a table that every pull request made longer had conflicted, so a line of the docs has a limit now |
 | Ambitious goals | on 24 December | five goals with a number for today. Too new to say what they bring |
+| Better by being used | the memory, research and drafts, from 26 December | that every block but a few stands still, a list of what fails, and a first memory of links being tried in the Laboratory. Nothing proven yet |
 | Close a loop | questions research could not answer | they drive searches now, with a budget and four cards that count what it brings. Too new to say how much |
 | Show me how it could look | about ten times, from the app's icon to the kinds of stories | looks the user could pick from by eye, and rules for a mockup: dark, one to a page, each one looking different |
 | The same everywhere | tables, narrow windows, live fields | Sources, Tags and Searches became one table |

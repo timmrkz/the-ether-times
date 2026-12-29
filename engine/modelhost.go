@@ -42,6 +42,7 @@ func (host *modelHost) idleFor(keep time.Duration, gone func()) (callOff func() 
 	if host.idle != nil {
 		return host.idle(keep, gone)
 	}
+	// No recover: gone reads nothing from outside, it stops a server the app started.
 	return time.AfterFunc(keep, gone).Stop
 }
 
@@ -319,6 +320,7 @@ func (e *Engine) load(ctx context.Context, m LocalModel, size int) (string, func
 	// and its span is on the context both end, so a load the app closes on
 	// is timed as stopped and never as one that failed.
 	loading, cancel := context.WithCancel(ctx)
+	// No recover: it calls the load off.
 	unwatch := context.AfterFunc(down, cancel)
 	loading, load := trace.Start(loading, "load the language model", trace.Word("model", filepath.Base(m.Model)), trace.Int("context", size))
 	up, err := host.launchFor(e, loading, m, size)
@@ -496,6 +498,7 @@ func (m *Machine) StopModels() {
 	var starts []chan struct{}
 	for s := range host.embeds {
 		if s.stop != nil {
+			// No recover: it stops a server the app started.
 			stopping.Go(s.stop)
 		} else {
 			// Its start sees it was stopped and stops its server.

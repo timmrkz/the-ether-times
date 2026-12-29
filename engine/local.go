@@ -355,6 +355,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 	// A server that ends once it is up, though nobody stopped it, says so
 	// in the log: the ask it failed says only that it did not answer.
 	var up, stopping atomic.Bool
+	// No recover: it waits for the server to end and says so in the log.
 	go func() {
 		exitErr = cmd.Wait()
 		if up.Load() && !stopping.Load() {

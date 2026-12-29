@@ -263,6 +263,75 @@ func TestHardenKeepsTheSignedBytesOfALibraryThatDidNotChange(t *testing.T) {
 	}
 }
 
+// servedRelease is the release dev as a server of the test's own answers
+// for it.
+type servedRelease struct {
+	t      *testing.T
+	enc    *zstd.Encoder
+	srv    *httptest.Server
+	served map[string][]byte
+}
+
+func newServedRelease(t *testing.T) *servedRelease {
+	t.Helper()
+	enc, err := zstd.NewWriter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &servedRelease{t: t, enc: enc, served: map[string][]byte{}}
+	r.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		data, ok := r.served[strings.TrimPrefix(req.URL.Path, "/dev/")]
+		if !ok {
+			http.NotFound(w, req)
+			return
+		}
+		_, _ = w.Write(data)
+	}))
+	t.Cleanup(r.srv.Close)
+	return r
+}
+
+// source reads the release the way the app does.
+func (r *servedRelease) source() *updates.Source {
+	return &updates.Source{Entries: r.srv.URL + "/dev/", Client: r.srv.Client()}
+}
+
+// part serves the piece of a file and is its part.
+func (r *servedRelease) part(name string, data []byte) updates.Part {
+	sum := sha256.Sum256(data)
+	packed := r.enc.EncodeAll(data, nil)
+	p := updates.Part{Name: name, Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:]), Packed: int64(len(packed))}
+	r.served[updates.PieceName(p.SHA256)] = packed
+	return p
+}
+
+// build serves a channel's entry and its parts, the way sign and
+// publish write them: the zip at the address deflates its files, and
+// the parts make the stored zip beside it, whose size and checksum
+// are in Stored.
+func (r *servedRelease) build(channel string, parts ...updates.Part) {
+	r.t.Helper()
+	signature := base64.StdEncoding.EncodeToString(make([]byte, 64))
+	p := updates.Parts{Parts: append([]updates.Part{{Bytes: []byte("PK")}}, parts...)}
+	for _, part := range p.Parts {
+		p.Size += int64(len(part.Bytes)) + part.Size
+	}
+	p.SHA256 = strings.Repeat("ab", 32)
+	zip := "app-" + channel + ".zip"
+	data, err := json.Marshal(p)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.served[updates.PartsName(zip)] = data
+	entry, err := json.Marshal(updates.Build{Channel: channel, Name: channel, Version: "0.3.0", Commit: "c7fb725",
+		URL: r.srv.URL + "/dev/" + zip, Size: p.Size / 2, SHA256: strings.Repeat("cd", 32), Signature: signature,
+		Stored: &updates.Stored{Size: p.Size, SHA256: p.SHA256, Signature: signature, Claim: signature, PackedSize: p.Size / 2}})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.served["channel-"+channel+".json"] = entry
+}
+
 // signed-before downloads main's copy of each library first, then the
 // channel's, at most keptPerFile and each file once, never the app's own
 // program, and leaves out a piece that is not the file its parts say. It
@@ -272,52 +341,8 @@ func TestHardenKeepsTheSignedBytesOfALibraryThatDidNotChange(t *testing.T) {
 //
 // On the real disk: signed-before writes the copies for harden to read.
 func TestSignedBeforeDownloadsTheLibrariesOfEachBuildOnce(t *testing.T) {
-	enc, err := zstd.NewWriter(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	served := map[string][]byte{}
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data, ok := served[strings.TrimPrefix(r.URL.Path, "/dev/")]
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		_, _ = w.Write(data)
-	}))
-	defer srv.Close()
-	part := func(name string, data []byte) updates.Part {
-		sum := sha256.Sum256(data)
-		packed := enc.EncodeAll(data, nil)
-		p := updates.Part{Name: name, Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:]), Packed: int64(len(packed))}
-		served[updates.PieceName(p.SHA256)] = packed
-		return p
-	}
-	signature := base64.StdEncoding.EncodeToString(make([]byte, 64))
-	// build serves a channel's entry and its parts, the way sign and
-	// publish write them: the zip at the address deflates its files, and
-	// the parts make the stored zip beside it, whose size and checksum
-	// are in Stored.
-	build := func(channel string, parts ...updates.Part) {
-		p := updates.Parts{Parts: append([]updates.Part{{Bytes: []byte("PK")}}, parts...)}
-		for _, part := range p.Parts {
-			p.Size += int64(len(part.Bytes)) + part.Size
-		}
-		p.SHA256 = strings.Repeat("ab", 32)
-		zip := "app-" + channel + ".zip"
-		data, err := json.Marshal(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		served[updates.PartsName(zip)] = data
-		entry, err := json.Marshal(updates.Build{Channel: channel, Name: channel, Version: "0.3.0", Commit: "c7fb725",
-			URL: srv.URL + "/dev/" + zip, Size: p.Size / 2, SHA256: strings.Repeat("cd", 32), Signature: signature,
-			Stored: &updates.Stored{Size: p.Size, SHA256: p.SHA256, Signature: signature, Claim: signature, PackedSize: p.Size / 2}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		served["channel-"+channel+".json"] = entry
-	}
+	rel := newServedRelease(t)
+	part, build := rel.part, rel.build
 	lib := appName + "/Contents/Frameworks/libonnxruntime.dylib"
 	other := appName + "/Contents/Frameworks/libsherpa-onnx-c-api.dylib"
 	llama := appName + "/Contents/MacOS/llama-server"
@@ -329,14 +354,13 @@ func TestSignedBeforeDownloadsTheLibrariesOfEachBuildOnce(t *testing.T) {
 		part(own, []byte("main's program")),
 		part(appName+"/Contents/Info.plist", []byte("<plist/>")))
 	bad := part(llama, []byte("what the parts say"))
-	served[updates.PieceName(bad.SHA256)] = enc.EncodeAll([]byte("another file"), nil)
+	rel.served[updates.PieceName(bad.SHA256)] = rel.enc.EncodeAll([]byte("another file"), nil)
 	build("pr-7", part(lib, []byte("the pull request's library")), same, bad)
 	build("pr-9", part(lib, []byte("a third library")))
 
 	out := t.TempDir()
 	var log bytes.Buffer
-	src := &updates.Source{Entries: srv.URL + "/dev/", Client: srv.Client()}
-	if err := signedBefore(t.Context(), src, []string{"main", "pr-7", "pr-8", "pr-9"}, out, &log); err != nil {
+	if err := signedBefore(t.Context(), rel.source(), []string{"main", "pr-7", "pr-8", "pr-9"}, out, &log); err != nil {
 		t.Fatal(err)
 	}
 	got := func(name string) []string {

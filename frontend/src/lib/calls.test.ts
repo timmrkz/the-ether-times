@@ -69,7 +69,7 @@ describe("what a call says in the log", () => {
       InstallSpeechModel: "0", InstallLanguageModel: "0", InstallEmbeddingModel: "0",
       RemoveSpeechModel: "0", RemoveLanguageModel: "0", RemoveHelper: "0", RemoveEmbeddingModel: "0",
       SetEditorSetting: "0", SaveKey: "0", RemoveKey: "0", FollowChannel: "0", SetUpdateMode: "0", OpenBuildChanges: "01",
-      OpenProfile: "0", OpenBriefLink: "0", ShowBrief: "0", Publish: "0",
+      OpenProfile: "0", OpenBriefLink: "0", CopySubject: "0", CopyEmail: "0", ShowBrief: "0", Publish: "0",
     };
     const given = ["SECRET0", "SECRET1", "SECRET2", "SECRET3"];
     const said = (m: Method) => given.map((_, i) => String(i)).filter((i) => {

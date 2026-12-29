@@ -6,7 +6,7 @@ import "./listing.css";
 import App from "./App.svelte";
 import ReportWindow from "./screens/ReportWindow.svelte";
 import { listen } from "./lib/said";
-import { escapeLetsGo } from "./lib/keys";
+import { caretLeaves, escapeLetsGo } from "./lib/keys";
 import { dropStays } from "./lib/drop";
 import { wear } from "./lib/theme";
 
@@ -14,6 +14,7 @@ import { wear } from "./lib/theme";
 wear();
 listen();
 window.addEventListener("keydown", escapeLetsGo);
+caretLeaves();
 window.addEventListener("dragover", dropStays);
 window.addEventListener("drop", dropStays);
 

@@ -40,6 +40,69 @@ var ErrNotCopied = errors.New("copy the email first, then paste it into a new po
 // may be dated and still be the brief's, for a clock that is behind.
 const Lead = 10 * time.Minute
 
+// ForClipboard gives the brief id for a copy from the preview, whatever
+// Settings publishes to: its subject, or with email its email too, and
+// its Markdown for a paste that takes only text. A copy that hands the
+// brief over is CopySubject or CopyEmail. Any other is the user's own, to
+// paste where they like, and moves nothing, see shown. So is one that
+// waited for a send, which the brief went out by meanwhile.
+func (p *Publisher) ForClipboard(id string, email bool) (post Post, md string, err error) {
+	hands, err := p.hands(id)
+	if err != nil {
+		return Post{}, "", err
+	}
+	if hands {
+		if email {
+			post, md, err = p.CopyEmail(id)
+		} else {
+			post, err = p.CopySubject(id)
+		}
+		if !errors.Is(err, ErrOut) {
+			return post, md, err
+		}
+	}
+	return p.shown(id)
+}
+
+// hands says a copy of the brief id hands it to the service: Substack is
+// switched on, and the brief is the newest and not out yet.
+func (p *Publisher) hands(id string) (bool, error) {
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return false, err
+	}
+	var on bool
+	p.Store.Read(func(d *store.Data) { on = d.On(store.PublishSubstack) })
+	if !on || b.Out() {
+		return false, nil
+	}
+	err = p.Store.Newest(id)
+	if errors.Is(err, store.ErrEarlier) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// shown gives the brief id as the preview shows it, and its Markdown for
+// a paste that takes only text: what went out, once it is out, and until
+// then the brief as it is, dated by Settings. It writes nothing and waits
+// for no send, so the brief is copied whatever Settings publishes to.
+func (p *Publisher) shown(id string) (Post, string, error) {
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return Post{}, "", err
+	}
+	post, md, err := PostOf(p.Store, &b)
+	if err != nil || !b.Out() || b.Sent == nil {
+		return post, md, err
+	}
+	post.Subject, post.HTML = b.Sent.Subject, b.Sent.HTML
+	if b.Sent.Markdown != "" {
+		md = b.Sent.Markdown
+	}
+	return post, md, nil
+}
+
 // CopySubject gives the brief id as it would go out now, for its subject
 // to be put on the clipboard. It writes nothing: the email copied is
 // what is kept, see CopyEmail.
