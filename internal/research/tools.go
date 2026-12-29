@@ -296,7 +296,7 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 	var picks []toolAsk
 	for i, t := range box.Tools {
 		for _, of := range about {
-			if of.Kind == t.Of && nearChance(near[i]) >= asksLeast {
+			if t.For(of) && nearChance(near[i]) >= asksLeast {
 				picks = append(picks, toolAsk{t, of, from, to, []float64{near[i], box.Learned.record(t.Name)}})
 			}
 		}
@@ -569,7 +569,7 @@ func (r Run) lookUpWhy(ctx context.Context, st *state) int {
 	}
 	for _, of := range about {
 		for _, t := range r.Tools.Tools {
-			if _, had := st.tools.gave[data.AskedAs(t.Name, of)]; t.Explains && t.Of == of.Kind && !had {
+			if _, had := st.tools.gave[data.AskedAs(t.Name, of)]; t.Explains && t.For(of) && !had {
 				picks = append(picks, toolAsk{tool: t, of: of})
 			}
 		}

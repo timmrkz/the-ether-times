@@ -174,3 +174,42 @@ func TestWhatAToolSaidIsHeldForAnHour(t *testing.T) {
 type through func(*http.Request) (*http.Response, error)
 
 func (f through) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A tool is asked only of what it may have something of, by the lists the names are
+// from. On 29 December 2026 research asked who had bought into Polymarket and
+// Tether, neither a fund, and what is secured on Ethereum and the rent it paid,
+// which growthepie counts of layer 2s alone: four of twelve lookups, each in the
+// place of one that could have answered.
+func TestAToolIsForWhatItMayHaveSomethingOf(t *testing.T) {
+	t.Parallel()
+	n, err := ReadNames([]byte(`{"chains":{
+		"ethereum":{"name":"Ethereum","deployment":"PROD","supported_metrics":["txcount","fees"]},
+		"arbitrum":{"name":"Arbitrum","deployment":"PROD","supported_metrics":["txcount","tvl","rent_paid"]},
+		"new":{"name":"New","deployment":"PROD"}}}`), []byte(`{"protocols":[
+		{"name":"Some Fund","category":"RWA","tvl":5000000},{"name":"Some Market","category":"Prediction Market","tvl":5000000},{"name":"Some Issuer","category":"Stablecoin Issuer"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := toolsOf(http.DefaultClient, n, func() time.Time { return time.Date(2026, 12, 29, 17, 0, 0, 0, time.UTC) })
+	for tool, want := range map[string]string{
+		"transactions of a chain":  "ethereum arbitrum new",
+		"value secured on a chain": "arbitrum new",
+		"rent a chain paid":        "arbitrum new",
+		"what filled the blocks":   "ethereum",
+		whoMovedTool:               "ethereum arbitrum new",
+		"who bought into a fund":   "some-fund",
+		"value locked in an app":   "some-fund some-market",
+		"what an app is":           "some-fund some-market some-issuer",
+	} {
+		i := slices.IndexFunc(all, func(x Tool) bool { return x.Name == tool })
+		var got []string
+		for _, of := range []Thing{{Chain, "ethereum", ""}, {Chain, "arbitrum", ""}, {Chain, "new", ""}, {App, "some-fund", ""}, {App, "some-market", ""}, {App, "some-issuer", ""}} {
+			if all[i].For(of) {
+				got = append(got, of.Key)
+			}
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s is for %q, want %q", tool, got, want)
+		}
+	}
+}

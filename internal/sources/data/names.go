@@ -42,8 +42,12 @@ type Names struct {
 	// written is how often the texts the app has write a word small and with a
 	// capital, see Written.
 	written func(word string) (small, capital int)
-	// locked is what is locked in each app, by its slug.
-	locked map[string]lockedIn
+	// locked is what is locked in each app, by its slug, funds the apps that are
+	// funds, see fundOf, and counted the numbers growthepie has of each chain, by
+	// its key.
+	locked  map[string]lockedIn
+	funds   map[string]bool
+	counted map[string][]string
 }
 
 // lockedIn is the dollars locked in an app on every chain now, a week and a
@@ -58,7 +62,7 @@ const appLeast = 1e6
 // ReadNames is the names of master, growthepie's list of the chains, and
 // protocols, DefiLlama's of every protocol. Either may be nil.
 func ReadNames(master, protocols []byte) (Names, error) {
-	n := Names{named: map[string]Thing{}, handles: map[string]Thing{}, sites: map[string]Thing{}, locked: map[string]lockedIn{}}
+	n := Names{named: map[string]Thing{}, handles: map[string]Thing{}, sites: map[string]Thing{}, locked: map[string]lockedIn{}, funds: map[string]bool{}, counted: map[string][]string{}}
 	// A name, an account or a site of two things is nobody's, but a chain's is
 	// the chain's: DefiLlama lists a protocol called Arbitrum too.
 	put := func(in map[string]Thing, key string, t Thing) {
@@ -76,6 +80,7 @@ func ReadNames(master, protocols []byte) (Names, error) {
 		return Names{}, err
 	}
 	for _, c := range chains {
+		n.counted[c.thing.Key] = c.counted
 		for _, name := range c.names {
 			put(n.named, name, c.thing)
 		}
@@ -87,7 +92,7 @@ func ReadNames(master, protocols []byte) (Names, error) {
 		return Names{}, err
 	}
 	for _, a := range apps {
-		n.locked[a.thing.Key] = a.locked
+		n.locked[a.thing.Key], n.funds[a.thing.Key] = a.locked, a.fund
 		for _, name := range a.names {
 			put(n.named, name, a.thing)
 		}
@@ -113,6 +118,8 @@ type listedThing struct {
 	names        []string
 	handle, site string
 	locked       lockedIn
+	fund         bool
+	counted      []string
 }
 
 func chainThings(doc []byte) ([]listedThing, error) {
@@ -121,11 +128,12 @@ func chainThings(doc []byte) ([]listedThing, error) {
 	}
 	var v struct {
 		Chains map[string]struct {
-			Name       string `json:"name"`
-			Short      string `json:"name_short"`
-			Deployment string `json:"deployment"`
-			Twitter    string `json:"twitter"`
-			Site       string `json:"website"`
+			Name       string   `json:"name"`
+			Short      string   `json:"name_short"`
+			Deployment string   `json:"deployment"`
+			Twitter    string   `json:"twitter"`
+			Site       string   `json:"website"`
+			Counted    []string `json:"supported_metrics"`
 		} `json:"chains"`
 	}
 	if err := decode(doc, &v); err != nil {
@@ -143,7 +151,7 @@ func chainThings(doc []byte) ([]listedThing, error) {
 			short = name
 		}
 		t := Thing{Chain, key, cmp.Or(short, name)}
-		l := listedThing{thing: t, names: []string{t.Name}}
+		l := listedThing{thing: t, names: []string{t.Name}, counted: c.Counted}
 		if name != t.Name && name != "" {
 			l.names = append(l.names, name)
 		}
@@ -209,7 +217,7 @@ func appThings(doc []byte) ([]listedThing, error) {
 			}
 			of[p.Parent] = sum
 		}
-		l := listedThing{thing: Thing{App, slugOf(p.Name), clip(p.Name)}, locked: in}
+		l := listedThing{thing: Thing{App, slugOf(p.Name), clip(p.Name)}, locked: in, fund: p.Category == fundCategory}
 		l.names = []string{l.thing.Name}
 		// A part's site is mostly its project's, which has it below.
 		if p.Parent == "" {
@@ -226,7 +234,7 @@ func appThings(doc []byte) ([]listedThing, error) {
 		name := clip(p.Name)
 		// A part of the project's own name or slug is told by the project.
 		out = slices.DeleteFunc(out, func(l listedThing) bool { return l.thing.Name == name || l.thing.Key == key })
-		out = append(out, listedThing{Thing{App, key, name}, []string{name}, accountOf(p.Twitter), siteOf(p.Site), in})
+		out = append(out, listedThing{thing: Thing{App, key, name}, names: []string{name}, handle: accountOf(p.Twitter), site: siteOf(p.Site), locked: in})
 	}
 	// Two of one name have one slug too, so neither can be told from the other.
 	bySlug := map[string]int{}
@@ -279,6 +287,13 @@ func hostOf(address string) string {
 // December 2026 that was so of base and foundation, and not of circle, 10 times
 // to 90, most of them in links.
 const commonShare = 5
+
+// counts says growthepie has that number of a chain. It answers 403 for one it has
+// not, such as what is secured on Ethereum itself. Where its list does not say, it
+// may.
+func (n Names) counts(chain, number string) bool {
+	return len(n.counted[chain]) == 0 || slices.Contains(n.counted[chain], number)
+}
 
 // Written is n with how the texts the app collected write a word, which says
 // which names are everyday words, so no list of words is kept that would miss

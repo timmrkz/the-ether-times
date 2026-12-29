@@ -97,6 +97,10 @@ Design 1, with the learning of 2.
   headline, by code, `data.Names`. The names are those of growthepie and DefiLlama. A
   name that is an everyday word, like Base or Blast, counts only with something
   beside it that says it is meant. How everyday a word is, the archive knows.
+- **A tool says what it may have something of**, `Tool.Has`, by the same two lists: the
+  numbers growthepie counts of a chain, and which apps are funds. In the first use
+  four of twelve lookups could not have said anything, like who bought into
+  Polymarket, each in the place of a tool that could.
 - **"Not read" is never "nothing there".** A node that refuses teaches nothing.
 - **Which tool is a choice**, `store.ChoiceAsks`, kept and learned from like every
   other, see [one memory that learns](2026-12-29-one-memory-that-learns.md). Its hints are
