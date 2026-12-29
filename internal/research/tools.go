@@ -449,7 +449,7 @@ const toolsMost = 4
 // again.
 func (r Run) lookUpWhy(ctx context.Context, st *state) int {
 	q := st.reason()
-	if r.Tools == nil || q == nil || q.State == store.QuestionAnswered || st.settled(q.Answer) || ctx.Err() != nil {
+	if r.Tools == nil || r.Embed == nil || q == nil || q.State == store.QuestionAnswered || st.settled(q.Answer) || ctx.Err() != nil {
 		return 0
 	}
 	var picks []toolAsk

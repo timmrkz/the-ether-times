@@ -148,6 +148,19 @@ func TestAToolIsAskedOnlyWhatItMayKnow(t *testing.T) {
 	}
 }
 
+// Without the embedding model nobody is asked, and research goes on.
+func TestWithoutTheEmbeddingModelNoToolIsAsked(t *testing.T) {
+	t.Parallel()
+	box, _, asked := lookups(t, said(metricVolume, metricPage))
+	box.Tools[2].Explains = true
+	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Arbitrum pays more fees than ever"}, nil, nil, nil)
+	st.askReason()
+	run := Run{Tools: box}
+	if told := run.askTools(t.Context(), st, "How much volume did it have?", 4); len(told)+run.lookUpWhy(t.Context(), st) > 0 || len(asked()) > 0 {
+		t.Error("a tool was asked")
+	}
+}
+
 // A fault in a tool ends neither the app nor the research: it was not read.
 func TestAFaultInAToolIsNoAnswer(t *testing.T) {
 	t.Parallel()
