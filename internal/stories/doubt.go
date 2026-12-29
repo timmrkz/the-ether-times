@@ -31,8 +31,8 @@ type Pair struct {
 // Key names the pair.
 func (p Pair) Key() [2]string { return [2]string{p.A.ID, p.B.ID} }
 
-// Same settles pairs of brief: whether both tell one event, by Pair.Key. A pair
-// it leaves out stays with the rules of ties.
+// Same settles pairs of brief: whether both tell one event, by Pair.Key. The rules
+// of ties are for a pair it leaves out, and for all where nothing settles them.
 type Same func(ctx context.Context, brief string, pairs []Pair) (map[[2]string]bool, error)
 
 // PairHints names what is known of two posts in doubt, in the order of
@@ -49,7 +49,7 @@ func doubted(items []store.Item, meant func(i, j int) float32, asked func(i, j i
 		return nil
 	}
 	tells := happenings(items)
-	_, keyed := ties(items, tells, nil)
+	keyed := keyTies(items)
 	vecs := weighed(items)
 	heads := make([]map[string]float64, len(items))
 	numbers := make([]map[string]bool, len(items))
@@ -58,11 +58,11 @@ func doubted(items []store.Item, meant func(i, j int) float32, asked func(i, j i
 	for i := range items {
 		for j := i + 1; j < len(items); j++ {
 			a, b := items[i], items[j]
-			if a.Code || b.Code || a.Kind == "finding" || b.Kind == "finding" || keyed[i][j] || tells[i].apartFrom(tells[j]) {
+			if a.Code || b.Code || a.Kind == "finding" || b.Kind == "finding" || keyed[i][j] || !asked(i, j) {
 				continue
 			}
 			near := meant(i, j)
-			if near < meaningTie || near >= surelySame || !asked(i, j) {
+			if near < meaningTie || near >= surelySame || tells[i].apartFrom(tells[j]) {
 				continue
 			}
 			for _, k := range []int{i, j} {

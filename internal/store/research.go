@@ -354,12 +354,14 @@ type Fact struct {
 // Known is a fact of an earlier story, as its page says it. Day is when the page
 // was published, or else the day of the brief that told the story.
 type Known struct {
-	Brief string    `json:"brief"`
-	Story string    `json:"story"`
-	Fact  int       `json:"fact"`
-	Quote string    `json:"quote"`
-	Page  string    `json:"page"`
-	Day   time.Time `json:"day,omitzero"`
+	Brief string `json:"brief"`
+	Story string `json:"story"`
+	Fact  int    `json:"fact"`
+	Quote string `json:"quote"`
+	// Before is the sentence before it on the page, as Fact.Before.
+	Before string    `json:"before,omitempty"`
+	Page   string    `json:"page"`
+	Day    time.Time `json:"day,omitzero"`
 }
 
 // ID names the fact among all stories, in a Choice.

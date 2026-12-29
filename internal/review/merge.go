@@ -174,7 +174,7 @@ func merge(b *store.Brief, keep, gone string) error {
 		if slices.Contains(k.Items, id) {
 			continue
 		}
-		k.Items = append(k.Items, id)
+		k.Items, k.Came = append(k.Items, id), append(k.Came, id)
 		if !slices.Contains(told, id) {
 			k.Beside = append(k.Beside, id)
 		}
@@ -279,7 +279,7 @@ func unmerge(b *store.Brief, keep string, m mergeMark) error {
 		return err
 	}
 	given := func(id string) bool { return slices.Contains(m.Items, id) }
-	k.Items, k.Beside = slices.DeleteFunc(k.Items, given), slices.DeleteFunc(k.Beside, given)
+	k.Items, k.Beside, k.Came = slices.DeleteFunc(k.Items, given), slices.DeleteFunc(k.Beside, given), slices.DeleteFunc(k.Came, given)
 	k.State, k.Done, k.Began, k.Landed, k.Note, k.Apart, k.Merged, k.Score, k.Judged = m.State, m.Done || m.State == store.StateAccept, m.Began, m.Landed, m.Note, slices.Clone(m.Apart), slices.Clone(m.Merged), m.Score, m.Judged
 	k.Again, k.Reach, k.NoEvent, k.Parted = m.Again, m.Reach, m.NoEvent, slices.Clone(m.Parted)
 	g := *m.Story

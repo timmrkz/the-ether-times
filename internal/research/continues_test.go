@@ -120,3 +120,18 @@ func TestTheClosestEarlierStoriesAreKept(t *testing.T) {
 		t.Errorf("%+v, %v, want the one that shares the name marked", near, err)
 	}
 }
+
+func TestWhomAPageNames(t *testing.T) {
+	t.Parallel()
+	for page, want := range map[string]bool{"Acme lost its keys in March.": true, "Zeta outbid the attacker.": false, "The attacker was outbid.": false, "": false} {
+		if got := NamesAll(page, "Holders of Acme vote again", "The vote ends on Friday."); got != want {
+			t.Errorf("%q names whom the story is about: %v, want %v", page, got, want)
+		}
+	}
+	if !NamesAll("The token of Acme fell.", "Acme's token doubles", "") || NamesAll("The token of Zeta fell.", "Acme's token doubles", "") {
+		t.Error("the name a headline opens with is not looked for")
+	}
+	if NamesAll("Fees fall again.", "fees fall again", "") {
+		t.Error("a story that names nobody has a page that names them")
+	}
+}
