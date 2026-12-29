@@ -155,9 +155,12 @@ func shared(a, b []string) bool {
 	})
 }
 
-// explaining is a with the change its sentences explain, of the chain or the app of.
-func (a Answer) explaining(of Thing, c Change) Answer {
-	c.Of = []string{of.Name, of.Key}
+// explaining is a with the change its sentences explain. Only where they name who
+// made it is it said whose number that is, of, so no other is surely the reason.
+func (a Answer) explaining(of Thing, c Change, named bool) Answer {
+	if named {
+		c.Of = []string{of.Name, of.Key}
+	}
 	for i := range a.Says {
 		a.Says[i].Change = c
 	}

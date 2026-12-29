@@ -498,7 +498,8 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 				// Of a post it is what decides, and of a wrong reason it was sure.
 				m.odds = ""
 			}
-			if c.other {
+			if c.other || c.place != "" && c.why {
+				// Of a number the values say it, whatever the model does.
 				m.tied = func(string) string { return `{"fact":0,"cause":"","says":"","short":""}` }
 			}
 			run := Run{Model: m.ask, Embed: points, Tools: box, Now: func() time.Time { return day }, Read: pages{own: {Text: it.Text}}.read,

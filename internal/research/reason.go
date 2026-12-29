@@ -105,15 +105,15 @@ func (r Run) findReason(ctx context.Context, st *state, c *Counts) error {
 	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(had) > 0 && !st.unchecked() {
 		return nil
 	}
-	// What a tool worked out stands for as long as the news is the same: only the
-	// run that asked the tool knows which change it explains, and the check doubts
-	// it, so the next run that found any fact lost the reason.
-	worked := slices.DeleteFunc(st.stillHeld(had), func(b store.Bridge) bool {
-		return !st.again || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == b.Fact && st.byTool(f) == 1 })
-	})
-	why, err := r.tie(ctx, st, worked, c)
-	if err == nil && len(why) == 0 && len(worked) > 0 {
-		why, c.ReasonLost = worked, ""
+	worked := st.workedOut(had)
+	why := worked[:min(len(worked), 1)]
+	var err error
+	// Only a page's reason beside it is worth asking about.
+	if reasons := st.reasonsKept(); len(worked) < len(reasons) || len(reasons) == 0 {
+		why, err = r.tie(ctx, st, worked, c)
+		if (err == nil || errors.Is(err, ErrNoFit)) && len(why) == 0 && len(worked) > 0 {
+			why, err, c.ReasonLost = worked[:1], nil, ""
+		}
 	}
 	switch {
 	case errors.Is(err, ErrNoFit):
@@ -206,7 +206,7 @@ func answerReason(res *store.Research) {
 // tie gives why the news happened, one or none. Only a page's own words are a
 // reason, see store.JoinsReason, so a story none was found for asks nothing.
 // Where the pages gave one and none is held, c says what became of it.
-// worked is one held before that a tool of the app worked out, see findReason.
+// worked are those a tool of the app worked out, see workedOut.
 func (r Run) tie(ctx context.Context, st *state, worked []store.Bridge, c *Counts) ([]store.Bridge, error) {
 	reasons := st.reasonsKept()
 	if len(reasons) == 0 {
@@ -240,23 +240,11 @@ func (r Run) tie(ctx context.Context, st *state, worked []store.Bridge, c *Count
 		return worked[j : j+1], nil
 	}
 	if change, ok := st.tools.why[reasons[i].ID]; ok {
-		// The app worked this one out itself, and Write is handed these words and
-		// none of the model's. So all there is to ask is whether the change it
-		// explains is the news. The model says so, and code where it can tell. The
-		// check is no help there: it doubted that who bought a fund made its fees
-		// rise, which no source says in words, and was sure that they made them
-		// fall, that a month's buyer made one week's, and that one buyer made 40 %
-		// more holders.
-		news := data.ChangeOf(st.finding)
-		if st.core == "" {
-			news = data.ChangeOf(store.Item{Title: st.headline})
-		}
-		if lost := change.Other(news); lost != "" {
+		// The check was sure that who bought a fund made its fees fall, that a
+		// month's buyer made one week's, and that one buyer made 40 % more holders.
+		if lost := change.Other(st.change()); lost != "" {
 			c.ReasonLost = lost
 			return nil, nil
-		}
-		if st.day.IsZero() && change.Is(news) {
-			return []store.Bridge{{Words: reasons[i].Words(), Page: reasons[i].Page, Reason: true, Fact: reasons[i].ID}}, nil
 		}
 	}
 	tries := []string{got.Says, got.Short}
@@ -297,6 +285,39 @@ func (r Run) tie(ctx context.Context, st *state, worked []store.Bridge, c *Count
 		return nil, nil
 	}
 	return []store.Bridge{{Words: says[held], Page: reasons[i].Page, Reason: true, Fact: reasons[i].ID}}, nil
+}
+
+// workedOut are the reasons a tool of the app worked out that need nobody to say
+// so, had the ones held before. Write is handed these words and none of the
+// model's, so all there is to ask is whether the change they explain is the news,
+// and where the values of both are one, it is, see data.Change. The model said no
+// to one in three tries, and the check doubted what it said: no source has in words
+// that who bought a fund made its fees rise.
+//
+// One held before stands for as long as the news is the same. Only the run that
+// asked the tool knows its change, so the next run that found any fact lost it.
+func (st *state) workedOut(had []store.Bridge) []store.Bridge {
+	var out []store.Bridge
+	held, news := st.stillHeld(had), st.change()
+	for _, f := range st.reasonsKept() {
+		if st.byTool(f) == 0 {
+			continue
+		}
+		if st.day.IsZero() && st.tools.why[f.ID].Is(news) {
+			out = append(out, store.Bridge{Words: f.Words(), Page: f.Page, Reason: true, Fact: f.ID})
+		} else if i := slices.IndexFunc(held, func(b store.Bridge) bool { return b.Fact == f.ID }); i >= 0 && st.again {
+			out = append(out, held[i])
+		}
+	}
+	return out
+}
+
+// change is the move of a number the news is of, as far as it is known.
+func (st *state) change() data.Change {
+	if st.core == "" {
+		return data.ChangeOf(store.Item{Title: st.headline})
+	}
+	return data.ChangeOf(st.finding)
 }
 
 // reasonsKept are the facts of the file whose pages give them as why the

@@ -157,7 +157,7 @@ func whoMoved(ctx context.Context, client *http.Client, q Question, now time.Tim
 	if how == sendersFewRead {
 		return notRead(errNoBlock)
 	}
-	return says.answer(how, m.at).explaining(q.About, m.transactions())
+	return says.answer(how, m.at).explaining(q.About, m.transactions(), says.who != "")
 }
 
 // answer is what the blocks say, a sentence each, of the change up to at.
@@ -175,7 +175,7 @@ func movedWith(ctx context.Context, client *http.Client, q Question, now time.Ti
 	if len(pages) == 0 && len(read.byDay) == 0 {
 		return notRead(errNoDays)
 	}
-	return pagesSaid(pages, growthepie.Name, m.at).explaining(q.About, m.transactions())
+	return pagesSaid(pages, growthepie.Name, m.at).explaining(q.About, m.transactions(), false)
 }
 
 func filledBlocks(ctx context.Context, client *http.Client, q Question, now time.Time) Answer {
@@ -191,7 +191,7 @@ func filledBlocks(ctx context.Context, client *http.Client, q Question, now time
 	if !ok {
 		return Answer{Outcome: Nothing}
 	}
-	return pagesSaid([]store.Linked{page}, "ultrasound.money", at).explaining(q.About, Change{Way: 1, Days: 1})
+	return pagesSaid([]store.Linked{page}, "ultrasound.money", at).explaining(q.About, Change{Way: 1, Days: 1}, false)
 }
 
 func whoBought(ctx context.Context, client *http.Client, q Question, now time.Time) Answer {
@@ -202,7 +202,7 @@ func whoBought(ctx context.Context, client *http.Client, q Question, now time.Ti
 	for i := range a.Says {
 		a.Says[i].Ties = a.Says[i].Text == says.size
 	}
-	return a.explaining(q.About, Change{Counts: []string{CountsFees, CountsSize}, Way: says.way, Days: fundDays})
+	return a.explaining(q.About, Change{Counts: []string{CountsFees, CountsSize}, Way: says.way, Days: fundDays}, true)
 }
 
 // pagesSaid is what pages say, a paragraph each.

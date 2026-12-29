@@ -163,8 +163,8 @@ own.
 A question asks eleven tools on average, side by side. It costs a second or
 two, and who bought into a fund 3 to 23 s, from a cloud session. That one reads about 100 MB, 20 of them over the
 line, which is why it is held for an hour. The longest a run can wait for all tools
-is 60 s. A reason found in what a tool says costs the language model one ask, and the
-check of a reason where code cannot say that it is the very change. None of it was timed on the user's Mac.
+is 60 s. A reason found in what a tool says costs the language model nothing where values
+say that it is the news, and else the one ask and the check of any reason. None of it was timed on the user's Mac.
 
 Until 30 December 2026 it was read as a page, and the model picked the line that says
 why. A story reads a page once. Research on Invesco USTB lost the reason in one run,
@@ -202,13 +202,15 @@ the fees of one week.
 
 What a tool says is worked out by the app, and Write is handed the tool's own sentence,
 never the model's. So only one thing is left to ask, whether that change is the news.
-The model says so, and so does code, by values and not by reading headlines.
-`data.ChangeOf` gives what a finding is of, whose number, what it counts, which way it
-went and over how many days, and each sentence of a tool that explains a change carries
-the same, `Sentence.Change`. A reason is told where all four are one, `Change.Is`.
+Values say it, not the model and not a headline read twice. `data.ChangeOf` gives what a
+finding is of: whose number, what it counts, which way it went and over how many days.
+Each sentence of a tool that names who made a change carries the same,
+`Sentence.Change`. Where all four are one, `Change.Is`, it is the reason, `workedOut`.
+The model is asked only where a page gives another reason beside it. Asked whether the
+buyer was why Invesco USTB climbed, it said yes in five tries and no in one.
 
-It is refused at once, with its name in the log, where it surely is another change,
-`Change.Other`:
+One the model picked is refused, with its name in the log, where it surely is another
+change, `Change.Other`:
 
 - `other_way`: the number fell and the tool tells of a rise.
 - `other_days`: who bought in a month does not explain one week.
@@ -221,7 +223,8 @@ others grow, a move that one day made, and a number of which one of the four is 
 known. A post is held to one gate less than before, since the model no longer picks the
 line of the tool that tells why. The first one is taken, who made the most of it.
 
-A reason held stands in later runs for as long as the news is the same. Only the run
+Which apps moved with a chain names nobody who made the change, so it is asked about
+like any reason. A reason held stands in later runs for as long as the news is the same. Only the run
 that asked the tool knows its change, so the next one that found any fact held it to the
 check again and lost it.
 
