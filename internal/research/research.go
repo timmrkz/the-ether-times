@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"ethertimes/engine/trace"
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -377,6 +378,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	cut := func(c Counts, err error) (store.Research, Counts, error) {
 		r.ended(&whole, c)
 		answerReason(&whole)
+		takeApart(&whole)
 		return whole, c, err
 	}
 	explore, zero := false, 0
@@ -593,7 +595,18 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)
 	c.Answer = st.soughtAnswer()
 	c.Compared, c.CompareFailed = st.compared, st.compareFailed
+	takeApart(&res)
 	return res, c, nil
+}
+
+// takeApart puts beside every question its parts, all of them again, since the
+// words of some change from run to run. It asks no model and takes about a
+// millisecond a question.
+func takeApart(res *store.Research) {
+	for i := range res.Questions {
+		p := grammar.Apart(res.Questions[i].Text)
+		res.Questions[i].Parts = &p
+	}
 }
 
 // compare is state.compare, counted. A failure costs the run nothing but the

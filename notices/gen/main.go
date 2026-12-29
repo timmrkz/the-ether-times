@@ -96,7 +96,7 @@ func main() {
 // run writes notices/. It makes everything first and writes it at the
 // end, so a step that fails leaves notices/ as it was.
 func run() error {
-	steps := []func() error{goToolchain, speech, llama, downloads}
+	steps := []func() error{goToolchain, treebanks, speech, llama, downloads}
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return err
@@ -386,6 +386,39 @@ func llama() error {
 		if err := add(notice{Name: p.name, Version: p.version, Licence: p.licence, URL: p.url,
 			Part: partLlama, Note: "Built into llama-server."},
 			map[string][]byte{slug("llama-"+p.name) + ".txt": body}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// treebanks are the texts the weights of internal/grammar learned from. None of
+// them is in the app, but the weights made from them are, and the treebank asks
+// that what is made from it is given on under its own licence.
+func treebanks() error {
+	bySA, err := fetch(spdx + "CC-BY-SA-4.0.txt")
+	if err != nil {
+		return err
+	}
+	apache, err := fetch(spdx + "Apache-2.0.txt")
+	if err != nil {
+		return err
+	}
+	for _, w := range []struct{ name, version, licence, url, note string }{
+		{"Universal Dependencies English EWT", "2026-12-29", "CC-BY-SA-4.0", "https://github.com/UniversalDependencies/UD_English-EWT",
+			"The weights that take a question apart, internal/grammar/model.bin, are made from it, and are themselves under CC BY-SA 4.0. By Natalia Silveira, Timothy Dozat, Christopher Manning and others."},
+		{"SQuAD", "1.1", "CC-BY-SA-4.0", "https://rajpurkar.github.io/SQuAD-explorer/",
+			"The weights that take a question apart learned from 3,000 of its questions. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang."},
+		{"financial-qa-10K", "2026-12-29", "Apache-2.0", "https://huggingface.co/datasets/virattt/financial-qa-10K",
+			"The weights that take a question apart learned from 4,000 of its questions. By virattt on Hugging Face."},
+		{"Stanza", "1.15.1", "Apache-2.0", "https://github.com/stanfordnlp/stanza",
+			"It took apart the questions the weights in internal/grammar learned from. No part of it is in the app. By the Stanford NLP Group."},
+	} {
+		texts := map[string][]byte{"cc-by-sa-4.0.txt": bySA}
+		if w.licence == "Apache-2.0" {
+			texts = map[string][]byte{"apache-2.0.txt": apache}
+		}
+		if err := add(notice{Name: w.name, Version: w.version, Licence: w.licence, URL: w.url, Part: partApp, Note: w.note}, texts); err != nil {
 			return err
 		}
 	}

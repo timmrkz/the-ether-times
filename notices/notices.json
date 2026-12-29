@@ -1,5 +1,16 @@
 [
   {
+    "name": "financial-qa-10K",
+    "version": "2026-12-29",
+    "licence": "Apache-2.0",
+    "url": "https://huggingface.co/datasets/virattt/financial-qa-10K",
+    "part": "The app",
+    "note": "The weights that take a question apart learned from 4,000 of its questions. By virattt on Hugging Face.",
+    "texts": [
+      "apache-2.0.txt"
+    ]
+  },
+  {
     "name": "Go",
     "version": "1.27",
     "licence": "BSD-3-Clause",
@@ -8,6 +19,39 @@
     "note": "The Go runtime and standard library are compiled into the app.",
     "texts": [
       "go.txt"
+    ]
+  },
+  {
+    "name": "SQuAD",
+    "version": "1.1",
+    "licence": "CC-BY-SA-4.0",
+    "url": "https://rajpurkar.github.io/SQuAD-explorer/",
+    "part": "The app",
+    "note": "The weights that take a question apart learned from 3,000 of its questions. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang.",
+    "texts": [
+      "cc-by-sa-4.0.txt"
+    ]
+  },
+  {
+    "name": "Stanza",
+    "version": "1.15.1",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/stanfordnlp/stanza",
+    "part": "The app",
+    "note": "It took apart the questions the weights in internal/grammar learned from. No part of it is in the app. By the Stanford NLP Group.",
+    "texts": [
+      "apache-2.0.txt"
+    ]
+  },
+  {
+    "name": "Universal Dependencies English EWT",
+    "version": "2026-12-29",
+    "licence": "CC-BY-SA-4.0",
+    "url": "https://github.com/UniversalDependencies/UD_English-EWT",
+    "part": "The app",
+    "note": "The weights that take a question apart, internal/grammar/model.bin, are made from it, and are themselves under CC BY-SA 4.0. By Natalia Silveira, Timothy Dozat, Christopher Manning and others.",
+    "texts": [
+      "cc-by-sa-4.0.txt"
     ]
   },
   {
