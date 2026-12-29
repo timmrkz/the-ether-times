@@ -373,6 +373,48 @@ try {
   expect(corner.y + corner.height <= blurb.y + 1, `the email's copy button ends at ${corner.y + corner.height}, over the first blurb at ${blurb.y}`);
   expect(!(await page.locator(".pane .status").textContent()).includes("Email copied"), "a copy with Substack off handed the brief over");
 
+  say("Only the button of what the pointer is on shows, and at once: from the email over its button to the subject, right after a copy too, from the subject typed into down and up again, and none over the list or while another app is in front, as Tim found on 29 December 2026");
+  const only = async (want, when) => {
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const shown = await page.evaluate(() => [".subject", ".mail"].filter((s) => getComputedStyle(document.querySelector(`.pane ${s} .copy`)).opacity !== "0").join(" and "));
+    expect(shown === want, `${when}, the copy button shows on "${shown}", not on "${want}"`);
+  };
+  const onEmail = () => page.locator(".pane .mail").hover({ position: { x: 40, y: 60 } });
+  const onSubject = () => page.locator(".pane .subject").hover({ position: { x: 120, y: 10 } });
+  const onButton = () => page.locator(".pane .mail .copy").hover();
+  for (const press of [false, true]) {
+    await onEmail();
+    await only(".mail", "on the email");
+    await onButton();
+    await only(".mail", "on the email's button");
+    if (press) {
+      await page.locator(".pane .mail .copy").click();
+      await settled();
+    }
+    await onSubject();
+    await only(".subject", press ? "on the subject after a copy of the email" : "on the subject, come from the email's button");
+  }
+  await page.locator(".pane .subject input").click();
+  await onEmail();
+  await only(".mail", "on the email, the subject typed into");
+  await onButton();
+  await onSubject();
+  await only(".subject", "on the subject again, typed into");
+  await onEmail();
+  const front = (is) =>
+    page.evaluate((is) => {
+      if (is) delete document.hasFocus;
+      else document.hasFocus = () => false;
+      window.dispatchEvent(new Event(is ? "focus" : "blur"));
+    }, is);
+  await front(false);
+  await only("", "with another app in front");
+  await front(true);
+  await only(".mail", "with the app in front again, the pointer where it was");
+  await page.mouse.move(500, 600);
+  await only("", "on the list");
+  await page.evaluate(() => document.activeElement?.blur());
+
   say("After a click in the email beside its words, Today's keys work at once: P closes the preview and P opens it again, issue 229");
   const foot = await page.locator(".pane iframe.email").boundingBox();
   await page.mouse.click(foot.x + 4, foot.y + foot.height - 4);

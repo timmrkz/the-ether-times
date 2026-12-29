@@ -243,6 +243,14 @@ click that moves the thing out from under a still pointer is a leave
 too, which a browser need not tell: New story and Cmd+N put the slot away, since the
 row it adds takes its place.
 
+WebKit tells a frame nothing when the pointer goes from it onto something
+of the app that lies over it. The email's copy button lies over the
+email's frame, so the frame never said the pointer had left, and the
+button stayed on over the subject and the list. Where the pointer is, is
+read from the one thing under it, `pointerover` on the window, which names
+the frame too in both engines, never put together from what each part says
+of its own enter and leave.
+
 On macOS 27.3 a split button showed no icon: it stood a frame into its
 roll, clipped at the foot of its half. The page's own numbers were right
 in every engine a session can run, WebKit 27.2 included. The best
