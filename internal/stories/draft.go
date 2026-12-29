@@ -110,8 +110,8 @@ var headlineRule = fmt.Sprintf("three to %d words that say who did what, in word
 // told what happened, what it is, then why it matters, every draft of a
 // round told the same facts in that order and a third of them ended on
 // a sentence of what the news affects that no item said, report of 17
-// December 2026, issue 203. So past the news, which each draft opens on,
-// it tells a fact about it no other has, while there are
+// December 2026, issue 203. So each draft
+// tells a fact about the story no other has, while there are
 // enough, and ends on one, see newsFormat. Told to explain
 // every term, the drafts explained USDT, stablecoins and governance and
 // left the story's hard idea unsaid, and 12 of Sky's 13 drafts of 17
@@ -124,12 +124,12 @@ func draftFormat(words int) string {
 	least, most := Band(words)
 	return fmt.Sprintf("You write the drafts of one story of today's brief, each a headline and a blurb.\n"+
 		newsFormat+
-		"Past the news two drafts never share a sentence or a run of more than three words, but for names. "+
+		"Two drafts never share a sentence or a run of more than three words, but for names. "+
 		"With too few, a draft tells one of another's in its own words, never one made up.\n\n"+
 		"The reader is curious and sharp but does not follow Ethereum every day, so explain the world in plain words.\n\n"+
 		"headline: "+headlineRule+"\n"+
 		"blurb: %d words, never fewer than %d and never more than %d, in about %s. "+
-		"It opens on the news, then answers its angle, and stands alone. Where the items say nothing an angle asks for, tell what they do say, never a guess.\n"+
+		"It opens as said above, answers its angle, and stands alone. Where the items say nothing an angle asks for, tell what they do say, never a guess.\n"+
 		"Explain the one idea the story turns on that the reader would not know, in a few plain words. "+
 		"Never explain the words the house style says the reader knows. "+
 		"Any other term is left out, not explained. "+
@@ -146,13 +146,16 @@ func draftFormat(words int) string {
 		"Then the drafts, each with its angle.", words, least, most, sentencesOf(words), aimWords)
 }
 
-// newsFormat is what the format says of the news. An angle says what a draft
-// tells past it, a question the news raises: told to open on what the angle put
-// first, and to share no opening, only the draft of what happened told the news,
-// and those of how, why and the one fact told a side of it, in 10 of 21 drafts of
-// 28 December 2026.
-const newsFormat = "Every draft opens on the news of the story, which stands at the end, in a sentence of its own words that keeps the news' names and numbers. " +
-	"Past it a draft tells only facts about the news, where there are enough one no other draft has, and what a number of it compares with. "
+// newsFormat is what the format says of the news. The story is fixed and the side
+// is free: "the idea of the various drafts in the first place was to allow the
+// drafts to tell different sides of the story, because it's not always 100% clear
+// what the main story even is", as the user said on 29 December 2026. Of 110
+// stories they sent by then, 48 went out on another side than what happened. From
+// 28 to 29 December every draft had to open on the news, and all four of a story
+// opened on one sentence.
+const newsFormat = "The news of the story stands at the end. The draft of the angle change opens on it, in a sentence of its own words that keeps the news' names and numbers. " +
+	"Every other draft opens on what its own angle asks, a side of the same story, and says the news in a clause where the reader needs it. No two drafts open alike. " +
+	"A draft tells only facts about this story, where there are enough one no other draft has, and what a number of it compares with. "
 
 // newsSaid gives the drafts the news, word for word as its source has it, "" for
 // a story that says none.
@@ -199,7 +202,7 @@ const (
 // was given a bridge to say, a sentence the model had made of two facts, and
 // asked for one where there was none, it made it up: the volume of Pendle V2
 // "fell so sharply because it was $613 million just one week earlier".
-const plainRule = "Every draft tells the news from start to end, and no other news the sources hold. A sentence says how it follows from the one before, in the words of the sources, never by a link of your own"
+const plainRule = "Every draft tells a side of this story from start to end, and no other news the sources hold. A sentence says how it follows from the one before, in the words of the sources, never by a link of your own"
 
 // answerRule is plainRule for a story whose note the sources answer, see
 // noted: each angle comes with an answer. Of the four
@@ -209,19 +212,19 @@ const plainRule = "Every draft tells the news from start to end, and no other ne
 // page's sentence, or Ethereum's share, says nothing of what it has to do
 // with the news, and asked to tie them, all four drafts on South Korea's
 // banks said what the one "could impact" in the other.
-const answerRule = "Every draft tells the news and then its angle, and no other news the sources hold, and then once, in a sentence it goes on with, the angle's answer: what the sources answer to Tim's note, in the draft's own words. " +
+const answerRule = "Every draft tells a side of this story, its angle, and no other news the sources hold, and then once, in a sentence it goes on with, the angle's answer: what the sources answer to Tim's note, in the draft's own words. " +
 	"It keeps the answer's names and numbers and says what is so today, never what one could, may or will do to the other, nor that anybody asked"
 
 // moverRule is plainRule for a data story whose movers are known, see movers:
 // each angle comes with one. Given a part of the blurb of its own, who moved the number stood in both parts of
 // six of 13 drafts in the user's second test of 28 December 2026, since that is
 // the news of such a story too, as an answer to a note is, see answerRule.
-const moverRule = "Every draft tells the news and then its angle, and no other news the sources hold. Each angle below comes with its mover: who was behind the change of the number, or why it changed. " +
+const moverRule = "Every draft tells a side of this story, its angle, and no other news the sources hold. Each angle below comes with its mover: who was behind the change of the number, or why it changed. " +
 	"Each draft says its mover once, in one sentence of its own words, and never comes back to it. " + whoRule
 
 // Angle is one way of telling a story: Key is what a draft answers,
-// a question the news raises, Says what the model is told it tells past the
-// news, see newsFormat, and Numbers what it tells past it in a data story, every
+// a question the news raises, Says what the model is told it tells of the
+// story, see newsFormat, and Numbers what it tells past the number in a data story, every
 // item a finding, see forNumbers. Moved takes its
 // place where who moved the number is known: a record and a rare move only
 // compare the number with itself, which the user calls meaningless. Part takes

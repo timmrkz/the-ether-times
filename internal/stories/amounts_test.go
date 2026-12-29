@@ -62,7 +62,7 @@ func newsDraft(headline, mark, tell string) string {
 	return fmt.Sprintf(`{"headline":%q,"blurb":%q}`, headline, distinctWords(mark, 34)+" "+tell)
 }
 
-// Every draft of a round opens on the news, and a draft that
+// A draft that
 // leaves a number of it out is kept and counted, never asked for again:
 // a fact missing is better than a fact wrong, and asking again took
 // longer without drafting better, as Tim said on 20 December 2026.

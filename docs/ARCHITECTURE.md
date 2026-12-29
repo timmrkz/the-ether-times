@@ -309,8 +309,9 @@ which reads this file.
 15. The news of a story is one sentence somebody wrote. The model points at it by its
     number, `stories.Settle` keeps it on the story, and `stories.News` is the one place
     that says it. Research looks for it and every asking for drafts holds it. A page is
-    read whole for the drafts, and a draft shown, only if it tells the same event as
-    the items that sentence stands in. No step names the news by itself. Held by
+    read whole for the drafts only if it tells the same event as the items that
+    sentence stands in, and a draft is shown only if it tells what those items or
+    pages open on. Which side of the story a draft tells is free. No step names the news by itself. Held by
     `TestTheNewsIsPointedAtOnce`, `TestTheCoreIsTheNewsAsItsSourceSaysIt`,
     `TestThePagesThatTellTheNewsArePicked` and
     `TestEveryDraftingLeavesOutADraftOffTheNews`, see

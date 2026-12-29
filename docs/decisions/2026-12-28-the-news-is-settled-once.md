@@ -203,3 +203,27 @@ among all lines, so a wire's headline gives way to one that says more.
   somebody told nothing, at most 2 of 28 may miss the news and none may tell an older
   event as the story. If more do, this idea is wrong and is not patched. The log says
   `off_news` and `news_unmeasured` for each drafting.
+
+## Since 29 December 2026: the story is fixed, the side is free
+
+The line above was tried on the user's next eight stories, 30 drafts, read by
+somebody told nothing. It did not hold: 5 missed the news and 3 told an older event
+as new. On hearing it the user said the line itself was wrong: "the idea of the
+various drafts in the first place was to allow the drafts to tell different sides of
+the story, because it's not always 100% clear what the main story even is", and
+"there's no right or wrong here, really, unless a draft is just factually false".
+
+What they sent says the same. Of 110 stories with a side known, 62 went out on what
+happened and 48 on another side. And one draft at least told the main news in all 15
+stories read on the two days, before this change and with it.
+
+- **Kept:** one sentence is the news, and it says which pages are read and which
+  story the drafts are of.
+- **Changed:** only the draft of what happened opens on it. Every other opens on what
+  its angle asks. All four drafts of a story had opened on the same sentence.
+- **Changed:** a draft is held to what the items and the pages that tell the news open
+  on, not to the items alone. Of the 28 drafts of 28 December the items alone hid seven,
+  three of them right. With the pages it is one. Two of the six that are back say
+  something false, so this check guards even less against what is false.
+- **Counted from now on:** drafts that say something false or mix facts, an older event
+  told as new, and whether one draft of a story tells its main news.

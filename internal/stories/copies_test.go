@@ -209,7 +209,7 @@ func TestAHeadlineSaidAgainEchoes(t *testing.T) {
 	}
 }
 
-// Every draft opens on the news, and one of a data story on what the thing is,
+// Two drafts may open on the news, and those of a data story on what the thing is,
 // often in the same words, so those are no echo. What comes after their first
 // sentence is compared.
 func TestDraftsShareTheNewsTheyOpenOn(t *testing.T) {

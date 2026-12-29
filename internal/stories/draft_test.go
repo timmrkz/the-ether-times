@@ -1181,7 +1181,7 @@ func TestTheDraftingAsksEachDraftForFactsOfItsOwn(t *testing.T) {
 			t.Errorf("the format still gives every draft one plan, %q:\n%s", plan, news.System)
 		}
 	}
-	for _, rule := range []string{"a draft tells only facts about the news, where there are enough one no other draft has", "never one made up", "State a view only as Tim's note states it as his", "never a guess"} {
+	for _, rule := range []string{"draft tells only facts about this story, where there are enough one no other draft has", "never one made up", "State a view only as Tim's note states it as his", "never a guess"} {
 		if !strings.Contains(news.System, rule) {
 			t.Errorf("the format does not say %q:\n%s", rule, news.System)
 		}

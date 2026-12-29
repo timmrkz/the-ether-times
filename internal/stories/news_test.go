@@ -12,14 +12,18 @@ import (
 	"ethertimes/internal/store"
 )
 
-// oneEvent gives every text of the storage network one point and any other text
-// another, as far off as news of another event at the same project lies.
+// oneEvent gives every text of the storage network one point, what only its page
+// tells, who pays in ETH, a second, and any other text a third, as far off as news
+// of another event at the same project lies.
 func oneEvent(_ context.Context, texts []string) ([][]float32, error) {
 	points := make([][]float32, len(texts))
 	for i, t := range texts {
 		points[i] = []float32{0.6, 0.8}
-		if strings.Contains(t, "storage") {
+		switch {
+		case strings.Contains(t, "storage"):
 			points[i] = []float32{1, 0}
+		case strings.Contains(t, "pays in ETH"):
+			points[i] = []float32{0, -1}
 		}
 	}
 	return points, nil
@@ -66,7 +70,7 @@ func TestTheNewsIsWhatItsSourceSays(t *testing.T) {
 	// Every asking of a round gives the drafts the same news, word for word.
 	for _, angles := range [][]Angle{Angles[:4], Angles[1:2]} {
 		a := DraftAsk(post, "Brief.", "Style.", "", angles, 40, day, items, nil, "", nil)
-		if a.news != News(post, items) || !strings.Contains(a.User, "as its source says it: \""+long) || !strings.Contains(a.System, "Every draft opens on the news of the story") {
+		if a.news != News(post, items) || !strings.Contains(a.User, "as its source says it: \""+long) || !strings.Contains(a.System, "The draft of the angle change opens on it") {
 			t.Errorf("the drafts of %d angles are not given the news:\n%s", len(angles), a.User)
 		}
 	}
@@ -79,6 +83,8 @@ func TestTheNewsIsWhatItsSourceSays(t *testing.T) {
 func TestADraftOffTheNewsIsNotShown(t *testing.T) {
 	t.Parallel()
 	const on, off = "The storage network comes home.", "Its founder has a farm."
+	// side is what only a page that tells the news tells, a side of the story.
+	const side = "Whoever keeps files on it pays in ETH from summer on."
 	broken := func(context.Context, []string) ([][]float32, error) { return nil, errors.New("gone") }
 	for name, c := range map[string]struct {
 		embed              Embed
@@ -88,6 +94,7 @@ func TestADraftOffTheNewsIsNotShown(t *testing.T) {
 	}{
 		"one off the news":        {oneEvent, "", []string{on, off, on}, 2, 1, 0},
 		"none off it":             {oneEvent, "", []string{on, on}, 2, 0, 0},
+		"a side a page tells":     {oneEvent, "", []string{on, side, on}, 3, 0, 0},
 		"all off it":              {oneEvent, "", []string{off, off, off}, 1, 2, 0},
 		"with a note of the user": {oneEvent, "Tell of the farm.", []string{on, off}, 2, 0, 0},
 		"no embedding model":      {nil, "", []string{on, off}, 2, 0, 1},
@@ -95,7 +102,7 @@ func TestADraftOffTheNewsIsNotShown(t *testing.T) {
 		"no draft at all":         {oneEvent, "", nil, 0, 0, 0},
 	} {
 		items, s := swarm()
-		byID := map[string]store.Item{"page": {ID: "page", Kind: pageKind, Text: off}}
+		byID := map[string]store.Item{"page": {ID: "page", Kind: pageKind, Text: side}}
 		for _, it := range items {
 			byID[it.ID] = it
 		}
