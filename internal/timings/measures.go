@@ -241,10 +241,11 @@ func (r *Reading) measures(kinds []Kind) []Measure {
 		if m.Daily {
 			points = of[m.Key]
 		}
-		points, m.Usual = r.judged(*m, points)
+		usual := 0.
 		if i := slices.IndexFunc(kinds, func(k Kind) bool { return k.Key == m.Key }); i >= 0 && m.Daily && m.Unit == Millis {
-			m.Usual = float64(kinds[i].Usual)
+			usual = float64(kinds[i].Usual)
 		}
+		points, m.Usual = r.judged(*m, points, usual)
 		m.Points = append([]Point{}, points[max(0, len(points)-shownPoints):]...)
 	}
 	return out
@@ -252,18 +253,23 @@ func (r *Reading) measures(kinds []Kind) []Measure {
 
 // judged are those of the points of m that are of the days the page looks
 // at, in their order, with which of them are far from what is usual, and
-// what that is, of all of them.
-func (r *Reading) judged(m Measure, points []Point) ([]Point, float64) {
+// what that is, of all of them, or the one given where it is not 0.
+func (r *Reading) judged(m Measure, points []Point, given float64) ([]Point, float64) {
 	all := slices.SortedStableFunc(slices.Values(points), func(a, b Point) int { return cmp.Compare(a.At, b.At) })
-	usual := m.judge(all)
+	usual := m.judgeBy(all, all, given)
 	return slices.DeleteFunc(all, func(p Point) bool { return p.At < r.from.UnixMilli() }), usual
 }
 
 // judge says what is usual for the points, 0 for too few, and marks those
 // of them that are far from it.
-func (m *Measure) judge(all []Point) float64 {
-	if len(all) <= usualFrom {
-		return 0
+func (m *Measure) judge(all []Point) float64 { return m.judgeBy(all, all, 0) }
+
+// judgeBy judges all by the points in base, the oldest first, and by given in place of
+// the one in their middle where it is not 0, so what is far is far from the very
+// time that is shown.
+func (m *Measure) judgeBy(all, base []Point, given float64) float64 {
+	if len(base) <= usualFrom {
+		return given
 	}
 	values := func(p []Point) []float64 {
 		v := make([]float64, len(p))
@@ -273,8 +279,8 @@ func (m *Measure) judge(all []Point) float64 {
 		slices.Sort(v)
 		return v
 	}
-	v := values(all)
-	usual, low, high := middle(v), v[(len(v)-1)/4], v[(len(v)-1)*3/4]
+	v := values(base)
+	usual, low, high := cmp.Or(given, middle(v)), v[(len(v)-1)/4], v[(len(v)-1)*3/4]
 	for i := range all {
 		x := all[i].Value
 		if m.More {
@@ -286,5 +292,5 @@ func (m *Measure) judge(all []Point) float64 {
 			all[i].Far = false
 		}
 	}
-	return middle(values(all[:len(all)-1]))
+	return cmp.Or(given, middle(values(base[:len(base)-1])))
 }

@@ -76,9 +76,9 @@ type Run struct {
 	Behind string `json:"behind"`
 	// Updated says it is the first start of a build.
 	Updated bool `json:"updated"`
-	// Before says it is research of a story that was researched to the end
-	// before. It has fewer pages left to read, so what is usual, the days and the
-	// builds go by the first research of each story alone.
+	// Before says it is research done to its end, of a story that was researched
+	// to the end before. It often has fewer pages left to read, so what is usual, the
+	// days and the builds go by the first research of each story alone.
 	Before bool `json:"before"`
 	// Far says it took far longer than is usual for its kind, Why what it took
 	// longer for, and Parts what its time went into.
@@ -240,11 +240,9 @@ func (r *Reading) ended(key string, g *going) {
 	if b.Name == findSources && b.After == true {
 		run.Kind = batch
 	}
-	if b.Name == researching && b.Story != "" {
+	if b.Name == researching && b.Story != "" && b.End == trace.Done {
 		run.Before = r.researched[b.Story]
-		if b.End == trace.Done {
-			r.researched[b.Story] = true
-		}
+		r.researched[b.Story] = true
 	}
 	var inLine []span
 	rest, longest := int64(0), slotFrom.Milliseconds()

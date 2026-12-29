@@ -225,6 +225,57 @@ func TestAStoryResearchedAgainSaysNothingOfTheUsual(t *testing.T) {
 	}
 }
 
+// Many short ones of stories researched before make no first one far, and a day is
+// far only from the usual time its card says.
+func TestWhatIsFarIsFarFromTheUsualThatIsSaid(t *testing.T) {
+	f := &file{app: "a"}
+	research := func(at time.Time, story int, ms int64) {
+		f.ran(at, step{name: "research", ms: ms, more: fmt.Sprintf(`"story":"s%d"`, story)})
+	}
+	for i := range 7 {
+		research(noon.Add(time.Duration(i)*time.Hour), i, 200_000+int64(i)*2000)
+	}
+	for i := range 24 {
+		research(noon.Add(time.Duration(8*60+i*5)*time.Minute), i%7, 70_000+int64(i%5)*500)
+	}
+	for _, r := range page(t, "a", f).Runs {
+		if r.Far {
+			t.Errorf("a run of %d ms is far from the usual of the first ones", r.MS)
+		}
+	}
+	f = &file{app: "a"}
+	for i := range 6 {
+		research(noon.AddDate(0, 0, i-6), i, 100_000+int64(i%2)*1000)
+	}
+	for i := range 9 {
+		research(noon.Add(time.Duration(i)*time.Minute), 10+i, 200_000)
+	}
+	m := measure(t, page(t, "a", f), "research")
+	if last := m.Points[len(m.Points)-1]; m.Usual != 200_000 || last.Value != 200_000 || last.Far {
+		t.Errorf("a day of %v is far %v from the usual %v", last.Value, last.Far, m.Usual)
+	}
+}
+
+// Research the end of the app cut off is no second one because the story was
+// researched to the end after it, and neither is one that was stopped.
+func TestOnlyResearchDoneToItsEndIsOfAStoryResearchedBefore(t *testing.T) {
+	was, is := &file{app: "a"}, &file{app: "b"}
+	for h, end := range []trace.Outcome{trace.Running, trace.Done, trace.Stopped, trace.Done} {
+		f := is
+		if h == 0 {
+			f = was
+		}
+		f.ran(noon.Add(time.Duration(h)*time.Hour), step{name: "research", ms: 9, end: end, more: `"story":"s"`})
+	}
+	var before []bool
+	for _, r := range page(t, "b", was, is).Runs {
+		before = append(before, r.Before)
+	}
+	if !slices.Equal(before, []bool{true, false, false, false}) {
+		t.Errorf("the newest first, researched before is %v", before)
+	}
+}
+
 func TestTheLanguageModelIsMeasuredByTheDay(t *testing.T) {
 	f := &file{app: "a"}
 	f.ran(noon, step{name: "write", ms: 3000, in: []step{ask("one", 0, 0, 500, 1000), ask("two", 0, 500, 500, 500)}})

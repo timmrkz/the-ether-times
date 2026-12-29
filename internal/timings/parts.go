@@ -263,8 +263,7 @@ func (r *Reading) kinds() []Kind {
 			continue
 		}
 		m := Measure{Unit: Millis}
-		m.judge(times)
-		k.Usual = int64(m.judge(usual))
+		k.Usual = int64(m.judgeBy(times, usual, 0))
 		if k.Usual > 0 {
 			before := first[:len(first)-1]
 			k.Parts = usualParts(before)
