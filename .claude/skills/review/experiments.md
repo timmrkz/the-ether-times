@@ -73,9 +73,14 @@ them. In this order, since an early no makes the rest idle:
    how often do two agree?
 7. **Is anything in the exam known already?** The same day, case or
    sentence among the lessons, a text by someone who had read the answer,
-   a setting chosen on these very cases.
+   a setting chosen on these very cases. What was trained is named and
+   frozen before the exam.
 8. **What is beside it?** The rule there is now, chance, and the same
-   thing taught with mixed up lessons, each given the same help.
+   thing taught with mixed up lessons. Every help that is not the idea
+   goes to both sides, or the idea wins on something else. Lessons are
+   mixed over all cases, since mixed within a group they still teach. And
+   count how often the two compared differ at all: where one learned from
+   the other they are nearly one thing.
 9. **How small a gain could it show?** See below.
 10. **Would it notice?** Put in something that must win, such as the right
     answers themselves, and something that must lose, such as mixed up
@@ -123,8 +128,9 @@ First the setup, without the outcome. A file where the project says:
 5. What was not checked.
 
 **Then the same agent opens the outcome** and says whether the word of
-section 5 fits it, and whether every number the script counted is told, not
-only the clearest one.
+section 5 fits it, whether every number the script counted is told, not
+only the clearest one, and whether each cause it names was tested or only
+guessed.
 
 It reads, marks a few cases and works out the odds. It does not run the
 experiment again.

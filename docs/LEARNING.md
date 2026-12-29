@@ -132,7 +132,7 @@ leaves this list when it held or failed in a trial whose setup was checked.
 | Idea | What a fair test needs |
 | --- | --- |
 | links that are short questions, one story opens it and a later one answers it | short questions, written before the later story is seen, and marked by somebody else. Those tried were long, and long ones were wrong twice as often |
-| learning which questions of research are worth asking | questions taken apart, so that one teaches something about the next, and marks by hand in place of the app's own word |
+| learning which questions of research are worth asking | more marked questions. Taken apart by grammar in Go, 614 marked by hand, the better one of a story stood on top in 64 of 100 pairs, without the parts in 62, too close to tell |
 | learning which sentence answers a question | the questions asked of every hack or law first, where it won 10 and lost 1 of 62. The free ones hardly come back, and their lessons were right for 22 of 51 |
 | learning which sentences the user keeps inside one draft | the comparison with a sentence's place in the blurb, on the briefs that are there |
 | a fact checker that learns | about 100 false sentences of the app's own writer, each with what is wrong. Errors made up for the purpose looked like none of the real ones |
