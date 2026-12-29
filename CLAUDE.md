@@ -1065,8 +1065,8 @@ messages, pull request text, code comments and chat replies.
   on 25 December 2026: each part against its own usual, why a run was slow in
   words, and what the language model is busy with. Overview is eight tiles, two of
   them for Memory, and names something as wrong only while it is wrong and they can
-  do something about it, a source no Collect could read for days, with that as its
-  buttons, as they asked on the 29th of a list that did neither: "And what are we
+  do something about it, work that fails with none gone through since or a source no
+  Collect could read for days, with that as its buttons, as they asked on the 29th of a list that did neither: "And what are we
   doing about it?" Runs is a bar for each run of one kind of work, as they chose that
   day, and what its time went into, never a table of steps. It is
   read back from the timings when it is opened and changes nothing. It is

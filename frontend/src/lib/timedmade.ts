@@ -4,7 +4,7 @@ import type { PerformancePage, TimedRunRow } from "./api";
 
 export const aRun = (more: Partial<TimedRunRow>): TimedRunRow => ({
   key: "a/1", name: more.kind ?? "collect", kind: more.name ?? "collect", began: 0, ms: more.took ?? 1000, took: more.ms ?? 1000, end: "done", build: "", story: "",
-  sources: 0, found: 0, judged: 0, pages: 0, turns: 0, again: 0, again_ms: 0, held: 0, held_ms: 0, behind: "", updated: false, far: false, why: [], parts: [], ...more,
+  sources: 0, found: 0, judged: 0, pages: 0, turns: 0, again: 0, again_ms: 0, held: 0, held_ms: 0, behind: "", updated: false, far: false, why: [], stuck: false, parts: [], ...more,
 });
 
 export const aPage = (more: Partial<PerformancePage>): PerformancePage => ({

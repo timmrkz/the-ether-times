@@ -1,17 +1,19 @@
 <script lang="ts">
   // The first tab of Performance, eight tiles that say how the app is doing, as the user
   // asked on 29 December 2026: how much of what Memory links by itself is right and how
-  // far its lessons are, and what they wait for, with why where it was slow. A source no
-  // Collect could read for days stands before them, with what can be done about it, and
-  // takes the place of the batch of Find sources. It is there only while that is so.
+  // far its lessons are, and what they wait for, with why where it was slow. Work that
+  // fails, and a source no Collect could read for days, stand before them with what can be
+  // done about it, in the place of the last ones, and only while that is so.
   import LostSource from "./LostSource.svelte";
   import Measures from "./Measures.svelte";
   import Info from "./Info.svelte";
+  import Needs from "./Needs.svelte";
   import Stat from "./Stat.svelte";
-  import type { LostSource as Lost, MeasurePoint, MemoryLearnt, PerformancePage } from "../lib/api";
+  import { api, type LostSource as Lost, type MeasurePoint, type MemoryLearnt, type PerformancePage } from "../lib/api";
   import { lessonsTile, rightTile } from "../lib/learnt";
-  import { onOverview } from "../lib/performance";
-  import { whySaid } from "../lib/timedruns";
+  import { beside } from "../lib/performance";
+  import { reporting } from "../lib/reporting.svelte";
+  import { failedSaid, whySaid } from "../lib/timedruns";
 
   // unread is why what came of the presses could not be read.
   let { page, learnt, unread, onopen, onmemory, onchanged }: { page: PerformancePage; learnt: MemoryLearnt[] | null; unread: string; onopen: (run: string) => void; onmemory: () => void; onchanged: () => void } = $props();
@@ -20,12 +22,14 @@
   // take that back.
   let paused = $state<Lost>();
   const lost = $derived(paused ?? page.lost[0]);
-  const measures = $derived(onOverview.filter((key) => !lost || key !== "batch").flatMap((key) => page.measures.filter((m) => m.key === key)));
+  const failed = $derived(failedSaid(page));
+  const measures = $derived(beside((lost ? 1 : 0) + (failed ? 1 : 0)).flatMap((key) => page.measures.filter((m) => m.key === key)));
 
   const runs = $derived(new Map(page.runs.map((r) => [r.key, r])));
-  // A day has many runs, and its bar is of the one in the middle.
+  // A day has many runs, and says why itself.
   const why = (p: MeasurePoint): string => {
-    const run = p.build === undefined ? undefined : runs.get(p.run);
+    if (p.build === undefined) return whySaid(p.why ?? []);
+    const run = runs.get(p.run);
     return run ? whySaid(run.why, run.behind) : "";
   };
 
@@ -36,6 +40,12 @@
 
 <Measures label="How the app is doing" {measures} {onopen} {why}>
   {#snippet first()}
+    {#if failed}
+      <Needs head={failed.head} more={failed.more}>
+        <button onclick={() => onopen(failed.run)}>Open it</button>
+        <button disabled={reporting.open} onclick={() => api.reportAbout(`${failed.head}. ${failed.more}`).catch(() => {})}>Report</button>
+      </Needs>
+    {/if}
     {#if lost}
       <LostSource {lost} {page} more={paused ? 0 : page.lost.length - 1} paused={!!paused} onpaused={(is) => ((paused = is ? lost : undefined), onchanged())} />
     {/if}

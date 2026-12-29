@@ -3,10 +3,14 @@ package main
 import (
 	"compress/gzip"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/engine/trace"
 	istore "ethertimes/internal/store"
@@ -77,7 +81,8 @@ func TestThePageNamesTheSourcesThatAreLost(t *testing.T) {
 		var id int64
 		if err := s.store.data.Update(func(d *istore.Data) error {
 			id = d.NewID()
-			d.Sources = append(d.Sources, &istore.Source{ID: id, Kind: istore.KindFeed, Name: name, State: state, Added: now.AddDate(0, 0, -40), Errors: failed, ReadTo: now.AddDate(0, 0, -days)})
+			d.Sources = append(d.Sources, &istore.Source{ID: id, Kind: istore.KindFeed, Name: name, State: state, Added: now.AddDate(0, 0, -40), Errors: failed, ReadTo: now.AddDate(0, 0, -days),
+				Health: []istore.Collection{{At: now, Error: "no answer"}}})
 			return nil
 		}); err != nil {
 			t.Fatal(err)
@@ -89,11 +94,28 @@ func TestThePageNamesTheSourcesThatAreLost(t *testing.T) {
 	source("Paused", istore.Paused, 9, 9)
 	week := source("A week", istore.Active, 9, 7)
 	month := source("A month", istore.Wire, 20, 30)
+	// Never read whole, or paused since: its failures say for how long.
+	never := func(name string, failing ...int) int64 {
+		id := source(name, istore.Active, 9, 0)
+		if err := s.store.data.Update(func(d *istore.Data) error {
+			src := d.Source(id)
+			src.ReadTo, src.Health = time.Time{}, []istore.Collection{{At: now.AddDate(0, 0, -20), Found: 1}}
+			for _, days := range failing {
+				src.Health = append(src.Health, istore.Collection{At: now.AddDate(0, 0, -days), Error: "HTTP 404"})
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	mistyped := never("Never", 5, 4, 1)
+	never("New", 2, 1, 0)
 	page, err := s.Performance(7)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []LostSource{{month, "A month", now.AddDate(0, 0, -30).UnixMilli(), 20}, {week, "A week", now.AddDate(0, 0, -7).UnixMilli(), 9}}
+	want := []LostSource{{mistyped, "Never", 0, 9, "HTTP 404"}, {month, "A month", now.AddDate(0, 0, -30).UnixMilli(), 20, "no answer"}, {week, "A week", now.AddDate(0, 0, -7).UnixMilli(), 9, "no answer"}}
 	if !slices.Equal(page.Lost, want) {
 		t.Errorf("lost are %+v, want %+v", page.Lost, want)
 	}
@@ -232,5 +254,43 @@ func TestTheTabBriefsCountsWhatWentOut(t *testing.T) {
 	}
 	if page, err = s.BriefQuality(30); err != nil || len(page.Briefs) != 3 || page.Briefs[2].Stories[0].From != "Block" {
 		t.Errorf("30 days are %+v, %v, want three briefs from Block", page.Briefs, err)
+	}
+}
+
+// Every run the app times has its words on Performance, since the page leaves out one
+// it has none for: what a build of before did and none does any more.
+//
+// On the real disk: it is the source of the app that it reads.
+func TestEveryRunTheAppTimesHasItsWordsOnPerformance(t *testing.T) {
+	words, err := os.ReadFile("../../frontend/src/lib/timedruns.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Those begun by another call, and those whose name is put into a variable first.
+	names := []string{"open the app", "load the language model"}
+	begun, put := regexp.MustCompile(`startTimed\(\S+, "([^"]+)"`), regexp.MustCompile(`(?m)^\t+name :?= "([^"]+)"$`)
+	for _, file := range files {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(file, "_test.go") || !strings.Contains(string(src), "startTimed(") {
+			continue
+		}
+		for _, m := range slices.Concat(begun.FindAllStringSubmatch(string(src), -1), put.FindAllStringSubmatch(string(src), -1)) {
+			names = append(names, m[1])
+		}
+	}
+	if len(names) < 11 {
+		t.Errorf("found only the runs %q", names)
+	}
+	for _, name := range names {
+		if !strings.Contains(string(words), fmt.Sprintf("\n  [%q, ", name)) {
+			t.Errorf("timedruns.ts has no words for the run %q", name)
+		}
 	}
 }

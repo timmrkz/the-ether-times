@@ -19,13 +19,13 @@ func TestARunsTimeIsSplitWithNothingCountedTwice(t *testing.T) {
 	}{
 		"two asks at once share the time": {
 			[]step{ask("the notes of a page", 0, 0, 100, 300), ask("the plan of the next pages", 200, 0, 100, 300)},
-			[]Spent{{"choosing the next pages", 300}, {"everything else", 700}}},
+			[]Spent{{"planning the next pages", 300}, {"everything else", 700}}},
 		"an ask waits beside one that goes on": {
 			[]step{ask("the plan of the next pages", 0, 0, 100, 500), ask("the sorting of the facts", 0, 600, 100, 100)},
-			[]Spent{{"choosing the next pages", 600}, {"sorting the facts", 200}, {"everything else", 200}}},
+			[]Spent{{"planning the next pages", 600}, {"sorting the facts", 200}, {"everything else", 200}}},
 		"nothing goes on while it waits": {
 			[]step{ask("the plan of the next pages", 0, 400, 100, 100)},
-			[]Spent{{"waiting for the language model", 400}, {"choosing the next pages", 200}, {"everything else", 400}}},
+			[]Spent{{"waiting for the language model", 400}, {"planning the next pages", 200}, {"everything else", 400}}},
 		"an ask nobody named is of its step": {
 			[]step{{name: "note a page", ms: 700, in: []step{ask("something new", 100, 0, 100, 400)}}},
 			[]Spent{{"reading pages", 700}, {"everything else", 300}}},
@@ -37,7 +37,7 @@ func TestARunsTimeIsSplitWithNothingCountedTwice(t *testing.T) {
 			[]Spent{{"following news to its start", 500}, {"everything else", 100}}},
 		"loading the model inside of an ask": {
 			[]step{{name: "ask", ms: 1000, more: `"ask":"the plan of the next pages"`, in: []step{{name: "wait for the language model to load", ms: 700}}}},
-			[]Spent{{"loading the language model", 700}, {"choosing the next pages", 300}}},
+			[]Spent{{"loading the language model", 700}, {"planning the next pages", 300}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &file{app: "a"}
@@ -54,7 +54,7 @@ func TestARunsTimeIsSplitWithNothingCountedTwice(t *testing.T) {
 func TestAsksAtOnceShareTheirTime(t *testing.T) {
 	f := &file{app: "a"}
 	f.ran(noon, step{name: "research", ms: 1000, in: []step{ask("the sorting of the facts", 0, 0, 100, 500), ask("the plan of the next pages", 200, 0, 100, 700)}})
-	want := []Spent{{"choosing the next pages", 600}, {"sorting the facts", 400}}
+	want := []Spent{{"planning the next pages", 600}, {"sorting the facts", 400}}
 	if got := page(t, "a", f).Runs[0].Parts; !slices.Equal(got, want) {
 		t.Errorf("the time went into %+v, want %+v", got, want)
 	}
@@ -165,5 +165,56 @@ func TestTheModelsTimeLeavesTheWaitOut(t *testing.T) {
 	f.ran(noon, step{name: "write", ms: 10, in: []step{ask("one", 0, 100, 200, 400), ask("one", 0, 0, 100, 100), ask("two", 0, 0, 1, 1)}})
 	if got, want := page(t, "a", f).Asks, []Sum{{"one", 2, 800}, {"two", 1, 2}}; !slices.Equal(got, want) {
 		t.Errorf("the model's time went into %+v, want %+v", got, want)
+	}
+}
+
+// What failed with none of its kind done since is wrong still, whatever else went
+// through, and one done after it says it is over.
+func TestWhatFailedIsStuckUntilOneGoesThrough(t *testing.T) {
+	f := &file{app: "a"}
+	for h, s := range []step{{name: "write", end: trace.Failed}, {name: "write"}, {name: "collect", end: trace.Failed}, {name: "write", end: trace.Failed}, {name: "write", end: trace.Stopped}, {name: "write", end: trace.Failed}} {
+		s.ms = 1000
+		f.ran(noon.Add(time.Duration(h)*time.Hour), s)
+	}
+	var got []bool
+	for _, r := range slices.Backward(page(t, "a", f).Runs) {
+		got = append(got, r.Stuck)
+	}
+	if want := []bool{false, false, true, true, false, true}; !slices.Equal(got, want) {
+		t.Errorf("stuck are %v, want %v", got, want)
+	}
+}
+
+// A card with a day a point says what the day took longer for, by the run in the
+// middle of it, and nothing of a day that was as usual.
+func TestASlowDaySaysWhatItTookLongerFor(t *testing.T) {
+	f := &file{app: "a"}
+	day := func(d int, reading ...int64) {
+		for h, ms := range reading {
+			f.ran(noon.AddDate(0, 0, d).Add(time.Duration(h)*time.Hour), step{name: "research", ms: ms + 10_000, in: []step{
+				{name: "read a page", ms: ms}, {name: "check the facts", at: ms, ms: 10_000}}})
+		}
+	}
+	for d := range 5 {
+		day(d, 20_000, 20_000)
+	}
+	day(5, 60_000, 60_000, 60_000)
+	var points []Point
+	for _, m := range page(t, "a", f).Measures {
+		if m.Key == "research" {
+			points = m.Points
+		}
+	}
+	for i, p := range points {
+		want := []Cause(nil)
+		if i == len(points)-1 {
+			want = []Cause{{Part: "reading pages", MS: 60_000, Usual: 20_000}}
+		}
+		if !slices.Equal(p.Why, want) {
+			t.Errorf("day %d took longer for %+v, want %+v", i, p.Why, want)
+		}
+	}
+	if len(points) < 2 {
+		t.Errorf("the days are %+v", points)
 	}
 }

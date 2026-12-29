@@ -47,6 +47,8 @@ type Point struct {
 	Of int `json:"of"`
 	// Far says it is worse than is usual by more than the measure varies.
 	Far bool `json:"far"`
+	// Why is what a day of Research, Write or Polish took longer for, where it did.
+	Why []Cause `json:"why,omitempty"`
 	// Build is the build a run was of, "" for a day, which may have many.
 	Build string `json:"build,omitempty"`
 }
@@ -210,9 +212,9 @@ func (r *Reading) spoke(s line, run string) {
 func (r *Reading) measures() []Measure {
 	of := map[string][]Point{}
 	for key, days := range r.days {
-		for _, d := range days {
+		for date, d := range days {
 			slices.Sort(d.ms)
-			of[key] = append(of[key], Point{At: d.at, Value: float64(middle(d.ms)), Run: d.run, Of: len(d.ms)})
+			of[key] = append(of[key], Point{At: d.at, Value: float64(middle(d.ms)), Run: d.run, Of: len(d.ms), Why: r.why[key+date]})
 		}
 	}
 	for _, d := range r.speed {

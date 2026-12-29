@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -262,14 +263,13 @@ func (s Source) HealthAt(now time.Time) (state, words, why string) {
 		return HealthWaiting, "Skipped", last.Skipped
 	}
 	if s.Errors > 0 {
-		failed, said := 0, ""
+		failed := 0
 		for _, c := range s.Health {
 			if c.Error != "" {
 				failed++
-				said = c.Error
 			}
 		}
-		return HealthFailed, "Failed", fmt.Sprintf("Failed %d of the last %d collections: %s", failed, len(s.Health), said)
+		return HealthFailed, "Failed", fmt.Sprintf("Failed %d of the last %d collections: %s", failed, len(s.Health), s.Failure())
 	}
 	// Some places of its site failed, as Tim asked on 21 December 2026,
 	// so one that fails at some point is seen before all of them do.
@@ -329,20 +329,34 @@ func (s Source) NeedsLook(now time.Time) bool {
 // counts as lost, beside FreshDays without a word of it.
 const lostFrom = 3
 
-// ReadLast is when the source was last read whole, or added where it never was.
-func (s Source) ReadLast() time.Time {
-	if s.ReadTo.IsZero() {
-		return s.Added
-	}
-	return s.ReadTo
-}
-
 // Lost says collections read the source and nothing came of it for so long at
 // now that its news is old by the time it answers. The app tries on, and the user
 // may pause it. One that failed a time or two is not, since most sites that fail
-// answer again by themselves.
+// answer again by themselves. One never read whole, or paused since, which
+// forgets when it was, is held to the first of the failures its health has.
 func (s Source) Lost(now time.Time) bool {
-	return s.Due() && s.Errors >= lostFrom && now.Sub(s.ReadLast()) >= FreshDays*24*time.Hour
+	from := s.ReadTo
+	if from.IsZero() {
+		from = now
+		for _, c := range slices.Backward(s.Health) {
+			if c.Error == "" {
+				break
+			}
+			from = c.At
+		}
+	}
+	return s.Due() && s.Errors >= lostFrom && now.Sub(from) >= FreshDays*24*time.Hour
+}
+
+// Failure is what the last collection that failed on the source said, "" where
+// none its health has did.
+func (s Source) Failure() string {
+	for _, c := range slices.Backward(s.Health) {
+		if c.Error != "" {
+			return c.Error
+		}
+	}
+	return ""
 }
 
 // Tally is how the listed sources stand at one moment, the numbers on

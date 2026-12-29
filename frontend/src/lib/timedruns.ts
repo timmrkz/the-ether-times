@@ -9,7 +9,9 @@ import type { LostSource, PerformancePage, TimedCause, TimedPart, TimedRunRow } 
 import { at, counted, dayOf, named, seconds, sourceNamed } from "./performance";
 
 // The kinds in the order of the list, the ones the user presses first, and what one of
-// them is of. What is not here comes after them, by its name.
+// them is of. Every run the app times is here, which cmd/ethertimes-app holds. What a
+// build of before timed and none does any more is not on the list: "it also says memory
+// failed. What does that mean?", as the user asked of one, 29 December 2026.
 const kinds: [key: string, label: string, of: string][] = [
   ["collect", "Collect", "from the press to its end"],
   ["research", "Research", "a story"],
@@ -19,7 +21,10 @@ const kinds: [key: string, label: string, of: string][] = [
   ["find sources", "Find sources", "a press"],
   ["dictate", "Dictate", "from Stop to the words"],
   ["open the app", "Open the app", "until Today is on the screen"],
-  ["check the user's words", "Check your words", "a card"],
+  ["check the user's words", "Check your words", "a card you typed in"],
+  ["work on the stories", "Work on the stories", "a Collect carried on, or asked for by what you did on Today"],
+  ["load the language model", "Load the language model", "a start of the program that runs it"],
+  ["laboratory", "Laboratory", "a press of Start there"],
 ];
 
 export const kindNamed = (key: string): string => kinds.find(([k]) => k === key)?.[1] ?? named(key);
@@ -29,16 +34,19 @@ export interface KindRow {
   label: string;
   runs: number;
   usual: string;
-  // The last run of it took far longer than is usual.
-  far: boolean;
+  // What the dot beside it says, "" for none: the last one failed, or took far
+  // longer than is usual.
+  look: string;
 }
 
-export function kindRows(p: PerformancePage): KindRow[] {
+// open is the kind of the run opened, which is there whatever it is.
+export function kindRows(p: PerformancePage, open = ""): KindRow[] {
   const place = (key: string) => (kinds.findIndex(([k]) => k === key) + 1 || kinds.length + 1);
   return p.kinds
+    .filter((k) => k.key === open || place(k.key) <= kinds.length)
     .map((k) => {
       const runs = p.runs.filter((r) => r.kind === k.key);
-      return { key: k.key, label: kindNamed(k.key), runs: runs.length, usual: k.usual ? `usually ${seconds(k.usual)}` : "no usual time yet", far: !!runs.find((r) => r.end === "done")?.far };
+      return { key: k.key, label: kindNamed(k.key), runs: runs.length, usual: k.usual ? `usually ${seconds(k.usual)}` : "no usual time yet", look: runs.some((r) => r.stuck) ? "it failed, and none has gone through since" : runs.find((r) => r.end === "done")?.far ? "the last one took far longer" : "" };
     })
     .sort((a, b) => place(a.key) - place(b.key) || a.label.localeCompare(b.label));
 }
@@ -49,24 +57,27 @@ const drawn = 200;
 export interface RunBars {
   head: string;
   of: string;
-  // The oldest first, each a share of the longest.
-  bars: { key: string; share: number; far: boolean; says: string }[];
+  // The oldest first, each a share of the longest. One not done to its end is hollow,
+  // and one that failed with none gone through since is to be looked at too.
+  bars: { key: string; share: number; far: boolean; ended: boolean; stuck: boolean; says: string }[];
   // The time that is usual, as a share of the longest, 0 for none.
   usual: number;
   from: string;
   to: string;
 }
 
-export function runBars(p: PerformancePage, kind: string, days: string): RunBars {
+// open is the run opened, which is always among them.
+export function runBars(p: PerformancePage, kind: string, days: string, open = ""): RunBars {
   const all = p.runs.filter((r) => r.kind === kind);
-  const shown = all.slice(0, drawn).reverse();
+  const first = Math.max(0, all.findIndex((r) => r.key === open) - drawn + 1);
+  const shown = all.slice(first, first + drawn).reverse();
   const usual = p.kinds.find((k) => k.key === kind)?.usual ?? 0;
   const top = Math.max(1, ...shown.map((r) => r.took));
   const label = kindNamed(kind);
   return {
-    head: all.length > drawn ? `${label}, the last ${drawn} of ${all.length}` : `${label}, the last ${days} days`,
+    head: all.length > drawn ? `${label}, ${first ? "" : "the last "}${drawn} of ${all.length}` : `${label}, the last ${days} days`,
     of: `how long each took, ${kinds.find(([k]) => k === kind)?.[2] ?? "a run"}`,
-    bars: shown.map((r) => ({ key: r.key, share: r.took / top, far: r.far, says: `${at(r.began)}, ${r.end === "done" ? "" : `${ended[r.end]} after `}${seconds(r.took)}` })),
+    bars: shown.map((r) => ({ key: r.key, share: r.took / top, far: r.far, ended: r.end === "done" || r.end === "running", stuck: r.stuck, says: `${at(r.began)}, ${r.end === "done" ? "" : `${ended[r.end]} after `}${seconds(r.took)}` })),
     usual: usual <= top ? usual / top : 0,
     from: shown.length ? dayOf(shown[0].began) : "",
     to: shown.length ? dayOf(shown[shown.length - 1].began) : "",
@@ -114,7 +125,6 @@ export function runSaid(r: TimedRunRow, p: PerformancePage): { words: string; st
   const says: string[] = [];
   const took = seconds(r.took);
   const later = p.runs.find((x) => x.kind === r.kind && x.began > r.began && x.end === "done");
-  const stuck = r.end === "failed" && !later;
   switch (r.end) {
     case "running":
       says.push("It is running.");
@@ -142,11 +152,26 @@ export function runSaid(r: TimedRunRow, p: PerformancePage): { words: string; st
   if (r.updated) says.push("It was the first start after an update.");
   const why = r.why.filter((c) => !c.of);
   if (why.length > 0) says.push(`${whySaid(why, r.behind)}.`);
+  // Behind is said of a long wait alone, see slotFrom in internal/timings.
   const waited = r.parts.find((x) => x.name === "waiting for the language model")?.ms ?? 0;
-  if (r.behind && waited >= 30_000 && !r.why.some((c) => c.part === "waiting for the language model")) says.push(`It waited ${seconds(waited)} for the language model${behindSaid(r.behind)}.`);
+  if (r.behind && waited > 0 && !r.why.some((c) => c.part === "waiting for the language model")) says.push(`It waited ${seconds(waited)} for the language model${behindSaid(r.behind)}.`);
   if (r.held) says.push(`${sourceNamed(p.sources, r.held)} kept it waiting ${seconds(r.held_ms)} after the others were read.`);
   if (r.again) says.push(`${r.again === 1 ? "One answer" : counted(r.again, "answer")} of the language model did not fit and ${r.again === 1 ? "was" : "were"} asked for again, which cost ${seconds(r.again_ms)}.`);
-  return { words: says.join(" "), stuck };
+  return { words: says.join(" "), stuck: r.stuck };
+}
+
+// What fails now, for Overview: the newest of the kinds whose last runs failed with none
+// gone through since, and which others there are. One the app got over is told on Runs
+// alone.
+export function failedSaid(p: PerformancePage): { run: string; head: string; more: string } | undefined {
+  const stuck = p.runs.filter((r) => r.stuck && kinds.some(([k]) => k === r.kind));
+  const [r] = stuck;
+  if (!r) return undefined;
+  const times = stuck.filter((x) => x.kind === r.kind).length;
+  const others = [...new Set(stuck.map((x) => x.kind))].filter((k) => k !== r.kind).map(kindNamed);
+  const says = [times > 1 ? `The last ${times} failed, and none has gone through since.` : "None has gone through since."];
+  if (others.length > 0) says.push(`So did ${others.join(" and ")}.`);
+  return { run: r.key, head: `${kindNamed(r.kind)} failed on ${at(r.began)}`, more: says.join(" ") };
 }
 
 export interface PartRow {
@@ -183,12 +208,12 @@ export function partRows(r: TimedRunRow, p: PerformancePage): PartRow[] {
 }
 
 // What a source no Collect could read for days says of itself: since when, how often it was
-// tried, and what it costs the Collects of the days shown. more is how many others there are.
+// tried, what it failed with, and what it costs the Collects of the days shown. more is how many others there are.
 export function lostSaid(l: LostSource, p: PerformancePage, more: number): { head: string; more: string } {
   const collects = p.runs.filter((r) => r.kind === "collect");
   const held = collects.filter((r) => r.held === l.id);
-  const says = [`${counted(l.times, "Collect")} in a row could not read it. The app goes on trying.`];
+  const says = [`${l.read ? `${counted(l.times, "Collect")} in a row could not read it. ` : ""}The app goes on trying.`];
   if (held.length > 0) says.push(`It held up ${held.length} of your last ${counted(collects.length, "Collect")}, ${held.length > 1 ? "up to " : ""}${seconds(Math.max(...held.map((r) => r.held_ms)))}.`);
   if (more > 0) says.push(`${more === 1 ? "One more source is" : `${more} more sources are`} like it.`);
-  return { head: `${l.name} was last read on ${dayOf(l.read)}`, more: says.join(" ") };
+  return { head: l.read ? `${l.name} was last read on ${dayOf(l.read)}` : `The last ${counted(l.times, "Collect")} could not read ${l.name}`, more: says.join(" ") };
 }

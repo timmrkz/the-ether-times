@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"maps"
 	"slices"
+	"time"
 
 	"ethertimes/engine/trace"
 )
@@ -24,7 +25,7 @@ const (
 	sortingFacts   = "sorting the facts"
 	seekingAnswers = "looking for answers"
 	seekingReason  = "looking for the reason"
-	planning       = "choosing the next pages"
+	planning       = "planning the next pages"
 	searchingWeb   = "searching the web"
 	writingDrafts  = "writing the drafts"
 	wordingCard    = "wording the card"
@@ -222,7 +223,8 @@ const (
 	moreOf = 1.25
 )
 
-// kinds works out the kinds, and what each run has against its own.
+// kinds works out the kinds, and what each run has against its own, and each
+// day of a kind whose card has a day a point.
 func (r *Reading) kinds() []Kind {
 	of := map[string][]*Run{}
 	for i := range r.runs {
@@ -235,9 +237,19 @@ func (r *Reading) kinds() []Kind {
 		slices.SortStableFunc(runs, func(a, b *Run) int { return cmp.Compare(a.Began, b.Began) })
 		var done []*Run
 		var times []Point
-		for _, run := range runs {
+		for i, run := range runs {
 			shown = shown || !run.at.Before(r.from)
-			if run.End == trace.Done {
+			switch run.End {
+			case trace.Failed:
+				run.Stuck = true
+			case trace.Done:
+				// What failed before it has gone through.
+				for _, b := range slices.Backward(runs[:i]) {
+					if b.End == trace.Done {
+						break
+					}
+					b.Stuck = false
+				}
 				done = append(done, run)
 				times = append(times, Point{Value: float64(run.Took)})
 			}
@@ -254,10 +266,35 @@ func (r *Reading) kinds() []Kind {
 				run.Far = times[i].Far
 				run.Why = whySlow(k, before, run)
 			}
+			r.whyDays(k, before, done)
 		}
 		out = append(out, k)
 	}
 	return out
+}
+
+// whyDays keeps why the days of k were slow, each told by a run of it as they all
+// were together: the time, the parts and the counts in the middle.
+func (r *Reading) whyDays(k Kind, before, done []*Run) {
+	days := map[string][]*Run{}
+	for _, run := range done {
+		day := run.at.Format(time.DateOnly)
+		days[day] = append(days[day], run)
+	}
+	for day, runs := range days {
+		mid := func(of func(*Run) int64) int64 {
+			all := make([]int64, len(runs))
+			for i, run := range runs {
+				all[i] = of(run)
+			}
+			slices.Sort(all)
+			return middle(all)
+		}
+		one := Run{Took: mid(func(r *Run) int64 { return r.Took }), Parts: usualParts(runs), Pages: int(mid(func(r *Run) int64 { return int64(r.Pages) }))}
+		if why := whySlow(k, before, &one); len(why) > 0 {
+			r.why[k.Key+day] = why
+		}
+	}
 }
 
 // usualParts is how long the runs spent on each part, the one in the middle, the

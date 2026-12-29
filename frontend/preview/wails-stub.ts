@@ -1494,8 +1494,11 @@ const Answers = {
       // yet, and with ?lost no Collect could read a source for days.
       case "Performance": {
         if (new URLSearchParams(location.search).has("untimed")) return { runs: [], kinds: [], measures: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, sources: {}, stories: {}, lost: [] };
-        const lost = new URLSearchParams(location.search).has("lost") ? srcRows.filter((r) => r.health === "bad" && r.state === "active").map((r) => ({ id: r.id, name: r.name, read: Date.UTC(2026, 11, 20, 12), times: 13 })) : [];
-        return { ...timed, sources: stubTimedSources, stories: stubTimedStories, lost };
+        const lost = new URLSearchParams(location.search).has("lost") ? srcRows.filter((r) => r.health === "bad" && r.state === "active").map((r) => ({ id: r.id, name: r.name, read: Date.UTC(2026, 11, 20, 12), times: 13, why: "Get https://forum.example-gov.org/latest.json: context deadline exceeded" })) : [];
+        // And with ?failing the last two of Research failed.
+        const failing = new URLSearchParams(location.search).has("failing") ? timed.runs.filter((r) => r.kind === "research").slice(0, 2).map((r) => r.key) : [];
+        const runs = timed.runs.map((r) => (failing.includes(r.key) ? { ...r, end: "failed", stuck: true, far: false, why: [] } : r));
+        return { ...timed, runs, sources: stubTimedSources, stories: stubTimedStories, lost };
       }
       // A few made up cards of each kind but one, and one fewer after each press.
       case "Memory":

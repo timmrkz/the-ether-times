@@ -120,7 +120,7 @@ try {
   await goTo("Today");
   await goTo("Performance");
   await tab("overview");
-  const needs = here.getByRole("region", { name: "Needs you" });
+  const needs = here.locator(".needs");
   await needs.getByText("13 Collects in a row could not read it").waitFor();
   await needs.getByRole("button", { name: "Pause it", exact: true }).click();
   await needs.getByText("No Collect reads it until you resume it.").waitFor();

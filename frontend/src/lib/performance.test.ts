@@ -2,7 +2,7 @@
 // says is in timedruns.test.ts. The numbers are Go's, tested in internal/timings.
 import { describe, expect, it } from "vitest";
 import type { Measure } from "./api";
-import { card, change, inSeconds, onOverview, partNamed, seconds, shares } from "./performance";
+import { beside, card, change, inSeconds, onOverview, partNamed, seconds, shares } from "./performance";
 
 const measure = (more: Partial<Measure>): Measure => ({ key: "judge", unit: "ms", usual: 1000, daily: false, more: true, points: [], ...more });
 
@@ -55,5 +55,9 @@ describe("what the language model did", () => {
 });
 
 it("every tile of Overview is a measure with words", () => {
-  expect(onOverview.map(partNamed)).toEqual(["Collect", "Research", "Dictate", "Find sources after Collect", "Language model", "Opening the app"]);
+  expect(onOverview.map(partNamed)).toEqual(["Collect", "Research", "Dictate", "Find sources after Collect", "Language model", "Open the app"]);
+  expect([1, 2].map((n) => beside(n).map(partNamed))).toEqual([
+    ["Collect", "Research", "Dictate", "Language model", "Open the app"],
+    ["Collect", "Research", "Dictate", "Open the app"],
+  ]);
 });

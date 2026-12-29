@@ -70,11 +70,11 @@ const words: Record<string, { label: string; of: (p: Pick<MeasurePoint, "of">) =
   write: { label: "Write", of: () => "a story", up: "slower", down: "faster" },
   polish: { label: "Polish", of: () => "a card", up: "slower", down: "faster" },
   dictate: { label: "Dictate", of: () => "from Stop to the words", up: "slower", down: "faster" },
-  window: { label: "Opening the app", of: () => "until Today is on the screen", up: "slower", down: "faster" },
+  window: { label: "Open the app", of: () => "until Today is on the screen", up: "slower", down: "faster" },
   speed: { label: "Language model", of: () => "tokens a second", up: "faster", down: "slower" },
   slot: { label: "Waiting for the model", of: () => "of the time of its asks", up: "more", down: "less" },
   kept: { label: "Prompts read before", of: () => "of every prompt", up: "more", down: "less" },
-  load: { label: "Loading the model", of: () => "a start of it", up: "slower", down: "faster" },
+  load: { label: "Load the language model", of: () => "a start of it", up: "slower", down: "faster" },
   memory: { label: "Memory", of: () => "the most of a day", up: "more", down: "less" },
   rest: { label: "Processor at rest", of: () => "of a core", up: "more", down: "less" },
 };
@@ -84,9 +84,12 @@ export const partNamed = (key: string): string => words[key].label;
 export const partOf = (p: Pick<MeasurePoint, "of">, key: string): string => words[key].of(p);
 
 // What the user waits for, on Overview, in the order of its tiles. The rest is told
-// on the tab it is of. The batch gives its place to a source that needs the user, see
-// Overview.svelte.
+// on the tab it is of. The last ones give their place to what needs the user, see
+// inPlace.
 export const onOverview = ["collect", "research", "dictate", "batch", "speed", "window"];
+
+// Those left beside so many tiles of what needs the user, so there are eight at most.
+export const beside = (needs: number): string[] => onOverview.filter((key) => !["batch", "speed"].slice(0, needs).includes(key));
 
 // The measures of the language model that are told on Model.
 export const ofTheModel = ["speed", "slot", "kept", "load"];

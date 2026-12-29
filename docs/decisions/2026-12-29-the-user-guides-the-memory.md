@@ -155,3 +155,6 @@ The user used the page for 13 presses on 29 December 2026 and sent a report.
   not seen" never has `right` over `start` after some 200 presses of a kind.
 - Cards of links made before this change hold no numbers of what was known, so a
   press on one puts that link right and teaches nothing further.
+
+The tab Progress moved to Performance the same day, as its tab Memory, as the user
+asked: "it just looks like the same thing".

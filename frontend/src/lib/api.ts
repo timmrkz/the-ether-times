@@ -1182,8 +1182,11 @@ export interface PerformancePage {
 export interface LostSource {
   id: number;
   name: string;
+  // 0 where nobody knows when it was last read whole.
   read: number;
   times: number;
+  // What the last collection that failed on it said.
+  why: string;
 }
 
 // How the parts of the app do over its builds, see builds.go: every run of
@@ -1260,6 +1263,8 @@ export interface TimedRunRow {
   updated: boolean;
   far: boolean;
   why: TimedCause[];
+  // It failed and none of its kind went through since.
+  stuck: boolean;
   parts: TimedPart[];
 }
 
@@ -1329,6 +1334,8 @@ export interface MeasurePoint {
   run: string;
   of: number;
   far: boolean;
+  // What a day took longer for, where it did.
+  why?: TimedCause[];
   // The build a run was of, and none on a day.
   build?: string;
 }

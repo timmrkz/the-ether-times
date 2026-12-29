@@ -37,13 +37,15 @@ type PerformancePage struct {
 	Lost []LostSource `json:"lost"`
 }
 
-// LostSource is a source no Collect could read for days: when it was last read,
-// and how many Collects failed on it since.
+// LostSource is a source no Collect could read for days: when it was last read
+// whole, 0 where nobody knows, how many Collects in a row failed on it, and what
+// the last of them said.
 type LostSource struct {
 	ID    int64  `json:"id"`
 	Name  string `json:"name"`
 	Read  int64  `json:"read"`
 	Times int    `json:"times"`
+	Why   string `json:"why"`
 }
 
 // performanceDays are the most days the page looks at, about as long as
@@ -131,7 +133,11 @@ func (s *EtherTimes) lostSources() []LostSource {
 	s.store.data.Read(func(d *istore.Data) {
 		for _, src := range d.Sources {
 			if src.Lost(now) {
-				lost = append(lost, LostSource{ID: src.ID, Name: s.kinds.Title(*src), Read: src.ReadLast().UnixMilli(), Times: src.Errors})
+				l := LostSource{ID: src.ID, Name: s.kinds.Title(*src), Times: src.Errors, Why: src.Failure()}
+				if !src.ReadTo.IsZero() {
+					l.Read = src.ReadTo.UnixMilli()
+				}
+				lost = append(lost, l)
 			}
 		}
 	})

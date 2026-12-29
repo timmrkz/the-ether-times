@@ -78,8 +78,11 @@ type Run struct {
 	Updated bool `json:"updated"`
 	// Far says it took far longer than is usual for its kind, Why what it took
 	// longer for, and Parts what its time went into.
-	Far   bool    `json:"far"`
-	Why   []Cause `json:"why"`
+	Far bool    `json:"far"`
+	Why []Cause `json:"why"`
+	// Stuck says it failed and none of its kind was done since, so what is
+	// wrong is wrong still.
+	Stuck bool    `json:"stuck"`
 	Parts []Spent `json:"parts"`
 
 	// at is Began where the Mac was, whose day it counts to.
@@ -122,6 +125,8 @@ type Reading struct {
 	starts map[string]*Start
 	most   map[string]*Point
 	quiet  map[string]*rests
+	// why is why a day of a kind was slow, by the kind and the day.
+	why map[string][]Cause
 }
 
 // going is a run whose end was not read yet, with the steps that ended.
@@ -157,7 +162,7 @@ func New(app string, from time.Time) *Reading {
 	return &Reading{app: app, from: from,
 		open: map[string]*going{}, names: map[string]string{}, asks: map[string]*Sum{}, work: map[string]*Sum{}, behind: map[string]*Sum{},
 		points: map[string][]Point{}, days: map[string]map[string]*day{}, speed: map[string]*spoken{},
-		starts: map[string]*Start{}, most: map[string]*Point{}, quiet: map[string]*rests{},
+		starts: map[string]*Start{}, most: map[string]*Point{}, quiet: map[string]*rests{}, why: map[string][]Cause{},
 	}
 }
 

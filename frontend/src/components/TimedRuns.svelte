@@ -10,22 +10,24 @@
   import Info from "./Info.svelte";
   import { along } from "../lib/along";
   import { api, type PerformancePage } from "../lib/api";
-  import { at, seconds } from "../lib/performance";
+  import { at, inSeconds } from "../lib/performance";
   import { reporting } from "../lib/reporting.svelte";
   import { shows } from "../lib/shows";
   import { kindNamed, kindRows, partRows, runBars, runSaid } from "../lib/timedruns";
 
   let { page, days, run, kind, onpick }: { page: PerformancePage; days: string; run: string; kind: string; onpick: (kind: string, run: string) => void } = $props();
 
-  const kinds = $derived(kindRows(page));
+  const kinds = $derived(kindRows(page, page.runs.find((r) => r.key === run)?.kind));
   // A run opened from a card is of its kind, and with none the newest of the kind is shown.
   const picked = $derived(page.runs.find((r) => r.key === run));
   const of = $derived(kinds.find((k) => k.key === (picked?.kind ?? kind)) ?? kinds[0]);
   const open = $derived(picked ?? page.runs.find((r) => r.kind === of?.key));
-  const drawing = $derived(runBars(page, of?.key ?? "", days));
+  const drawing = $derived(runBars(page, of?.key ?? "", days, run));
   const story = $derived(open?.story ? page.stories[open.story] : "");
   const says = $derived(open && runSaid(open, page));
   const parts = $derived(open ? partRows(open, page) : []);
+  // Every number of both columns has the same decimals.
+  const digits = $derived(parts.some((p) => Math.max(p.ms, p.usual) >= 10_000) ? 1 : 2);
   $effect(() => {
     if (open) shows("timed run", `${open.name} ${open.key}`);
   });
@@ -36,7 +38,7 @@
     {#each kinds as k (k.key)}
       <button class="item kind" class:on={k.key === of?.key} aria-pressed={k.key === of?.key} data-log="Runs of {k.label}" onclick={() => onpick(k.key, "")}>
         <span class="what">{k.label}</span><span class="num muted">{k.runs.toLocaleString("en-US")}</span>
-        <span class="usual num muted">{k.usual}</span>{#if k.far}<span class="dot warn" role="img" aria-label="the last one took far longer"></span>{/if}
+        <span class="usual num muted">{k.usual}</span>{#if k.look}<span class="dot warn" role="img" aria-label={k.look}></span>{/if}
       </button>
     {/each}
   </div>
@@ -45,11 +47,11 @@
       <div class="title">
         <h2>{drawing.head}</h2>
         <span class="muted">{drawing.of}</span>
-        <span class="mark"><Info label="What Runs shows" side="left">Each bar is a run, and the dashed line is the time in the middle of all of them. An amber one took at least half as long again and more than they vary. Where work ran side by side its time is shared, and where every ask of a run waited, it was waiting. What a story stood in line behind others is not in its time.</Info></span>
+        <span class="mark"><Info label="What Runs shows" side="left">Each bar is a run, and the dashed line is the time in the middle of all of them. An amber one took at least half as long again and more than they vary, or failed with none gone through since. A hollow one was not done to its end. Where work ran side by side its time is shared, and where every ask of a run waited, it was waiting. What a story stood in line behind others is not in its time.</Info></span>
       </div>
       <div class="bars" role="group" aria-label="Runs of {of.label}" style:--usual={drawing.usual}>
         {#each drawing.bars as b (b.key)}
-          <button class="item bar-of" class:on={b.key === open.key} class:far={b.far} style:--share={b.share} data-log="Run of {of.label}" aria-label={b.says} aria-pressed={b.key === open.key} tabindex={b.key === open.key ? 0 : -1} onkeydown={along} onfocus={() => onpick(of.key, b.key)} onclick={() => onpick(of.key, b.key)}><i></i></button>
+          <button class="item bar-of" class:on={b.key === open.key} class:far={b.far || b.stuck} class:hollow={!b.ended} style:--share={b.share} data-log="Run of {of.label}" aria-label={b.says} aria-pressed={b.key === open.key} tabindex={b.key === open.key ? 0 : -1} onkeydown={along} onfocus={() => onpick(of.key, b.key)} onclick={() => onpick(of.key, b.key)}><i></i></button>
         {/each}
         {#if drawing.usual > 0}<i class="line"></i>{/if}
       </div>
@@ -62,12 +64,12 @@
       {/if}
       {#if parts.length > 0}
         <div class="went" role="group" aria-label="What its time went into">
-          <span class="head muted">What its time went into</span><span></span><span class="head n muted">This one</span><span class="head n muted">Usually</span>
+          <span class="head muted">What its time went into</span><span></span><span class="head n muted">This one, s</span><span class="head n muted">Usually, s</span>
           {#each parts as p (p.name)}
             <span>{p.name}</span>
             <span class="pair" class:waits={p.waits}><i style:--share={p.share}></i><i class="usually" style:--share={p.usually}></i></span>
-            <span class="n num">{p.ms > 0 ? seconds(p.ms) : "—"}</span>
-            <span class="n num muted">{p.usual > 0 ? seconds(p.usual) : "—"}</span>
+            <span class="n num">{p.ms > 0 ? inSeconds(p.ms, digits) : "—"}</span>
+            <span class="n num muted">{p.usual > 0 ? inSeconds(p.usual, digits) : "—"}</span>
           {/each}
         </div>
       {/if}
@@ -206,6 +208,21 @@
   .bar-of.far.on i,
   .bar-of.far:hover i {
     background: var(--warn);
+  }
+
+  .bar-of.hollow i {
+    background: transparent;
+    border: 1px solid var(--faint);
+    border-bottom: none;
+  }
+
+  .bar-of.hollow.on i,
+  .bar-of.hollow:hover i {
+    border-color: var(--text);
+  }
+
+  .bar-of.hollow.far i {
+    border-color: var(--warn);
   }
 
   .line {
