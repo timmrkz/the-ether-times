@@ -1,7 +1,6 @@
 package data
 
 import (
-	"slices"
 	"strings"
 	"testing"
 )
@@ -37,11 +36,12 @@ func someNames(t testing.TB) Names {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n.Hear(slices.Values([]string{
-		"The foundation of a metric is its base, a base for all, and the cap on it. Base and Foundation.",
-		"Merged ethereum/EIPs#1 and ethereum/ERCs#2, see https://github.com/ethereum/foundation. Ethereum and Aave.",
-	}))
-	return n
+	// How 5,895 items of December 2026 write them, about.
+	written := map[string][2]int{"foundation": {77, 243}, "base": {435, 330}, "metric": {30, 40}, "cap": {60, 80}, "arbitrum": {1, 221}}
+	return n.Written(func(w string) (small, capital int) {
+		u := written[strings.ToLower(w)]
+		return u[0], u[1]
+	})
 }
 
 // A story's own words give the chains and the apps it is about, and an everyday
@@ -90,7 +90,7 @@ func FuzzNames(f *testing.F) {
 		if err != nil {
 			return
 		}
-		n.Hear(slices.Values([]string{text}))
+		n = n.Written(func(w string) (int, int) { return strings.Count(text, strings.ToLower(w)), strings.Count(text, w) })
 		for _, x := range n.In(text) {
 			_, onChain := handleOf(x)
 			if !slug.MatchString(x.Key) && !onChain || x.Name == "" {

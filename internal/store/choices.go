@@ -47,6 +47,9 @@ type Choice struct {
 const (
 	// ChoiceEvent is whether a post tells the same event as another.
 	ChoiceEvent = "same event"
+	// ChoiceAsks is which tool's sentence was taken as the answer to a question,
+	// Of the tools asked, each with whom it was asked about.
+	ChoiceAsks = "asks"
 )
 
 // Who made a Choice.

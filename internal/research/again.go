@@ -157,6 +157,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	for i, l := range asked {
 		if p, ok := got[fmt.Sprintf("q%d", i+1)].answer(l.text, l.passages); ok {
 			st.answeredBy(l.id, p)
+			st.toolAnswered(l.text, p.words)
 			c.Again++
 		}
 	}

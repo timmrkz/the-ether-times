@@ -39,8 +39,9 @@ type Names struct {
 	// handles are their accounts on X, in lower case, and sites the hosts of
 	// their sites.
 	handles, sites map[string]Thing
-	// common is the names that are everyday words, see Hear.
-	common map[string]bool
+	// written is how often the texts the app has write a word small and with a
+	// capital, see Written.
+	written func(word string) (small, capital int)
 	// locked is what is locked in each app, by its slug.
 	locked map[string]lockedIn
 }
@@ -273,40 +274,27 @@ func hostOf(address string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(host, "www."), "app.")
 }
 
-// A name counts as an everyday word when it is written small once or more for
-// every commonShare times it is written as the name: in 6,036 items of December
-// 2026 that was foundation 77 times to 243 and base 435 to 330, but sky 3 times
-// to 78 and arbitrum once to 221.
-const commonShare = 10
+// A name counts as an everyday word when it is written small more than once for
+// every commonShare times it is written with a capital: in 5,895 items of
+// December 2026 that was so of base and foundation, and not of circle, 10 times
+// to 90, most of them in links.
+const commonShare = 5
 
-// Hear learns from texts, those the app has collected, which names are everyday
-// words, so no list of words is kept that would miss the next one.
-func (n *Names) Hear(texts iter.Seq[string]) {
-	small, as := map[string]int{}, map[string]int{}
-	names := map[string][]string{}
-	for name, t := range n.named {
-		if t != (Thing{}) && !strings.Contains(name, " ") {
-			names[strings.ToLower(name)] = append(names[strings.ToLower(name)], name)
-		}
+// Written is n with how the texts the app collected write a word, which says
+// which names are everyday words, so no list of words is kept that would miss
+// the next one.
+func (n Names) Written(usage func(word string) (small, capital int)) Names {
+	n.written = usage
+	return n
+}
+
+// common says name is an everyday word.
+func (n Names) common(name string) bool {
+	if n.written == nil || strings.Contains(name, " ") {
+		return false
 	}
-	for text := range texts {
-		for w := range words(linkIn.ReplaceAllString(text, " ")) {
-			if w.mark != 0 || w.leads {
-				continue
-			}
-			for _, name := range names[strings.ToLower(w.text)] {
-				if w.text == strings.ToLower(w.text) {
-					small[name]++
-				} else if w.text == name {
-					as[name]++
-				}
-			}
-		}
-	}
-	n.common = map[string]bool{}
-	for name, k := range small {
-		n.common[name] = k*commonShare >= as[name]
-	}
+	small, capital := n.written(name)
+	return small > 0 && small*commonShare > capital
 }
 
 // sentenceEnd is where one sentence of a text ends and the next begins.
@@ -322,8 +310,6 @@ type textWord struct {
 	text string
 	at   int
 	mark rune
-	// leads says another part follows at once, as in ethereum/EIPs.
-	leads bool
 }
 
 func words(text string) iter.Seq[textWord] {
@@ -351,10 +337,6 @@ func words(text string) iter.Seq[textWord] {
 				w.mark = before
 			case '.', '-', '/':
 				joined = i >= 2 && !unicode.IsSpace(rune(text[i-2]))
-			}
-			if end+1 < len(text) && strings.IndexByte("./-", text[end]) >= 0 {
-				r, _ := utf8.DecodeRuneInString(text[end+1:])
-				w.leads = in(r)
 			}
 			if !joined && !yield(w) {
 				return
@@ -434,7 +416,7 @@ func (n Names) In(text string) []Thing {
 			}
 			upTo = w.at + len(name)
 			t, rest := n.named[name], line[upTo:]
-			meant := !n.common[name] || w.mark == '#'
+			meant := !n.common(name) || w.mark == '#'
 			if t.Kind == Chain {
 				meant = meant || beforeChain.MatchString(line[:w.at]) || afterChain.MatchString(rest)
 			} else {

@@ -145,6 +145,8 @@ type state struct {
 	points                  map[string][]float32
 	close                   map[string]nearness
 	compared, compareFailed int
+	// tools is what the run asked the tools, see Run.askTools.
+	tools toolsAsked
 }
 
 // Why a lead is on the frontier, beside FromArchive and FromTheDay. The one
