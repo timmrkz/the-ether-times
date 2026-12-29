@@ -76,9 +76,6 @@ type hostedModel struct {
 	// host is the one that loaded it.
 	host  *modelHost
 	model string
-	// learned is the layer it wears, see Machine.Learned, and pinned the one it
-	// was asked for with by name, see Options.LLMLearned.
-	learned, pinned string
 	// size is the context the server was started with. An ask that needs
 	// more starts it again.
 	size int
@@ -93,9 +90,6 @@ type hostedModel struct {
 	ready chan struct{}
 	users int
 	idle  func() bool
-	// giveBack asks for the memory back, nil for a model: this is not one but
-	// the memory lent to other work, see Machine.Borrow.
-	giveBack func()
 }
 
 // One language model at a time, never two. The embedding model, about
@@ -138,9 +132,6 @@ type modelHost struct {
 	// idled is called by an idle timer once it has decided whether the
 	// model goes, so a test waits for that rather than for the clock.
 	idled func()
-	// unfit is a layer the server could not start with, so it is not tried
-	// at every load.
-	unfit string
 	// launch and idle are the host's seams, see launchFor and idleFor.
 	// A test puts its own on its own machine.
 	launch func(e *Engine, ctx context.Context, m LocalModel, size int) (llamaServer, error)
@@ -248,7 +239,7 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 			return "", nil, ErrCancelled
 		case h == nil:
 			return e.load(ctx, m, size)
-		case h.model == m.Model && h.pinned == m.Learned && h.size >= size && !h.ending:
+		case h.model == m.Model && h.size >= size && !h.ending:
 			h.users++
 			host.news.WakeLocked()
 			if h.idle != nil {
@@ -292,11 +283,7 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 			return "", nil, errModelBusy
 		default:
 			// Another model in use or on its way. This ask waits for it to
-			// be let go of rather than load a second one beside it. Work that
-			// only borrowed the memory gives it back for the ask.
-			if h.giveBack != nil {
-				h.giveBack()
-			}
+			// be let go of rather than load a second one beside it.
 			wait := host.changed.WaitLocked()
 			host.waiting++
 			host.news.WakeLocked()
@@ -318,31 +305,14 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 	}
 }
 
-// wears is the layer the model whose server is at url wears, "" for none.
-func (host *modelHost) wears(url string) string {
-	host.mu.Lock()
-	defer host.mu.Unlock()
-	if h := host.model; h != nil && loaded(h) && h.url == url {
-		return h.learned
-	}
-	return ""
-}
-
 // load starts the model with nobody else holding one. host.mu is held on
 // the way in and let go of here.
 func (e *Engine) load(ctx context.Context, m LocalModel, size int) (string, func(keep time.Duration), error) {
 	host := &e.host
-	h := &hostedModel{host: host, model: m.Model, pinned: m.Learned, size: size, ready: make(chan struct{}), users: 1}
+	h := &hostedModel{host: host, model: m.Model, size: size, ready: make(chan struct{}), users: 1}
 	host.model = h
-	down, unfit := host.downLocked(), host.unfit
+	down := host.downLocked()
 	host.mu.Unlock()
-	// The layer is looked up as the model is loaded and worn until the next
-	// load, so a new one never takes a model from the work it is doing.
-	if m.Learned == "" && e.Learned != nil {
-		if m.Learned = e.Learned(m.Model); m.Learned == unfit {
-			m.Learned = ""
-		}
-	}
 
 	// The load ends when the ask gives up or when the app stops the models,
 	// and its span is on the context both end, so a load the app closes on
@@ -352,21 +322,11 @@ func (e *Engine) load(ctx context.Context, m LocalModel, size int) (string, func
 	unwatch := context.AfterFunc(down, cancel)
 	loading, load := trace.Start(loading, "load the language model", trace.Word("model", filepath.Base(m.Model)), trace.Int("context", size))
 	up, err := host.launchFor(e, loading, m, size)
-	if err != nil && m.Learned != "" && h.pinned == "" && loading.Err() == nil && !errors.Is(err, ErrNoRoom) {
-		// What the model learned is never worth a day without it.
-		bare := m
-		bare.Learned = ""
-		if again, failed := host.launchFor(e, loading, bare, size); failed == nil {
-			e.Log.Warn("the language model starts without what it learned: %s", err)
-			up, err, unfit, m = again, nil, m.Learned, bare
-		}
-	}
 	load.End(err)
 	unwatch()
 	cancel()
 
 	host.mu.Lock()
-	host.unfit, h.learned = unfit, m.Learned
 	if err == nil && (host.model != h || down.Err() != nil) {
 		// Stopped while it loaded, because the app is closing.
 		up.stop()
@@ -386,114 +346,6 @@ func (e *Engine) load(ctx context.Context, m LocalModel, size int) (string, func
 		return "", nil, err
 	}
 	return up.url, h.release, nil
-}
-
-// ErrGaveBack is work that gave the memory back, since a model was asked for.
-var ErrGaveBack = errors.New("the language model was asked for")
-
-// Borrow runs work with the language model out of the memory, for work that
-// needs need bytes of it, as a training does, and no second model fits beside.
-// It waits until nobody has asked a model for quiet and may says yes, and never
-// holds up an ask: the first one ends the context of work, waits until work has
-// ended, and loads its model. Work ended that way is ErrGaveBack. Where the memory
-// would not do, ErrNoRoom, the model stays.
-func (m *Machine) Borrow(ctx context.Context, need int64, quiet time.Duration, may func() bool, work func(ctx context.Context) error) error {
-	host := &m.host
-	lent, working, end, err := host.lend(ctx, quiet, may, func(h *hostedModel) error {
-		free := m.freeMemory()
-		if h != nil && free > 0 {
-			free += modelNeedsWith(h.model, h.size, m.Slots(h.model))
-		}
-		if free > 0 && need > free {
-			return tooLittleMemory(need, free, nil)
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	defer func() {
-		end()
-		host.mu.Lock()
-		defer host.mu.Unlock()
-		if host.model == lent {
-			host.model = nil
-		}
-		close(lent.ready)
-		host.changedLocked()
-	}()
-	err = work(working)
-	if why := context.Cause(working); ctx.Err() == nil && why != nil && err != nil {
-		return why
-	}
-	return err
-}
-
-// lend takes the model out of the memory once nobody has asked one for quiet, may
-// says yes and fits has nothing against the one there going, and gives what stands
-// in its place, the context an ask for a model ends, and what to call once the work
-// is over.
-func (host *modelHost) lend(ctx context.Context, quiet time.Duration, may func() bool, fits func(h *hostedModel) error) (lent *hostedModel, working context.Context, end func(), err error) {
-	host.mu.Lock()
-	defer host.mu.Unlock()
-	for {
-		if host.closed {
-			return nil, nil, nil, ErrCancelled
-		}
-		host.buryLocked()
-		h := host.model
-		if h == nil || loaded(h) && h.users == 0 {
-			// Every ask that ends, and every model that comes or goes, wakes
-			// whoever waits on changed, so a quiet that ends undisturbed was one.
-			waited, wait := make(chan struct{}), host.changed.WaitLocked()
-			// No recover: it closes a channel.
-			callOff := host.idleFor(quiet, func() { close(waited) })
-			host.news.WakeLocked()
-			host.mu.Unlock()
-			select {
-			case <-waited:
-			case <-wait:
-			case <-ctx.Done():
-			}
-			callOff()
-			yes := ctx.Err() == nil && may()
-			host.mu.Lock()
-			if ctx.Err() != nil {
-				return nil, nil, nil, ctx.Err()
-			}
-			select {
-			case <-wait:
-				continue
-			default:
-			}
-			if !yes || host.closed || host.model != h || h != nil && h.users > 0 {
-				continue
-			}
-			if err := fits(h); err != nil {
-				return nil, nil, nil, err
-			}
-			if h != nil {
-				h.shutLocked()
-			}
-			working, giveBack := context.WithCancelCause(ctx)
-			// No recover: it calls the work off.
-			unwatch := context.AfterFunc(host.downLocked(), func() { giveBack(ErrCancelled) })
-			lent := &hostedModel{host: host, ready: make(chan struct{}), users: 1, giveBack: func() { giveBack(ErrGaveBack) }}
-			host.model = lent
-			host.changedLocked()
-			return lent, working, func() { unwatch(); giveBack(nil) }, nil
-		}
-		wait := host.changed.WaitLocked()
-		host.mu.Unlock()
-		select {
-		case <-wait:
-		case <-ctx.Done():
-		}
-		host.mu.Lock()
-		if ctx.Err() != nil {
-			return nil, nil, nil, ctx.Err()
-		}
-	}
 }
 
 // release lets go of the model. The last one to let go decides how long it

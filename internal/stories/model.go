@@ -50,12 +50,6 @@ type Ask struct {
 	// written. The Model then gives those odds in place of the answer, a
 	// JSON list of a list for each place, in the order of Choices.
 	Choices []string
-	// Learned has it answered with what the model learned from the stories the
-	// user sent, where there is any, see internal/learning. Only the drafts of a
-	// story are, since that is what it learns, see Editor.Learns. Wrote is told
-	// what it was answered with, "" for the model as it came, and nil tells nobody.
-	Learned bool
-	Wrote   func(layer string)
 	// yields are the parts of User that give way, in order, when the ask
 	// is bigger than the model as it is loaded, see fit.
 	yields []yield
@@ -167,10 +161,8 @@ func (y yield) shorter(n int) string {
 // loads the model again with twice the room, or finds no memory for it,
 // issue 72. What has no yield never gives way: an ask still too big
 // once all of them have is asked as it is.
-func fit(a Ask) Ask { return fitTo(a, engine.PromptRoom(a.MaxTokens, a.Think)) }
-
-// fitTo is fit with room for that many letters.
-func fitTo(a Ask, room int) Ask {
+func fit(a Ask) Ask {
+	room := engine.PromptRoom(a.MaxTokens, a.Think)
 	a.yields = slices.Clone(a.yields)
 	for i, y := range a.yields {
 		over := runes.Len(a.System) + runes.Len(a.User) + runes.Len(a.Then) - room

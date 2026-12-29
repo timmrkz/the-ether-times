@@ -614,10 +614,8 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 // Queued goes along for istore.FreshDays, so the app looks that many briefs
 // back for an act on an item before it queues one. A story the app takes into the
 // brief is researched and drafted, see tookIn, and one there that moved on
-// after its research is researched again, see catchUp. Once all of that is done, the
-// language model learns from the briefs before, see learnSoon.
+// after its research is researched again, see catchUp.
 func (s *EtherTimes) afterCollect(brief string) (review.Queued, error) {
-	defer s.learnSoon()
 	q, err := s.review.AutoQueue(brief, istore.FreshDays)
 	err = errors.Join(err, s.tookIn(brief, q.Brief))
 	t, stood := s.review.Today(brief)

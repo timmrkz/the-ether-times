@@ -184,10 +184,10 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 		for _, of := range []struct {
 			name string
 			read func() ([]byte, error)
-		}{{istore.LabName, f.store.data.Lab}, {istore.MemoryName, f.store.data.Memory}, {istore.LearnedName, f.store.data.Learned}} {
+		}{{istore.LabName, f.store.data.Lab}, {istore.MemoryName, f.store.data.Memory}} {
 			tried, err := of.read()
 			if err != nil {
-				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("file", of.name).Msg("the report goes without a file of what the app learned or tried, which could not be read")
+				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("file", of.name).Msg("the report goes without what the Laboratory gave, which could not be read")
 			}
 			if len(tried) > 0 {
 				if err := add(of.name, tried); err != nil {

@@ -1266,7 +1266,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 				r.Paged++
 			}
 			s = named(s, in.tags)
-			drafts, err := e.round(at, s.ID, set, set.variants, r, nil, func(angles []Angle) Ask {
+			drafts, err := e.round(at, set, set.variants, r, nil, func(angles []Angle) Ask {
 				return DraftAsk(s, set.brief, set.style, in.blurbs, angles, set.words, in.today, items, in.names, s.Note, nil)
 			})
 			if err == nil {
@@ -1539,7 +1539,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 			wants = s.Note
 		}
 	}
-	drafts, err := e.round(ctx, story, set, want, &r, read.Drafts, func(angles []Angle) Ask {
+	drafts, err := e.round(ctx, set, want, &r, read.Drafts, func(angles []Angle) Ask {
 		return DraftAsk(asks, set.brief, set.style, in.blurbs, angles, set.words, in.today, items, in.names, wants, pages)
 	})
 	if err != nil {
@@ -1617,9 +1617,8 @@ const echoNamed = 3
 // a place too. An ask again that brings only copies, after the model was
 // told of them, is the last. A round with no draft at all does not fit,
 // and the story is drafted at the next run or Write. r counts the asks,
-// the blurbs off the band, the copies and what the rules left out. story is whose
-// drafts they are, see Editor.Learns.
-func (e *Editor) round(ctx context.Context, story string, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) (_ []store.Draft, err error) {
+// the blurbs off the band, the copies and what the rules left out.
+func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) (_ []store.Draft, err error) {
 	ctx, writing := trace.Start(ctx, "write the drafts", trace.Int("wanted", want))
 	defer writing.EndWith(&err)
 	var (
@@ -1647,8 +1646,7 @@ func (e *Editor) round(ctx context.Context, story string, set settings, want int
 		// Each ask again asks for the angles the round still lacks, and
 		// only the first thinks: it works out what the items say, and
 		// an ask again only mends what the rules left out.
-		a, layer := ask(anglesLeft(drafts, want-len(drafts))), ""
-		a.Learned, a.Wrote = e.Learns != nil && e.Learns(story), func(l string) { layer = l }
+		a := ask(anglesLeft(drafts, want-len(drafts)))
 		if asked > 0 {
 			a.Think = 0
 		}
@@ -1686,7 +1684,7 @@ func (e *Editor) round(ctx context.Context, story string, set settings, want int
 		more, out, err := parseRound(text, set.words)
 		r.DraftAsks++
 		by := func(d store.Draft) store.Draft {
-			d.Headline, d.Blurb, d.Learned = set.house.apply(d.Headline), set.house.apply(d.Blurb), layer
+			d.Headline, d.Blurb = set.house.apply(d.Headline), set.house.apply(d.Blurb)
 			return d
 		}
 		for i, d := range out.drafts {

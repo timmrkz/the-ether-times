@@ -82,7 +82,7 @@ func TestADraftThatMissesANumberOfTheNewsIsKeptAndNeverAskedAgain(t *testing.T) 
 	items := map[string]store.Item{"i": {ID: "i", URL: "https://aztec.example/stats", Kind: "post", Text: "Aztec's daily transactions hit a record 32,820 on 18 December, up 47 % in a week."}}
 	day := time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)
 	r := &Result{}
-	drafts, err := e.round(context.Background(), "s", settings{words: 40}, 3, r, nil, func(angles []Angle) Ask {
+	drafts, err := e.round(context.Background(), settings{words: 40}, 3, r, nil, func(angles []Angle) Ask {
 		return DraftAsk(s, "Brief.", "Style.", "", angles, 40, day, items, nil, "", nil)
 	})
 	if err != nil {
@@ -163,7 +163,7 @@ func TestADraftOfAMadeUpNumberIsKeptWithTheNumberMarked(t *testing.T) {
 	s := store.Story{ID: "s", Items: []string{"i"}}
 	items := map[string]store.Item{"i": {ID: "i", URL: "https://aztec.example/stats", Kind: "post", Text: "Aztec's daily transactions hit a record 32,820 on 18 December."}}
 	r := &Result{}
-	drafts, err := e.round(context.Background(), "s", settings{words: 40}, 2, r, nil, func(angles []Angle) Ask {
+	drafts, err := e.round(context.Background(), settings{words: 40}, 2, r, nil, func(angles []Angle) Ask {
 		return DraftAsk(s, "Brief.", "Style.", "", angles, 40, time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC), items, nil, "", nil)
 	})
 	if err != nil {

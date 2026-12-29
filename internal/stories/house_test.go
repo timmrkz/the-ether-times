@@ -70,7 +70,7 @@ func TestARoundWritesTheHouseWordsOfSettings(t *testing.T) {
 	e.Model = func(context.Context, Ask) (string, error) {
 		return fmt.Sprintf(`{"drafts":[{"headline":"On-chain total value locked doubles","blurb":%q}]}`, distinctWords("w", 34)+" on-chain."), nil
 	}
-	drafts, err := e.round(context.Background(), "s", set, 1, &Result{}, nil, func([]Angle) Ask { return Ask{} })
+	drafts, err := e.round(context.Background(), set, 1, &Result{}, nil, func([]Angle) Ask { return Ask{} })
 	if err != nil {
 		t.Fatal(err)
 	}

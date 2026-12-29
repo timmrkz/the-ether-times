@@ -569,33 +569,6 @@ func TestAServerThatReadsInPlaceNeedsNoRoomForTheWeights(t *testing.T) {
 	}
 }
 
-// The language model is started with the layer it learned beside its file and with
-// the layer off, since each question says whether it wants it, and without one is
-// started as before.
-//
-// On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
-func TestTheServerGetsWhatTheModelLearned(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the stand-in for llama-server is a shell script")
-	}
-	dir := t.TempDir()
-	server, model := filepath.Join(dir, "llama-server"), filepath.Join(dir, "model.gguf")
-	if err := standin.Write(server, []byte("#!/bin/sh\necho \"args=$*\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(model, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	for layer, want := range map[string]string{"/app/learned/write-3.gguf": " --lora /app/learned/write-3.gguf --lora-init-without-apply", "": ""} {
-		m, said := heardSaying()
-		_, _ = NewEngine(runlog.New(io.Discard, false, false), m).startServer(context.Background(), LocalModel{Server: server, Model: model, Learned: layer}, 16384)
-		out := strings.Join(said(), "\n")
-		if !strings.Contains(out, "args=-m") || !strings.Contains(out, want) || want == "" && strings.Contains(out, "--lora") {
-			t.Errorf("with the layer %q the server was started with: %s", layer, out)
-		}
-	}
-}
-
 // A server started where the memory free then has room for one slot
 // answers one ask at a time, and the app hears so from Slots, so two
 // researches never share the one slot. One started with room for two is

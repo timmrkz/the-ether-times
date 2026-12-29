@@ -4,21 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"runtime/debug"
-	"strconv"
 	"time"
 
 	"github.com/rs/zerolog"
-	"github.com/spf13/afero"
 
 	"ethertimes/engine"
-	"ethertimes/engine/tool"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/lab"
-	"ethertimes/internal/learning/training"
-	"ethertimes/internal/stories"
 )
 
 // Laboratory is the page of the same name: the tests of this build, what came
@@ -179,75 +172,14 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	if e.Model == nil {
 		return nil, errors.New("The tests need the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.
 	}
-	model := s.store.Settings().LLMModel
 	embed, stop := e.Asking()
-	folder, err := trainingFolder()
-	if err != nil {
-		return nil, err
-	}
-	// What a test calls as today is without what the app learned since, so a run
-	// goes on as it began.
-	taught := func(file string) stories.Model {
-		opts := s.store.Settings().options()
-		eng := engine.NewEngine(engineLog("stories"), s.store.machine)
-		s.store.setUp(eng, &opts)
-		opts.LLMLearned = file
-		return asksOf(eng, opts)
-	}
-	e.Learns = nil
-	sleeps := keptAwake()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
-		Embed: embed, Close: func() { sleeps(); stop() },
+		Embed: embed, Close: stop,
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},
-		Train: func(ctx context.Context, program string, args ...string) ([]byte, error) {
-			return s.labTrains(ctx, folder, program, model, args...)
-		},
-		Files: afero.NewOsFs(), Course: filepath.Join(folder, "course"), Editor: e,
-		Taught: taught,
 	}, nil
-}
-
-// keptAwake keeps the Mac from going to sleep until sleeps, since a training goes
-// on for hours with nobody at the keyboard. It is macOS's own program for it, and
-// where that is missing nothing happens. It ends with the app too.
-func keptAwake() (sleeps func()) {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	// No recover: Run runs one program and gives how it ended.
-	go func() {
-		defer close(done)
-		tool.Runner{}.Run(ctx, "", "/usr/bin/caffeinate", "-i", "-w", strconv.Itoa(os.Getpid()))
-	}()
-	return func() { cancel(); <-done }
-}
-
-// trainingFolder is where a training of the Laboratory keeps its programs and what
-// it learned, which can all be made again.
-func trainingFolder() (string, error) {
-	caches, err := os.UserCacheDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(caches, "The Ether Times", "training"), nil
-}
-
-// labTrains runs a program of internal/learning/training on model once every turn of
-// research is the test's, one of them its case's already, and the language
-// model is out of the memory, which holds no second one.
-func (s *EtherTimes) labTrains(ctx context.Context, folder, program, model string, args ...string) ([]byte, error) {
-	for range s.researchTurn.size() - 1 {
-		give, err := s.researchTurn.takeBehind(ctx, func(int) {})
-		if err != nil {
-			return nil, err
-		}
-		defer give()
-	}
-	s.store.machine.StopModels()
-	t := training.Trainer{Fs: afero.NewOsFs(), Dir: folder, Run: tool.Runner{Group: true}.Run}
-	return t.Do(ctx, program, model, args...)
 }
 
 // Laboratory says which tests this build has, what came of them and whether

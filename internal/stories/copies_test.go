@@ -111,7 +111,7 @@ func TestARoundOfCopiesTakesTheLeastAlike(t *testing.T) {
 	}
 	e := &Editor{Model: func(context.Context, Ask) (string, error) { return answer, nil }}
 	r := &Result{}
-	drafts, err := e.round(context.Background(), "s", settings{words: 40}, 3, r, before, func([]Angle) Ask { return Ask{} })
+	drafts, err := e.round(context.Background(), settings{words: 40}, 3, r, before, func([]Angle) Ask { return Ask{} })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestABlurbThatCopiesADraftBeforeNeverStandsIn(t *testing.T) {
 	answer := `{"drafts":[{"headline":"Fresh","blurb":"` + told(aBlurb, "Fresh") + `"},{"headline":"Near copy","blurb":"` + near + `"},` +
 		`{"headline":"Own words","blurb":"` + own + `"}]}`
 	e := &Editor{Model: func(context.Context, Ask) (string, error) { return answer, nil }}
-	drafts, err := e.round(context.Background(), "s", settings{words: 40}, 2, &Result{}, before, func([]Angle) Ask { return Ask{} })
+	drafts, err := e.round(context.Background(), settings{words: 40}, 2, &Result{}, before, func([]Angle) Ask { return Ask{} })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestADraftThatEchoesAnotherOfItsRoundIsAskedAgain(t *testing.T) {
 		return answers[min(len(asks), len(answers))-1], nil
 	}}
 	r := &Result{}
-	drafts, err := e.round(context.Background(), "s", settings{words: 40}, 2, r, nil, func([]Angle) Ask { return Ask{} })
+	drafts, err := e.round(context.Background(), settings{words: 40}, 2, r, nil, func([]Angle) Ask { return Ask{} })
 	if err != nil {
 		t.Fatal(err)
 	}

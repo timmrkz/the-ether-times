@@ -32,11 +32,6 @@ type Machine struct {
 	Said ProgramSaid
 	// Clock is the time kept for work that waits on its own.
 	Clock Clock
-	// Learned gives the layer a training made over the language model in the file
-	// model, a file llama-server takes with --lora, "" for none. It is asked at
-	// each load, and nil gives none. A question is answered with the layer only
-	// when it says so, see Question.Learned.
-	Learned func(model string) string
 
 	// host is the one local model this program keeps loaded, see
 	// modelhost.go.
@@ -143,10 +138,6 @@ type Options struct {
 	// when empty, and LLMModel the model's file, the only one in the
 	// models folder when empty. LLMURL is a server that runs already.
 	LLMServer, LLMModel, LLMURL string
-	// LLMLearned is a layer for LLMModel to wear in place of Machine.Learned's,
-	// for a test that compares two, none when empty. The model with it and the one
-	// without are two models to the host.
-	LLMLearned string
 	// MaxTokens is the most a model may answer.
 	MaxTokens int
 	// Seed and Temperature are as LocalModel has them. How long a model
@@ -166,7 +157,7 @@ func speechModel(opts Options) string {
 // resolveLocal finds the local model opts name, and checks it and its
 // server are there.
 func (e *Engine) resolveLocal(opts Options) (*LocalModel, error) {
-	m := &LocalModel{Server: opts.LLMServer, Model: opts.LLMModel, Learned: opts.LLMLearned, URL: opts.LLMURL,
+	m := &LocalModel{Server: opts.LLMServer, Model: opts.LLMModel, URL: opts.LLMURL,
 		Seed: opts.Seed, Temperature: opts.Temperature}
 	if m.URL != "" {
 		return m, nil

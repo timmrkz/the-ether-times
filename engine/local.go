@@ -40,8 +40,6 @@ type LocalModel struct {
 	Server string
 	// Model is the GGUF model file.
 	Model string
-	// Learned is a layer over Model that a training made, see Options.
-	Learned string
 	// URL is an already running llama-server. When set, nothing is started.
 	URL string
 	// Keep is how long a model this ask loaded stays loaded after it, for
@@ -295,10 +293,6 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		"--no-cache-idle-slots"}
 	if e.inPlace {
 		args = append(args, "--no-repack")
-	}
-	if m.Learned != "" {
-		// Each question says whether it wants the layer, see askAt.
-		args = append(args, "--lora", m.Learned, "--lora-init-without-apply")
 	}
 	if helper != "" {
 		// The small model that guesses what this one writes next, all of

@@ -335,6 +335,7 @@ func main() {
 	if st.machine.StopLeftoverServer() {
 		theLog.line(zerolog.InfoLevel, "model").Msg("stopped a llama-server the last run of the app left behind")
 	}
+	go behind("app", "clearing away what a training left", func() { clearTraining(st.files, st.dir, cachesDir()) })
 	// No recover: each ask is kept behind one, see keep.
 	go svc.keeping.run(st)
 	svc.modelsAtStart()
@@ -489,8 +490,6 @@ type EtherTimes struct {
 	searches func() (discover.Listed, error)
 	// laboratory runs the tests this build has, see laboratory.go.
 	laboratory laboratory
-	// learner has the language model learn from what was sent, see learning.go.
-	learner learner
 	// memory is what the app learns from its own work, nil in a test without
 	// one, see remembering.go.
 	memory *memory.Memory

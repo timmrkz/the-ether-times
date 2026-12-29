@@ -62,7 +62,7 @@ its row.
 | where to look for numbers and sources | the draw of a dashboard's places by what was sent, `internal/sources/data`, searches written from stories taken in, `internal/discover`, and the life of a source, `internal/store/life.go` | Yes, by what the user sends and takes in |
 | what is usual | a number held against its own history, `internal/store/maps.go`, and how much a source gives, `internal/collect/usual.go` | Yes, and it needs nobody |
 | the decision log | every act of the user, `decisions.jsonl` | It grows and hardly anything learns from it. The judge gets up to 12 stories taken in and 12 rejected as examples in its prompt, read from the briefs, which is tuning. The log only tells it which of them the app took in by itself |
-| the writer | the language model itself, trained on the briefs that went out while the app is open and nobody needs it, `internal/learning/`, see [the record](decisions/2026-12-29-the-writer-learns-from-what-went-out.md) | It learns from a brief once the next one is out. Half of the stories are written with that, once it came closer to a brief it never saw, and how much the user changes in either half decides whether more or none are. That it writes better was not shown by 29 December 2026 |
+| the writer | the language model and its prompts, `internal/stories/draft.go` | No. What the user rewords is counted on Performance and changes nothing in the next draft |
 
 **The one part that trains had not won by 28 December 2026.** That day the
 weights had 225 pairs of pages to be tried on. They put the better page
@@ -90,7 +90,7 @@ below, and what is being tried in the open pull requests.
 | the memory | authors who link two stories, a later page that names the page of the older one | Which links are wrong, found by what comes later, since the language model gives them all and nobody takes one out |
 | research | a question a page answered, a fact that was sent, a question open for days that a later story answers | How does an answer found once say where to look for the next question of its kind. What maps a question to its answer, and can that be kept |
 | the story of the day | what was sent and in what order, without the stories the app took in by itself, and what others still tell of days later | How does the judge get a memory of what mattered, in place of 24 examples |
-| the writer | the words the user sent, some eight stories a brief | Does it learn how this user tells a story or only how they sound. Truth is not its part, it comes with the pages and links it is handed |
+| the writer | the sentences the user kept, reworded and took out, about 15 pairs a brief | What can the drafts of tomorrow take from them, since training the model on what was sent made it write worse, see below |
 | grouping | posts whose authors link the same page, stories merged and split by hand, which are few | What puts the language model's own mistakes right, since its answers teach the weights and the user's are few |
 | finding sources | which source told a story first that was later sent | Which kinds of place bring such stories, before a source has been read for 20 briefs |
 
@@ -120,6 +120,7 @@ not try one again without something new.
 | a small reader trained on questions authors answer themselves | from 20 to 37 of 200 on theirs, from 15 to 4 of 73 on those of research |
 | moving questions and answers closer in the number space | as good after 50 lessons as after 1,348, and with wrong ones too |
 | links that are questions, made by the language model on the user's Mac, 96 read by hand | 15 right and 7 partly |
+| training the language model on 93 stories the user sent, on their Mac, 24 stories written both ways, read by three who were told nothing | it came 28 % closer to the user's words, its drafts were preferred on 1 of 24, and 59 of 96 said something false, 14 without it, see [its record](decisions/2026-12-29-the-writer-is-not-trained.md) |
 | searching GitHub, or handing whole pages over, for the open questions | see [the Laboratory's record](decisions/2026-12-27-a-laboratory-in-the-app.md) |
 
 ## The Laboratory

@@ -28,7 +28,7 @@ import (
 // items are grouped by what they share and Today says why nothing is
 // judged.
 func (s *EtherTimes) editor() *stories.Editor {
-	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has, Slots: s.modelSlots, Learns: s.store.layers("").Writes()}
+	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has, Slots: s.modelSlots}
 	if s.askModel != nil {
 		e.Model, e.Embed, e.Hold = asksTimed(func(ctx context.Context, a stories.Ask) (string, engine.Answer, error) {
 			text, err := s.askModel(ctx, a)
@@ -77,21 +77,12 @@ func (s *EtherTimes) editor() *stories.Editor {
 	if !s.hasModel(opts) {
 		return e
 	}
-	e.Model = asksOf(eng, opts)
-	return e
-}
-
-// asksOf is the language model opts name as the stories ask it.
-func asksOf(eng *engine.Engine, opts engine.Options) stories.Model {
-	return asksTimed(func(ctx context.Context, a stories.Ask) (string, engine.Answer, error) {
+	e.Model = asksTimed(func(ctx context.Context, a stories.Ask) (string, engine.Answer, error) {
 		answer, err := eng.Ask(ctx, opts, engine.Question{
 			Messages:  a.Messages(),
 			Schema:    []byte(a.Schema),
-			MaxTokens: a.MaxTokens, Think: a.Think, Seed: a.Seed, Temperature: a.Temperature, Choices: a.Choices, Learned: a.Learned,
+			MaxTokens: a.MaxTokens, Think: a.Think, Seed: a.Seed, Temperature: a.Temperature, Choices: a.Choices,
 		})
-		if a.Wrote != nil {
-			a.Wrote(answer.Learned)
-		}
 		text := answer.Text
 		if err == nil && a.Choices != nil {
 			var odds []byte
@@ -100,6 +91,7 @@ func asksOf(eng *engine.Engine, opts engine.Options) stories.Model {
 		}
 		return text, answer, err
 	})
+	return e
 }
 
 // askEnded is the log's line of one ask of the language model: which ask

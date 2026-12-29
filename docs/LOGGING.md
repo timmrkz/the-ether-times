@@ -77,9 +77,6 @@ enough. The report is one zip file on the Desktop, shown in Finder:
   how it got there
 - the links between stories the Laboratory made on 29 December 2026,
   `memory.json`, where there are any. IDs alone
-- what the language model learned from the briefs that went out,
-  `learned.json`: how close it came to each brief before learning from it, and
-  which layer its drafts are written with. IDs and numbers alone
 - what the Laboratory's tests gave, `laboratory.json`, once they were run:
   each story tried and what came of it, of the last run and the four before it
 
@@ -316,13 +313,6 @@ What the steps are, each inside the one before it:
 - **find sources**, `after` a collection or not, then begun once its turn
   behind the research came: follow the trails, search
   where stories started, ask the sites, read what was found.
-- **make the lessons** and **learn**, after a Collect or a Publish: the
-  `lessons` made of the briefs that went out, and one stretch of learning, from
-  the end of a quiet to the next ask of a model, which says it stopped where it
-  was ended by one. The log's line `how close the language model comes to the last
-  brief was measured`, of the part `learning`, has the `off` of each layer, lower is
-  closer, and the one in use from then on. `how much of the drafts the user changed
-  was counted` has the share of the words changed with a layer and without.
 - **ask**, in all of them: wait for a slot, with how many asks had one
   before it, `after`, the runs they were part of, `behind`, by their
   `span`, and `held_back` when a Collect's judging or a Write held it
