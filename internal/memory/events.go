@@ -5,10 +5,10 @@ import (
 	"errors"
 	"hash/fnv"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"time"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 	"ethertimes/internal/weigh"
@@ -276,7 +276,7 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 	sures, errs := make([]float64, len(ask)), make([]error, len(ask))
 	var next atomic.Int64
 	var gone atomic.Bool
-	var askers sync.WaitGroup
+	var askers sources.Group
 	for range max(1, slots) {
 		askers.Go(func() {
 			for i := int(next.Add(1)) - 1; i < len(ask); i = int(next.Add(1)) - 1 {
