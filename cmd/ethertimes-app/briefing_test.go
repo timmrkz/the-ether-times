@@ -768,14 +768,14 @@ func TestABriefIsHandedToSubstack(t *testing.T) {
 		t.Errorf("Publish through Ghost with Ghost off answered %v", err)
 	}
 
-	p, err := s.CopySubject()
+	p, err := s.CopySubject(s.newest())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !p.Places.Substack || p.Places.Ghost || p.Step == istore.StepEmailCopied || clip != p.TitleNow {
 		t.Errorf("after Copy subject: places %+v, step %q, clipboard %q, want %q", p.Places, p.Step, clip, p.TitleNow)
 	}
-	p, err = s.CopyEmail()
+	p, err = s.CopyEmail(s.newest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -805,11 +805,61 @@ func TestABriefIsHandedToSubstack(t *testing.T) {
 	if m, err := s.MarkSent(false); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("Mark sent of a brief marked sent answered %+v, %v", m, err)
 	}
-	if _, err := s.CopyEmail(); !errors.Is(err, publish.ErrOut) {
-		t.Errorf("Copy email after the brief went answered %v", err)
+	rich = ""
+	if p, err := s.CopyEmail(s.newest()); err != nil || p.Step != istore.StepSent || rich != p.HTML {
+		t.Errorf("Copy email after the brief went left it at %q, %v, the clipboard holds the email %v", p.Step, err, rich == p.HTML)
 	}
 	if ghost.sends != 0 || len(ghost.posts) != 0 {
 		t.Errorf("Ghost was asked for %d posts and %d sends", len(ghost.posts), ghost.sends)
+	}
+}
+
+// With Substack off the subject and the email are copied all the same, as
+// Tim asked on 28 December 2026, and the brief stays as it was: Ghost
+// sends it after, once, and it is still copied then.
+func TestTheBriefIsCopiedWithSubstackOff(t *testing.T) {
+	s, ghost := publishingWith(t)
+	var clip, rich, plain string
+	s.clipboard = func(text string) bool { clip = text; return true }
+	s.richClipboard = func(html, text string) bool { rich, plain = html, text; return true }
+	id := s.newest()
+	copies := func(step string) {
+		t.Helper()
+		clip, rich, plain = "", "", ""
+		if _, err := s.CopySubject(id); err != nil {
+			t.Fatal(err)
+		}
+		p, err := s.CopyEmail(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Brief != id || p.Step != step || clip == "" || clip != p.Title || rich == "" || rich != p.HTML || plain == "" {
+			t.Errorf("copied at %q, the brief is at %q, the clipboard holds %q, the email %v, text %v", step, p.Step, clip, rich == p.HTML, plain != "")
+		}
+	}
+	was, _ := s.store.data.Brief(id)
+	copies(was.Step)
+	if _, err := s.Publish("", seen(t, s)); err != nil {
+		t.Fatal(err)
+	}
+	now, _ := s.store.data.Brief(id)
+	if ghost.sends != 1 || !now.Out() {
+		t.Fatalf("after a copy Ghost sent the brief %d times, and it is at %q", ghost.sends, now.Step)
+	}
+	copies(now.Step)
+
+	// With the next brief on Today and Substack on, a copy that names the
+	// one before is still of that one, and hands neither over.
+	next, opened, err := s.store.data.BriefToCollect(now.Day().Add(36 * time.Hour))
+	if err != nil || !opened || s.newest() != next.ID {
+		t.Fatalf("the next day opened no brief: %v", err)
+	}
+	if err := s.store.data.Update(substackOnly); err != nil {
+		t.Fatal(err)
+	}
+	copies(now.Step)
+	if n, _ := s.store.data.Brief(next.ID); n.Step != next.Step {
+		t.Errorf("a copy of the brief before moved the next one to %q", n.Step)
 	}
 }
 
@@ -830,10 +880,10 @@ func TestABriefCopiedForSubstackIsMarkedSentAfterItsDay(t *testing.T) {
 			s.richClipboard = func(string, string) bool { return true }
 			feed := &substackFeed{}
 			s.substackFeed = feed
-			if _, err := s.CopySubject(); err != nil {
+			if _, err := s.CopySubject(s.newest()); err != nil {
 				t.Fatal(err)
 			}
-			p, err := s.CopyEmail()
+			p, err := s.CopyEmail(s.newest())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -890,7 +940,7 @@ func TestGhostStillSendsABriefFoundOnSubstack(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.richClipboard = func(string, string) bool { return true }
-	p, err := s.CopyEmail()
+	p, err := s.CopyEmail(s.newest())
 	if err != nil {
 		t.Fatal(err)
 	}

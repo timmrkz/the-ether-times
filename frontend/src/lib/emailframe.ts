@@ -30,8 +30,6 @@ export type FromFrame =
   | { kind: "ethertimes-tag"; handle: string; link: string; x: number; y: number }
   | { kind: "ethertimes-open"; link: string }
   | { kind: "ethertimes-clicked" }
-  // The pointer came onto the email, or left it.
-  | { kind: "ethertimes-pointer"; on: boolean }
   | { kind: "ethertimes-scroll"; top: number };
 
 // What the frame is told: the email of a brief to show, the stories to
@@ -369,7 +367,6 @@ export function emailFrame() {
     if (!fieldOf(document.activeElement) && (!sel || sel.isCollapsed)) say({ kind: "ethertimes-clicked" });
   });
 
-  for (const kind of ["mouseenter", "mouseleave"]) root.addEventListener(kind, () => say({ kind: "ethertimes-pointer", on: kind === "mouseenter" }));
   addEventListener("scroll", () => say({ kind: "ethertimes-scroll", top: scrollY }), { passive: true });
 
   // The page starts where it was left, before it is first painted, and

@@ -678,7 +678,7 @@ func TestXPostsOnlyWhileSwitchedOnAndAfterMarkSent(t *testing.T) {
 	s.richClipboard = func(string, string) bool { return true }
 	feed := &substackFeed{}
 	s.substackFeed = feed
-	p, err := s.CopyEmail()
+	p, err := s.CopyEmail(s.newest())
 	if err != nil {
 		t.Fatal(err)
 	}

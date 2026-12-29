@@ -113,14 +113,18 @@ class PreviewState {
     return (p.made ?? 0) > 0 && (p.made ?? 0) < (this.now?.made ?? 0);
   }
 
-  // copy puts the subject or the email of the brief on the clipboard,
-  // for a new post on Substack, and says whether it did. The email is
-  // kept as it was copied, see internal/publish's handoff.go.
+  // copy puts the subject or the email of the brief shown on the
+  // clipboard, and says whether it did. The brief is named, since another
+  // may be on Today once what was typed is saved, and its answer is then
+  // not shown. With Substack on, the email is kept as it was copied, see
+  // internal/publish's handoff.go.
   async copy(what: "subject" | "email"): Promise<boolean> {
+    const brief = this.now?.brief ?? "";
     // What was typed a moment ago is in it.
     if (await today.unsaved("nothing was copied")) return false;
     try {
-      this.now = await (what === "subject" ? api.copySubject() : api.copyEmail());
+      const p = await (what === "subject" ? api.copySubject(brief) : api.copyEmail(brief));
+      if (this.now?.brief === brief) this.now = p;
       return true;
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });

@@ -1,6 +1,6 @@
 ---
 name: maintenance
-description: How to keep a product good and make it better over the years, in any project. Evidence before work, root causes, problems that come back, issues and triage, fixes that leave fewer issues, keeping the architecture, big work done a bit at each run, and rounds that ask what is badly wrong or could be far better, with prompts to start one. Read it before opening, picking, triaging or closing an issue, before a second fix of one symptom, before adding a part, a copy or a new home for state, before writing work a process runs again and again, a fetch, a backfill or an index, and when the user asks what is wrong, what could be much better or what to do next.
+description: How to keep a product good and make it better over the years, in any project. Evidence before work, root causes, problems that come back, issues and triage, fixes that leave fewer issues, keeping the architecture, big work done a bit at each run, rounds that ask what is badly wrong or could be far better, with prompts to start one, and how a product gets better by itself. Read it before opening, picking, triaging or closing an issue, before a second fix of one symptom, before adding a part, a copy or a new home for state, before writing work a process runs again and again, a fetch, a backfill or an index, before changing how a product chooses, finds, answers or writes, above all the words of a prompt, and when the user asks what is wrong, what could be much better or what to do next.
 ---
 
 # Maintenance
@@ -292,7 +292,30 @@ short:
   and only the pick starts the work.
 - **Ask later whether it helped, in use.** Merged is not better.
 
-## 11. Rules that hold
+## 11. A product that gets better by itself
+
+A product that chooses, finds, answers or writes with judgement should do
+it better next month because it did it this month. **How is in
+[learning.md](learning.md),** read before changing how it does any of
+that. In short:
+
+- **Foundational or tuning.** A change is foundational when the product's
+  own work leaves something changed under the hood that the next run
+  stands on: a point, a link, a kept fact, a count, a trained model.
+  Another wording of a prompt is tuning, and never counts as making the
+  product better.
+- **The order:** it gets better by itself, then by being used as always,
+  then by the user being asked, and last by somebody tuning it. The user's
+  guidance and use are what is to be saved.
+- **A loop is whole or it is nothing:** a signal, a grade that is not the
+  product's own guess, what changes, what the next run does differently, a
+  gate where it replaces a choice that works, and a gauge with a brake.
+- **Ways compete inside the product,** so it learns which way of learning
+  works.
+- **An experiment until it held** on fresh cases, in the product, against
+  a line written down before.
+
+## 12. Rules that hold
 
 - **A rule lives where the gate reads it:** the checklist that decides
   ready, the work's template, or best, a check. One kept in a memory, a
@@ -302,7 +325,7 @@ short:
 - **Numbers hold better than qualities.** Agents keep a 30-word limit and
   drift on "short".
 
-## 12. Where other advice says otherwise
+## 13. Where other advice says otherwise
 
 | Common advice | Why not | Instead |
 | --- | --- | --- |
@@ -315,6 +338,7 @@ short:
 | refactor later, ship now | later is mostly never | clean up in the same change, section 7 |
 | fetch the whole history first, then keep it current | the first run holds everything up, and one failure starts it over | a bit at each run, the newest first, section 9 |
 | improve in small steps only | small steps never question the design | a bold round now and then, its result built in small steps, section 10 |
+| keep improving the prompt | the model knows no more after a thousand runs | something under it that grows, section 11 |
 | a batch job once a day | a product that runs all day waits a day for nothing | a part at every run, from the first, section 9 |
 
 ## Before saying done
@@ -328,3 +352,5 @@ short:
 7. Work that runs again does a bit at each run, within its room and its
    breaker, and keeps what it did.
 8. A round ends with the list at the end of [rounds.md](rounds.md).
+9. A change to how the product chooses, finds, answers or writes ends
+   with the list at the end of [learning.md](learning.md).

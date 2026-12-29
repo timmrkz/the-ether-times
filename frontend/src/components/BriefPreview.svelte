@@ -18,11 +18,12 @@
   // test picked on its icon, see Publish.svelte, and the head says when
   // the last went.
   //
-  // With Substack switched on in Settings, a copy button shows at the end
-  // of the subject and in the top right corner of the email while the
-  // pointer is on either, for a new post on Substack, which lets no app
-  // post, as Tim asked on 18 December 2026. It says it copied in the same
-  // frame, as the copy on Updates does.
+  // A copy button shows at the end of the subject and in the top right
+  // corner of the email while the pointer is on either, on every brief,
+  // sent or not, whatever Settings publishes to, as Tim asked on 28
+  // December 2026. With Substack on, which lets no app post, it is also
+  // how the brief gets there. It says it copied in the same frame, as the
+  // copy on Updates does.
   //
   // Everything here is what the brief says, so the pane is data-private.
   import { onDestroy, onMount, untrack } from "svelte";
@@ -153,11 +154,6 @@
   // it, see letButtonGo in App.svelte. A click that leaves words selected
   // leaves the keyboard in the frame, so Cmd+C copies them.
   //
-  // The same script says when the pointer comes onto the email and leaves
-  // it, for the copy button in its corner: the pointer on a frame was no
-  // :hover of what holds it in Chromium, found by the walk on 18 December
-  // 2026.
-  //
   // The words of a story are typed into where they stand, as the user
   // asked on 22 December 2026: a click on a headline or a blurb puts the
   // caret there, and only the field typed into changes, by a line under
@@ -167,7 +163,6 @@
   // lib/typing.svelte.ts. A click on a headline with Cmd opens its
   // source. See lib/emailframe.ts for the script and what it says.
   let frame = $state<HTMLIFrameElement>();
-  let onMail = $state(false);
   // How often the frame's page was made, each time to be told the email.
   let made = $state(0);
   const tell = (m: ToFrame) => frame?.contentWindow?.postMessage(m, "*");
@@ -221,9 +216,6 @@
       case "ethertimes-clicked":
         tagMenu = null;
         letGo();
-        break;
-      case "ethertimes-pointer":
-        onMail = m.on;
         break;
       case "ethertimes-scroll":
         if (p) preview.place = { brief: p.brief, top: m.top };
@@ -387,7 +379,22 @@
   const went = $derived(
     !p?.step || p.stopped ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
   );
-  const substack = $derived(!!preview.now?.places.substack && !today.now?.earlier && !out(preview.now.step, preview.now.link));
+  // Which of the two the pointer is on, for its copy button, read from the
+  // one thing under the pointer, so never both and never one it left. The
+  // email's frame said so itself until 29 December 2026, and WebKit never
+  // told it that the pointer went from it onto the button over it, so
+  // the email's button stayed on after that, over the subject's. While
+  // another app is in front neither shows, and what the pointer is on is
+  // kept for when the app comes back, as after a copy pasted elsewhere:
+  // a pointer that stayed on the email tells the app nothing.
+  let on = $state<"" | "subject" | "email">("");
+  let front = $state(true);
+  const pointed = $derived(front ? on : "");
+  function under(e: PointerEvent) {
+    const at = e.target instanceof Element ? e.target : null;
+    on = at?.closest(".subject") ? "subject" : at?.closest(".mail") ? "email" : "";
+    front = document.hasFocus();
+  }
   let copied = $state<"" | "subject" | "email">("");
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   onDestroy(() => clearTimeout(copiedTimer));
@@ -477,8 +484,17 @@
     escape(e);
   }}
   onkeyupcapture={(e) => held(e.metaKey)}
-  onblur={() => held(false)}
+  onpointerovercapture={under}
+  onpointermovecapture={under}
+  onfocus={() => (front = true)}
+  onblur={() => {
+    held(false);
+    // The keyboard going into the email's frame is a blur too, and the
+    // app is still in front then.
+    front = document.hasFocus();
+  }}
 />
+<svelte:body onpointerleave={() => (on = "")} />
 
 <div class="head">
   <!-- Publish first, where the pane's head starts, the only place it is,
@@ -601,10 +617,10 @@
       />
     </label>
     {#if lost !== null}<span class="lost">Not saved</span>{/if}
-    {#if substack}
+    {#if p}
       <button
         class="quiet copy"
-        class:away={onMail}
+        class:shown={pointed === "subject"}
         class:copied={copied === "subject"}
         aria-label={copied === "subject" ? "Copied" : "Copy the subject"}
         onclick={() => copy("subject")}
@@ -634,18 +650,16 @@
           onclose={() => (tagMenu = null)}
         />
       {/if}
-      {#if substack}
-        <!-- The same button as the subject's, a copy icon that turns
-             into a check, with no words, as Tim asked on 18 December 2026. -->
-        <button
-          class="quiet copy corner"
-          class:shown={onMail}
-          class:copied={copied === "email"}
-          aria-label={copied === "email" ? "Copied" : "Copy the email"}
-          onclick={() => copy("email")}
-          >{#if copied === "email"}<Icon name="check" size={14} />{:else}<Icon name="copy" size={14} />{/if}</button
-        >
-      {/if}
+      <!-- The same button as the subject's, a copy icon that turns
+           into a check, with no words, as Tim asked on 18 December 2026. -->
+      <button
+        class="quiet copy corner"
+        class:shown={pointed === "email"}
+        class:copied={copied === "email"}
+        aria-label={copied === "email" ? "Copied" : "Copy the email"}
+        onclick={() => copy("email")}
+        >{#if copied === "email"}<Icon name="check" size={14} />{:else}<Icon name="copy" size={14} />{/if}</button
+      >
     </div>
   {/if}
 </div>
@@ -870,29 +884,49 @@
     gap: 10px;
   }
 
-  /* The copy buttons for Substack show while the pointer is on what they
-     copy, or the keyboard is on them, and take no room from it: the
-     subject's sits at the end of its line, the email's over its top right
-     corner. */
+  /* The copy buttons show while the pointer is on what they copy, or the
+     keyboard is on them, and take no room from it. Both belong to the line
+     between the subject and the email: at its end, one over it and one
+     under it, as far from it, as Tim asked on 29 December 2026. An icon
+     alone, brighter under the pointer, as the info mark is: with a
+     ground of its own it touched the line under the subject and the words
+     under the headline, as Tim saw on 29 December 2026. The icon is 3 px
+     in from its box, which is moved out as far, so it ends where the line
+     does. */
   .copy {
     flex: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: calc(var(--control-h) - 2px);
-    height: calc(var(--control-h) - 2px);
+    width: 20px;
+    height: 20px;
+    margin-right: -3px;
     padding: 0;
+    border: 0;
+    position: relative;
     color: var(--muted);
     opacity: 0;
   }
 
-  .subject:hover .copy:not(.away),
-  .copy:focus-visible,
-  .copy.copied {
+  /* A press a little beside the icon is one on it, as far as the line. */
+  .copy::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+  }
+
+  .copy.shown,
+  .copy:focus-visible {
     opacity: 1;
   }
 
-  .copy.copied {
+  .copy:hover:not(:disabled) {
+    background: transparent;
+    color: var(--text);
+  }
+
+  .copy.copied,
+  .copy.copied:hover:not(:disabled) {
     color: var(--ok);
   }
 
@@ -903,16 +937,26 @@
     display: flex;
   }
 
+  /* What is under the line is the email's, the room over its first words
+     too, so its button shows from the line on. */
+  .mail::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--gap)) 0 100%;
+  }
+
+  /* Under the line by what the subject's stands over it: that is centred
+     in its row, whose last pixel is the line. It reaches a little into
+     the email, so no word scrolled there shows through it. */
   .copy.corner {
     position: absolute;
-    top: var(--gap);
+    top: calc((var(--control-h) - 20px) / 2 - 1px - var(--gap));
     right: 0;
   }
 
-  .mail:hover .copy.corner,
-  .copy.corner.shown,
-  .copy.corner:hover {
-    opacity: 1;
+  .copy.corner,
+  .copy.corner:hover:not(:disabled) {
+    background: var(--ink-0);
   }
 
   /* The keyboard in the subject lights its line, no ring round it, the
