@@ -61,3 +61,17 @@ func TestWhatWasKnownBeforeIsNotLent(t *testing.T) {
 		t.Error("what was known before is taken for lent")
 	}
 }
+
+func TestASentenceThatTellsTheNewsAgain(t *testing.T) {
+	t.Parallel()
+	news := "Acme's holders approve up to 39,639 ETH"
+	for sentence, want := range map[string]bool{
+		"Acme's part will total up to 39,639 ETH.":                true,
+		"Acme lost 52,964 ETH and asks holders for 39,639 of it.": false,
+		"Acme lost its keys in the spring.":                       false,
+	} {
+		if got := TellsAgain(sentence, news); got != want {
+			t.Errorf("%q tells the news again: %v, want %v", sentence, got, want)
+		}
+	}
+}
