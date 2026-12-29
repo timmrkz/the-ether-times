@@ -375,9 +375,12 @@
   });
 
   // How far publishing got, and once the brief went out, when, which
-  // Publish no longer says on the button, see Publish.svelte.
+  // Publish no longer says on the button, see Publish.svelte. While Publish
+  // says Sending it is not out yet, so Sent never stands beside that, as
+  // the posts go out after the email.
+  const leaving = $derived(preview.going && !preview.thread);
   const went = $derived(
-    !p?.step || p.stopped ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
+    !p?.step || p.stopped || leaving ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
   );
   // Which of the two the pointer is on, for its copy button, read from the
   // one thing under the pointer, so never both and never one it left. The
@@ -454,7 +457,7 @@
   // pressed meanwhile posts them whole.
   let talking = $state<Record<string, boolean>>({});
   const dictated = $derived(Object.values(talking).some(Boolean));
-  const opens = $derived((!thread?.posting || dictated) && (groups.length > 0 || pages.length > 0 || check.length > 0));
+  const opens = $derived(!leaving && (!thread?.posting || dictated) && (groups.length > 0 || pages.length > 0 || check.length > 0));
   $effect(() => {
     if (!opens) open = false;
   });

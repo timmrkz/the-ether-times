@@ -1139,8 +1139,11 @@ try {
   // down or the rule of its work runs along its foot.
   await page.evaluate(() => {
     window.__foot = [];
+    window.__beside = "";
     const read = () => {
       const split = document.querySelector(".pane .head .split");
+      const beside = document.querySelector(".pane .head .status")?.textContent ?? "";
+      if (split?.querySelector("button:not(.flip)").textContent.trim() === "Sending" && /Sent|Sending/.test(beside)) window.__beside = beside.trim();
       const now = split && [split.querySelector("button:not(.flip)").textContent.trim(), split.querySelector(".rundown") ? "time" : split.querySelector(".rule-frame:not(.ending)") ? "work" : "rest"].join(" ");
       if (now && window.__foot.at(-1) !== now) window.__foot.push(now);
     };
@@ -1154,6 +1157,8 @@ try {
   await wordIs("Post the rest");
   const foots = await page.evaluate(() => window.__foot);
   expect(foots.join() === "Undo time,Sending work,Post the rest rest", `from Undo on the button and its foot were ${foots.join()}`);
+  const besideIt = await page.evaluate(() => window.__beside);
+  expect(besideIt === "", `beside Sending the head of the preview said ${besideIt}`);
   const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length);
   expect(published === 1, `Publish went through ${published} times`);
 
