@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -82,14 +83,20 @@ func (s *space) left(read []Reading) (left []int, all int) {
 // earlier ones closest to it, the newest first, and links it to the one it goes
 // on from. turn waits for the turn of one story and gives it back, and grown
 // says one more is kept, so what is read stays when it is stopped. A story is
-// read once.
+// read once. One whose answer does not fit is passed over and left for the next
+// time, so it stops none of the others.
 func (m *Memory) Grow(ctx context.Context, model stories.Model, turn func(context.Context) (func(), error), grown func()) error {
+	passed := map[string]bool{}
 	for {
-		id, of, later, earlier, err := m.unread()
+		id, of, later, earlier, err := m.unread(passed)
 		if err != nil || id == "" {
 			return err
 		}
 		at, err := inTurn(ctx, turn, func() (int, error) { return stories.GoesOnFrom(ctx, model, later, earlier) })
+		if errors.Is(err, stories.ErrNoFit) {
+			passed[id] = true
+			continue
+		}
 		if err != nil {
 			return err
 		}
@@ -113,8 +120,9 @@ func inTurn(ctx context.Context, turn func(context.Context) (func(), error), ask
 	return ask()
 }
 
-// unread is the next story to read, "" for none, and those it is shown beside.
-func (m *Memory) unread() (id string, of []string, later stories.Chapter, earlier []stories.Chapter, err error) {
+// unread is the next story to read but those passed over, "" for none, and those
+// it is shown beside.
+func (m *Memory) unread(passed map[string]bool) (id string, of []string, later stories.Chapter, earlier []stories.Chapter, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	h, err := m.read()
@@ -122,13 +130,14 @@ func (m *Memory) unread() (id string, of []string, later stories.Chapter, earlie
 		return "", nil, later, nil, err
 	}
 	left, _ := m.space.left(h.Read)
-	if len(left) == 0 {
+	at := slices.IndexFunc(left, func(i int) bool { return !passed[m.space.told[i].Story] })
+	if at < 0 {
 		return "", nil, later, nil, nil
 	}
-	for _, j := range m.space.beside(left[0]) {
+	for _, j := range m.space.beside(left[at]) {
 		of, earlier = append(of, m.space.told[j].Story), append(earlier, chapterOf(m.space.told[j]))
 	}
-	t := m.space.told[left[0]]
+	t := m.space.told[left[at]]
 	return t.Story, of, chapterOf(t), earlier, nil
 }
 

@@ -124,17 +124,25 @@ try {
   await here.getByText("Not proven yet").waitFor();
 
   say("Grow has the app link the stories itself, says how far it is, stops at a press and goes on at the next");
-  await here.getByText("2 to read, about 4 s, costs nothing").waitFor();
+  await here.getByText("2 to read, about 2 s, costs nothing").waitFor();
   await model("hold-all");
   await button("Grow").click();
   await button("Growing").waitFor();
-  await here.getByText("0 of 2 stories, about 4 s left").waitFor();
+  await here.getByText("0 of 2 stories, 0 links, about 2 s left").waitFor();
   await button("Growing").click();
   await button("Grow").waitFor();
+
+  say("The two stories being read stay on the page while Grow links others, as Tim asked on 29 December 2026, and at its end the page says what it made");
+  await button("Storylines").click();
+  await button("Undo").click();
+  await here.getByText("Does the later story continue the earlier one?").waitFor();
+  const reading = JSON.stringify(await shown());
   await model("release");
   await button("Grow").click();
-  await here.getByText("All 2 stories read").waitFor();
-  await here.getByText("It made 2 links itself, 1 of them new to Today, and 2 came from you.").waitFor();
+  await here.getByText("Done, 2 stories read, 2 links made, 1 new to Today").waitFor();
+  expect(JSON.stringify(await shown()) === reading, "Grow changed the two stories under the eyes of the one who reads them");
+  await button("What it learned").click();
+  await here.getByText("It made 2 links itself, 1 of them new to Today, and 1 came from you.").waitFor();
   expect(await button("Grow").isDisabled(), "Grow can be pressed with nothing left to read");
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);

@@ -18,6 +18,8 @@ type reader struct {
 	on    map[string]string
 	asked []string
 	fails error
+	// unfit is the story it gives no answer that fits for.
+	unfit string
 }
 
 func (r *reader) model(_ context.Context, a stories.Ask) (string, error) {
@@ -26,6 +28,9 @@ func (r *reader) model(_ context.Context, a stories.Ask) (string, error) {
 	new, _, _ = strings.Cut(new, ". ")
 	if r.asked = append(r.asked, new); r.fails != nil {
 		return "", r.fails
+	}
+	if new == r.unfit {
+		return "null", nil
 	}
 	odds := make([]float64, len(a.Choices))
 	at := 0
@@ -91,6 +96,33 @@ func TestItGrowsByWhatTheModelReads(t *testing.T) {
 	w.today("vote", "end", store.SaidApart)
 	if p := w.shows(); p.Lines != 0 {
 		t.Errorf("two the user kept apart are linked still: %+v", p)
+	}
+}
+
+// One story whose answer does not fit stops none of the others, and is read the
+// next time, as Grow ended after four stories on 29 December 2026.
+func TestAnAnswerThatDoesNotFitStopsNoOther(t *testing.T) {
+	vote, end := told{id: "vote", words: "lender Acme asks holders vote"}, told{id: "end", words: "bridge holders vote closes early"}
+	fees := told{id: "fees", words: "lender Acme asks holders fees"}
+	w := newWorld(t)
+	w.day(vote)
+	w.day(end)
+	w.day(fees)
+	w.place()
+	kept := 0
+	r := &reader{on: map[string]string{end.words: vote.words}, unfit: fees.words}
+	if err := w.grow(r, func() { kept++ }); err != nil {
+		t.Fatal(err)
+	}
+	if p := w.shows(); kept != 1 || p.Left != 1 || p.Own != 1 {
+		t.Fatalf("with one that does not fit %d are kept, and it is %+v", kept, p)
+	}
+	r.unfit = ""
+	if err := w.grow(r, func() { kept++ }); err != nil {
+		t.Fatal(err)
+	}
+	if p := w.shows(); kept != 2 || p.Left != 0 {
+		t.Errorf("grown again %d are kept, and it is %+v", kept, p)
 	}
 }
 

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ethertimes/internal/store"
 )
 
 func chapters() (Chapter, []Chapter) {
@@ -32,6 +34,19 @@ func TestTheEarlierStoryOneGoesOnFrom(t *testing.T) {
 	}
 	if !slices.Equal(asked.Choices, []string{"none", "a", "b"}) {
 		t.Errorf("it picks from %q", asked.Choices)
+	}
+}
+
+// An answer of one choice ends by itself, however the model lays it out: cut off
+// before its end it has no odds, which stopped Grow on 29 December 2026.
+func TestAnAnswerOfOneChoiceHasRoomToEnd(t *testing.T) {
+	later, earlier := chapters()
+	for _, a := range []Ask{ChapterAsk(later, earlier), HappenedAsk(store.Item{Title: later.Headline}, "", []Dated{{On: later.Day, Facts: []store.Fact{{Says: "It closed."}}}})} {
+		// Every letter a token of its own, on lines of their own, and as much
+		// again around it.
+		if laid := "{\n  \"story\": \"none\"\n}"; a.MaxTokens < 2*len(laid) {
+			t.Errorf("%s has room for %d tokens, and an answer may take %d", a.Name, a.MaxTokens, 2*len(laid))
+		}
 	}
 }
 

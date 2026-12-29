@@ -48,10 +48,11 @@ export function knows({ lines, stories, own, new: unseen, yours }: Memory): stri
 // it's just me clicking buttons here". It says itself as the tests do, see
 // lib/laboratory.ts.
 export function growView(m: Memory): LabView {
-  const { all, left, running, growing, stopping, waiting, seconds, error, read } = m;
+  const { all, left, own, new: unseen, running, growing, stopping, waiting, seconds, error, read } = m;
   const done = all - left;
+  const made = `${many(own, "link")} made, ${unseen} new to Today`;
   if (growing) {
-    const at = `${done} of ${all} stories`;
+    const at = `${done} of ${all} stories, ${many(own, "link")}`;
     const go = { busy: true, fraction: all ? done / all : -1, info: "" };
     if (stopping) return { ...go, button: "Stopping", press: "", status: "Stopping" };
     return { ...go, button: "Growing", press: "stop", status: waiting ? `${at}, waiting behind research` : `${at}, ${about(seconds)} left` };
@@ -59,8 +60,8 @@ export function growView(m: Memory): LabView {
   const button = done && left ? "Continue" : "Grow";
   const idle = { button, busy: false, fraction: -1, info: error || whatGrows, press: read && !running && left ? "start" : "" } as const;
   if (!read || !all) return { ...idle, status: "" };
-  if (error) return { ...idle, status: "Did not go on" };
-  if (!left) return { ...idle, status: `All ${many(all, "story", "stories")} read` };
+  if (error) return { ...idle, status: done ? `Stopped at ${done} of ${all} stories` : "Could not start" };
+  if (!left) return { ...idle, status: `Done, ${many(all, "story", "stories")} read, ${made}` };
   return { ...idle, status: `${left} to read, ${about(seconds)}, costs nothing` };
 }
 

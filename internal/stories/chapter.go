@@ -48,7 +48,7 @@ func ChapterAsk(later Chapter, earlier []Chapter) Ask {
 	}
 	user.WriteString("\nThe new story, " + later.said() + "\n" + chapterAsked)
 	of := chaptersOf(len(earlier))
-	return Ask{Name: "the earlier story one goes on from", System: chapterSystem, User: user.String(), Choices: of, MaxTokens: 20,
+	return Ask{Name: "the earlier story one goes on from", System: chapterSystem, User: user.String(), Choices: of, MaxTokens: choiceTokens,
 		Schema: `{"type":"object","additionalProperties":false,"required":["story"],"properties":{"story":{"enum":["` + strings.Join(of, `","`) + `"]}}}`}
 }
 

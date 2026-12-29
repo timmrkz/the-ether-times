@@ -55,12 +55,13 @@ describe("the memory in the Laboratory", () => {
     };
     expect(at({})).toEqual({ button: "Grow", press: "start", status: "3 to read, about 6 s, costs nothing", fraction: -1 });
     const going = pressedGrow({ ...fresh, left: 2, seconds: 4 }, "start");
-    expect(at(going)).toEqual({ button: "Growing", press: "stop", status: "1 of 3 stories, about 4 s left", fraction: 1 / 3 });
-    expect(at({ ...going, waiting: true }).status).toBe("1 of 3 stories, waiting behind research");
+    expect(at(going)).toEqual({ button: "Growing", press: "stop", status: "1 of 3 stories, 0 links, about 4 s left", fraction: 1 / 3 });
+    expect(at({ ...going, waiting: true }).status).toBe("1 of 3 stories, 0 links, waiting behind research");
     expect(at(pressedGrow(going, "stop"))).toEqual({ button: "Stopping", press: "", status: "Stopping", fraction: 1 / 3 });
     expect(at({ left: 2, seconds: 4 }).button).toBe("Continue");
-    expect(at({ left: 0 })).toEqual({ button: "Grow", press: "", status: "All 3 stories read", fraction: -1 });
-    expect(at({ error: "the server is gone" }).status).toBe("Did not go on");
+    expect(at({ left: 0, own: 2, new: 1 })).toEqual({ button: "Grow", press: "", status: "Done, 3 stories read, 2 links made, 1 new to Today", fraction: -1 });
+    expect(at({ error: "the server is gone" }).status).toBe("Could not start");
+    expect(at({ error: "the server is gone", left: 2 }).status).toBe("Stopped at 1 of 3 stories");
     expect(growView({ ...fresh, error: "the server is gone" }).info).toBe("the server is gone");
     expect(at({ read: false, left: 0, all: 0 })).toEqual({ button: "Grow", press: "", status: "", fraction: -1 });
     expect(at({ running: true }).press).toBe("");

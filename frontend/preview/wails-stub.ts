@@ -517,7 +517,7 @@ function memNow() {
     growing: !!memGrows,
     stopping: false,
     waiting: false,
-    seconds: (40 - memRead) * 2,
+    seconds: 40 - memRead,
     error: "",
   };
 }

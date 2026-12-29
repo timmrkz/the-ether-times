@@ -294,6 +294,56 @@ func TestWhatIsAsked(t *testing.T) {
 	}
 }
 
+// The two on the page stay there until they are answered, whatever Grow makes
+// the first pair meanwhile, and an answer taken back brings its own two back.
+func TestThePairStaysUntilItIsAnswered(t *testing.T) {
+	pause, resume := told{id: "pause", words: "bridge operator pauses deposits"}, told{id: "resume", words: "bridge deposits resume slowly today"}
+	w := newWorld(t)
+	w.day(told{id: "vote", words: "lender Acme asks holders vote"}, pause)
+	w.day(told{id: "fees", words: "lender Acme asks holders vote fees"}, resume)
+	w.place()
+	shown := func() string {
+		t.Helper()
+		p := w.shows()
+		if p.Next == nil {
+			t.Fatal("nothing is asked")
+		}
+		return p.Next.Key
+	}
+	const reading, other = "vote/fees", "pause/resume"
+	if got := shown(); got != reading {
+		t.Fatalf("%s is asked of first, want the closest", got)
+	}
+	// The model links the two Today does not and agrees with it on those being
+	// read, so the others are asked of first from now on.
+	if err := w.grow(&reader{on: map[string]string{resume.words: pause.words, "lender Acme asks holders vote fees": "lender Acme asks holders vote"}}, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	first := func() string { return w.space.next(w.judged(), nil)[0].Key() }
+	if got := first(); got != other {
+		t.Fatalf("grown, %s comes first, want %s", got, other)
+	}
+	if got := shown(); got != reading {
+		t.Errorf("%s took the place of %s while it was read", got, reading)
+	}
+	w.place()
+	if got := shown(); got != reading {
+		t.Errorf("placed again, %s took the place of %s", got, reading)
+	}
+	if err := w.say(reading, Yes); err != nil {
+		t.Fatal(err)
+	}
+	if got := shown(); got != other {
+		t.Errorf("answered, %s is asked of, want %s", got, other)
+	}
+	if err := w.say(reading, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := shown(); got != reading {
+		t.Errorf("taken back, %s is asked of, want %s", got, reading)
+	}
+}
+
 // Pages that many stories share say nothing of one: a chart's, and one that
 // was opened and told nothing.
 func TestWhichPagesLink(t *testing.T) {

@@ -39,9 +39,9 @@ func (m Memory) stopping() Memory {
 	return m
 }
 
-// growSeconds is about how long one story takes, from the timings of the user's
-// Mac: an ask of one letter for half as much text took a second there.
-const growSeconds = 2
+// growSeconds is about how long one story takes: 78 took 60 s on the user's Mac
+// on 29 December 2026.
+const growSeconds = 1
 
 // remembering reads the briefs as its page is opened, which asks the embedding
 // model alone, and only for stories it does not know yet. Grow then has the

@@ -13,7 +13,11 @@ class MemoryState {
 
   constructor() {
     if (typeof window === "undefined") return;
-    onMemory((m) => (this.now = m));
+    onMemory((m) => {
+      // Why Grow could not go on is said whole, and stays behind its mark.
+      if (this.now?.growing && !m.growing && m.error) failed(m.error);
+      this.now = m;
+    });
     api
       .memory()
       .then((m) => this.now ?? (this.now = m))

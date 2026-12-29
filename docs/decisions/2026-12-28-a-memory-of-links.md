@@ -154,7 +154,7 @@ internal/store/                            memory.json, and Judged, what the use
   on from, or none. One it is 90 % sure of is a link. None keeps the pair apart where
   Today's rule would tie them, since closeness finds a chapter but never says that there
   is none. A story is read once, the newest first, each is kept as it comes, and Stop
-  ends it.
+  ends it. One whose answer does not fit is left for the next time and stops no other.
 - **The user's word comes on top**: Connect and the trash can on Today, and Yes and No
   on the page. What they said last stands, wherever they said it.
 - **What the app guesses is never a link.**
@@ -208,6 +208,13 @@ Of 85 later stories the links it was sure of joined 21 rightly and 16 wrongly, T
 rule along its links 10 and 11. Wanting a second yes left 20 and 9. That is a hint and
 no proof, and the user's answers are what decides.
 
+**The first run on the user's Mac,** on 29 December 2026, read 78 stories in 60 seconds. The
+links went from 3 to 30, 17 of them new to Today, and the storylines from 12 to 27. The
+session that built it read the links the model made: of the 12 Today has too, 11 are
+right and 1 is unclear. Of the 17 new ones 8 are right, 6 wrong and 3 unclear. So where
+the model says more than Today it is right little more than half the time, by one
+reader. 14 pairs where the two differ wait for the user's answers, which decide.
+
 **Pulling linked stories together**, each held to its own place, is a way another session
 tried beside this one, and scored above keeping stories out on the same marks, 28 to 23.
 Tried here by closeness alone it was no better. Which storyline a story is nearest to is
@@ -222,7 +229,9 @@ app's three guesses are taken down before the answer: with all it learned, with 
 links alone, and as Today does it. Each goes by the stories told up to the later one,
 since a link of a later day would be hindsight. Pairs where the first and the last
 differ come first, since only those tell whether it learns. Then the page says what the
-app had guessed, and which story led it there.
+app had guessed, and which story led it there. The two on the page stay until they are
+answered, however Grow changes the order meanwhile: "halfway through, it shows me
+another pair", as the user said on 29 December 2026.
 
 - A Yes reaches Today as a connection. A No takes two apart there only where they are
   the whole running story. Undo puts back what Today said before.

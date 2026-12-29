@@ -96,6 +96,11 @@ type Memory struct {
 	mu    sync.Mutex
 	space *space
 	pages store.PerBrief[map[string]pages]
+	// asked is the two stories on the page, which stay there until they are
+	// answered, however the order changes meanwhile: the user reads them, and
+	// Grow made another pair the first one under their eyes, as they said on 29
+	// December 2026.
+	asked string
 }
 
 // newest is how many stories are compared, the newest: about two months of
@@ -252,6 +257,10 @@ func (m *Memory) Say(key string, said int, also func(Case) error) error {
 		}
 		h.Answered, i = append(h.Answered, next[at]), len(h.Answered)
 	}
+	if said == 0 {
+		// Taken back, it is asked again at once.
+		m.asked = key
+	}
 	c := &h.Answered[i]
 	c.Seen = c.Seen || c.Said != 0
 	c.Said, c.SaidAt = said, m.Store.Now()
@@ -346,7 +355,9 @@ func (m *Memory) Shows() (Picture, error) {
 		}
 	}
 	if next := m.space.next(judged, answered); len(next) > 0 {
-		p.Next = &Asked{Key: next[0].Key(), Earlier: m.space.shown(next[0].Earlier), Later: m.space.shown(next[0].Later)}
+		c := next[max(0, slices.IndexFunc(next, func(c Case) bool { return c.Key() == m.asked }))]
+		m.asked = c.Key()
+		p.Next = &Asked{Key: m.asked, Earlier: m.space.shown(c.Earlier), Later: m.space.shown(c.Later)}
 	}
 	if len(answered) > 0 {
 		c := answered[len(answered)-1]
