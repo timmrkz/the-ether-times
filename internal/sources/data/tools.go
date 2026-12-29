@@ -77,11 +77,13 @@ type Answer struct {
 // A Sentence is one thing a tool says, true by itself: the page to check it on,
 // who counted it, and the last day it is about. Ties says it tells no change, but
 // how the change the others tell moves what the news is of: a fund's fees go with
-// its size, so who bought into it is why they rose.
+// its size, so who bought into it is why they rose. Change is the change it tells
+// who or what made, of a tool that Explains.
 type Sentence struct {
 	Text, URL, By string
 	Day           time.Time
 	Ties          bool
+	Change        Change
 }
 
 func notRead(err error) Answer { return Answer{Outcome: NotRead, Why: short(err.Error())} }

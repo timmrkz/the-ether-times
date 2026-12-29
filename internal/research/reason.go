@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -77,11 +77,6 @@ const (
 	LostNoCause = "no_cause"
 	LostUnread  = "unread"
 	LostDoubted = "doubted"
-	// LostOtherWay is what made a number rise, of news that it fell, or the other
-	// way round.
-	LostOtherWay = "other_way"
-	// LostOtherDays is what moved a number in a month, of news of one week.
-	LostOtherDays = "other_days"
 )
 
 // tied is the model's answer to tiedAsk.
@@ -110,7 +105,16 @@ func (r Run) findReason(ctx context.Context, st *state, c *Counts) error {
 	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(had) > 0 && !st.unchecked() {
 		return nil
 	}
-	why, err := r.tie(ctx, st, c)
+	// What a tool worked out stands for as long as the news is the same: only the
+	// run that asked the tool knows which change it explains, and the check doubts
+	// it, so the next run that found any fact lost the reason.
+	worked := slices.DeleteFunc(st.stillHeld(had), func(b store.Bridge) bool {
+		return !st.again || !slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == b.Fact && st.byTool(f) == 1 })
+	})
+	why, err := r.tie(ctx, st, worked, c)
+	if err == nil && len(why) == 0 && len(worked) > 0 {
+		why, c.ReasonLost = worked, ""
+	}
 	switch {
 	case errors.Is(err, ErrNoFit):
 		// The sentences stay as the pages gave them, for the next run.
@@ -202,7 +206,8 @@ func answerReason(res *store.Research) {
 // tie gives why the news happened, one or none. Only a page's own words are a
 // reason, see store.JoinsReason, so a story none was found for asks nothing.
 // Where the pages gave one and none is held, c says what became of it.
-func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, error) {
+// worked is one held before that a tool of the app worked out, see findReason.
+func (r Run) tie(ctx context.Context, st *state, worked []store.Bridge, c *Counts) ([]store.Bridge, error) {
 	reasons := st.reasonsKept()
 	if len(reasons) == 0 {
 		return nil, nil
@@ -231,20 +236,27 @@ func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, err
 		c.ReasonLost = LostNoCause
 		return nil, nil
 	}
-	if why := reasons[i]; st.tools.why[why.ID] {
+	if j := slices.IndexFunc(worked, func(b store.Bridge) bool { return b.Fact == reasons[i].ID }); j >= 0 {
+		return worked[j : j+1], nil
+	}
+	if change, ok := st.tools.why[reasons[i].ID]; ok {
 		// The app worked this one out itself, and Write is handed these words and
 		// none of the model's. So all there is to ask is whether the change it
 		// explains is the news. The model says so, and code where it can tell. The
 		// check is no help there: it doubted that who bought a fund made its fees
 		// rise, which no source says in words, and was sure that they made them
-		// fall, and that a month's buyer made one week's.
-		same, lost := st.sameChange(why)
-		if lost != "" {
+		// fall, that a month's buyer made one week's, and that one buyer made 40 %
+		// more holders.
+		news := data.ChangeOf(st.finding)
+		if st.core == "" {
+			news = data.ChangeOf(store.Item{Title: st.headline})
+		}
+		if lost := change.Other(news); lost != "" {
 			c.ReasonLost = lost
 			return nil, nil
 		}
-		if same {
-			return []store.Bridge{{Words: why.Words(), Page: why.Page, Reason: true, Fact: why.ID}}, nil
+		if st.day.IsZero() && change.Is(news) {
+			return []store.Bridge{{Words: reasons[i].Words(), Page: reasons[i].Page, Reason: true, Fact: reasons[i].ID}}, nil
 		}
 	}
 	tries := []string{got.Says, got.Short}
@@ -287,95 +299,26 @@ func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, err
 	return []store.Bridge{{Words: says[held], Page: reasons[i].Page, Reason: true, Fact: reasons[i].ID}}, nil
 }
 
-// moves is the words that say a number went up, or in the second group down.
-var moves = regexp.MustCompile(`(?i)\b(?:(up|ris(?:e|es|ing)|rose|grows?|grew|growing|climb(?:s|ed)?|enters?|entered|jump(?:s|ed)?|gain(?:s|ed)?|surge[sd]?|soar(?:s|ed)?|double[sd]?|pass(?:es|ed)|highest|record|larger)|(down|fall(?:s|ing)?|fell|drop(?:s|ped)?|shrinks?|shrank|declin(?:e|es|ed)|loses?|lost|leaves|lowest|smaller))\b`)
-
-// wayOf is 1 where text first says that something went up, -1 where down, and 0
-// where it says neither.
-func wayOf(text string) int {
-	switch m := moves.FindStringSubmatch(text); {
-	case m == nil:
-		return 0
-	case m[1] != "":
-		return 1
-	}
-	return -1
-}
-
-// sameChange says the news is the very change why, what a tool said, explains: a
-// dashboard's number of the same thing, that counts the same, over as many days and
-// the same way. lost is why it surely is another change, one that went the other way
-// or over other days. Neither where it is not said, and then the check decides.
-func (st *state) sameChange(why store.Fact) (same bool, lost string) {
-	headline, said := st.headline, why.Before+" "+why.Words()
-	if st.core != "" {
-		headline = st.finding.Title
-	}
-	way := wayOf(headline) * wayOf(why.Words())
-	if way < 0 {
-		return false, LostOtherWay
-	}
-	if st.core == "" || !st.day.IsZero() {
-		return false, ""
-	}
-	days := daysOf(headline)
-	if days == 0 {
-		days = daysOf(st.finding.Text)
-	}
-	over := daysOf(said)
-	if days > 0 && over > 0 && days != over {
-		return false, LostOtherDays
-	}
-	of, _, _ := strings.Cut(why.Words(), ": ")
-	return way > 0 && days > 0 && days == over && leads(headline, of) && sameNumber(headline, said), ""
-}
-
-// leads says it is the number of name that headline says moved, and not that of
-// one that passed it, "Ondo passes BlackRock BUIDL".
-func leads(headline, name string) bool {
-	way := moves.FindStringIndex(headline)
-	return name != "" && way != nil && regexp.MustCompile(`(?i)(?:^|\W)`+regexp.QuoteMeta(name)+`(?:\W|$)`).MatchString(headline[:way[0]])
-}
-
-// counted is the words for what a number counts. A share is one of its own: it
-// shrinks as others grow.
-var counted = regexp.MustCompile(`(?i)\b(?:share|fees?|revenue|gas|transactions?|operations?|volume|value|size|supply|users?|address(?:es)?|holders?|yield|price)\b`)
-
-// sameNumber says said speaks of what headline counts first: who bought a fund
-// explains its fees and not how many hold it. False where headline counts
-// nothing.
-func sameNumber(headline, said string) bool {
-	one := func(w string) string { return strings.TrimSuffix(strings.ToLower(w), "s") }
-	of := one(counted.FindString(headline))
-	return of != "" && slices.ContainsFunc(counted.FindAllString(said, -1), func(w string) bool { return one(w) == of })
-}
-
-// span is over how long a number moved: "in a week", "in the last 30 days".
-var span = regexp.MustCompile(`(?i)\bin (?:(?:a|the)(?: last)? )?(?:(\d{1,3}) )?(day|week|month)s?\b`)
-
-// daysOf is over how many days text first says a number moved, 0 where it does not.
-func daysOf(text string) int {
-	m := span.FindStringSubmatch(text)
-	if m == nil {
-		return 0
-	}
-	n := 1
-	if m[1] != "" {
-		n, _ = strconv.Atoi(m[1])
-	}
-	return n * map[string]int{"day": 1, "week": 7, "month": 30}[strings.ToLower(m[2])]
-}
-
 // reasonsKept are the facts of the file whose pages give them as why the
-// news happened, the first few, checked or not.
+// news happened, the first few, checked or not, what a tool worked out before
+// what pages say.
 func (st *state) reasonsKept() []store.Fact {
 	var out []store.Fact
 	for _, f := range st.res.Facts {
-		if f.Joins == store.JoinsReason && len(out) < reasonsMost {
+		if f.Joins == store.JoinsReason {
 			out = append(out, f)
 		}
 	}
-	return out
+	slices.SortStableFunc(out, func(a, b store.Fact) int { return st.byTool(b) - st.byTool(a) })
+	return out[:min(len(out), reasonsMost)]
+}
+
+// byTool is 1 for a fact a tool of the app gave, in this run or one before.
+func (st *state) byTool(f store.Fact) int {
+	if slices.ContainsFunc(st.res.Trail, func(r store.Read) bool { return r.Link == f.Page && r.Lead != nil && r.Lead.Why == FromTool }) {
+		return 1
+	}
+	return 0
 }
 
 // sure says which of says the pages surely say, by the fact check the

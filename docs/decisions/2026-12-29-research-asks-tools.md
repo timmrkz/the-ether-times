@@ -140,7 +140,7 @@ Design 1, with the learning of 2.
   climbed among the fees. What a tool says first, who made the most of the change, is
   the reason as it stands, with the sentence that ties the change to the news before
   it, `Sentence.Ties`. The model says whether that change is why the news happened,
-  and code that it is the very change the news is of, see [below](#later-30-december-2026-what-a-tool-worked-out-is-held-to-code).
+  and code that it is the very change, see [below](#later-30-december-2026-what-a-tool-worked-out-is-held-to-code).
   About a chain they are asked only when the headline comes
   near to them, which 9 of 9 headlines of transactions or users did, and 6 of 36 of news.
 
@@ -202,21 +202,28 @@ the fees of one week.
 
 What a tool says is worked out by the app, and Write is handed the tool's own sentence,
 never the model's. So only one thing is left to ask, whether that change is the news.
-The model says so, and code, `sameChange` in `internal/research/reason.go`, that all of
-this holds:
+The model says so, and so does code, by values and not by reading headlines.
+`data.ChangeOf` gives what a finding is of, whose number, what it counts, which way it
+went and over how many days, and each sentence of a tool that explains a change carries
+the same, `Sentence.Change`. A reason is told where all four are one, `Change.Is`.
 
-- The news is a dashboard's number, not a post.
-- It is the number of the very thing the tool speaks of. In "Ondo passes BlackRock
-  BUIDL" it is not BUIDL's.
-- It counts the same, fees and not holders, and is no share, which shrinks as others grow.
-- It went the same way.
-- It moved over as many days. Who bought in a month does not explain one week.
+It is refused at once, with its name in the log, where it surely is another change,
+`Change.Other`:
 
-Where the two went opposite ways, or a dashboard's number moved over other days, the
-reason is refused at once, `other_way` and `other_days` in the log. Where the rest does
-not hold, or is not said, it goes through the check as before.
-So nothing is told of a post, of another's number or of another span that was not told
-before this change.
+- `other_way`: the number fell and the tool tells of a rise.
+- `other_days`: who bought in a month does not explain one week.
+- `other_number`: a fund that was bought into has no more holders for it, no other
+  yield and no other price. The check was 98 % sure that it had, and only luck kept that
+  out of a draft.
+
+Everything else goes through the check as before: every post, a share, which shrinks as
+others grow, a move that one day made, and a number of which one of the four is not
+known. A post is held to one gate less than before, since the model no longer picks the
+line of the tool that tells why. The first one is taken, who made the most of it.
+
+A reason held stands in later runs for as long as the news is the same. Only the run
+that asked the tool knows its change, so the next one that found any fact held it to the
+check again and lost it.
 
 What it does not hold is the size: a fund's fees can rise by more than its coin did.
 The sentence told says how much of the coin's rise the account made, and nothing of

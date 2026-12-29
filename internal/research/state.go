@@ -64,7 +64,7 @@ type state struct {
 	// core is a data story's finding, see stories.Finding, empty for any
 	// other story.
 	core string
-	// finding is that finding, whole.
+	// finding is that finding, whole, zero for any other story.
 	finding store.Item
 	// from are the story's items and note its note, for whom the story is of
 	// where it names nobody, see aboutStory.
@@ -89,8 +89,8 @@ type state struct {
 	day   time.Time
 	first map[string]bool
 	dayOf subject
-	// again says the last run was on the same finding, so what it knew of
-	// the days of its number still holds.
+	// again says the last run was on the same news, so what it knew of the days
+	// of its number, and the reason a tool worked out, still hold.
 	again bool
 	// written is how other news writes a word, from the app's archive.
 	written usage
@@ -264,6 +264,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		res.Core = st.core
 	} else {
 		st.story = storyOf(s, items)
+		st.again = res.Core == st.news()
 		res.Core = st.news()
 	}
 	if len(items) > 0 {

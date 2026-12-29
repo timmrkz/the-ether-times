@@ -530,6 +530,12 @@ func TestWhoMadeAFundLarger(t *testing.T) {
 			if says.Outcome != want || strings.Join(told, "\n") != strings.TrimSpace(tc.who+"\n"+tc.size) {
 				t.Errorf("asked, it said %+v, want %s", says, want)
 			}
+			for _, s := range says.Says {
+				// It grew, and so did its fees of the month.
+				if fees := (Change{Of: []string{"Big Fund"}, Counts: []string{CountsFees}, Way: 1, Days: 30}); !s.Change.Is(fees) {
+					t.Errorf("it explains %+v, which is not %+v", s.Change, fees)
+				}
+			}
 			// How large the fund was says why its fees moved, and nobody made that.
 			for i, s := range says.Says {
 				if s.Ties != (i == len(says.Says)-1) {

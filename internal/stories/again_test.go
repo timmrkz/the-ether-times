@@ -142,7 +142,7 @@ func TestNewsABriefToldInItsOwnWordsIsMarked(t *testing.T) {
 	hack := store.Item{ID: "hack", Kind: "event", At: day, URL: "https://hacks.example/1", Text: "Acme lost funds on Ethereum"}
 	law := store.Draft{Headline: "Congress bans war and death contracts", Blurb: "The act stops registered platforms from listing them."}
 	other := store.Draft{Headline: "Volume of bets reaches a record", Blurb: "It is five times what it was a year ago."}
-	thief := store.Draft{Headline: "Thief empties the vault of a lending protocol", Blurb: "The attacker minted shares for nothing."}
+	thief := store.Draft{Headline: "Thief drains the vault of lending protocol Acme", Blurb: "The attacker minted shares for nothing."}
 	for _, c := range []struct {
 		name   string
 		of     store.Item
@@ -150,18 +150,23 @@ func TestNewsABriefToldInItsOwnWordsIsMarked(t *testing.T) {
 		picked int
 		now    store.Item
 		want   bool
+		state  string
 	}{
-		{"what its brief told", bets, []store.Draft{other, law}, 1, post("n", "Congress bans war and death contracts as the fight over sports goes on", day), true},
-		{"a draft passed over", bets, []store.Draft{other, law}, 0, post("n", "Congress bans war and death contracts as the fight over sports goes on", day), false},
-		{"another ruling on the same markets", bets, []store.Draft{other, law}, 1, post("n", "A court in Massachusetts rules that sports contracts are no swaps", day), false},
-		{"a post on the hack told", hack, []store.Draft{thief}, 0, post("n", "Thief empties the vault of a lending protocol by minting shares", day), true},
-		{"another hack", hack, []store.Draft{thief}, 0, store.Item{ID: "n", Kind: "event", At: day, URL: "https://hacks.example/2", Text: "Thief empties the vault of a lending protocol by minting shares"}, false},
+		{"what its brief told", bets, []store.Draft{other, law}, 1, post("n", "Congress bans war and death contracts as the fight over sports goes on", day), true, store.StateAccept},
+		{"a draft passed over", bets, []store.Draft{other, law}, 0, post("n", "Congress bans war and death contracts as the fight over sports goes on", day), false, store.StateAccept},
+		{"another ruling on the same markets", bets, []store.Draft{other, law}, 1, post("n", "A court in Massachusetts rules that sports contracts are no swaps", day), false, store.StateAccept},
+		{"a post on the hack told", hack, []store.Draft{thief}, 0, post("n", "Thief drains the vault of lending protocol Acme by minting shares", day), true, store.StateAccept},
+		{"a post on another hack", hack, []store.Draft{thief}, 0, post("n", "Thief drains the vault of lending protocol Beta by minting shares", day), false, store.StateAccept},
+		{"a post on a hack that names nobody", hack, []store.Draft{thief}, 0, post("n", "Thief drains the vault of a lending protocol by minting shares", day), false, store.StateAccept},
+		{"another hack", hack, []store.Draft{thief}, 0, store.Item{ID: "n", Kind: "event", At: day, URL: "https://hacks.example/2", Text: "Thief drains the vault of lending protocol Acme by minting shares"}, false, store.StateAccept},
+		{"a story in the brief and not done", bets, []store.Draft{other, law}, 1, post("n", "Congress bans war and death contracts as the fight over sports goes on", day), true, store.StateBrief},
+		{"a draft no reader saw", bets, []store.Draft{other, law}, 1, post("n", "Congress bans war and death contracts as the fight over sports goes on", day), false, store.StateReject},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			now := day
 			st := openClock(t, &now)
-			first := tellBefore(t, st, day, map[string]string{c.of.ID: store.StateAccept}, c.of)
+			first := tellBefore(t, st, day, map[string]string{c.of.ID: c.state}, c.of)
 			if err := st.UpdateBrief(first, func(b *store.Brief) error {
 				b.Stories[0].Drafts, b.Stories[0].Picked = c.drafts, c.picked
 				return nil

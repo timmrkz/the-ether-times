@@ -435,26 +435,28 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 			Questions: []store.Question{{ID: 1, Text: "Why did this happen, and why now?", Reason: true, State: store.QuestionUnfound}},
 			Trail:     []store.Read{{Link: account, Print: fingerprint(reason + "\n" + lesser + "\n" + ties), Facts: 2, Turn: 2, Run: 1}}}
 	}
+	rose := data.Change{Of: []string{"Metric"}, Counts: []string{data.CountsFees}, Way: 1, Days: 7}
+	const weekly = "protocol-fees/metric"
 	for _, c := range []struct {
-		name, kind, title string
-		had               map[string]data.Answer
-		asked             []string
-		why               bool
-		before            *store.Research
-		other             bool
+		name, place, title string
+		had                map[string]data.Answer
+		asked              []string
+		why                bool
+		before             *store.Research
+		other              bool
 	}{
-		{"a post", "post", "Metric rises to more volume than ever", nil, []string{"trades of metric, who"}, true, nil, false},
-		{"a post, once a run lost the reason", "post", "Metric rises to more volume than ever", nil, []string{"trades of metric, who"}, true, lost(), false},
-		{"a number, once a run lost the reason", "finding", "Metric's volume up 51 % in a week", nil, []string{"trades of metric, who"}, true, lost(), false},
-		{"a number of a dashboard", "finding", "Metric's volume up 51 % in a week", nil, []string{"trades of metric, who"}, true, nil, false},
-		{"what was read already", "finding", "Metric's volume up 51 % in a week", map[string]data.Answer{"who traded | metric": said(reason, account)}, nil, true, nil, false},
-		{"a chain busier than usual", "post", "Arbitrum pays more fees than ever", nil, []string{"chain fees of arbitrum, who"}, false, nil, false},
-		{"something on a chain", "post", "A wallet opens on Arbitrum", nil, nil, false, nil, false},
-		{"a number that went the other way", "finding", "Metric's volume down 12 % in a week", nil, []string{"trades of metric, who"}, false, nil, false},
-		{"a place on a board", "finding", "Metric climbs to 5th in volume", nil, []string{"trades of metric, who"}, true, nil, false},
-		{"a number over a month", "finding", "Metric's volume up 51 % in 30 days", nil, []string{"trades of metric, who"}, false, nil, false},
-		{"the number of another", "finding", "Rival's volume passes that of Metric in a week", nil, []string{"trades of metric, who"}, false, nil, false},
-		{"other news of it", "post", "Metric names a new auditor", nil, []string{"trades of metric, who"}, false, nil, true},
+		{"a post", "", "Metric rises to more volume than ever", nil, []string{"trades of metric, who"}, true, nil, false},
+		{"a post, once a run lost the reason", "", "Metric rises to more volume than ever", nil, []string{"trades of metric, who"}, true, lost(), false},
+		{"a post on another number", "", "Metric's holders up 40 % in a week", nil, []string{"trades of metric, who"}, false, nil, false},
+		{"a number, once a run lost the reason", weekly, "Metric up 51 % in a week", nil, []string{"trades of metric, who"}, true, lost(), false},
+		{"a number of a dashboard", weekly, "Metric up 51 % in a week", nil, []string{"trades of metric, who"}, true, nil, false},
+		{"a place on a board", "fees-list//Metric", "Metric climbs to 5th in fees", nil, []string{"trades of metric, who"}, true, nil, false},
+		{"a number over a month", weekly, "Metric up 51 % in 30 days", nil, []string{"trades of metric, who"}, false, nil, false},
+		{"what was read already", weekly, "Metric up 51 % in a week", map[string]data.Answer{"who traded | metric": explained(said(reason, account), rose)}, nil, true, nil, false},
+		{"a chain busier than usual", "", "Arbitrum pays more fees than ever", nil, []string{"chain fees of arbitrum, who"}, false, nil, false},
+		{"something on a chain", "", "A wallet opens on Arbitrum", nil, nil, false, nil, false},
+		{"a number that went the other way", weekly, "Metric down 12 % in a week", nil, []string{"trades of metric, who"}, false, nil, false},
+		{"other news of it", "", "Metric names a new auditor", nil, []string{"trades of metric, who"}, false, nil, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -472,13 +474,14 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 			}
 			gives := said(reason, account)
 			gives.Says = append(gives.Says, data.Sentence{Text: lesser, URL: account, By: "the chain"}, data.Sentence{Text: ties, URL: account, By: "the chain", Ties: true})
+			gives = explained(gives, rose)
 			if c.had != nil {
 				gives = data.Answer{Outcome: data.Nothing}
 			}
 			box.Tools = append(box.Tools, explains(trades, "who traded", gives), explains(fees, "who paid", data.Answer{Outcome: data.Nothing}))
-			it := store.Item{ID: "a", Kind: c.kind, URL: own, Title: c.title, Text: c.title + ".", At: day}
-			if strings.Contains(c.title, " to 5th ") {
-				it.Text = "Metric: $5.4 million in the last 7 days, 5th of 16 on the board."
+			it := store.Item{ID: "a", Kind: "post", URL: own, Title: c.title, Text: c.title + ".", At: day}
+			if c.place != "" {
+				it.Kind, it.Place, it.About, it.Text = "finding", c.place, "Metric", "Metric: $5.4 million in the last 7 days, 5th of 16 on the board."
 			}
 			m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` },
 				why: func(user string) string {
@@ -490,9 +493,9 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 				tied: tiedBy(reason, "one account made 51 % of the rise", "Metric's volume rose because one account made 51 % of the rise."),
 				// The check doubts the model's own sentence, as it did of every
 				// fund tried. No draft is handed that one.
-				odds: "[[0.19,0.61,0.2,0],[0.19,0.61,0.2,0]]"}
-			if c.kind == "post" || strings.Contains(c.title, " down ") {
-				// Of a post it is what decides, and of a fall it was sure.
+				odds: "[[0.19,0.61,0.2,0]]"}
+			if c.place == "" || !c.why {
+				// Of a post it is what decides, and of a wrong reason it was sure.
 				m.odds = ""
 			}
 			if c.other {
@@ -525,6 +528,53 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 			}
 			if again := slices.DeleteFunc(slices.Clone(res.Facts), func(f store.Fact) bool { return f.Quote != reason }); len(again) != 1 {
 				t.Errorf("the reason stands %d times in the file", len(again))
+			}
+		})
+	}
+}
+
+// explained is a, what a tool said, of the change c.
+func explained(a data.Answer, c data.Change) data.Answer {
+	for i := range a.Says {
+		a.Says[i].Change = c
+	}
+	return a
+}
+
+// A reason a tool worked out stands in every later run on the same news: the run
+// that asked the tool knew which change it explains, and the next one, once any
+// page gave it a fact, held it to the check, which doubts it.
+func TestAToolsReasonStaysInALaterRun(t *testing.T) {
+	t.Parallel()
+	const reason, account = "Metric: one account made 51 % of the rise.", "https://etherscan.io/token/0x1"
+	it := store.Item{ID: "a", Kind: "finding", Place: "protocol-fees/metric", About: "Metric", URL: "https://news.example/metric", Title: "Metric up 51 % in a week", Text: "Metric: $5.4 million."}
+	for _, c := range []struct {
+		name, core string
+		lead       string
+		want       bool
+	}{
+		{"the same news", "", FromTool, true},
+		{"another number since", "Metric down 9 % in a week", FromTool, false},
+		{"a page's reason", "", whyLinked, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			res := store.Research{Runs: 2, Core: c.core,
+				Questions: []store.Question{{ID: 1, Text: "Why?", Reason: true, State: store.QuestionAnswered, Answer: []int{1}}},
+				Facts:     []store.Fact{{ID: 1, Quote: reason, Page: account, Joins: store.JoinsReason, Unnamed: []string{}}, {ID: 2, Quote: "Metric opened in Berlin.", Page: "https://news.example/2"}},
+				Bridges:   []store.Bridge{{Words: reason, Page: account, Reason: true, Fact: 1}},
+				Trail:     []store.Read{{Link: account, Run: 1, Facts: 1, Lead: &store.Lead{Why: c.lead}}}}
+			s := store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}
+			if res.Core == "" {
+				res.Core = newState(&store.Research{}, s, []store.Item{it}, nil, nil).core
+			}
+			m := &model{tied: tiedBy(reason, "one account made 51 % of the rise", "Metric rose because one account made 51 % of the rise."), odds: "[[0.19,0.61,0.2,0]]"}
+			counts := Counts{Facts: 1}
+			if err := (Run{Model: m.ask}).findReason(t.Context(), newState(&res, s, []store.Item{it}, nil, nil), &counts); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := stories.ReasonToTell(&res); ok != c.want || (counts.ReasonLost == "") != c.want {
+				t.Errorf("the reason stands: %v, lost %q, want %v. The file has %+v", ok, counts.ReasonLost, c.want, res.Bridges)
 			}
 		})
 	}

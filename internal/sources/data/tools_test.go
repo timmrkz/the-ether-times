@@ -2,6 +2,7 @@ package data
 
 import (
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -159,7 +160,7 @@ func TestWhatAToolSaidIsHeldForAnHour(t *testing.T) {
 	if first.Outcome != Said || n == 0 {
 		t.Fatalf("it said %+v after %d calls", first, n)
 	}
-	if again, n := ask(Question{}); n != 0 || !slices.Equal(again.Says, first.Says) {
+	if again, n := ask(Question{}); n != 0 || !reflect.DeepEqual(again.Says, first.Says) {
 		t.Errorf("asked again it said %+v after %d calls", again, n)
 	}
 	if _, n := ask(Question{To: time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)}); n == 0 {

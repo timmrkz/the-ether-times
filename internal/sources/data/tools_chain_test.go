@@ -58,6 +58,9 @@ func TestAnyStoryCanAskWhoMovedAChain(t *testing.T) {
 	if got.Outcome != Said || !strings.HasPrefix(got.Says[0].Text, "Fraxtal: ") || !strings.Contains(got.Says[0].Text, num.CutAddresses(bot)) || !got.Says[0].Day.Equal(end) {
 		t.Errorf("it said %+v", got)
 	}
+	if busier := (Change{Of: []string{"", "fraxtal"}, Counts: []string{CountsTransactions}, Way: 1, Days: 7}); !got.Says[0].Change.Is(busier) {
+		t.Errorf("it explains %+v, which is not %+v", got.Says[0].Change, busier)
+	}
 	a = serveChain(t, c)
 	txcounts(t, a, "fraxtal", end, 43_200, 43_300)
 	got = toolNamed(t, a, "who moved a chain", end.Add(33*time.Hour)).Ask(t.Context(), q)

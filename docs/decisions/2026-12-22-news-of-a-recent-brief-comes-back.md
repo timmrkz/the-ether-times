@@ -269,17 +269,21 @@ headline and blurb the brief ran it lies at 0.82 and 0.19, over the first of the
 
 So what a brief told of a story, its draft chosen, is one more item of it,
 `toldThere` in `internal/stories/again.go`. The lines are the same, and so is the rule
-that more than half of a story's items have to tie. It is an event where the story is
-of one, so another hack told in like words is no old news.
+that more than half of a story's items have to tie. Only a story that was in the brief
+counts so, since no reader saw the draft of a rejected one. And one theft is written
+like the next: a post on something taken ties to a draft only where the draft names what
+was hit, `hitIn`, and never where the post names nobody.
 
 Replayed on the briefs of 24 to 29 December, with the embedding model of the app, it
-marks 5 stories more than the 37 the items mark. Three tell the same news or the same
-finding: this one, the yearly growth of ETH's supply, and the growth of stablecoin
-payments, counted by another. Two tell the next step of it, Bitmine at 5 % after "nears
-5 %" and Scroll's plan after its vote began. The app had put four of the five in the
-brief or in Queued by itself, and the user rejected all four by hand. The fifth nobody
-touched. One session read them, and no other checked the count. `as_told` in the log
-says that a mark came from what the brief told.
+marks 39 stories in place of 35. One of the four is the case it came from. The app had
+put all four in the brief or in Queued by itself, and the user rejected all four by
+hand. An agent that did none of the work read them. The law is old news, Bitmine's 5 %
+after "nears 5 %" mostly, and the growth of stablecoin payments, counted by another, in
+doubt. Scroll's plan is a wrong mark: the brief had told that its vote was open, and the
+new story that it had passed. The user did not want it, so it did no harm there, but the
+same mark can put down the next step of a story they do want. Of the stories they kept
+none is marked, and the nearest came to 0.73 in meaning. `as_told` in the log says that
+a mark came from what the brief told.
 
 It costs one short text more for each story told, about 40 for a new brief, 44 ms each
 on the Mac, once.

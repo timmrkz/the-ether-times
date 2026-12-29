@@ -75,7 +75,7 @@ func TestAReasonGivesNobodyWhatAPageTellsOfAnother(t *testing.T) {
 		st := newState(&res, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
 		m := &model{tied: tiedBy(reason, "downloaded infected repositories", "The Facehawk theft lasted a year because victims downloaded infected repositories.")}
 		c := new(Counts)
-		why, err := Run{Model: m.ask}.tie(t.Context(), st, c)
+		why, err := Run{Model: m.ask}.tie(t.Context(), st, nil, c)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -412,7 +412,7 @@ func TestAReasonExplainsOnlyWhatItsPageSaysItDoes(t *testing.T) {
 			m := &model{odds: c.odds, tied: func(user string) string {
 				return strings.TrimSuffix(tiedBy(c.reason, c.reason, c.says)(user), "}") + `,"short":"` + c.short + `"}`
 			}}
-			got, err := Run{Model: m.ask}.tie(context.Background(), st, &Counts{})
+			got, err := Run{Model: m.ask}.tie(context.Background(), st, nil, &Counts{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -638,72 +638,6 @@ func TestTheDaysOfANumberStayWhenTheDashboardIsDown(t *testing.T) {
 		}
 		if (res.Who == who) != (want != "") || res.Nobody != "" {
 			t.Errorf("after %q who moved it is %q, nobody %q", core, res.Who, res.Nobody)
-		}
-	}
-}
-
-// Which way a headline and what a tool says went is read of their first word for
-// it, and one with none says neither.
-func TestWhichWayANumberWent(t *testing.T) {
-	t.Parallel()
-	for text, want := range map[string]int{
-		"Invesco USTB climbs to 5th in fees paid on Ethereum in RWA, from 10th":     1,
-		"Market cap of Starknet's token up 63 % in a week, after a fall":            1,
-		"BlackRock BUIDL enters the top 10 of fees paid on Ethereum in RWA":         1,
-		"Uniswap V3's share of fees paid on Ethereum in DEXs shrinks to 40 %":       -1,
-		"Stablecoins on Plume Network falls back under $10 million":                 -1,
-		"The account 0x1fcc…03a7 made more than the whole fall of USTB on Ethereum": -1,
-		"Grove Finance made about 83 % of the rise of BUIDL on Ethereum":            1,
-		"Invesco USTB names a new auditor":                                          0,
-		"Upgrades of the group begin":                                               0,
-	} {
-		if got := wayOf(text); got != want {
-			t.Errorf("%q went %d, want %d", text, got, want)
-		}
-	}
-}
-
-// What a tool worked out is told with no check only of the very change it explains:
-// the same number of the same thing, over as many days. The headlines are of the
-// report of 29 December 2026, or close to one.
-func TestAToolExplainsOnlyTheVeryChange(t *testing.T) {
-	t.Parallel()
-	const (
-		size  = "DefiLlama counts a fund's size as its value locked, and its fees are a rate on that. On Ethereum its coin went from $1 billion to $1.6 billion in the 30 days to 28 December 2026."
-		buyer = "BlackRock BUIDL: Grove Finance made about 83 % of the rise of BUIDL on Ethereum."
-		board = "BlackRock BUIDL: $3.25 million in the last 30 days, 4th of 16 protocols on the board. In the 30 days before: $1.28 million, 11th."
-		chart = "Weekly fees paid to BlackRock BUIDL was $1.79 million on 19 December 2026. A week before: $1.48 million, +21 %."
-	)
-	for _, c := range []struct {
-		headline, text string
-		same           bool
-		lost           string
-	}{
-		{"BlackRock BUIDL enters the top 10 of fees paid on Ethereum in RWA, from 11th", board, true, ""},
-		{"BlackRock BUIDL climbs to 2nd in value locked on Ethereum, from 5th", board, true, ""},
-		{"Fees paid to BlackRock BUIDL up 154 % in 30 days", chart, true, ""},
-		{"BlackRock BUIDL drops to 9th in fees paid on Ethereum in RWA, from 4th", board, false, LostOtherWay},
-		{"Weekly fees paid to BlackRock BUIDL up 21 % in a week", chart, false, LostOtherDays},
-		{"Weekly fees paid to BlackRock BUIDL passes $2 million for the first time", chart, false, ""},
-		{"Ondo passes BlackRock BUIDL to lead fees paid on Ethereum in RWA", board, false, ""},
-		{"BlackRock BUIDL's share of the top 16 in fees paid on Ethereum in RWA grows to 22 %", board, false, ""},
-		{"BlackRock BUIDLX enters the top 10 of fees paid on Ethereum in RWA", board, false, ""},
-		{"Holders of BlackRock BUIDL up 40 % in 30 days", board, false, ""},
-		{"BlackRock BUIDL's yield climbs to 4.1 %", board, false, ""},
-	} {
-		why := store.Fact{Quote: buyer, Before: size}
-		st := &state{headline: c.headline, core: c.headline, finding: store.Item{Title: c.headline, Text: c.text}}
-		if same, lost := st.sameChange(why); same != c.same || lost != c.lost {
-			t.Errorf("%q is the change it explains: %v %q, want %v %q", c.headline, same, lost, c.same, c.lost)
-		}
-		// The move of one day, and a post, are for the check.
-		st.day = day
-		if same, _ := st.sameChange(why); same {
-			t.Errorf("%q: who bought in a month is told as why one day moved", c.headline)
-		}
-		st = &state{headline: c.headline}
-		if same, _ := st.sameChange(why); same {
-			t.Errorf("%q, a post, is told with no check", c.headline)
 		}
 	}
 }

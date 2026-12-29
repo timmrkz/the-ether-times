@@ -94,12 +94,12 @@ type earlier struct {
 }
 
 // toldThere is what the brief told of s as an item, its headline and its blurb,
-// none without a draft, and of a story rejected there what its draft would have
-// told. It is an event where the story is of one, so another hack
-// written like it is no old news, see retold.
+// none without a draft and none of a story the brief did not have, whose draft no
+// reader saw. It is an event where the story is of one, so another hack of a list
+// is no old news, see retold, and of a post on a hack see hitIn.
 func toldThere(brief string, s *store.Story, items []store.Item) (store.Item, bool) {
 	d, ok := s.Chosen()
-	if !ok || strings.TrimSpace(d.Headline+d.Blurb) == "" {
+	if !ok || s.State != store.StateAccept && s.State != store.StateBrief || strings.TrimSpace(d.Headline+d.Blurb) == "" {
 		return store.Item{}, false
 	}
 	it := store.Item{ID: toldID + brief + "/" + s.ID, Title: d.Headline, Text: d.Blurb}
@@ -107,6 +107,22 @@ func toldThere(brief string, s *store.Story, items []store.Item) (store.Item, bo
 		it.Kind = "event"
 	}
 	return it, true
+}
+
+// hitIn says t, what a brief told, may tell of the incident h: one that took
+// something names in its headline what was hit, and t has to name it too. One theft
+// is written like the next, and a hack held back as old news is the worst that a mark
+// could do.
+func (h incident) hitIn(t store.Item) bool {
+	if h.kinds&taken == 0 {
+		return true
+	}
+	for w := range wordsOfHead(t.Title + " " + t.Text) {
+		if slices.Contains(h.names, strings.ToLower(w)) {
+			return true
+		}
+	}
+	return false
 }
 
 // toldID begins the ID of an item made of what a brief told, which no source gives.
@@ -246,6 +262,7 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32) lookB
 			ran[k] = append(ran[k], numbers)
 		}
 	}
+	hacks := incidentsOf(items)
 	out, next, told := map[string][]int{}, map[string]bool{}, map[string][]int{}
 	for i := n; i < len(items); i++ {
 		if name, numbers := seriesName(items[i]); name != "" {
@@ -257,6 +274,9 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32) lookB
 			// whale that share no amount may be of one still at it, and a mark
 			// joins nothing, so they are asked by their words alone.
 			if items[i].Kind == "event" && items[j].Kind == "event" || slices.Contains(out[items[i].ID], of[j]) {
+				continue
+			}
+			if strings.HasPrefix(items[j].ID, toldID) && !hacks[i].hitIn(items[j]) {
 				continue
 			}
 			if tellsAgain(cosine(vecs[i], vecs[j]), Dot(at[i], at[j])) {

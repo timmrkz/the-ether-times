@@ -67,8 +67,11 @@ const (
 
 // fundSaid is what the chain says of who made the size of a fund move: size
 // says how far it did, who has a line for each, and coin is the contract of its
-// coin, whose page has them all.
-type fundSaid struct{ size, who, coin string }
+// coin, whose page has them all. way is 1 where it grew and -1 where it shrank.
+type fundSaid struct {
+	size, who, coin string
+	way             int
+}
 
 // fundOf is who made the fund of that slug larger or smaller in the month to
 // at, how says how reading that ended, for the log, empty for no fund.
@@ -198,6 +201,7 @@ func (r namedReader) fund(most func(string, int64) ([]byte, error), token string
 			c.Symbol, amount(before*c.Price, USD), amount(now*c.Price, USD), fundDays, longDay(at, 0)),
 		who:  strings.Join(said, "\n"),
 		coin: token,
+		way:  wayOf(net > 0),
 	}, sendersRead
 }
 
