@@ -162,15 +162,22 @@ news, and the one closest to a question answers another one.
 So the model picks, out of the four closest sentences found along the storyline,
 the one the reader needs, or none. It goes to Write and to the fact check word for
 word, with its page and its day, after the pages of the news and as the first to
-give way. On ten linked stories of 25 to 28 December five got a sentence, read as
-helpful by a session, five got none, and none got a wrong one. The line for how
-sure the model has to be, 0.6, was set after looking at those ten.
+give way. The line for how sure the model has to be, 0.6, was set after looking at ten
+stories.
 
 The stories read for it are those the new one is linked to, then the closest of the
 storyline, five in all. Never offered is what the story's own pages say already, and
 a sentence of a page that does not name whom its own story is about and whom the new
 one is about. The second half came from the review: "The team had to outbid the
 attacker twice" says of nobody who that was, and Write gave it to the wrong one.
+A sentence whose every amount the news gives already is left out in Go, since the
+model picked one though it was told not to.
+
+It comes seldom. Of 57 stories of 25 to 28 December 20 were linked, 13 of
+them rightly as a session read them and 4 wrongly, and 7 got a sentence, one of them
+that amount told again. No wrong link got one: the page never named whom the story
+is about. Seven earlier stories had no research, and before 23 December the user's app
+kept no pages, so there the sentence has to name them by itself. Both pass with time.
 
 Once the user takes the earlier story out, the next Write goes without its sentence.
 
