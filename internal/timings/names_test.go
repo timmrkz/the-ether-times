@@ -67,42 +67,29 @@ func word(e ast.Node) (string, bool) {
 	return s, err == nil
 }
 
-// namesTimed adds the names of the spans fn starts: the words themselves,
-// or what is put into the variable name, as a run of two names does.
+// namesTimed adds the names of the spans fn starts, and the name of a job,
+// which a run is started by, see cmd/ethertimes-app/working.go. A job no run
+// is started by is code nothing uses, which make lint fails.
 func namesTimed(fn ast.Decl, timed map[string]bool) {
-	named := map[string]bool{}
-	ast.Inspect(fn, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) < 2 {
-			return true
-		}
-		starts := false
-		switch f := call.Fun.(type) {
-		case *ast.Ident:
-			starts = f.Name == "startTimed"
-		case *ast.SelectorExpr:
-			in, ok := f.X.(*ast.Ident)
-			starts = ok && in.Name == "trace" && (f.Sel.Name == "Start" || f.Sel.Name == "StartAt" || f.Sel.Name == "Took")
-		}
-		if !starts {
-			return true
-		}
-		if s, ok := word(call.Args[1]); ok {
+	add := func(e ast.Expr) {
+		if s, ok := word(e); ok {
 			timed[s] = true
-		} else if v, ok := call.Args[1].(*ast.Ident); ok {
-			named[v.Name] = true
 		}
-		return true
-	})
+	}
 	ast.Inspect(fn, func(n ast.Node) bool {
-		set, ok := n.(*ast.AssignStmt)
-		if !ok || len(set.Lhs) != len(set.Rhs) {
-			return true
-		}
-		for i := range set.Lhs {
-			v, ok := set.Lhs[i].(*ast.Ident)
-			if s, is := word(set.Rhs[i]); ok && is && named[v.Name] {
-				timed[s] = true
+		switch n := n.(type) {
+		case *ast.CompositeLit:
+			if of, ok := n.Type.(*ast.Ident); ok && of.Name == "job" && len(n.Elts) == 1 {
+				add(n.Elts[0])
+			}
+		case *ast.CallExpr:
+			f, ok := n.Fun.(*ast.SelectorExpr)
+			if !ok || len(n.Args) < 2 {
+				return true
+			}
+			in, ok := f.X.(*ast.Ident)
+			if ok && in.Name == "trace" && (f.Sel.Name == "Start" || f.Sel.Name == "StartAt" || f.Sel.Name == "Took") {
+				add(n.Args[1])
 			}
 		}
 		return true

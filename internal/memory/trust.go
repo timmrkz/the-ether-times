@@ -41,10 +41,6 @@ const (
 	// trustLeast is the fewest cases of other briefs what was learned is tried
 	// with.
 	trustLeast = 30
-	// overChance is how far over the model's own word the weights have to be, in how
-	// far chance alone takes them: of the picks they doubt, as many would be right as
-	// wrong. Two is by chance in about two of a hundred.
-	overChance = 2
 )
 
 // Trust is what the user taught of when to go by the model's pick of one kind.
@@ -107,6 +103,7 @@ func (m *Memory) Trust(kind string) (Trust, error) {
 	if err != nil {
 		return t, err
 	}
+	ids = ids[max(0, len(ids)-lessonBriefs):]
 	var briefs [][]lesson
 	for _, id := range ids {
 		chosen, err := m.Store.Choices(id)
@@ -128,7 +125,7 @@ func (m *Memory) Trust(kind string) (Trust, error) {
 		}
 		return out
 	}
-	doubted := 0
+	var trial weigh.Trial
 	for b, held := range briefs {
 		if t.Cases-len(held) < trustLeast {
 			continue
@@ -138,20 +135,11 @@ func (m *Memory) Trust(kind string) (Trust, error) {
 			if !l.pick {
 				continue
 			}
-			t.Tried++
-			goes := w.Chance(l.Hints) >= 0.5
-			if goes == l.Right {
-				t.Right++
-			}
-			if !goes {
-				doubted++
-			}
-			if l.Right {
-				t.Start++
-			}
+			trial.Add((w.Chance(l.Hints) >= 0.5) == l.Right, l.Right, 1)
 		}
 	}
-	if lead := t.Right - t.Start; lead > 0 && float64(lead) >= overChance*math.Sqrt(float64(doubted)) {
+	t.Tried, t.Right, t.Start = int(trial.Tried), int(trial.Right), int(trial.Start)
+	if trial.Won() {
 		t.Weights, t.Learned = start.Learn(learnt(-1)), true
 	}
 	return t, nil

@@ -1,4 +1,4 @@
-// Package discover finds new sources when the user presses Find sources,
+// Package discover finds new sources when the user presses Find,
 // and a quarter as many after each collection, see Finder.AfterCollect,
 // adds the homes of the biggest makers on Ethereum it reads nothing of
 // after each collection, see Field in field.go and
@@ -198,7 +198,7 @@ type Progress struct {
 	Done, Total int
 }
 
-// Step is what a run is doing, as Find sources says it.
+// Step is what a run is doing, as Find says it.
 type Step string
 
 // The ways a run finds a source, as Sources names them, store.Source.By.
@@ -372,7 +372,7 @@ func (f *Finder) Age() ([]store.Moved, error) {
 
 // Find finds the sources the briefs point at, asks the sites among them
 // what they are, and writes what it found as suggested. told hears how
-// far it came. It is the run the user starts with Find sources, which
+// far it came. It is the run the user starts with Find, which
 // asks Exa up to MaxOrigins searches.
 func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) {
 	return f.find(ctx, false, tell)
@@ -639,7 +639,7 @@ func (f *Finder) read(sent []time.Time) held {
 // after them, see homeAsk.
 //
 // room is how many searches the run asks, MaxOrigins when the user
-// pressed Find sources, AfterSearches after a collection, which asks
+// pressed Find, AfterSearches after a collection, which asks
 // the first of the same order. What research could not answer is no part
 // of it: research asks for that itself, see Finder.Seek.
 func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, room int) (Traced, []asking) {

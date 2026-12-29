@@ -259,7 +259,7 @@ func Under(b *store.Brief, list []string, over func(store.Story) bool) int {
 // Proposed says the judge thinks the story belongs in a brief: a score
 // of 4 or 5, about Ethereum. With the simulations gone it stands in for
 // what their votes picked or left open: taking in a story it does not
-// propose is a pull in, and Find sources asks where a proposed story
+// propose is a pull in, and Find asks where a proposed story
 // Tim has not acted on started.
 func Proposed(s store.Story) bool { return s.Score >= proposedScore && !s.Elsewhere }
 

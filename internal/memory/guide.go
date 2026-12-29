@@ -127,6 +127,7 @@ func (m *Memory) Deck() (Deck, error) {
 	if err != nil {
 		return d, err
 	}
+	facts := m.factsOf()
 	have := map[string]bool{}
 	for _, id := range slices.Backward(ids[max(0, len(ids)-deckBriefs):]) {
 		chosen, err := m.Store.Choices(id)
@@ -134,6 +135,7 @@ func (m *Memory) Deck() (Deck, error) {
 			return d, err
 		}
 		w := m.wordsOf(id, earlier)
+		w.fact = facts
 		if id == ids[len(ids)-1] {
 			b, err := w.read()
 			if err != nil {
@@ -525,22 +527,48 @@ func questionOf(s *store.Story, about, of string) (store.Question, store.Sentenc
 	return q, store.Sentence{}, false
 }
 
+// factsOf is factOf for the many cards of a deck, each brief read once: read again for
+// every card, the page opened slower with every day, 1 s after 21 made-up briefs.
+func (m *Memory) factsOf() func(id string, earlier map[string]store.Told) (store.Known, bool) {
+	found := map[string]map[string][]store.Fact{}
+	return func(id string, earlier map[string]store.Told) (store.Known, bool) {
+		return m.factIn(id, earlier, func(brief string) map[string][]store.Fact {
+			if _, there := found[brief]; !there {
+				found[brief] = m.foundFor(brief)
+			}
+			return found[brief]
+		})
+	}
+}
+
 // factOf is the fact id names, see store.Known.ID, of a story told before.
 func (m *Memory) factOf(id string, earlier map[string]store.Told) (store.Known, bool) {
+	return m.factIn(id, earlier, m.foundFor)
+}
+
+// foundFor is the facts research found for the stories of brief, none for a brief
+// that cannot be read.
+func (m *Memory) foundFor(brief string) map[string][]store.Fact {
+	b, err := m.Store.Brief(brief)
+	if err != nil {
+		return nil
+	}
+	out := map[string][]store.Fact{}
+	for i := range b.Stories {
+		if f := b.Stories[i].Found(); f != nil {
+			out[b.Stories[i].ID] = f.Facts
+		}
+	}
+	return out
+}
+
+func (m *Memory) factIn(id string, earlier map[string]store.Told, foundFor func(brief string) map[string][]store.Fact) (store.Known, bool) {
 	story, no, _ := strings.Cut(id, "/")
 	t, ok := earlier[story]
 	if !ok {
 		return store.Known{}, false
 	}
-	b, err := m.Store.Brief(t.Brief)
-	if err != nil {
-		return store.Known{}, false
-	}
-	at := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == story })
-	if at < 0 || b.Stories[at].Found() == nil {
-		return store.Known{}, false
-	}
-	for _, f := range b.Stories[at].Found().Facts {
+	for _, f := range foundFor(t.Brief)[story] {
 		if fmt.Sprint(f.ID) == no {
 			k := store.Known{Brief: t.Brief, Story: story, Fact: f.ID, Quote: f.Quote, Before: f.Before, Page: f.Page}
 			k.Day = m.dayOf(k)

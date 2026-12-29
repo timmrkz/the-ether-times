@@ -29,7 +29,7 @@ func rowKeys(page SearchesPage) []string {
 	return out
 }
 
-// The tab shows each search as Find sources lists it, with when it was
+// The tab shows each search as Find lists it, with when it was
 // last asked, none before the first time, and the counts over the list.
 func TestSearchesShowWhatFindSourcesLists(t *testing.T) {
 	s := sourcesApp()

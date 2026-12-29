@@ -424,14 +424,17 @@ func (s *EtherTimes) background(fn func()) {
 // share posts the threads of the brief id, behind a recover, since it
 // reaches out to the web, and then tells the window how they stand.
 func (s *EtherTimes) share(id string) {
+	ctx, timing := startTimed(context.Background(), jobPost, false)
 	defer func() {
 		if v := recover(); v != nil {
+			timing.End(failedWith("stopped unexpectedly"))
 			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("posting the brief's thread stopped unexpectedly: %v", v)
 		}
 		s.xSign.posting.end(id)
 		s.previewChanged(id)
 	}()
-	b, err := s.publisher().Share(context.Background(), id)
+	b, err := s.publisher().Share(ctx, id)
+	timing.End(err)
 	switch {
 	case err != nil:
 		theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("the brief's thread was not posted whole")

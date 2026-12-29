@@ -53,7 +53,7 @@ export const numbersSaid =
 // sources, where Tim could not find them on 24 December 2026.
 export const isQuestion = (r: SearchRow): boolean => r.way === "gap";
 
-// Whether a search's words are a story's: Find sources made it from the
+// Whether a search's words are a story's: Find made it from the
 // words a story started with, from a story the user took in, or from a
 // question research on a story could not answer. The row marks them data-private, so the
 // log never holds them, see lib/said.ts.

@@ -12,7 +12,7 @@ describe("the kinds of work", () => {
     const kinds = [{ key: "batch", usual: 90_000, parts: [] }, { key: "collect", usual: 73_200, parts: [] }, { key: "laboratory", usual: 0, parts: [] }, { key: "learn", usual: 0, parts: [] }];
     expect(kindRows(aPage({ runs, kinds })).map((k) => [k.label, k.runs, k.usual, k.look])).toEqual([
       ["Collect", 1, "usually 73.2 s", "the last one took far longer"],
-      ["Find sources after Collect", 2, "usually 90.0 s", ""],
+      ["Find after Collect", 2, "usually 90.0 s", ""],
       ["Laboratory", 1, "no usual time yet", "it failed, and none has gone through since"],
     ]);
     expect(kindRows(aPage({ runs, kinds }), "learn").map((k) => k.label)).toContain("Learn");

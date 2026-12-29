@@ -46,6 +46,13 @@ export function readyIn(line: readonly InLine[], usual: number, room: number, no
   return ready;
 }
 
+// leftIn is the minutes until the last of stories ready in so many seconds
+// has its drafts, "" while too few researches ran to say.
+const leftIn = (ready: readonly number[], usual: number): string => (ready.length > 0 && usual > 0 ? `${Math.max(1, Math.round(Math.max(...ready) / 60))} min` : "");
+
+// lineLeft is the same for the whole line, whatever tab its stories are on.
+export const lineLeft = (line: readonly InLine[], usual: number, room: number, now: number): string => leftIn([...readyIn(line, usual, room, now).values()], usual);
+
 // lineSaid is what each tab of t says of the line. An earlier brief says
 // nothing, as with the ring, see workOn in lib/today.ts.
 export function lineSaid(t: Today | null, line: readonly InLine[], usual: number, room: number, now: number): Record<Group, LineSaid> {
@@ -53,7 +60,7 @@ export function lineSaid(t: Today | null, line: readonly InLine[], usual: number
   const ready = line.length > 0 && !t?.earlier ? readyIn(line, usual, room, now) : new Map<string, number>();
   for (const [g] of TABS) {
     const mine = ready.size > 0 ? rowsIn(t, g).flatMap((r) => ready.get(r.id) ?? []) : [];
-    out[g] = { count: mine.length, left: mine.length > 0 && usual > 0 ? `${Math.max(1, Math.round(Math.max(...mine) / 60))} min` : "" };
+    out[g] = { count: mine.length, left: leftIn(mine, usual) };
   }
   return out;
 }

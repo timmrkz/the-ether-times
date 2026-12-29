@@ -55,7 +55,7 @@ describe("what the language model did", () => {
 });
 
 it("every tile of Overview is a measure with words", () => {
-  expect(onOverview.map(partNamed)).toEqual(["Collect", "Research", "Dictate", "Find sources after Collect", "Language model", "Open the app"]);
+  expect(onOverview.map(partNamed)).toEqual(["Collect", "Research", "Dictate", "Find after Collect", "Language model", "Open the app"]);
   expect([1, 2].map((n) => beside(n).map(partNamed))).toEqual([
     ["Collect", "Research", "Dictate", "Language model", "Open the app"],
     ["Collect", "Research", "Dictate", "Open the app"],

@@ -95,12 +95,14 @@ func Begins(s store.Story, items []store.Item) string {
 
 // Nearest is the links of the pages that tell the news of s, a story of a brief
 // of items, the closest first and at most nearPages: those of pages, what
-// research read for it, that are not the story's own. A page is as close as its
-// start is in meaning to what the story starts from, its items or else startOf, by the measure and the
-// line of MarkApart. That line was set on the facts of pages, and on whole ones
-// it was tried on the eight stories of the test alone, where each page it let in
-// was about the story. Our own earlier briefs are none: what they say is told
-// already.
+// research read for it, that are not the story's own. A page tells it when it
+// answers grouping's question, whether two texts report the same event, see
+// newsCloseness, so one about something else at the same project does not, however much of
+// its words are the story's. Neither does one written before the news was,
+// store.ToldDays before the first the story has of it: it can only tell of a
+// plan, or of another event. What came before reaches the drafts as the pages of
+// the news tell it, and the app joins no two events by itself. Our own earlier
+// briefs are none: what they say is told already.
 func Nearest(ctx context.Context, embed Embed, items []store.Item, s store.Story, pages []store.ResearchPage) ([]string, error) {
 	byID := make(map[string]store.Item, len(items))
 	for _, it := range items {
@@ -111,35 +113,30 @@ func Nearest(ctx context.Context, embed Embed, items []store.Item, s store.Story
 	var linked []string
 	for _, p := range pages {
 		if slices.Contains(own, p.Link) && len(strings.Fields(p.Text)) >= pageWords && len(linked) < ownItems {
-			linked = append(linked, runes.Prefix(p.Title+"\n"+p.Text, ownRunes))
+			linked = append(linked, p.Title+"\n"+p.Text)
 		}
 	}
+	began := beganOn(s, byID)
 	pages = slices.DeleteFunc(slices.Clone(pages), func(p store.ResearchPage) bool {
-		return slices.Contains(own, p.Link) || !strings.HasPrefix(p.Link, "https://") || len(strings.Fields(p.Text)) < pageWords
+		before := !p.Day.IsZero() && !began.IsZero() && p.Day.Before(began.AddDate(0, 0, -store.ToldDays))
+		return before || slices.Contains(own, p.Link) || !strings.HasPrefix(p.Link, "https://") || len(strings.Fields(p.Text)) < pageWords
 	})
 	texts := make([]string, len(pages))
 	for i, p := range pages {
-		texts[i] = runes.Prefix(p.Title+"\n"+p.Text, ownRunes)
+		texts[i] = p.Title + "\n" + p.Text
 	}
-	starts := saidOf(items, s)
-	if len(starts) == 0 {
-		starts = startOf(items, s)
-	}
-	if len(starts) == 0 {
-		starts = linked
-	}
-	story, at, err := measured(ctx, embed, items, starts, texts)
+	at, err := newsCloseness(ctx, embed, items, s, linked, texts)
 	if err != nil {
 		return nil, err
 	}
 	type near struct {
 		link string
-		is   float64
+		is   float32
 	}
 	var found []near
 	for i, p := range pages {
-		if is := dot(story, at[i]); is >= ownFrom {
-			found = append(found, near{p.Link, is})
+		if at[i] >= tellsFrom {
+			found = append(found, near{p.Link, at[i]})
 		}
 	}
 	slices.SortStableFunc(found, func(a, b near) int { return cmp.Compare(b.is, a.is) })
@@ -148,6 +145,17 @@ func Nearest(ctx context.Context, embed Embed, items []store.Item, s store.Story
 		links = append(links, n.link)
 	}
 	return links, nil
+}
+
+// beganOn is when the first item of s that says its time came, zero for none.
+func beganOn(s store.Story, items map[string]store.Item) time.Time {
+	var began time.Time
+	for _, id := range s.Told() {
+		if at := items[id].At; !at.IsZero() && (began.IsZero() || at.Before(began)) {
+			began = at
+		}
+	}
+	return began
 }
 
 // whole is s and items as the drafting and the fact check read them: beside the

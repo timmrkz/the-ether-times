@@ -75,9 +75,10 @@ weigher the app had for pages as the judge of every kind.
   brief's folder. What the user says stays in `decisions.jsonl` and stands over it.
 - **The weigher**, `internal/weigh`, taken out of `internal/research`: a few
   weights over the hints, held to where they start. What they learned is used only
-  once it does better than that start on briefs it never saw. The first kind below
-  learns so. Of the other two the choices are kept, and nothing learns from them
-  yet.
+  once it does better than that start on briefs it never saw. All of them go
+  through one gate, `weigh.Trial`: it has to lead by more than chance gives. The
+  first kind below learns so, and since the page Memory the other two from the
+  user's presses.
 - **The number space stays as it is.** A lens may join as one more hint, and is
   used once it finds more on questions marked by hand.
 - **Links only grow**, and a storyline is worked out from them.

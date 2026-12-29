@@ -244,11 +244,11 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	var end CollectionEnd
 	// The work after a collection, carried on or asked for by an act, reads
 	// no source, so it is a run by another name.
-	name := "collect"
+	what := jobCollect
 	if !collecting {
-		name = "work on the stories"
+		what = jobStories
 	}
-	ctx, timing := startTimed(ctx, name, pressed)
+	ctx, timing := startTimed(ctx, what, pressed)
 	// Done last, after the run it may start again as it ends.
 	defer c.runs.Done()
 	// What was read is written by the time the collection returns, or
@@ -585,7 +585,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		end.Error = "The stories could not be judged. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).Int64("judged_ms", res.JudgedMS).Int("led", res.Led).Int64("led_ms", res.LedMS).Int("mixed", res.Mixed).Int("parted", len(res.Parted)).
-		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("wordless", res.Wordless).Int("no_story", res.NoStory).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("paged", res.Paged).Int("explained", res.Explained).Int("hyped", res.Hyped).Int("long_headlines", res.LongHeadlines).Int("torn", res.Torn).Int("short", res.Short).Int("core_misses", res.CoreMisses).Int("thin", res.Thin).Int("made", res.Made).EmbedObject(factCheckOf(res)).Int("elsewhere", res.Elsewhere).Int("unlisted", res.Unlisted).Int("aside", res.Aside).Int("points_kept", res.PointsKept).Int("looked", res.Looked).Int("waits", res.Waits).Int("joined", len(res.Joins)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
+		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("wordless", res.Wordless).Int("no_story", res.NoStory).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("paged", res.Paged).Int("explained", res.Explained).Int("hyped", res.Hyped).Int("long_headlines", res.LongHeadlines).Int("torn", res.Torn).Int("short", res.Short).Int("off_news", res.OffNews).Int("news_unmeasured", res.NewsUnmeasured).Int("unsettled", res.Unsettled).Int("thin", res.Thin).Int("made", res.Made).EmbedObject(factCheckOf(res)).Int("elsewhere", res.Elsewhere).Int("unlisted", res.Unlisted).Int("aside", res.Aside).Int("points_kept", res.PointsKept).Int("looked", res.Looked).Int("waits", res.Waits).Int("joined", len(res.Joins)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 	logJoins(res)
 	if err == nil && !res.Stopped {

@@ -84,7 +84,7 @@ type line struct {
 	Place   int    `json:"place"`
 	Behind  string `json:"behind"`
 	Updated bool   `json:"updated"`
-	// After says on Find sources that it was the batch after a Collect, and
+	// After says on Find that it was the batch after a Collect, and
 	// on a wait for a slot, as a number, how many asks stood before it.
 	After any `json:"after"`
 

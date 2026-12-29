@@ -123,7 +123,7 @@ func (l *laboratory) start() Laboratory {
 // run is one run, behind a recover.
 func (l *laboratory) run(ctx context.Context, cancel context.CancelFunc, on *lab.Lab, from lab.Kept) {
 	defer l.runs.Done()
-	ctx, timing := startTimed(ctx, "laboratory", true, trace.Int("left", from.Left(l.tests)))
+	ctx, timing := startTimed(ctx, jobLaboratory, true, trace.Int("left", from.Left(l.tests)))
 	why := ""
 	defer func() {
 		if v := recover(); v != nil {

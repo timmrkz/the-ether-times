@@ -335,6 +335,7 @@ func main() {
 	if st.machine.StopLeftoverServer() {
 		theLog.line(zerolog.InfoLevel, "model").Msg("stopped a llama-server the last run of the app left behind")
 	}
+	go behind("app", "clearing away what a training left", func() { clearTraining(st.files, st.dir, cachesDir()) })
 	// No recover: each ask is kept behind one, see keep.
 	go svc.keeping.run(st)
 	svc.modelsAtStart()

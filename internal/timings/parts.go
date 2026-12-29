@@ -188,7 +188,7 @@ func doing(on []timed) []string {
 // Kind is all the runs of one kind, a Research or a Collect, in the days the page
 // looks at.
 type Kind struct {
-	// Key is the name of its runs, or batch for the batch of Find sources
+	// Key is the name of its runs, or batch for the batch of Find
 	// after a Collect, which does a part of what a press does.
 	Key string `json:"key"`
 	// Usual is the time in the middle of all of them but the last that were done
@@ -198,7 +198,7 @@ type Kind struct {
 	Parts []Spent `json:"parts"`
 }
 
-// batch is the key of the batch of Find sources after a Collect.
+// batch is the key of the batch of Find after a Collect.
 const batch = "batch"
 
 // Cause is one part of why a run took longer than usual.

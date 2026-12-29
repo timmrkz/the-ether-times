@@ -1,4 +1,4 @@
-// Find sources as Suggested shows it: one state, told by the Go side on
+// Find as Suggested shows it: one state, told by the Go side on
 // the finding event, see finding.go. A press shows at once, see pressed,
 // and the next event says how it really stands.
 

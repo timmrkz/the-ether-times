@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -142,7 +141,7 @@ func TestTheWindowHearsOfEveryRunOnceItsLineIsThere(t *testing.T) {
 		ends = append(ends, page.Runs[0].End)
 		return true
 	}))
-	ctx, run := startTimed(t.Context(), "check the user's words", false)
+	ctx, run := startTimed(t.Context(), jobWords, false)
 	_, step := trace.Start(ctx, "ask")
 	step.End(nil)
 	run.End(nil)
@@ -266,29 +265,7 @@ func TestEveryRunTheAppTimesHasItsWordsOnPerformance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Those begun by another call, and those whose name is put into a variable first.
-	names := []string{"open the app", "load the language model"}
-	begun, put := regexp.MustCompile(`startTimed\(\S+, "([^"]+)"`), regexp.MustCompile(`(?m)^\t+name :?= "([^"]+)"$`)
-	for _, file := range files {
-		src, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.HasSuffix(file, "_test.go") || !strings.Contains(string(src), "startTimed(") {
-			continue
-		}
-		for _, m := range slices.Concat(begun.FindAllStringSubmatch(string(src), -1), put.FindAllStringSubmatch(string(src), -1)) {
-			names = append(names, m[1])
-		}
-	}
-	if len(names) < 11 {
-		t.Errorf("found only the runs %q", names)
-	}
-	for _, name := range names {
+	for _, name := range append(jobNames(t), "open the app", "load the language model", "load the speech model", "ask") {
 		if !strings.Contains(string(words), fmt.Sprintf("\n  [%q, ", name)) {
 			t.Errorf("timedruns.ts has no words for the run %q", name)
 		}

@@ -38,15 +38,15 @@ type state struct {
 	// page of was read, see back.
 	shutAt map[string]int
 	openAt map[string]bool
-	// cored says the story's core is written for this run, and
 	// checked is what the last turn's check read, see tell.
-	cored   bool
 	checked string
 	// headline is the story's, which every search of the archive
 	// holds. own are the links of the story's own items, which the
 	// archive never gives, and searched the questions it was asked for
 	// in this run.
 	headline string
+	// newsLine is the news of the story, see stories.News.
+	newsLine string
 	// share is Ethereum's share of what the judge said the news is of, see
 	// store.Story.Share.
 	share    *store.Share
@@ -61,18 +61,15 @@ type state struct {
 	// lastFact is the last fact ID given, in this run or, as it starts, in
 	// one before, see store.Research.LastFact.
 	lastFact int
-	// core is a data story's finding, see stories.Finding, which stays
-	// its core whatever a sorting writes, empty for any other story.
+	// core is a data story's finding, see stories.Finding, empty for any
+	// other story.
 	core string
-	// from are the story's items and note its note, for what a text of the
-	// model joins together, see undated, and whom the story is of where it
-	// names nobody, see aboutStory. noDays is how many texts lost a day.
-	from   []store.Item
-	note   string
-	noDays int
-	// story is what the story's own items tell, which the core is
-	// written from, see storyOf, empty for a data story, whose core is
-	// its finding.
+	// from are the story's items and note its note, for whom the story is of
+	// where it names nobody, see aboutStory.
+	from []store.Item
+	note string
+	// story is what the story's own items tell, see storyOf,
+	// empty for a data story, whose core is its finding.
 	story string
 	// by is the account that posted the story's first item, see poster.
 	by string
@@ -185,9 +182,12 @@ func (st *state) leftAlone(l store.Lead) bool {
 	return l.Step > 0 && !held && st.learned.leaves(l.Link)
 }
 
-// news is the story in a line, which a lead is held against: its headline,
-// or for one with none what its items or its note tell.
-func (st *state) news() string { return cmp.Or(oneLine(st.headline, 300), oneLine(st.story, 300)) }
+// news is the story in a line, which a lead is held against and every ask that
+// tells the news holds: stories.News, or for a story that says none its headline
+// or its note.
+func (st *state) news() string {
+	return cmp.Or(st.newsLine, oneLine(st.headline, 300), oneLine(st.story, 300))
+}
 
 // maxFrontier is the most links kept to read: past it the ones pick
 // would read last go, so a lead for an open question stays.
@@ -203,6 +203,11 @@ const maxFrontier = 100
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
 	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
+	byID := make(map[string]store.Item, len(items))
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	st.newsLine = stories.News(s, byID)
 	st.lastFact = res.LastFact()
 	for _, w := range stories.Terms(st.news()) {
 		st.newsWords[w] = true
@@ -247,21 +252,17 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			res.Questions = append(res.Questions, store.Question{ID: st.nextQuestion(), Text: text, State: store.QuestionOpen})
 		}
 	}
-	// A data story is about its finding: left to write the core from
-	// what it read, research made Weighted Pool AMM's rise of 235 % the
-	// whole chain's fall of 48 %, and none of the 8 data stories
-	// researched by 18 December 2026 kept its finding's change as its
-	// core, issue 264.
-	byID := make(map[string]store.Item, len(items))
-	for _, it := range items {
-		byID[it.ID] = it
-	}
+	// The core is the news as its source says it, never the model's words:
+	// left to write it from what it read, research made Weighted Pool AMM's
+	// rise of 235 % the whole chain's fall of 48 %, issue 264, and what
+	// Securitize said of the market what Securitize moved.
 	if stories.DataStory(s, byID) {
-		st.core, st.cored = stories.Finding(s, byID).Title, true
+		st.core = st.newsLine
 		st.again = res.Core == st.core
 		res.Core = st.core
 	} else {
 		st.story = storyOf(s, items)
+		res.Core = st.news()
 	}
 	if len(items) > 0 {
 		st.by = poster(items[0])
@@ -310,8 +311,8 @@ const (
 	maxStoryTold = 1500
 )
 
-// storyOf is what the story s says happened, for the one who writes its
-// core: its headline, then the start of each of its items, the first
+// storyOf is what the story s says happened, for the one who sorts its
+// facts: its headline, then the start of each of its items, the first
 // first. A story of Tim's own with no items is told by his note.
 func storyOf(s store.Story, items []store.Item) string {
 	var w strings.Builder
@@ -524,10 +525,10 @@ func (st *state) askReason() {
 }
 
 // happened is what the question for the story's reason is about: its
-// headline, and of a data story its finding with how it moved.
+// news, and of a data story its finding with how it moved.
 func (st *state) happened() string {
 	if st.core == "" {
-		return oneLine(st.headline, 300)
+		return st.news()
 	}
 	return oneLine(strings.TrimSpace(st.core+". "+st.res.Course), 700)
 }
@@ -1059,16 +1060,6 @@ func neither(a, b []string) []string {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(a), func(name string) bool { return !slices.Contains(b, name) })
-}
-
-// undated is text, which the model wrote of the file, without a day it gave to
-// one no page gives it to, see stories.Paged.
-func (st *state) undated(text string) string {
-	out := stories.PagedOf(st.from, st.res, st.note, nil).Undated(text)
-	if out != text {
-		st.noDays++
-	}
-	return out
 }
 
 // tells says a quote of the page of lead is about the story, as

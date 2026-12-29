@@ -107,7 +107,7 @@ func TestAnOpenQuestionIsSearchedFor(t *testing.T) {
 	}
 	i := slices.IndexFunc(listed.Rows, func(r Row) bool { return r.Way == store.SearchGap })
 	if slices.ContainsFunc(listed.Rows, func(r Row) bool { return r.Key == "gap sy1 before" }) {
-		t.Errorf("Searches lists %+v, want no question Find sources asked for sources", listed.Rows)
+		t.Errorf("Searches lists %+v, want no question Find asked for sources", listed.Rows)
 	}
 	if i < 0 || listed.Rows[i].Words != "How did blob fees move over a year?" || listed.Rows[i].From != "Blob streaming" || !listed.Rows[i].Data || !listed.Rows[i].Asked.Equal(now) {
 		t.Errorf("Searches lists %+v, want the question of its story, a number over time", listed.Rows)
@@ -421,7 +421,7 @@ func TestAnOlderBuildInBetweenLosesNoAnswer(t *testing.T) {
 
 // Searches lists every question the cards count and no other, for all the
 // weeks they show, also once the brief that holds a question's words is
-// past the month Find sources reads.
+// past the month Find reads.
 func TestSearchesListsEveryQuestionTheCardsCount(t *testing.T) {
 	t.Parallel()
 	f, st, _ := started(t, &exaStandIn{answers: map[string][]sources.Origin{}}, "10")
@@ -552,7 +552,7 @@ func TestTheRunAfterACollectionAsksAFewSearchesYoursFirst(t *testing.T) {
 	if res.End == nil || !res.End.After || res.End.Searched != AfterSearches {
 		t.Errorf("the run ended as %+v, want it said as after a collection with %d searches", res.End, AfterSearches)
 	}
-	// A press of Find sources asks the rest, up to MaxOrigins, and its
+	// A press of Find asks the rest, up to MaxOrigins, and its
 	// end is the user's.
 	asked := len(e.asked)
 	res, err = f.Find(context.Background(), nil)

@@ -90,8 +90,8 @@ func (c *wordChecks) ended(ctx context.Context, story, key string, found []stori
 // its sources in the background, as they asked on 23 December 2026, and
 // tells the window the marks: once they left the field of the words or of
 // the note, a polish landed, research ended, or Undo or Redo changed the
-// words. Nothing waits on it and nothing says it runs: a sentence turns
-// red or it does not. Research's asks wait while it runs, as they do for
+// words. Nothing waits on it, and the ring of Today in the sidebar says it
+// runs, see working.go. Research's asks wait while it runs, as they do for
 // Write, since the user looks at the words it reads.
 func (s *EtherTimes) checkWords(brief, id string) {
 	b, err := s.store.data.Brief(s.store.data.Home(brief, id))
@@ -108,7 +108,7 @@ func (s *EtherTimes) checkWords(brief, id string) {
 		ctx, w, found, err := s.wordChecks.begin(id, func() (stories.WordsCheck, bool, error) { return e.Words(brief, id) })
 		if ctx != nil {
 			defer func() { s.wordChecks.ended(ctx, id, w.Key, found) }()
-			at, run := startTimed(ctx, "check the user's words", false, trace.Word("story", id))
+			at, run := startTimed(ctx, jobWords, false, trace.Word("story", id))
 			found, err = s.askWords(at, e, w, id)
 			run.End(err)
 			if ctx.Err() != nil {

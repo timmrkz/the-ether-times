@@ -517,6 +517,21 @@ messages, pull request text, code comments and chat replies.
   while it is drawn, or cannot be read, and a story that cannot be read,
   says so in its place, `Failed.svelte`, with Try again and Report, and
   the sidebar carries on. Nothing says it is empty before it was read.
+- **Nothing works unseen.** The app may work by itself, and whenever it
+  does, the interface says so: what it is doing, from its first moment to
+  its last, seen from every page. The user made this a hard rule on 29
+  December 2026, when the fan ran, Python showed in Activity Monitor and
+  the app said nothing, because it is about trust. It holds for a model
+  loading, a check of words, finding sources after a Collect, learning in a
+  quiet moment, and for a trial build too. A pull request that starts work
+  names where that shows, and work with no place on screen is not merged.
+  Every page shows its own, as the user chose the same day: the dot on its
+  icon pulses in the rail, and in the open sidebar a ring stands at the
+  right end of its row, which a click opens, `AtWork.svelte`, on what runs
+  there, why, for how long, how to stop it and what ran before. At rest that
+  ring stands still, faint, under the pointer alone. A model
+  loading shows on Settings, and finding sources on Sources.
+  Only what nobody could notice is left out, like one question to GitHub.
 - **What the app can do by itself, it does, once asked.** Collect on
   Today starts the chain: the collection, then grouping, judging and
   drafting in the background, and a few searches for new sources.
@@ -606,9 +621,9 @@ messages, pull request text, code comments and chat replies.
   waiting they run off before what is done slides in. Everything on the
   rule only ever moves forward, never past where the work stands and
   back. Nothing pulses, shimmers or bounces, but for three things the user
-  asked for. One is the dot in the sidebar on a page with work running
-  out of sight, Updates, Settings, Sources or Today, `.dot.busy` in
-  `app.css`,
+  asked for. One is the dot in the rail on a page with work running,
+  Updates, Settings, Sources, Today or the Laboratory, `.dot.busy` in
+  `app.css`, whose place the ring of the row takes in the open sidebar,
   whose ring widens and fades, and the same dot before the line on
   Updates while a build is looked for, downloading or being built, and
   on the step at work in the line of research at the foot of a story's
@@ -769,7 +784,9 @@ messages, pull request text, code comments and chat replies.
   grows over Collect and Preview to the end of the row, and they never
   move, as the user asked on 16 December 2026, when Collect moved from
   Sources to Today. How the last collection went stays on Sources,
-  under its bar, and Find sources is on every tab there. Brief's rows
+  under its bar, and Find is on every tab there. A run of it a Collect hands
+  over to looks there as one that was pressed, as the user asked on 29
+  December 2026. Brief's rows
   break into cards after the least and the most stories Settings asks
   for, each break a line with its number in the middle, as the user
   chose on 16 December 2026, so nobody counts rows. A brief that went
@@ -825,8 +842,12 @@ messages, pull request text, code comments and chat replies.
   about where research could say what that is, and a question of how much
   only by a number and one of which only by a name, keeps what it found on
   the story and drafts every story one way, as they asked on 28 December 2026,
-  from what it starts from, a post, a number or a note, and the closest pages,
-  whole, never from what the model wrote of them. Which page it opens next it weighs by
+  from what it starts from, a post, a number or a note, and the pages that tell its news,
+  whole, never from what the model wrote of them. The news is one line of its sources, which the
+  model points at once for research and drafts alike, the first draft opens on it, and every other
+  opens on a side of its own, as they asked on 29 December 2026: "it's not always 100% clear
+  what the main story even is". Only a draft of another story is not shown,
+  so a story may have fewer drafts than Settings asks. Which page it opens next it weighs by
   how close it is in meaning to the news and to the story's open questions, and by what such pages gave the last 20
   briefs. What each of these counts it learns again after every brief, and
   uses only once that chose better on pages it never saw. It leaves a site that refused it
@@ -1055,7 +1076,12 @@ messages, pull request text, code comments and chat replies.
   icon never moves, as the user chose on 22 December 2026. A click on the
   icon shows the stories of that kind alone, `kind:data` in the search,
   as a kind does on Sources. A second click, Escape or the cross in the
-  search shows every kind again, as the user asked that day.
+  search shows every kind again, as the user asked that day. Escape closes
+  what is open first, the preview or the story, and the next clears the search
+  that found it, with no click into the field, as they asked on 29 December
+  2026. The session that built it made Escape clear the search on every other
+  page too. One press does one thing: a bubble, a list, the sidebar or a field
+  being typed in takes it alone.
 - The sidebar is a rail until the pointer reaches it: Today, Sources,
   Searches, Tags and Memory at the top, Settings, Performance, Bugs and Updates at
   the foot, with the Laboratory over Bugs in a build that has tests. Open, it

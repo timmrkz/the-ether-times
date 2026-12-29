@@ -404,7 +404,7 @@ func TestTheSortingKeepsOtherNewsBesideTheStory(t *testing.T) {
 	var asked string
 	r := Run{Model: func(_ context.Context, a stories.Ask) (string, error) {
 		asked = a.User
-		return `{"core":"","drop":[],"same":[{"id":50,"as":1}]}`, nil
+		return `{"drop":[],"same":[{"id":50,"as":1}]}`, nil
 	}}
 	if _, err := r.narrow(t.Context(), st, pool, map[int][]int{}); err != nil {
 		t.Fatal(err)
@@ -1180,7 +1180,7 @@ func TestAFactOfTwoPagesLeavesOutWhomBothDo(t *testing.T) {
 		res := store.Research{Facts: []store.Fact{{ID: 1, Quote: "It ran for a year.", Page: "https://a.example", Unnamed: c.a}}}
 		st := newState(&res, s, items, nil, nil)
 		m := &model{narrow: func(string) string {
-			return `{"core":"c","background":"","drop":[],"same":[{"id":2,"as":1}],"sides":[],"maker":""}`
+			return `{"background":"","drop":[],"same":[{"id":2,"as":1}],"sides":[],"maker":""}`
 		}}
 		if _, err := (Run{Model: m.ask}).narrow(t.Context(), st, []store.Fact{{ID: 2, Quote: "It lasted a year.", Page: "https://b.example", Unnamed: c.b}}, nil); err != nil {
 			t.Fatal(err)

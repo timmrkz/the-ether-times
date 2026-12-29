@@ -30,7 +30,9 @@
 
   // Opened by a click, it stays until you click somewhere else or press
   // Escape. The text inside can be read and copied for as long as it does,
-  // so a click in the bubble is not a click somewhere else.
+  // so a click in the bubble is not a click somewhere else. Escape takes the
+  // bubble alone, so it is heard before the page, which would close the
+  // story or clear the search with the same press.
   $effect(() => {
     if (!open) return;
     const away = (event: PointerEvent) => {
@@ -38,13 +40,15 @@
       if (!root?.contains(on) && !bubble?.contains(on)) open = false;
     };
     const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") open = false;
+      if (event.key !== "Escape") return;
+      open = false;
+      event.preventDefault();
     };
     window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", key);
+    window.addEventListener("keydown", key, true);
     return () => {
       window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", key);
+      window.removeEventListener("keydown", key, true);
     };
   });
 </script>

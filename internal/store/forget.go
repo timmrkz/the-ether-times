@@ -153,7 +153,7 @@ func (b *Brief) forget() int {
 	}
 	for i, st := range b.Stories {
 		if b.told(st) {
-			b.Stories[i].Headline = ""
+			b.Stories[i].Headline, b.Stories[i].News = "", ""
 		}
 		if b.researched(st) {
 			b.Stories[i].Research = nil

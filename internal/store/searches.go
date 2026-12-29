@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 )
 
-// SearchWay is how a search of Find sources came to be, as the Searches
+// SearchWay is how a search of Find came to be, as the Searches
 // page names it.
 type SearchWay string
 
@@ -34,7 +34,7 @@ const (
 	// SearchGap asks for a page that answers a question research on a
 	// story could not, its Words, From the story's headline. Research
 	// asks it itself, one a story and one for its note, see
-	// internal/discover's Seek, and the runs of Find sources never do.
+	// internal/discover's Seek, and the runs of Find never do.
 	SearchGap SearchWay = "gap"
 )
 
@@ -42,7 +42,7 @@ const (
 // the longest Exa is asked, exa.MaxQuery.
 const MaxSearchWords = 500
 
-// Search is one search Find sources asks Exa, kept so the Searches page
+// Search is one search Find asks Exa, kept so the Searches page
 // shows it with what it found, see internal/discover and
 // docs/decisions/2026-12-12-an-engine-for-primary-sources.md. When it was
 // last asked is Data.Looked's, under LookedKey, its one home.

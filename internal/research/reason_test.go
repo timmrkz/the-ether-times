@@ -85,24 +85,23 @@ func TestAReasonGivesNobodyWhatAPageTellsOfAnother(t *testing.T) {
 	}
 }
 
-// A tool says what made the most of a change first, so of its sentences the first
-// is the reason, and of a page the one the model took.
+// A tool says what made the most of a change first, so of its sentences the model
+// is shown that one alone as a reason, and of a page every one.
 func TestTheReasonOfAToolIsItsFirstSentence(t *testing.T) {
 	t.Parallel()
 	const own, page = "https://news.example/fund", "https://news.example/coin"
 	const most, less = "One account made all of the rise of the coin of Kraken.", "Another account made 28 % of the rise of the coin of Kraken."
 	it := store.Item{ID: "a", URL: own, Title: "Kraken grows", At: day, Text: "Kraken grows."}
-	for given, want := range map[bool]int{true: 1, false: 2} {
+	for given, want := range map[bool][]int{true: {1}, false: {1, 2}} {
 		res := store.Research{Facts: []store.Fact{{ID: 1, Quote: most, Page: page, Joins: store.JoinsReason}, {ID: 2, Quote: less, Page: page, Joins: store.JoinsReason}}}
 		st := newState(&res, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
 		st.given[page] = given
-		m := &model{tied: tiedBy(less, "another account made the rise of the coin", "Kraken grows because another account made the rise of the coin.")}
-		why, err := Run{Model: m.ask}.tie(t.Context(), st, new(Counts))
-		if err != nil {
-			t.Fatal(err)
+		var got []int
+		for _, f := range st.reasonsKept() {
+			got = append(got, f.ID)
 		}
-		if len(why) != 1 || why[0].Fact != want {
-			t.Errorf("of a tool %v, the reason is %+v, want fact %d", given, why, want)
+		if !slices.Equal(got, want) {
+			t.Errorf("of a tool %v, the reasons are %v, want %v", given, got, want)
 		}
 	}
 }
@@ -295,13 +294,13 @@ func TestAReasonTheNoteAsksForIsSaidOnce(t *testing.T) {
 	}
 }
 
-// A reason is held to the words of pages alone. The model writes the core, and
-// what it made up there is no source: the check of the facts was once sure of a
+// A reason is held to the words of pages alone. The headline may be the
+// model's, and what it made up there is no source: the check of the facts was once sure of a
 // loss only the model's own words told.
 func TestAReasonIsHeldToThePagesAlone(t *testing.T) {
 	t.Parallel()
 	s, items, read, m, reason := eigenReason()
-	m.narrow = func(string) string { return `{"core":"EigenDA lost its largest customer.","drop":[],"same":[]}` }
+	s.Headline = "EigenDA lost its largest customer"
 	var held string
 	run := Run{Read: read.read, Questions: []string{"What exactly happened?"}, Model: func(ctx context.Context, a stories.Ask) (string, error) {
 		if a.System == reasonSystem && a.Choices != nil {
@@ -313,7 +312,7 @@ func TestAReasonIsHeldToThePagesAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(held, "largest customer") || !strings.Contains(held, reason) {
-		t.Errorf("the reason is held to\n%s\nwant the page's words and not the core", held)
+		t.Errorf("the reason is held to\n%s\nwant the page's words and not the headline", held)
 	}
 }
 
@@ -544,7 +543,7 @@ func TestAReasonIsNoRepeatOfAFactThatGivesNone(t *testing.T) {
 	t.Parallel()
 	s, items, read, m, reason := eigenReason()
 	m.narrow = func(string) string {
-		return `{"core":"Eigen Labs closes EigenDA.","background":"","drop":[],"same":[{"id":2,"as":1}],"sides":[]}`
+		return `{"background":"","drop":[],"same":[{"id":2,"as":1}],"sides":[]}`
 	}
 	res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}.Research(context.Background(), s, items)
 	if err != nil {

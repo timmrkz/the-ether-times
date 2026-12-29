@@ -56,15 +56,11 @@ type Ask struct {
 	// last is the end of User that stays its end, Tim's note in a
 	// redraft, see add.
 	last string
-	// core holds a drafting's core to its sources, see coreRule: what
-	// the core named misses, "" when nothing. unstated is the numbers of
-	// a draft no source states, see unstatedRule. Nil for every other
-	// ask.
-	core     func(core []string) string
+	// news is the news a drafting's drafts tell, see News, and unstated the
+	// numbers of a draft no source states, see unstatedRule. Empty for every
+	// other ask.
+	news     string
 	unstated func(d store.Draft) string
-	// told says the drafts tell a data story, which all say first what
-	// the thing is, see numbersRule and echoed.
-	told bool
 	// tied says each draft was given an answer or a mover to tell, see
 	// anglesList and echoed.
 	tied bool

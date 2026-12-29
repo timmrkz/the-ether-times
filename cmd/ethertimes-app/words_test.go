@@ -28,6 +28,10 @@ var howMany = regexp.MustCompile(`"minItems":(\d+)`)
 func checksWords(wrong string, asked func(ctx context.Context, sentences string)) stories.Model {
 	return func(ctx context.Context, a stories.Ask) (string, error) {
 		_, list, ok := strings.Cut(a.User, "The sentences to check:\n")
+		if !ok && a.Choices != nil && !howMany.MatchString(a.Schema) {
+			// A pick of one thing, the first choice being none of them.
+			return "[[1" + strings.Repeat(",0", len(a.Choices)-1) + "]]", nil
+		}
 		if !ok && a.Choices != nil {
 			// The reading of the numbers alone finds each right.
 			n, err := strconv.Atoi(howMany.FindStringSubmatch(a.Schema)[1])

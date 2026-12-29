@@ -60,7 +60,7 @@ enough. The report is one zip file on the Desktop, shown in Finder:
   the brief, which the prompts are made of, `settings.json`. What is not in
   it is as the build came with. It holds no keys, and
   nothing of where the brief goes out
-- what Find sources works from and found: the sources, the searches,
+- what Find works from and found: the sources, the searches,
   the sites left out and how its last run ended, `sources.json`, with
   the tags
 - every brief, as the store keeps it, `briefs/2026-12-14.json` and on,
@@ -290,6 +290,10 @@ a run, the outermost step, as it begins:
 | `name` | what it is, in the app's own words |
 | `end` | `done`, `failed`, or `stopped` when the work was called off while it ran. Why it failed is in the log. `running` is the line of a run that begins |
 
+The runs that began and did not end are what the app works on now, which
+the window is told, see
+[nothing works unseen](decisions/2026-12-29-nothing-works-unseen.md).
+
 What the steps are, each inside the one before it:
 
 - **collect**: read the sources, with each source, each link followed and
@@ -333,8 +337,11 @@ What the steps are, each inside the one before it:
   `failed`. The log's line, `Today is drawn for the first time`, has its
   `span` and what the Mac did meanwhile. A start that is `running` for good
   never showed Today.
-- **load the language model** is a run by itself when the app loads it ahead
-  of any ask, once Today is on the screen.
+- **load the language model** and **load the speech model** are each a run by
+  itself when the app loads it ahead of any ask, once Today is on the screen,
+  and the speech model after every Dictate.
+- **ask** is a run by itself only when the language model is asked outside of
+  any other, which nothing does now.
 - **dictate**, from the press to the last words written down: open the
   microphone, load the speech model, and write down the rest, which is what
   a person waits for after Stop. One thrown away is stopped.

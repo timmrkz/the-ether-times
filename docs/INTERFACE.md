@@ -23,6 +23,7 @@ here. How the tests of the interface run is in [TESTING.md](TESTING.md).
 | one way to show the rows of one value | `ValuePill.svelte`, what it writes in the search in `lib/narrow.ts` |
 | one field typed over in a row | `Typed.svelte`, what it saves in `lib/typed.ts` |
 | one button that does one of two things | `Split.svelte` |
+| one place for all the app works on | `AtWork.svelte`, what it says in `lib/working.ts` |
 | one drag, of whatever is held and carried | `lib/drag.svelte.ts` |
 | the type check and the unit tests | `make interface` |
 | the rules of the layout | Interface rules in `CLAUDE.md` |
@@ -72,6 +73,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?lost` | a source no Collect could read for days, and `?failing` research that failed twice, the first tiles of Overview on Performance |
 | `?unsent` | no brief went out yet, so Briefs on Performance has none to count. Otherwise it shows ten made up ones counted by Go, `frontend/preview/briefs.json`, written again by `go test ./internal/quality -run Preview -update` |
 | `?laboratory` | a build with a test of seven stories, one tried every quarter of a second. Otherwise the build has none and the Laboratory is not in the sidebar |
+| `?atwork` | two stories are researched and one waits, words are checked, the language model loads and a run of Find waits. `window.__working` sets what runs, and `?afterfind` has the run of Find after a Collect go |
 | `?nosources` | no sources added yet. Otherwise Sources shows the sources under the table |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories, of all three kinds: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |
@@ -191,13 +193,18 @@ are not.
 - A row of the rail wears a dot in the corner of its icon while its page
   has work in hand or an outcome waiting, in the colour the page shows it
   in: the pulse for work running, `.dot.busy` in `app.css`, the accent
-  for something ready, red for a failure. Updates has `updatesDot`, which its page wears too, Settings
-  has `settingsDot`, which pulses while a model downloads and shows
-  nothing else, Sources pulses while Find sources runs, and Today
-  pulses while a collection runs, from the press of Collect on, and
-  while a story is drafted or researched, `pulses` in `lib/collecting.ts`, so work on a page is seen from any page. A
+  for something ready, red for a failure. Updates has `updatesDot`, which
+  its page wears too. Every other page pulses while the app works on
+  something of it, from the press on, `inHand` in `lib/working.ts`, which
+  puts together the runs Go tells of and what each page knows of its own. A
   failed download is said on the Settings page alone, which clears it
   when another model is chosen.
+- In the open sidebar the ring of `AtWork.svelte` stands at the right end
+  of the row in place of the pulse, and a click on it opens the panel of
+  what that page works on. Nobody has to hit it on the rail, since the
+  pointer that comes for the dot opens the sidebar. The sidebar stays open
+  while the panel is, `hold` in `App.svelte`. A new kind of run is a line in
+  `runsSaid`, with the page it belongs to.
 
 ### Against a real window
 

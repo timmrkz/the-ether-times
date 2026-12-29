@@ -14,7 +14,7 @@ import (
 )
 
 // SearchesPage is what the Searches page shows, ported from
-// Speaker Trail's Searches screen: every search Find sources asks Exa,
+// Speaker Trail's Searches screen: every search Find asks Exa,
 // in the order the next run takes them, and the sites the searches leave out, see discover.Listed and
 // docs/decisions/2026-12-12-an-engine-for-primary-sources.md.
 type SearchesPage struct {

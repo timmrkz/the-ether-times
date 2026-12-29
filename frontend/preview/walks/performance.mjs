@@ -132,9 +132,9 @@ try {
   await tab("runs");
 
   say("Another kind of work on the left shows its own runs, and none of the Collect's");
-  await here.locator('.kinds [data-log="Runs of Find sources after Collect"]').click();
-  await here.locator(".one h2", { hasText: "Find sources after Collect, the last 7 days" }).waitFor();
-  expect((await here.locator('.one [data-log="Run of Collect"]').count()) === 0, "the Collect is among the batches of Find sources");
+  await here.locator('.kinds [data-log="Runs of Find after Collect"]').click();
+  await here.locator(".one h2", { hasText: "Find after Collect, the last 7 days" }).waitFor();
+  expect((await here.locator('.one [data-log="Run of Collect"]').count()) === 0, "the Collect is among the batches of Find");
 
   say("Model has its cards");
   await tab("model");

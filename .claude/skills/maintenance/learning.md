@@ -160,6 +160,10 @@ good argument choose what to try. They do not prove it.
 - **Only where the user's machine is the point:** its model at its speed,
   its keys, its data, the user's own judgement. What an agent can run is
   run by the agent.
+- **Learning is work, and work is seen.** What the product does in a quiet
+  moment, practising, training, sorting what it knows, says so on screen
+  while it runs, and can be stopped there, see Nothing works unseen in the
+  interface skill. It is never found by the noise of the fan.
 - **What is merged is the mechanism that held.** The test goes, and what
   failed goes with it. Both are written down with their numbers.
 - **Then look at the gauge again weeks later.** A loop can hold in a test

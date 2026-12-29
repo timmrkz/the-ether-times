@@ -192,7 +192,7 @@ try {
   await style.fill(styleWas);
   await settled();
 
-  say("A search shows only the settings it found, with the letters it found marked, and Escape brings every setting back");
+  say("A search shows only the settings it found, with the letters it found marked, and Escape brings every setting back, from the field and from anywhere on the page. A press does one thing: a bubble open, a setting being typed in and the sidebar the pointer opened each take it first and keep the search");
   const search = page.getByRole("textbox", { name: "Search settings", exact: true });
   await search.fill("blurb");
   await until(() => document.querySelector(".settings mark")?.textContent.toLowerCase() === "blurb");
@@ -201,6 +201,28 @@ try {
   await search.press("Escape");
   await budget.waitFor();
   expect((await search.inputValue()) === "" && (await page.locator(".settings mark").count()) === 0, "Escape did not empty the search and its marks");
+  await search.fill("chrome");
+  await budget.waitFor({ state: "detached" });
+  const about = page.getByRole("button", { name: "About Links open in", exact: true });
+  await about.click();
+  await page.locator(".bubble").waitFor();
+  await page.mouse.move(4, 400);
+  await page.keyboard.press("Escape");
+  await page.locator(".bubble").waitFor({ state: "detached" });
+  expect((await search.inputValue()) === "chrome", "the Escape that closed the bubble emptied the search");
+  await page.getByRole("textbox", { name: "Links open in", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement === document.body);
+  expect((await search.inputValue()) === "chrome", "the Escape that left the field of a setting emptied the search");
+  await page.mouse.move(20, 300);
+  await until(() => document.querySelector("aside").classList.contains("open"));
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector("aside").classList.contains("open"));
+  expect((await search.inputValue()) === "chrome", "the Escape that closed the sidebar emptied the search");
+  await page.mouse.move(700, 400);
+  await page.keyboard.press("Escape");
+  await budget.waitFor();
+  expect((await search.inputValue()) === "", "Escape outside the field did not empty the search");
 
   say("A shortcut takes the key it is given, the act that had it is left with none and says so, and its arrow gives both back the keys they came with");
   const cap = (name) => page.getByRole("button", { name: new RegExp(`^${name}: `) });

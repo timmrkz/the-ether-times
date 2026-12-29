@@ -34,7 +34,7 @@ const (
 // They are for a row that says no cost: a build of the app older than
 // the numbers writes every row again without what it cost and brought.
 // Such a row gets this cost back, see OpenLost, and one from before
-// openSince counts not at all, since Find sources asked it then, for
+// openSince counts not at all, since Find asked it then, for
 // sources.
 const openCost = 7_000
 

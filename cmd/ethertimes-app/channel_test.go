@@ -576,6 +576,8 @@ var filledWhereBuilt = map[string]bool{
 	"timings.Start.rests":           true,
 	"timings.Start.kept":            true,
 	"timings.Measure.points":        true,
+	"main.Works.now":                true,
+	"main.Works.before":             true,
 }
 
 // canBeNull says whether encoding/json can write a value of g as null: a

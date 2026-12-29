@@ -428,7 +428,7 @@ export const api = {
   pressMemory: (brief: string, press: MemoryPress) => call<void>("PressMemory", brief, press),
   unpressMemory: (brief: string, press: MemoryPress) => call<void>("UnpressMemory", brief, press),
   openMemory: (brief: string, press: MemoryPress) => call<void>("OpenMemory", brief, press),
-  // The Searches page, see searches.go: every search Find sources asks,
+  // The Searches page, see searches.go: every search Find asks,
   // the user's own added, paused or resumed, removed and put back, and
   // the sites the searches leave out.
   searches: () => call<SearchesPage>("Searches"),
@@ -436,6 +436,8 @@ export const api = {
   pauseSearch: (key: string, paused: boolean) => call<void>("PauseSearch", key, paused),
   removeSearch: (key: string) => call<void>("RemoveSearch", key),
   putBackSearch: (key: string) => call<void>("PutBackSearch", key),
+  // What the app works on, see working.go.
+  working: () => call<Works>("Working"),
   // The Performance page, see performance.go: how the app did in the last
   // days days.
   performance: (days: number) => call<PerformancePage>("Performance", days),
@@ -681,6 +683,12 @@ export function onAppLog(fn: (st: LogStatus) => void): () => void {
 // A run that is timed began or ended, for Performance, see timings.go.
 export function onTimed(fn: () => void): () => void {
   return Events.On("timed", () => fn());
+}
+
+// Everything the app works on, told each time a run of it begins or
+// ends, whatever it is, see working.go.
+export function onWorking(fn: (works: Works) => void): () => void {
+  return Events.On("working", (ev) => fn(ev.data as Works));
 }
 
 // The report window opened or closed, for Bugs in the sidebar.
@@ -957,16 +965,18 @@ export function onCollecting(fn: (c: Collecting) => void): () => void {
   return Events.On("collecting", (ev) => fn(ev.data as Collecting));
 }
 
-// Find sources as Suggested shows it: whether a run goes, what it is
-// doing and how far, and how the last one ended. It runs only when
-// pressed, see finding.go.
+// Find as Suggested shows it: whether a run goes, what it is
+// doing and how far, and how the last one ended. It runs when
+// pressed and after a collection, see finding.go.
 export interface SourceFinding {
   running: boolean;
   // Asked to stop and not stopped yet.
   stopping: boolean;
-  // Started by the app after a collection, which Sources does not pulse
-  // for.
+  // Started by the app after a collection.
   after?: boolean;
+  // One after a collection waits its turn behind the research, while none
+  // runs.
+  waiting?: boolean;
   // What the run is doing, with done of total done in it, 0 of 0 while
   // that is not known yet.
   step: "" | "trail" | "exa" | "sites" | "read";
@@ -1152,6 +1162,30 @@ export interface OpenQuestions {
   spent: number;
   budget: number;
   few: number;
+}
+
+// A run at work now, see working.go: its name is the one in the timings,
+// which lib/working.ts says in words, and story is "" for one of no story.
+export interface Working {
+  id: string;
+  name: string;
+  story: string;
+  // Who started the research of it, "" for any other run.
+  by: string;
+  began: string;
+}
+
+// A run that ended, and how long it took in milliseconds.
+export interface Worked extends Working {
+  took: number;
+  outcome: "done" | "failed" | "stopped";
+}
+
+// The runs at work now, the one begun first first, and those of this start
+// of the app that ended, the latest first.
+export interface Works {
+  now: Working[];
+  before: Worked[];
 }
 
 // The Performance page, see performance.go and internal/timings: the runs,
@@ -1551,7 +1585,7 @@ export interface SourceRow {
   life: string;
   // A paid source the app suggests removing, listed under Suggested.
   costly: boolean;
-  // The way Find sources found it, Briefs or Exa, "" for one
+  // The way Find found it, Briefs or Exa, "" for one
   // added by hand, and its newest item when it was found, null when it
   // was not read then.
   by: string;

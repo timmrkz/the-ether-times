@@ -204,7 +204,7 @@ func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 	}
 }
 
-// Find sources follows only Ethereum's news, as Tim asked on 19 December
+// Find follows only Ethereum's news, as Tim asked on 19 December
 // 2026, when a run suggested x.com/toly, x.com/BitGo and x.com/WrappedBTC
 // from wire pages about Solana and wrapped Bitcoin. An item of a story the
 // judge held to be news of another chain, of one set aside as not about
