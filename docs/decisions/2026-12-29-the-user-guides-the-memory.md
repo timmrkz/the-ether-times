@@ -76,7 +76,10 @@ left with one key.
   story out, and Z on Today takes the press back with the act, `Press.Acted`.
 - **Closer and Farther teach on every tab.** On Same news they did nothing until the
   evening of the first day. There a press beside the middle counts for 2.5 answers of
-  the language model, half of one on an end.
+  the language model, half of one on an end. Later that evening it moved the pair itself too,
+  by the same quarter, `store.CloserBy`, when the next Collect groups the posts. The
+  first evening 15 of the user's 19 presses there were beside the middle, and two
+  posts they had moved apart stayed in one story.
 - **A question the plan alone closed is a card only until its brief goes out.** Nobody
   goes by it after that, and nothing was known of it that a press could teach.
   Cards that teach come before those that do not.

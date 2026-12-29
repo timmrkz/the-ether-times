@@ -229,7 +229,8 @@ type inHand struct {
 // SameEvent settles every pair of brief, see stories.Same: by what the model or
 // the user said of it before, by the model where the weights are least sure, and
 // else by the weights. So it settles them all with no model too, or with one that
-// stopped halfway, and what that had said is kept. It is asked slots at once.
+// stopped halfway, and what that had said is kept. It is asked slots at once. A
+// press of the user beside the middle moves how sure any of them was, see moved.
 func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, brief string, pairs []stories.Pair, now func() time.Time) (map[[2]string]bool, Paired, error) {
 	did := Paired{Pairs: len(pairs)}
 	if len(pairs) == 0 {
@@ -248,6 +249,10 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 	if err != nil {
 		return nil, did, err
 	}
+	graded, err := m.graded()
+	if err != nil {
+		return nil, did, err
+	}
 	for _, c := range chosen {
 		if c.Kind != store.ChoiceEvent || len(c.Of) != 1 {
 			continue
@@ -260,7 +265,7 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 	var open []inHand
 	for _, p := range pairs {
 		if c, there := said[p.Key()]; there && c.By != store.ChosenByWeights {
-			out[p.Key()] = c.Best == 1
+			out[p.Key()] = moved(p, c.Best == 1, c.Sure, graded)
 			did.Known++
 			continue
 		}
@@ -296,7 +301,7 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 		} else {
 			did.Settled++
 		}
-		out[o.pair.Key()] = one
+		out[o.pair.Key()] = moved(o.pair, one, 1-doubt, graded)
 		if before, there := said[o.pair.Key()]; there && by == store.ChosenByWeights && (before.Best == 1) == one {
 			continue
 		}
@@ -307,6 +312,24 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 		fresh = append(fresh, c)
 	}
 	return out, did, errors.Join(failed, m.Store.AddChoices(brief, fresh))
+}
+
+// moved is whether p is one event once the user pressed Closer or Farther on it,
+// where one is what was said of it, and sure how sure that was. What is kept is what
+// was said, so a press taken back leaves the pair as it was.
+func moved(p stories.Pair, one bool, sure float64, graded map[store.Press]int) bool {
+	by := store.CloserBy
+	switch graded[store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID}] {
+	case store.GradeFarther:
+		by = -by
+	case store.GradeCloser:
+	default:
+		return one
+	}
+	if !one {
+		sure = 1 - sure
+	}
+	return sure+by >= 0.5
 }
 
 // carried is what the model or the user said of pairs of posts in the briefs a
