@@ -56,7 +56,7 @@
 </script>
 
 {#if !open || !drawing}
-  <Empty head="No run in these days" line="Every Collect, Research, Write, Polish and Find sources is kept with the build it ran on, and shows here after the first one." />
+  <Empty head="No run in these days" line="Every Collect, Research, Write, Polish and Find is kept with the build it ran on, and shows here after the first one." />
 {:else}
   <section class="card" aria-label="Every run of one part" bind:this={card}>
     <div class="title">

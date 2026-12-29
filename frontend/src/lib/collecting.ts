@@ -55,22 +55,9 @@ const runSteps = ["", "group", "judge", "draft"] as const;
 
 // Whether the app works on the brief now: a collection runs, or Research
 // or Write on a story in any list, running or waiting its turn, worked of
-// them. Today pulses for it, and Publish waits for it, as Tim asked on 25
+// them. Publish waits for it, as Tim asked on 25
 // December 2026.
 export const works = (c: Collecting | null, worked: number): boolean => worked > 0 || !!c?.running;
-
-// Which pages of the sidebar wear the pulse, `.dot.busy` in app.css,
-// for work running out of sight. Sources pulses while Find sources
-// runs, finding. Today pulses while a collection runs, from the press on, since Collect
-// is pressed on Today and the stories it brings land there, as Tim
-// asked on 17 December 2026, and while Write or Research runs on a
-// story: worked is how many stories they run for. It asks less than
-// tabWork in lib/today.ts, which marks the rows and tabs: reading the
-// sources and grouping name no story yet and are still Today's work,
-// and a story judged after Done keeps its tick but is still worked on.
-export function pulses(c: Collecting | null, finding: boolean, worked: number): { sources: boolean; today: boolean } {
-  return { sources: finding, today: works(c, worked) };
-}
 
 // at as the clock on the wall says it, 13:02.
 export const clock = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;

@@ -53,8 +53,10 @@ export const at = (ms: number): string => moment.format(ms).replace(",", "");
 export const dayOf = (ms: number): string => date.format(ms);
 
 // The name of a step or a run, which the app writes in small letters. An
-// ask is of the language model, which the lines above it say in the log.
-export const named = (name: string): string => (name === "ask" ? "Ask the language model" : name.charAt(0).toUpperCase() + name.slice(1));
+// ask is of the language model, which the lines above it say in the log, and
+// Find is what its button is called.
+const called: Record<string, string> = { ask: "Ask the language model", "find sources": "Find" };
+export const named = (name: string): string => called[name] ?? name.charAt(0).toUpperCase() + name.slice(1);
 
 // What a source is called, or that it is gone.
 export const sourceNamed = (names: Record<string, string>, id: number): string => names[id] || "A source since removed";
@@ -65,8 +67,8 @@ const words: Record<string, { label: string; of: (p: Pick<MeasurePoint, "of">) =
   read: { label: "Reading the sources", of: (p) => counted(p.of, "source"), up: "slower", down: "faster" },
   group: { label: "Grouping", of: () => "a Collect", up: "slower", down: "faster" },
   judge: { label: "Judging", of: () => "a story", up: "slower", down: "faster" },
-  find: { label: "Find sources", of: () => "a press", up: "slower", down: "faster" },
-  batch: { label: "Find sources after Collect", of: () => "a batch", up: "slower", down: "faster" },
+  find: { label: "Find", of: () => "a press", up: "slower", down: "faster" },
+  batch: { label: "Find after Collect", of: () => "a batch", up: "slower", down: "faster" },
   research: { label: "Research", of: () => "a story", up: "slower", down: "faster" },
   write: { label: "Write", of: () => "a story", up: "slower", down: "faster" },
   polish: { label: "Polish", of: () => "a card", up: "slower", down: "faster" },

@@ -36,6 +36,7 @@
   import Ban from "@lucide/svelte/icons/ban";
   import CornerDownLeft from "@lucide/svelte/icons/corner-down-left";
   import Pause from "@lucide/svelte/icons/pause";
+  import Square from "@lucide/svelte/icons/square";
   import Play from "@lucide/svelte/icons/play";
   import Clock from "@lucide/svelte/icons/clock";
   import Eject from "@lucide/svelte/icons/eject";
@@ -126,6 +127,9 @@
     sliders: SlidersHorizontal,
     // Dictate.
     mic: Mic,
+    // Ends work at work, the square an app coming from the App Store is
+    // stopped with, as the mark of a story shows it, see Mark.svelte.
+    stop: Square,
     // Bugs in the sidebar, the mark issue trackers draw for a bug report,
     // and the paperclip that attaches pictures to it, as in Mail.
     report: Bug,

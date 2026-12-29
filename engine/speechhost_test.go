@@ -7,10 +7,12 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 
 	"ethertimes/engine/runlog"
+	"ethertimes/engine/trace/tracetest"
 )
 
 // countedSpeech is a speech model that counts how often it is loaded and
@@ -87,6 +89,23 @@ func TestTheSpeechModelGivenUpWaitsForTheHearing(t *testing.T) {
 	}
 	if loads, closes := c.loads.Load(), c.closes.Load(); loads != 3 || closes != 2 {
 		t.Errorf("another model kept: %d loads and %d closes, want 3 and 2", loads, closes)
+	}
+}
+
+// The speech model loaded ahead of a dictation is a run of its own, so the
+// app can say that it works, and keeping one that is loaded is none.
+func TestLoadingTheSpeechModelIsSeen(t *testing.T) {
+	t.Parallel()
+	var c countedSpeech
+	e := speechEngine(NewMachine(afero.NewMemMapFs()), &c)
+	ctx, spans := tracetest.On(context.Background(), func() time.Time { return time.Time{} })
+	for range 2 {
+		if _, err := e.keepSpeech(ctx, "speech"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := spans.Tree(), "load the speech model\n"; got != want {
+		t.Errorf("keeping the speech model twice left the runs\n%swant\n%s", got, want)
 	}
 }
 

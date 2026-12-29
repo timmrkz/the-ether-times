@@ -527,7 +527,7 @@ func (l *listening) begin(st *store, who string) (*recording, string, error) {
 	r := &recording{id: l.count, who: who, mic: mic(), speech: st.speechOpener(), started: time.Now(), act: theLog.acting(), most: cmp.Or(l.most, listenMost), running: &l.running,
 		peak: -200, live: make(chan struct{}), over: make(chan struct{}), ended: make(chan struct{}), written: make(chan writtenDown, 1)}
 	r.ctx, r.callOff = context.WithCancel(context.Background())
-	r.ctx, r.timed = startTimed(r.ctx, "dictate", true)
+	r.ctx, r.timed = startTimed(r.ctx, jobDictate, true)
 	l.now = r
 	return r, dir, nil
 }

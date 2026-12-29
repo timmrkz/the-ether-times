@@ -32,7 +32,7 @@
 // its reader and kept as it gave them back.
 //
 // Budgets holds a paid API's month for its readers. It is the app's one
-// holder, made once in main and shared with Find sources, so two runs
+// holder, made once in main and shared with Find, so two runs
 // never both spend its last. Looker reads a link the user gives in a
 // note through the kind that knows it, Kind.Follow,
 // and any other page through internal/sources/page, and writes nothing.
@@ -143,7 +143,7 @@ type Kind struct {
 	// whose posts are where news can start though its site mostly
 	// retells it, X: the post's ID, the same however the link is
 	// written, the link written one way, and whether it names the
-	// source. Find sources takes such a post for where a story started,
+	// source. Find takes such a post for where a story started,
 	// and a source of the kind for one the app reads first-hand, see
 	// internal/discover. Nil for every other kind.
 	Post func(link string) (id, page string, named bool)
@@ -599,7 +599,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 		// A wire's items retell, and link many pages, so what
 		// their links lead to is never read here, and leaves the
 		// links a collection reads to the sources that tell
-		// first. Find sources follows them, see store.Wire.
+		// first. Find follows them, see store.Wire.
 		if r.err == nil && r.skipped == "" && src.State != store.Wire {
 			p.fl.follow(at, r.res.Items, p.w.isSeen)
 		}

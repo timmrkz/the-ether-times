@@ -96,7 +96,7 @@ func bubbleLog(t *testing.T) func() []map[string]any {
 	t.Helper()
 	_, read := testLog(t)
 	theLog.line(zerolog.InfoLevel, "test").Msg("the log is open")
-	_, open := startTimed(t.Context(), "the timings are open", false)
+	_, open := startTimed(t.Context(), job{"the timings are open"}, false)
 	open.End(nil)
 	return read
 }

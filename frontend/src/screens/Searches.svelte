@@ -2,7 +2,7 @@
   // Searches, a page of its own in the sidebar as in Speaker Trail, as
   // Tim asked on 13 December 2026, ported from its Searches screen, see
   // docs/decisions/2026-12-12-an-engine-for-primary-sources.md: every
-  // search Find sources asks Exa. It is drawn as Sources and Tags are, one
+  // search Find asks Exa. It is drawn as Sources and Tags are, one
   // list on each tab, as Tim asked on 24 December 2026, when six lists
   // stood under each other on one long page, see tabs in lib/searches.ts.
   // Each list is the app's one table, Table.svelte, and a head clicked
@@ -47,7 +47,7 @@
   let now = $state(new Date());
   let here = $state<HTMLElement>();
 
-  // Read as the page opens, and as a collection or Find sources starts
+  // Read as the page opens, and as a collection or Find starts
   // and ends, which bring stories to ask and ask them. Only a start or an
   // end: every job event replaces the job, so the effect reads two
   // booleans that change only then, never the job. A ticket on every

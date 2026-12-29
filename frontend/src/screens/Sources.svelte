@@ -49,7 +49,6 @@
   import { asking } from "../lib/asking";
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
-  import { findShows } from "../lib/finding";
   import { keepScroll } from "../lib/keepscroll.svelte";
   import { asked, widened } from "../lib/narrow";
   import { pageKey } from "../lib/pagekey";
@@ -101,7 +100,7 @@
   onDestroy(asks.leave);
 
   // Read again as a collection reads each source and as it ends, so the
-  // rows say what happened while it happens, and as Find sources ends,
+  // rows say what happened while it happens, and as Find ends,
   // since it writes what it found only then, see readsWhen.
   const reads = $derived(readsWhen(collecting.now, finding.now));
   $effect(() => {
@@ -274,7 +273,7 @@
     <span class="tabs">
       <Tabs tabs={names.map(([value, label]) => ({ value, label, count: page ? tabs[value] : undefined }))} value={sourcesShow.tab} onpick={show} />
     </span>
-    <!-- The search and Find sources stay together, beside the tabs while
+    <!-- The search and Find stay together, beside the tabs while
          the search has room for its words and on a row of their own under
          them on a narrower window, as Tim chose on 19 December 2026. -->
     <span class="tools">
@@ -289,7 +288,7 @@
         {added}
         undo={undoAdded}
       />
-      <!-- Find sources is on every tab, as Tim asked on 16 December 2026,
+      <!-- Find is on every tab, as Tim asked on 16 December 2026,
            once Collect had gone to Today. What it finds lands on
            Suggested. -->
       <Find />
@@ -298,10 +297,11 @@
 
   <!-- How the run in the bar goes or how it ended, under its button, so
        the bar keeps its room for the field. -->
-  <!-- Under it, how Find sources goes or went on Suggested, where what
-       it finds lands, and while it runs on any tab. Elsewhere how the
+  <!-- Under it, how Find goes or went on Suggested, where what
+       it finds lands, and while it runs or waits its turn on any tab,
+       whoever started it. Elsewhere how the
        last collection went, beside the sources it read. -->
-  <p class="run-line">{#if suggesting || findShows(finding.now)}<Find line />{:else}<Collect line />{/if}</p>
+  <p class="run-line">{#if suggesting || finding.now?.running || finding.now?.waiting}<Find line />{:else}<Collect line />{/if}</p>
   {#if !page}
     {#if problem}<Failed head="Could not read the sources" why={problem} again={asks.now} report="The sources could not be read" />{/if}
   {:else if page.sources.length === 0 && gone.length === 0}

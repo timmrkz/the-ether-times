@@ -6,7 +6,7 @@ import (
 )
 
 // The question that tells a maker's own site from a page about it, for
-// the homes Find sources looks for, see
+// the homes Find looks for, see
 // docs/decisions/2026-12-14-the-homes-of-those-who-make-the-news.md.
 
 // Home is the model's answer on a page Exa gave for a maker: whether the

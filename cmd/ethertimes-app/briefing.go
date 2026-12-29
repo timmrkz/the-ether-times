@@ -111,11 +111,11 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (_ review.Today, err e
 	// leaves the story to this Write while it runs, see redrafts.
 	ctx, done := s.begin(brief, id, workAs{})
 	defer done()
-	name := "write"
+	what := jobWrite
 	if polish {
-		name = "polish"
+		what = jobPolish
 	}
-	ctx, run := startTimed(ctx, name, true, trace.Word("story", id))
+	ctx, run := startTimed(ctx, what, true, trace.Word("story", id))
 	defer run.EndWith(&err)
 	// The user waits on the Write they pressed, so research's asks wait
 	// while it runs, see engine.Machine.HoldBehind.
@@ -870,6 +870,8 @@ func (s *EtherTimes) tryingAgain(failed int, why error) {
 // sent is how a publishing act ended: the preview after it, or why it
 // failed, behind a recover, since it reaches out to the web.
 func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (p review.Preview, err error) {
+	ctx, timing := startTimed(context.Background(), jobPublish, true)
+	defer timing.EndWith(&err)
 	defer func() {
 		if v := recover(); v != nil {
 			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("%s stopped unexpectedly: %v", what, v)
@@ -877,7 +879,7 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 		}
 	}()
 	theLog.line(zerolog.InfoLevel, "brief").Str("publish", what).Msg("publishing")
-	if err := fn(context.Background()); err != nil {
+	if err := fn(ctx); err != nil {
 		theLog.line(zerolog.WarnLevel, "brief").Str("publish", what).Err(err).Msg("publishing failed")
 		s.storiesChanged()
 		return review.Preview{}, err

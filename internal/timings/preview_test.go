@@ -23,7 +23,7 @@ var previewBuilds = [14]string{"0.4.0-main.5a18f48", "0.4.0-pr408.618a461", "0.4
 
 // aWeek is the timings of a made up week with something of every kind to
 // see in it: fourteen Collects, one held up by a source and one that judged
-// slowly, researches in line, a Write behind Find sources, one failed and
+// slowly, researches in line, a Write behind Find, one failed and
 // one cut off. Reading got faster in it with one build, and Write takes longer
 // on the last four, too few to say it moved. The numbers are near those of
 // the user's Mac.

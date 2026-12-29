@@ -398,7 +398,7 @@ func TestAQueueIsNoProblem(t *testing.T) {
 	}
 }
 
-// The batch of Find sources after a Collect runs behind the research on
+// The batch of Find after a Collect runs behind the research on
 // purpose, so its time is its work alone and its place in the line nothing
 // that stands out, as the user said on 26 December 2026.
 func TestTheBatchBehindTheResearchDidNotWait(t *testing.T) {

@@ -5,7 +5,7 @@ import "time"
 // Took is how long each step of a run took, in milliseconds, by the
 // step's name, kept with how the run ended, so the next run's rule fills
 // by the share of the run each step takes, as Tim chose on 12 December
-// 2026. Collect and Find sources keep one each.
+// 2026. Collect and Find keep one each.
 type Took map[string]int64
 
 // Units is how many units of work each step of a run had, by the step's

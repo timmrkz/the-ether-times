@@ -8,7 +8,7 @@ import (
 )
 
 // Budgets holds the month of every paid API for the whole app, made
-// once and handed to the collection and to Find sources, so two runs at
+// once and handed to the collection and to Find, so two runs at
 // once never both spend the last of a month. The zero value with Store
 // set is ready.
 type Budgets struct {

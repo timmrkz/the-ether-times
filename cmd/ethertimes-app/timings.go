@@ -24,16 +24,20 @@ import (
 // lines, which would push what the user did out of the log, as the steps
 // of the language model did, see appLog.steps.
 
-// theTimes hears of every span there is.
-var theTimes = trace.NewRecorder(time.Now, theLog.took)
+// theTimes hears of every span there is, for the timings and for what the
+// window shows the app works on, see working.go.
+var theTimes = trace.NewRecorder(time.Now, func(e trace.Told) {
+	theLog.took(e)
+	theWork.heard(e)
+})
 
-// startTimed starts the span of a run on ctx, with the act of the user's that
+// startTimed starts the span of a run of what on ctx, with the act of the user's that
 // started it when pressed says one did.
-func startTimed(ctx context.Context, name string, pressed bool, fields ...trace.Field) (context.Context, *trace.Span) {
+func startTimed(ctx context.Context, what job, pressed bool, fields ...trace.Field) (context.Context, *trace.Span) {
 	if act := theLog.acting(); pressed && act != "" {
 		fields = append(fields, trace.Word("act", act))
 	}
-	return trace.Start(theTimes.On(ctx), name, fields...)
+	return trace.Start(theTimes.On(ctx), what.name, fields...)
 }
 
 // failedWith is the error of a run that keeps why it failed as words, ""
@@ -47,10 +51,16 @@ func failedWith(why string) error {
 
 // asksTimed is a model that asks ask, each time a span: which ask it was,
 // the print of its standing instructions, which try, and whether the answer
-// fitted. The log has a line of it too, see askEnded.
+// fitted. The log has a line of it too, see askEnded. One asked outside of
+// any run is a run itself, so the language model never works unseen.
 func asksTimed(ask func(ctx context.Context, a stories.Ask) (string, engine.Answer, error)) stories.Model {
 	return func(ctx context.Context, a stories.Ask) (string, error) {
-		ctx, asked := trace.Start(ctx, "ask", trace.Word("ask", a.Name), trace.Word("prompt", a.Print()), trace.Int("try", a.Try))
+		of := []trace.Field{trace.Word("ask", a.Name), trace.Word("prompt", a.Print()), trace.Int("try", a.Try)}
+		at, asked := trace.Start(ctx, "ask", of...)
+		if asked == nil {
+			at, asked = trace.Start(theTimes.On(ctx), "ask", of...)
+		}
+		ctx = at
 		text, answer, err := ask(ctx, a)
 		fits := err == nil && (a.Fits == nil || a.Fits(text) == nil)
 		if err == nil {

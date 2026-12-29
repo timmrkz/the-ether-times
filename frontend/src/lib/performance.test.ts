@@ -48,7 +48,7 @@ describe("what stands out", () => {
   it("says what it was and goes to its run", () => {
     expect(line({})).toMatchObject({ what: "Judging took far longer than usual", amount: "5.00 s, usually 1.00 s", to: { tab: "runs", run: "a/7" } });
     expect(line({ kind: "held", source: 1 })).toMatchObject({ what: "Lido held up a Collect", amount: "5.00 s of 9.00 s" });
-    expect(line({ kind: "slot", name: "find sources and research" })).toMatchObject({ what: "An ask of the language model waited behind Find sources and Research" });
+    expect(line({ kind: "slot", name: "find sources and research" })).toMatchObject({ what: "An ask of the language model waited behind Find and Research" });
     expect(line({ kind: "failed", name: "research", times: 3 }).when).toMatch(/^3 times, the last /);
   });
   it("goes to its day on Mac for what leaves memory behind", () => {

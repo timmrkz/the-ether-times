@@ -23,7 +23,7 @@ import (
 // gapOpening is what modelStandIn searches for an open question with.
 const gapOpening = "We run the relays."
 
-// modelStandIn is the local model as a run of Find sources asks it: the
+// modelStandIn is the local model as a run of Find asks it: the
 // opening of each story by a word of its posts, a verdict on each page
 // by its address, quoting its title, and one verdict on every site,
 // quoting its first title. It keeps what it was asked, by question.
@@ -126,7 +126,7 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 }
 
 // fitting is the model of the tests about something other than the
-// model, since Find sources asks nothing without one: it writes no
+// model, since Find asks nothing without one: it writes no
 // opening, so a story is searched by its headline, reads the first page
 // a search gives as where the story started, and every site as
 // first-hand, about Ethereum and news.

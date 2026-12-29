@@ -244,11 +244,11 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	var end CollectionEnd
 	// The work after a collection, carried on or asked for by an act, reads
 	// no source, so it is a run by another name.
-	name := "collect"
+	what := jobCollect
 	if !collecting {
-		name = "work on the stories"
+		what = jobStories
 	}
-	ctx, timing := startTimed(ctx, name, pressed)
+	ctx, timing := startTimed(ctx, what, pressed)
 	// Done last, after the run it may start again as it ends.
 	defer c.runs.Done()
 	// What was read is written by the time the collection returns, or

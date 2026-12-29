@@ -109,7 +109,7 @@
   {:else if !page && performancePage.times.problem}
     <Failed head="Could not read the times" why={performancePage.times.problem} again={() => performancePage.times.load()} report="The times on Performance could not be read" />
   {:else if page && page.runs.length === 0}
-    <Empty head="Nothing was timed yet" line="Collect, Research, Write and Find sources are timed as they run, and show here after the first one." />
+    <Empty head="Nothing was timed yet" line="Collect, Research, Write and Find are timed as they run, and show here after the first one." />
   {:else if page}
     <div class="body" class:whole={tab === "runs"}>
       {#if tab === "overview"}

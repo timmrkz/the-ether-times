@@ -14,7 +14,7 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// keptStory is a story Find sources works from, with its brief, its
+// keptStory is a story Find works from, with its brief, its
 // items by ID and its first item, the earliest.
 type keptStory struct {
 	brief string
@@ -142,7 +142,7 @@ func keepable(b store.Brief) []string {
 }
 
 // closeCall is a story the judge proposes and Tim has not acted on,
-// shown at the top of Rejected, see stories.Proposed. Find sources still
+// shown at the top of Rejected, see stories.Proposed. Find still
 // asks where it started, as it did in Undecided, see
 // docs/decisions/2026-12-12-finding-sources-on-demand.md.
 func closeCall(st store.Story) bool {
@@ -356,7 +356,7 @@ func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) T
 }
 
 // researchedKinds are the kinds of page research found a fact on that
-// teach Find sources where news starts: a specification, a forum, a
+// teach Find where news starts: a specification, a forum, a
 // dashboard or a blog, never news retold or a post, see research.KindOf.
 var researchedKinds = []string{"specification", "forum", "dashboard", "blog"}
 

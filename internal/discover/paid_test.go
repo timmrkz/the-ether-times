@@ -11,7 +11,7 @@ import (
 	"ethertimes/internal/store"
 )
 
-// What Find sources suggests of X is held to X's budget: as many more
+// What Find suggests of X is held to X's budget: as many more
 // accounts as the month leaves room for at the rate the accounts read
 // spend, less the suggestions still waiting. With none read yet, one is
 // tried. A budget of nothing, or one the month will spend on its
