@@ -40,7 +40,7 @@ var recorded = map[string]string{
 	llamaStableList:       "llama-stablecoin-list.json",
 	llamaDexsOverview:     "llama-dexs.json",
 	llamaFeesOverview:     "llama-fees.json",
-	growthepieMaster:      "growthepie-master.json",
+	GrowthepieMaster:      "growthepie-master.json",
 	// Recorded on 22 December 2026, at 00:24 UTC: growthepie's
 	// fundamentals, cut to the core's eight numbers of Ethereum, Base,
 	// Ink and Polygon PoS from 9 to 16 December, the eight days one
@@ -572,7 +572,7 @@ func TestTheOtherSitesAreMappedAndSayWhatTheyCannotRead(t *testing.T) {
 	// availability is read, on Ethereum's blobs by Ethereum's name, the
 	// blobs and their fees too, which Blobscan tells as well, so two
 	// sources say the same number.
-	got, err := growthepieMap(fixture(t, growthepieMaster))
+	got, err := growthepieMap(fixture(t, GrowthepieMaster))
 	if err != nil || slices.ContainsFunc(got.places, func(p store.Place) bool { return p.Key() == "rent_paid/ethereum" }) {
 		t.Errorf("growthepie's map %v, %v", got.places, err)
 	}

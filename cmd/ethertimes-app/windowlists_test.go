@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/memory"
 	"ethertimes/internal/quality"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -44,6 +45,15 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	deck, err := s.Memory("answers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.memory = &memory.Memory{Store: s.store.data}
+	dealt, err := s.Memory("answers")
+	if err != nil {
+		t.Fatal(err)
+	}
 	// A paste of links on Tags that added none.
 	pasted, err := s.AddTags("https://x.com/home https://x.com/i")
 	if err != nil {
@@ -74,7 +84,7 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	s.StartLaboratory()
 	s.laboratory.runs.Wait()
 	sent = append(sent, s.Laboratory())
-	sent = append(sent, licences, page, searches, tags, pasted, performance, timed, counted)
+	sent = append(sent, licences, page, searches, tags, deck, dealt, pasted, performance, timed, counted)
 	// A dashboard's row, with its map before the first walk.
 	s.kinds = collect.Readers(http.DefaultClient)
 	if err := s.store.data.Update(func(d *istore.Data) error {

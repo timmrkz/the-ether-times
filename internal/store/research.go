@@ -468,6 +468,20 @@ type Question struct {
 	// gave nothing.
 	Pages int `json:"pages,omitempty"`
 	Dead  int `json:"dead,omitempty"`
+	// Best is the fact the language model picked out of the sentences closest to
+	// it as what answers it best, and Sure how sure it was, see ChoiceAnswers. 0
+	// for one not held against them, or that none of them answers, whatever
+	// Answer has. It is what Write is handed.
+	// Day is when the page of it was published, zero where that is not known.
+	Best int       `json:"best,omitempty"`
+	Sure float64   `json:"sure,omitempty"`
+	Day  time.Time `json:"day,omitzero"`
+	// Held is the sentences it was held against last, the best first, for the
+	// user to say on Memory how near each comes to answering it.
+	Held []Sentence `json:"held,omitempty"`
+	// Unsaid says a page says that nobody knows it yet or that it was not told,
+	// so nobody else is asked in that run. It is no answer.
+	Unsaid bool `json:"unsaid,omitempty"`
 }
 
 // OfSettings says q is one of the research questions of Settings.

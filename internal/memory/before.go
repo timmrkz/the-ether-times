@@ -183,17 +183,11 @@ func one(is bool) float64 {
 // choices, which its file still has. A none of that file may be one the model was
 // not sure of, so it says nothing.
 func (m *Memory) readings() ([]Reading, error) {
-	body, err := m.Store.Memory()
+	out, err := m.laboratory()
 	if err != nil {
-		return nil, fmt.Errorf("what the app linked cannot be read: %w", err)
+		return nil, err
 	}
-	var held struct {
-		Read []Reading `json:"read"`
-	}
-	if len(body) > 0 && json.Unmarshal(body, &held) != nil {
-		held.Read = nil // Damaged, and never written again.
-	}
-	out := slices.DeleteFunc(held.Read, func(r Reading) bool { return r.On == "" })
+	out = slices.DeleteFunc(out, func(r Reading) bool { return r.On == "" })
 	ids, err := m.Store.Briefs()
 	if err != nil {
 		return nil, err
@@ -217,10 +211,26 @@ func (m *Memory) readings() ([]Reading, error) {
 	return out, nil
 }
 
+// laboratory is the links its file still has.
+func (m *Memory) laboratory() ([]Reading, error) {
+	body, err := m.Store.Memory()
+	if err != nil {
+		return nil, fmt.Errorf("what the app linked cannot be read: %w", err)
+	}
+	var held struct {
+		Read []Reading `json:"read"`
+	}
+	if len(body) > 0 && json.Unmarshal(body, &held) != nil {
+		return nil, nil //nolint:nilerr // Damaged, and never written again.
+	}
+	return held.Read, nil
+}
+
 // known is what the reader of now needs of what research found for the stories of
 // of, and out of how many facts it was picked. A fact stands alone only on a page
 // that names whom its own story is about and whom now is about too: a sentence
-// says of nobody by itself, and Write would give it to the one it writes of.
+// says of nobody by itself, and Write would give it to the one it writes of. The
+// app keeps pages since 20 December 2026.
 func (m *Memory) known(ctx context.Context, embed stories.Embed, model stories.Model, now store.Told, of []store.Told, at func() time.Time) (*store.Known, int, error) {
 	var facts []store.Known
 	texts := []string{research.Compared(now.Headline, now.Blurb)}
@@ -243,8 +253,13 @@ func (m *Memory) known(ctx context.Context, embed stories.Embed, model stories.M
 		for _, p := range m.Store.Pages(t.Brief, t.Story) {
 			names[p.Link] = research.NamesAll(p.Title+"\n"+p.Text, now.Headline, now.Blurb)
 		}
+		// Of a page the app has no more, the sentence has to name them itself.
+		named := func(f store.Fact) bool {
+			on, kept := names[f.Page]
+			return on || !kept && research.NamesAll(f.Before+" "+f.Quote, now.Headline, now.Blurb)
+		}
 		for _, f := range found.Facts {
-			if found.LeftOut(f) || !names[f.Page] || len(f.Unnamed) > 0 || f.Beside != "" || !strings.HasPrefix(f.Page, "https://") || len(strings.Fields(f.Quote)) < knownWords ||
+			if found.LeftOut(f) || !named(f) || len(f.Unnamed) > 0 || f.Beside != "" || !strings.HasPrefix(f.Page, "https://") || len(strings.Fields(f.Quote)) < knownWords ||
 				slices.ContainsFunc(pages, func(p store.ResearchPage) bool { return strings.Contains(p.Text, f.Quote) }) ||
 				slices.ContainsFunc(facts, func(k store.Known) bool { return k.Quote == f.Quote }) {
 				continue

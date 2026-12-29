@@ -81,6 +81,11 @@ const (
 	// the IDs, and its After how the app saw the two.
 	ActConnect    = "connect"
 	ActDisconnect = "disconnect"
+	// ActGuide is a press on Memory, how near one thing comes to another, see
+	// Press, which is its After. The line names no story, since the user did
+	// nothing with the story itself. Undo on Today passes over it: the page has
+	// its own.
+	ActGuide = "guide"
 	// ActResearch is research Tim asked for on a story, with Research,
 	// kept on it as Story.Research. Research of a story taken into the
 	// brief has no line: the act that took it in is his. It holds no

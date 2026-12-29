@@ -16,7 +16,7 @@ import (
 
 // The addresses of growthepie's answers the reader reads.
 const (
-	growthepieMaster = "https://api.growthepie.com/v1/master.json"
+	GrowthepieMaster = "https://api.growthepie.com/v1/master.json"
 	growthepiePages  = "https://www.growthepie.com"
 )
 
@@ -129,7 +129,7 @@ var growthepie = site{
 	Name:    "growthepie",
 	Section: "layer2",
 	kinds:   joined(growthepieKinds, growthepieDAKinds, map[string]kind{"da_consumers": growthepieRollups}),
-	index:   []index{{address: growthepieMaster, read: growthepieMap, with: growthepieQuarter, pair: growthepieCoreMap}},
+	index:   []index{{address: GrowthepieMaster, read: growthepieMap, with: growthepieQuarter, pair: growthepieCoreMap}},
 	core:    growthepieCore,
 	kept: map[string]keep{
 		growthepieQuarter:   {most: growthepieMost, cut: growthepieTopCut},

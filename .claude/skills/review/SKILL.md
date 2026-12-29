@@ -204,6 +204,9 @@ wears away one green pull request at a time.
     wrong layer, copies a rule across a boundary without a check holding
     the copies together, gives state a second home, or lets a part know
     the one over it.
+- **Does it add a path for one kind of case?** Which other kinds have the
+  same question, and can they reach the answer? A path that shuts them out
+  makes it worse.
 - **Worse is a must fix** in the same pull request, never an issue for
   later. An older breach is not this change's unless it builds on it or
   adds to it.

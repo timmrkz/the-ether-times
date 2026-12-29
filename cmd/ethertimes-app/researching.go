@@ -20,7 +20,6 @@ import (
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
-	"ethertimes/internal/sources/data"
 	"ethertimes/internal/sources/page"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -153,7 +152,6 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	story, settled := e.Settle(ctx, home(), story, stories.Items(&held))
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
-	numbers := sources.Client()
 	var sought discover.Sought
 	// Seek asks with what Place made of the open questions.
 	picked := new(discover.Picked)
@@ -166,11 +164,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// A data story reads what the dashboards say behind its finding
 		// first, how it moved day by day, what moved a chain's number on
 		// growthepie and DefiLlama, what a protocol is, or the hours of a
-		// spike of the base fee, on the client the collection reads the
-		// dashboards with.
-		Numbers: func(ctx context.Context, finding istore.Item) data.Behind {
-			return data.Breakdown(ctx, numbers, finding)
-		},
+		// spike of the base fee.
+		Numbers:   s.lookups.Breakdown,
 		Listed:    s.whatIs,
 		Hacks:     s.oldHacks,
 		Questions: research.Questions(questions),
@@ -223,6 +218,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 				theLog.line(zerolog.WarnLevel, "research").Err(err).Int("pages", len(pages)).Msg("the pages research read could not be kept")
 			}
 		},
+		Graded: s.graded,
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("lost", t.Lost).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("blank", t.Blank).Int("other", t.Other).Int("strayed", t.Strayed).Int("beside", t.Beside).
 				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Int("reasons", t.Reasons).Int("led", t.Led).Int("elsewhere", t.Elsewhere).Bool("explore", t.Explore).Bool("unsorted", t.Unsorted).Bool("unplanned", t.Unplanned).Float64("chance", t.Chance).Bool("always", t.Always).Msg("a turn of research ended")
@@ -244,6 +240,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	embed, done := e.Asking()
 	defer done()
 	run.Embed = embed
+	run.Tools = s.toolbox(at, s.toolPoints.Embed(embed, e.Embedder))
+	run.Chose = func(c []istore.Choice) { s.chose(home(), c) }
 	run.Apart = research.Apart(embed, held.Items, story, run.Note)
 	run.Near = research.Near(embed, held.Items, story)
 	run.Earlier, best = research.Related(at, s.earlierPoints.Embed(embed, e.Embedder), story, items, earlier)
@@ -293,7 +291,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("blank", c.Blank).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
-		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("why_another", c.ReasonAnother).Bool("maker_failed", c.MakerFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("near", c.Near).Bool("near_failed", c.NearFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
+		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("why_another", c.ReasonAnother).Bool("maker_failed", c.MakerFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("near", c.Near).Bool("near_failed", c.NearFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Int("questions_held", c.Held).Int("questions_unsaid", c.Unsaid).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("why_lost", c.ReasonLost).Str("what_it_is", isFrom(res.Is)).
 		Str("stopped", c.Stopped).Float64("left_chance", c.Left).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).

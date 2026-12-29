@@ -28,6 +28,7 @@ const first = (what: string) => what;
 const story = (id: string) => `story ${id}`;
 const source = (id: number) => `source ${id}`;
 const tag = (id: number) => `tag ${id}`;
+const pressed = (p: { kind: string; about: string; of: string }) => `${p.kind}, ${p.about} and ${p.of}`;
 const kept = <Says>(says: Says) => says;
 
 export const CALLS = {
@@ -133,6 +134,12 @@ export const CALLS = {
   RemoveTag: kept(tag),
   ForgetTag: kept(tag),
   OpenProfile: first,
+  // How near two things are, by the user, on Memory. The Go side names what they
+  // are by their ids, so none of their words is in the line.
+  Memory: "asks",
+  PressMemory: kept((_brief: string, press: Parameters<typeof pressed>[0]) => pressed(press)),
+  UnpressMemory: kept((_brief: string, press: Parameters<typeof pressed>[0]) => pressed(press)),
+  OpenMemory: plain,
   Searches: "asks",
   Performance: "asks",
   TimedRun: "asks",

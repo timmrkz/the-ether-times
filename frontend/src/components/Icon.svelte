@@ -47,6 +47,7 @@
   import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
   import LaptopMinimal from "@lucide/svelte/icons/laptop-minimal";
   import AtSign from "@lucide/svelte/icons/at-sign";
+  import Waypoints from "@lucide/svelte/icons/waypoints";
   import Quote from "@lucide/svelte/icons/quote";
   import ChartNoAxesColumn from "@lucide/svelte/icons/chart-no-axes-column";
   import Bookmark from "@lucide/svelte/icons/bookmark";
@@ -69,6 +70,8 @@
     searches: Search,
     // Tags, the @ every handle on X and Farcaster starts with.
     tags: AtSign,
+    // Memory, points and the lines between them, which is what it is made of.
+    memory: Waypoints,
     // A page that opens in the browser, out of the app, the arrow up and
     // out that Safari and the App Store put on a link that leaves them.
     out: ArrowUpRight,

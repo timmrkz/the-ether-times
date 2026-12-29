@@ -839,7 +839,10 @@ messages, pull request text, code comments and chat replies.
   user asked on 25 December 2026. Before that it looks through the whole of
   the pages it read, and after it at the place that would know, a dashboard
   for a number or a maker's own release, as they asked that day: "there are
-  better and worse places to ask". Only then it asks the
+  better and worse places to ask". What a question asks of a chain, an app or an
+  address it looks up itself, with the same tools for every story, since the
+  kind of a story is a label and never another way of researching it, as they
+  said on 29 December 2026. Only then it asks the
   web for the first question still open that a page can answer, what the note
   asks before why the story happened and that before any other, one a story
   and one for its note until that is answered, however it is worded again, held to a share of Exa's budget and to a few a

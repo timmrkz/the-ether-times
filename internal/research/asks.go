@@ -164,14 +164,16 @@ func whySchema(n int) string {
 // of the lines it has, read being what its note was asked of, or nil where
 // none is asked: once the reason is known well enough as the turn begins, see
 // state.settled, or of a dashboard, which says what moved beside what, never
-// why. A story that names nothing of its own has every page read, so only
+// why, but for what a tool gave when it was asked this very question. A story that names nothing of its own has every page read, so only
 // those it leads to itself are asked: a page on Bitcoin's fall gave the
 // reason of that for the costs on layer 2, tried on 24 December 2026. An
 // answer that does not fit is none, and loses nothing the note found. The
 // ask reads nothing of st, as the note's does.
 func (r Run) why(st *state, lead store.Lead, lines int, read string) func(context.Context) (joined, error) {
 	q := st.reason()
-	if q == nil || !st.asksWhy || st.given[lead.Link] || st.findings[lead.Link] || st.subject.none() && !st.near[lead.Link] && !st.first[lead.Link] && !st.cited(lead) {
+	numbers := st.given[lead.Link] || st.findings[lead.Link]
+	stray := st.subject.none() && !st.near[lead.Link] && !st.first[lead.Link] && !st.cited(lead)
+	if q == nil || !st.asksWhy || lead.Why != FromTool && (numbers || stray) {
 		return nil
 	}
 	a := stories.Ask{System: noteSystem, User: read, Then: fmt.Sprintf(whyAsk, st.happened(), q.Text), Schema: whySchema(lines), MaxTokens: 500}

@@ -2,8 +2,10 @@ package research
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -176,12 +178,11 @@ func (st *state) compare(ctx context.Context, embed stories.Embed) (int, error) 
 	}
 	news = stories.PagesOn(news)
 	var texts []string
-	want := map[string]bool{}
 	need := func(text string) bool {
-		if want[text] || st.points[text] != nil {
+		if slices.Contains(texts, text) || st.points[text] != nil {
 			return false
 		}
-		want[text], texts = true, append(texts, text)
+		texts = append(texts, text)
 		return true
 	}
 	need(news)
@@ -202,17 +203,8 @@ func (st *state) compare(ctx context.Context, embed stories.Embed) (int, error) 
 			}
 		}
 	}
-	if len(texts) > 0 {
-		points, err := embed(ctx, texts)
-		if err != nil {
-			return 0, err
-		}
-		if len(points) != len(texts) {
-			return 0, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
-		}
-		for i, text := range texts {
-			st.points[text] = points[i]
-		}
+	if err := st.point(ctx, embed, texts); err != nil {
+		return 0, err
 	}
 	for link, text := range said {
 		at := st.points[text]
@@ -226,6 +218,34 @@ func (st *state) compare(ctx context.Context, embed stories.Embed) (int, error) 
 		st.close[link] = c
 	}
 	return leads, nil
+}
+
+// point has the embedding model give the points of those of texts it was not
+// asked about in this run, see state.points.
+func (st *state) point(ctx context.Context, embed stories.Embed, texts []string) error {
+	if embed == nil {
+		return errors.New("no embedding model")
+	}
+	var fresh []string
+	for _, text := range texts {
+		if st.points[text] == nil && !slices.Contains(fresh, text) {
+			fresh = append(fresh, text)
+		}
+	}
+	if len(fresh) == 0 {
+		return nil
+	}
+	points, err := embed(ctx, fresh)
+	if err != nil {
+		return err
+	}
+	if len(points) != len(fresh) {
+		return fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(fresh))
+	}
+	for i, text := range fresh {
+		st.points[text] = points[i]
+	}
+	return nil
 }
 
 // example is one page research chose: what was known of it, and whether it

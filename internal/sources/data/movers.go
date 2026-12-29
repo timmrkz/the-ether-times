@@ -87,21 +87,20 @@ var ethbeatChains = map[string]string{
 	"zksync2":      "zksync_era",
 }
 
-// movers is what growthepie says behind the finding it of the chain of
+// movers is what growthepie says behind the change on of the chain of
 // that key: the apps whose part of the number changed the most, for a
 // move of a week the apps had a part in, see appsApart, and the other
 // chains whose number moved the same way over the finding's own days.
 // Each is a page of its own, on the page of growthepie that shows it,
 // and is left out when its answers cannot be read. The answers are untrusted, read
 // by code made for them. The chains' days come with them, for sameDay.
-func movers(fetch func(address string, most int64) ([]byte, error), kind, chain string, it store.Item) ([]store.Linked, chainsRead) {
+func movers(fetch func(address string, most int64) ([]byte, error), kind, chain string, on asked) ([]store.Linked, chainsRead) {
 	m, ok := movedKinds[kind]
 	if !ok {
 		return nil, chainsRead{}
 	}
-	days := movedDays(it)
-	asks := []string{growthepieMaster, growthepieQuarter}
-	if m.apps != "" && days == week {
+	asks := []string{GrowthepieMaster, growthepieQuarter}
+	if m.apps != "" && on.days == week {
 		asks = append(asks, growthepieApps, growthepieProjects)
 	}
 	bodies := make([][]byte, 4)
@@ -117,16 +116,16 @@ func movers(fetch func(address string, most int64) ([]byte, error), kind, chain 
 	names := chainNames(bodies[0])
 	name := cmp.Or(names[chain], keyName(chain, "_"))
 	read := chainsRead{names: names, byDay: chainDays(m, bodies[1]), unit: growthepieKinds[m.kind].unit}
-	all := chainMoves(m, read.byDay, it.At.UTC(), days)
+	all := chainMoves(m, read.byDay, on.at.UTC(), on.days)
 	own, ok := all[chain]
 	if !ok || math.Abs(own.change) < 0.01 {
 		return nil, read
 	}
 	var out []store.Linked
-	if text := appsText(m, bodies[2], bodies[3], chain, name, it.At, own.change); text != "" {
+	if text := appsText(m, bodies[2], bodies[3], chain, name, on.at, own.change); text != "" {
 		out = append(out, store.Linked{URL: growthepieAppsPage, Title: "The apps on " + name + " on growthepie", Text: text})
 	}
-	if text := alikeText(m, all, names, chain, it.At.UTC(), days); text != "" {
+	if text := alikeText(m, all, names, chain, on.at.UTC(), on.days); text != "" {
 		out = append(out, store.Linked{URL: growthepieKinds[m.kind].page(chain), Title: "The other chains beside " + name + " on growthepie", Text: text})
 	}
 	return out, read
@@ -300,18 +299,6 @@ func firstSentence(s string) string {
 		return ""
 	}
 	return s + "."
-}
-
-// movedDays is the days the move the finding it tells took, as its title
-// says, and a week for one that names none, a record or a round number
-// passed. The title of a row of a list goes on with what the list counts.
-func movedDays(it store.Item) int {
-	for _, m := range moves {
-		if strings.HasSuffix(it.Title, " in "+m.name) || strings.Contains(it.Title, " % in "+m.name+" in ") {
-			return m.days
-		}
-	}
-	return week
 }
 
 // chainMoved is a chain's number on a day, and its change, a share.

@@ -14,7 +14,7 @@ import (
 // A question is answered by what the run read already, before the archive,
 // a place or the web is asked: here by a sentence far below the 3,000 letters
 // the model was given of the page. The sentence becomes a fact, one is
-// enough, and nobody else is asked.
+// enough, and nobody else is asked. What was chosen is kept.
 func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 	t.Parallel()
 	s, items := story()
@@ -22,38 +22,23 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 	items[0].Links = []string{page}
 	text := strings.Repeat("Devnet 3 is a network for tests. ", 100)
 	for name, c := range map[string]struct {
-		says string
-		want string
+		says, answer string
+		want         string
+		unsaid       bool
 	}{
-		"the answer":               {`{"q1":{"from":%d,"says":"12 million ETH","answers":"yes"}}`, store.QuestionAnswered},
-		"a number nobody said":     {`{"q1":{"from":%d,"says":"15 million ETH","answers":"yes"}}`, ""},
-		"nothing but the question": {`{"q1":{"from":%d,"says":"the ETH devnet 3 holds","answers":"yes"}}`, ""},
-		"something is missing":     {`{"q1":{"from":%d,"says":"12 million ETH","misses":"who holds it","answers":"yes"}}`, ""},
-		"nothing is missing":       {`{"q1":{"from":%d,"says":"12 million ETH","misses":"nothing","answers":"yes"}}`, store.QuestionAnswered},
-		"no answer":                {`{"q1":{"answer":"","from":0}}`, ""},
-		"a passage there is not":   {`{"q1":{"from":9%d,"says":"12 million ETH","answers":"yes"}}`, ""},
+		"the answer":         {answer, answer, store.QuestionAnswered, false},
+		"none of them":       {"", answer, "", false},
+		"nobody has said it": {"has not disclosed", "The team has not disclosed how much ETH devnet 3 holds.", "", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var shown []string
 			m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` },
-				again: func(user string) string {
-					shown = append(shown, user)
-					for l := range strings.Lines(user) {
-						var n int
-						if _, err := fmt.Sscanf(l, "%d.", &n); err == nil && strings.Contains(l, answer) {
-							if !strings.Contains(l, "[Devnet 3 in numbers]") {
-								t.Errorf("shown %q, want the title of its page too", l)
-							}
-							if strings.Contains(c.says, "%d") {
-								return fmt.Sprintf(c.says, n)
-							}
-						}
-					}
-					return c.says
-				}}
+				again: func(user string) string { shown = append(shown, user); return c.says }}
 			sought := 0
-			run := Run{Model: m.ask, Read: pages{page: {Title: "Devnet 3 in numbers", Text: text, Whole: text + answer}}.read,
+			var chosen []store.Choice
+			run := Run{Model: m.ask, Read: pages{page: {Title: "Devnet 3 in numbers", Text: text, Whole: text + c.answer}}.read,
+				Chose: func(c []store.Choice) { chosen = c },
 				Seek: func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
 					if slices.ContainsFunc(open, func(q store.Question) bool { return q.ID == 1 }) {
 						sought++
@@ -66,21 +51,24 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(shown) == 0 || !strings.Contains(shown[0], "q1: How much ETH does devnet 3 hold?") {
-				t.Fatalf("the model was shown %q", shown)
+			if len(shown) == 0 || !strings.Contains(shown[0], "The question: How much ETH does devnet 3 hold?\n") || !strings.Contains(shown[0], "[Devnet 3 in numbers] "+c.answer) {
+				t.Fatalf("the model was shown %q, want the question and the sentence under its page's title", shown)
 			}
 			q := res.Questions[0]
+			if len(chosen) == 0 || chosen[0].Kind != store.ChoiceAnswers || chosen[0].About != store.AskedOf(s.ID, 1) || !slices.Contains(chosen[0].Of, store.Sentence{Page: page, Words: c.answer}.ID()) || len(chosen[0].Hints) != len(chosen[0].Of) {
+				t.Errorf("the choice kept is %+v", chosen)
+			}
 			if c.want == "" {
-				if q.State == store.QuestionAnswered || got.Again != 0 || len(res.Facts) != 0 || sought == 0 {
-					t.Errorf("the question is %+v with the facts %+v, sought %d times, want it still wanted", q, res.Facts, sought)
+				if q.State == store.QuestionAnswered || q.Best != 0 || q.Unsaid != c.unsaid || got.Again != 0 || len(res.Facts) != 0 || (sought == 0) != c.unsaid {
+					t.Errorf("the question is %+v with the facts %+v, sought %d times", q, res.Facts, sought)
 				}
 				return
 			}
 			if q.State != c.want || got.Again != 1 || sought != 0 {
 				t.Errorf("the question is %+v, %d answered, sought %d times, want it answered and nobody asked", q, got.Again, sought)
 			}
-			if len(res.Facts) != 1 || res.Facts[0].Quote != answer || res.Facts[0].Page != page || !slices.Equal(q.Answer, []int{res.Facts[0].ID}) {
-				t.Errorf("the facts are %+v and the answer %v, want the page's sentence", res.Facts, q.Answer)
+			if len(res.Facts) != 1 || res.Facts[0].Quote != answer || res.Facts[0].Page != page || !slices.Equal(q.Answer, []int{res.Facts[0].ID}) || q.Best != res.Facts[0].ID || q.Sure != 0.9 {
+				t.Errorf("the facts are %+v and the question %+v, want the page's sentence", res.Facts, q)
 			}
 		})
 	}
@@ -92,17 +80,17 @@ func TestASecondLookIsOfNewPagesAlone(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	var shown []string
-	m := &model{again: func(user string) string { shown = append(shown, user); return `{}` }}
+	m := &model{again: func(user string) string { shown = append(shown, user); return "" }}
 	st := newState(&store.Research{Questions: []store.Question{{ID: 1, Text: "Who runs devnet 3?", Own: true, State: store.QuestionOpen}},
 		Facts: []store.Fact{{ID: 1, Quote: "Devnet 3 has a budget.", Page: "https://a.example"}}}, s, items, nil, nil)
 	st.res.Questions = []store.Question{{ID: 1, Text: "Who runs devnet 3?", Own: true, State: store.QuestionOpen}}
 	run := Run{Model: m.ask}
 	var c Counts
 	st.had = []Page{{Link: "https://b.example", Text: "Devnet 3 runs on Monday."}}
-	run.lookAgain(t.Context(), st, &c, againQuestions)
-	run.lookAgain(t.Context(), st, &c, againQuestions)
+	run.lookAgain(t.Context(), st, &c, againQuestions, false)
+	run.lookAgain(t.Context(), st, &c, againQuestions, false)
 	st.had = append(st.had, Page{Link: "https://c.example", Text: "Devnet 3 runs on Tuesday."})
-	run.lookAgain(t.Context(), st, &c, againQuestions)
+	run.lookAgain(t.Context(), st, &c, againQuestions, false)
 	if len(shown) != 2 {
 		t.Fatalf("%d looks, want one for each time there was something new", len(shown))
 	}
@@ -213,15 +201,7 @@ func TestTheLastPagesAreLookedThroughBeforeTheWebIsPaid(t *testing.T) {
 	items[0].Links = nil
 	top := strings.Repeat("The relay is one of many. ", 200)
 	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` },
-		again: func(user string) string {
-			for l := range strings.Lines(user) {
-				var n int
-				if _, err := fmt.Sscanf(l, "%d.", &n); err == nil && strings.Contains(l, says) {
-					return fmt.Sprintf(`{"q1":{"from":%d,"says":"$4 million a year","misses":"nothing","answers":"yes"}}`, n)
-				}
-			}
-			return `{"q1":{"from":1,"says":"","misses":"all","answers":"no"}}`
-		}}
+		again: func(string) string { return says }}
 	paid := 0
 	run := Run{Model: m.ask, Read: pages{place: {Title: "Relay", Text: top, Whole: top + says}}.read,
 		Place: func(context.Context, store.Research, []store.Question, func(string) bool) []store.Lead {
@@ -353,7 +333,7 @@ func TestEveryQuestionIsLookedForInEveryPage(t *testing.T) {
 	s, items := story()
 	s.Headline, items[0].Title, items[0].Text = "The client Lodestar passes a test", "The client Lodestar passes a test", "The client Lodestar passes a test of the foundation."
 	var shown []string
-	m := &model{again: func(user string) string { shown = append(shown, user); return `{}` }}
+	m := &model{again: func(user string) string { shown = append(shown, user); return "" }}
 	st := newState(&store.Research{}, s, items, nil, nil)
 	st.res.Questions = []store.Question{{ID: 1, Text: "Which models did EthBench test?", Own: true, State: store.QuestionOpen}}
 	const link = "https://web.example/a"
@@ -361,10 +341,10 @@ func TestEveryQuestionIsLookedForInEveryPage(t *testing.T) {
 	st.led[link] = store.Lead{Link: link, Why: FromWeb, For: []int{1}}
 	run := Run{Model: m.ask}
 	var c Counts
-	run.lookAgain(t.Context(), st, &c, againQuestions)
+	run.lookAgain(t.Context(), st, &c, againQuestions, false)
 	st.res.Questions = append(st.res.Questions, store.Question{ID: 2, Text: "Which labs made the models?", Own: true, State: store.QuestionOpen})
-	run.lookAgain(t.Context(), st, &c, againLast)
-	if len(shown) != 2 || !strings.Contains(shown[0], "come from Acme and five labs more") || !strings.Contains(shown[1], "q1: Which labs made the models?") || !strings.Contains(shown[1], "come from Acme and five labs more") {
+	run.lookAgain(t.Context(), st, &c, againLast, false)
+	if len(shown) != 2 || !strings.Contains(shown[0], "come from Acme and five labs more") || !strings.Contains(shown[1], "The question: Which labs made the models?") || !strings.Contains(shown[1], "come from Acme and five labs more") {
 		t.Errorf("the model was shown %q, want the page for each question once", shown)
 	}
 }
@@ -446,7 +426,7 @@ func BenchmarkLookAgain(b *testing.B) {
 	m := &model{}
 	for b.Loop() {
 		clear(st.looked)
-		Run{Model: m.ask}.lookAgain(b.Context(), st, new(Counts), againQuestions)
+		Run{Model: m.ask}.lookAgain(b.Context(), st, new(Counts), againQuestions, false)
 	}
 }
 

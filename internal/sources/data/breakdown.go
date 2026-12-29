@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"ethertimes/internal/sources"
@@ -65,6 +66,11 @@ var llamaKeys = map[string]string{
 	"xlayer":         "x layer",
 }
 
+// llamaChain is what DefiLlama calls the chain growthepie knows by key.
+func llamaChain(key string) string {
+	return cmp.Or(llamaKeys[key], strings.ReplaceAll(key, "_", " "))
+}
+
 // Behind is what the dashboards say behind the number of a finding: how it
 // moved, day by day, the pages to read, and Project, whose chain or
 // protocol it is, Frax of Fraxtal, which the news may name in its place.
@@ -83,9 +89,12 @@ type Behind struct {
 	// Senders is how reading the chain's own blocks ended, for the log, see
 	// senders, empty when there was no chain to read.
 	Senders string
+	// Gave is what of it a tool would say too, by AskedAs, so research does not
+	// read it twice.
+	Gave map[string]Answer
 }
 
-// Breakdown is what the dashboards say behind the number of the finding
+// breakdownOf is what the dashboards say behind the number of the finding
 // it: its course, see Course, for every chart the reader knows, and a
 // page for each place that says it, the first to be read first: for a
 // finding of a chain of growthepie or ETHBEAT, who made its transactions,
@@ -102,7 +111,7 @@ type Behind struct {
 // goes on without it as it went before. The answers are untrusted, read
 // by code made for them, and each page is text a person can check on the
 // link it gives.
-func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
+func breakdownOf(ctx context.Context, client *http.Client, it store.Item) Behind {
 	if it.Kind != "finding" {
 		return Behind{}
 	}
@@ -113,19 +122,17 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 		return Behind{}
 	}
 	host := strings.TrimPrefix(u.Hostname(), "www.")
+	m := askedOf(it)
 	row := false
 	if host == "defillama.com" && rest != "" {
 		if k, s, ok := protocolOfRow(kind, rest); ok {
 			kind, subject, rest, row = k, s, "", true
 		}
 	}
-	most := func(address string, most int64) ([]byte, error) {
-		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: most})
-		return ans.Body, err
-	}
+	most := anyMost(ctx, client)
 	fetch := once(func(address string) ([]byte, error) { return most(address, breakdownMost) })
 	if host == "defillama.com" && kind == "dexs-kinds" && rest != "" {
-		c, who, got := kindMoved(fetch, most, rest, it)
+		c, who, got := kindMoved(fetch, most, rest, m)
 		return Behind{Course: c, Who: who, Project: got.project, Pages: got.pages}
 	}
 	var course Course
@@ -135,23 +142,26 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 	// The days are asked for beside the pages, so research waits for the
 	// slowest answer and not for one more.
 	atOnce(func() {
-		if rest == "" && (!row || rowMoved(it) && onlyOnEthereum(fetch, kind, subject)) {
-			course = courseOf(fetch, host, kind, subject, it)
+		switch {
+		case row && m.row:
+			course = rowCourse(fetch, kind, subject, m)
+		case rest == "" && !row:
+			course = courseOf(fetch, host, kind, subject, m)
 		}
 		// The course says on which day the number moved, so whose blocks
 		// to read.
 		if rest == "" && (host == "growthepie.com" || host == "ethbeat.org") {
-			sent, how = senders(ctx, client, fetch, host, kind, subject, it, course)
+			sent, how = senders(ctx, client, fetch, host, kind, subject, m, course)
 		}
 	}, func() {
 		if subject != "" {
-			got = behindOf(ctx, client, fetch, most, host, kind, subject, it)
+			got = behindOf(ctx, client, fetch, most, host, kind, subject, m)
 		}
 	})
 	if too := sameDay(got.chains, got.chain, course); too != "" {
 		course.Text = strings.TrimSpace(course.Text + " " + too)
 	}
-	return Behind{Course: course, Project: got.project, Pages: append(page(sent.page, sent.page.Text != ""), got.pages...), Senders: how, Who: sent.who, Nobody: sent.nobody}
+	return Behind{Course: course, Project: got.project, Pages: append(page(sent.page, sent.page.Text != ""), got.pages...), Senders: how, Who: sent.who, Nobody: sent.nobody, Gave: got.gave(sent, how, day(m.at))}
 }
 
 // protocolOfRow is the finding of one row of a list of DefiLlama as one
@@ -169,33 +179,27 @@ func protocolOfRow(list, name string) (kind, subject string, ok bool) {
 	default:
 		return "", "", false
 	}
-	subject = strings.ReplaceAll(strings.ReplaceAll(strings.ToLower(name), " ", "-"), "'", "")
+	subject = slugOf(name)
 	return kind, subject, slug.MatchString(subject)
 }
 
-// rowMoved says the finding of a row tells how much its number moved, not
-// the place it took or its share.
-func rowMoved(it store.Item) bool {
-	if !strings.Contains(it.Title, " up ") && !strings.Contains(it.Title, " down ") {
-		return false
+// rowCourse is the course of a protocol's number in a list of Ethereum, by
+// its days on Ethereum alone, as DefiLlama has them for each chain: those of
+// Midas are of six, and of its 244 % of 28 December 2026 one day had made most.
+func rowCourse(fetch func(string) ([]byte, error), kind, subject string, m asked) Course {
+	list := "fees"
+	if kind == "protocol-volume" {
+		list = "dexs"
 	}
-	for _, m := range moves {
-		if strings.Contains(it.Title, " % in "+m.name+" in ") {
-			return true
-		}
-	}
-	return false
-}
-
-// onlyOnEthereum says a protocol runs on Ethereum alone, so that its days,
-// which are of every chain, are those of the row in a list of Ethereum.
-func onlyOnEthereum(fetch func(string) ([]byte, error), kind, subject string) bool {
-	body, err := fetch(summaryOf(kind, subject))
+	body, err := fetch(splitAddress(list, subject))
 	if err != nil {
-		return false
+		return Course{}
 	}
-	var s llamaSummary
-	return json.Unmarshal(body, &s) == nil && len(s.Chains) == 1 && s.Chains[0] == "Ethereum"
+	s, err := parseSplit(body, []string{"Ethereum"})
+	if err != nil {
+		return Course{}
+	}
+	return courseOfDays(Daily(s.days, USD), m)
 }
 
 // summaryOf is the address of what DefiLlama says of a protocol, for a
@@ -231,38 +235,53 @@ type looked struct {
 	pages          []store.Linked
 	project, chain string
 	chains         chainsRead
+	// moved and apps are those of pages two tools of a chain give.
+	moved, apps []store.Linked
 }
 
-// behindOf is the pages of Breakdown for a finding of that kind and
+// gave is what the tools of a chain would say, for those that were read: sent,
+// how and at are of its blocks, see senders.
+func (l looked) gave(sent sendersSaid, how string, at time.Time) map[string]Answer {
+	if l.chain == "" {
+		return nil
+	}
+	out := map[string]Answer{}
+	of := Thing{Chain, l.chain, chainCalled(l.chain)}
+	put := func(tool string, a Answer) {
+		if a.Outcome == Said {
+			out[AskedAs(tool, of)] = whose(a, of)
+		}
+	}
+	put(whoMovedTool, sent.answer(how, at))
+	put(movedWithTool, pagesSaid(l.moved, growthepie.Name, at))
+	put(appsTool, pagesSaid(l.apps, llama.Name, at))
+	return out
+}
+
+// behindOf is the pages of breakdownOf for a finding of that kind and
 // subject on that host.
-func behindOf(ctx context.Context, client *http.Client, fetch func(string) ([]byte, error), most func(string, int64) ([]byte, error), host, kind, subject string, it store.Item) looked {
+func behindOf(ctx context.Context, client *http.Client, fetch func(string) ([]byte, error), most func(string, int64) ([]byte, error), host, kind, subject string, m asked) looked {
 	switch {
 	case host == "growthepie.com" || (host == "ethbeat.org" && strings.HasPrefix(kind, "project-")):
 		key := strings.ToLower(subject)
 		if host == "ethbeat.org" {
 			key = cmp.Or(ethbeatChains[key], key)
 		}
-		chain := cmp.Or(llamaKeys[key], strings.ReplaceAll(key, "_", " "))
+		chain := llamaChain(key)
 		if !breakdownChain.MatchString(chain) {
 			return looked{}
 		}
 		// growthepie and DefiLlama are asked at once, so research waits
 		// for the slower.
 		out := looked{chain: key}
-		var apps []store.Linked
-		atOnce(func() { out.pages, out.chains = movers(most, kind, key, it) }, func() {
+		atOnce(func() { out.moved, out.chains = movers(most, kind, key, m) }, func() {
 			l, project, ok := chainBreakdown(fetch, chain)
-			apps, out.project = page(l, ok), project
+			out.apps, out.project = page(l, ok), project
 		})
-		out.pages = append(out.pages, apps...)
+		out.pages = slices.Concat(out.moved, out.apps)
 		return out
 	case host == "ultrasound.money" && kind == "base_fee":
-		trace := func() (func(string) ([]byte, error), func(string, []byte) ([]byte, error), func()) {
-			within, stop := context.WithTimeout(ctx, traceWait)
-			get, post := askers(within, client)
-			return get, post, stop
-		}
-		return looked{pages: page(spikeBreakdown(fetch, trace, it.At))}
+		return looked{pages: page(spikeBreakdown(fetch, tracing(ctx, client), m.at))}
 	case host == "defillama.com" && (kind == "protocol-fees" || kind == "protocol-volume"):
 		if !slug.MatchString(subject) {
 			return looked{}
@@ -297,6 +316,24 @@ func askers(ctx context.Context, client *http.Client) (func(string) ([]byte, err
 		return ans.Body, err
 	}
 	return get, post
+}
+
+// anyMost asks as askers does, with the most of the answer to read.
+func anyMost(ctx context.Context, client *http.Client) func(string, int64) ([]byte, error) {
+	return func(address string, most int64) ([]byte, error) {
+		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: most})
+		return ans.Body, err
+	}
+}
+
+// tracing is how spikeBreakdown asks what took the gas of blocks, within
+// traceWait.
+func tracing(ctx context.Context, client *http.Client) func() (func(string) ([]byte, error), func(string, []byte) ([]byte, error), func()) {
+	return func() (func(string) ([]byte, error), func(string, []byte) ([]byte, error), func()) {
+		within, stop := context.WithTimeout(ctx, traceWait)
+		get, post := askers(within, client)
+		return get, post, stop
+	}
 }
 
 // breakdownMost is the most of an answer Breakdown reads: Ethereum's
@@ -430,8 +467,17 @@ func weekBefore(now float64, before *float64, unit string) string {
 	if before == nil || *before <= 0 {
 		return ""
 	}
-	return ", " + amount(*before, unit) + " the week before, " + signed(now / *before - 1)
+	was := ", " + amount(*before, unit) + " the week before"
+	if now / *before > weeksApart {
+		return was
+	}
+	return was + ", " + signed(now / *before - 1)
 }
+
+// weeksApart is how many times the week before a week is where a percent says
+// nothing any more: Sablier's trades on Arbitrum rose from $1,940 to $183
+// million in the week to 28 December 2026, by 9,442,538 %.
+const weeksApart = 100
 
 // parentName is the name in DefiLlama's id of a protocol's parent,
 // parent#frax-finance as Frax Finance.
