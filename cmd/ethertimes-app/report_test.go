@@ -113,6 +113,9 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	if err := st.data.AddChoices(b.ID, []istore.Choice{{Kind: istore.ChoiceEvent, About: "x1", Of: []string{"x2"}, By: istore.ChosenByModel}}); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.data.KeepLearned([]byte(`{"model":"writer.gguf","layer":"write-3.gguf"}`)); err != nil {
+		t.Fatal(err)
+	}
 	// Tim takes the story in, thinks better of it and takes that back,
 	// which the brief shows nothing of.
 	taken, err := st.data.Decisions().Append(istore.Decision{Act: istore.ActTakeIn, Brief: b.ID, Story: "s1", Note: "As in " + file})
@@ -234,6 +237,9 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	}
 	if chosen := later["choices/"+b.ID+".json"]; !strings.Contains(chosen, `"about":"x1"`) {
 		t.Errorf("the report does not hold what the app chose for the brief:\n%s", chosen)
+	}
+	if learned := later[istore.LearnedName]; !strings.Contains(learned, "write-3.gguf") {
+		t.Errorf("the report does not say what the language model learned: %q", learned)
 	}
 	if err := json.Unmarshal([]byte(later["briefs/"+newer.ID+".json"]), &newest); err != nil || !newest.Window.To.Equal(newer.Window.To) {
 		t.Errorf("the report does not hold the newest brief, err %v", err)

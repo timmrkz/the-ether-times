@@ -49,7 +49,7 @@ type xSigning struct {
 	// poster is X in the account's name, made once, see xPosting.
 	once   sync.Once
 	poster *x.X
-	// background stands in for a goroutine in a test, see shareAfter.
+	// background stands in for a goroutine in a test, see wentOut.
 	background func(func())
 	// posting is the briefs whose threads are being posted now.
 	posting posting
@@ -296,11 +296,13 @@ func (s *EtherTimes) xOn() bool {
 	return err == nil
 }
 
-// shareAfter posts the threads of the brief b, which Publish just sent,
+// wentOut is what follows once the brief b went out: the app learns from it, see
+// learnSoon, and the threads of one Publish just sent are posted,
 // once its email went out or at once with no email, see publish.Share. Only a brief sent now is
 // posted by itself: one scheduled keeps its thread for Post the rest, by
 // hand, since nothing runs on a timer, as Tim chose on 18 December 2026.
-func (s *EtherTimes) shareAfter(b istore.Brief) {
+func (s *EtherTimes) wentOut(b istore.Brief) {
+	s.learnSoon()
 	if !unposted(b) || s.publisher().Shareable(b.ID) != nil {
 		return
 	}

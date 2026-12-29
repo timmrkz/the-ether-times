@@ -482,6 +482,8 @@ type EtherTimes struct {
 	searches func() (discover.Listed, error)
 	// laboratory runs the tests this build has, see laboratory.go.
 	laboratory laboratory
+	// learner has the language model learn from what was sent, see learning.go.
+	learner learner
 	// memory is what the app learns from its own work, nil in a test without
 	// one, see remembering.go.
 	memory *memory.Memory

@@ -941,7 +941,7 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 		return s.sent(id, "post", func(ctx context.Context) error {
 			b, err := s.publisher().PostOnly(id, version)
 			if err == nil {
-				s.shareAfter(b)
+				s.wentOut(b)
 			}
 			return err
 		})
@@ -957,7 +957,7 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	return s.sent(id, "publish", func(ctx context.Context) error {
 		b, err := s.publisher().Send(ctx, id, when, version)
 		if err == nil {
-			s.shareAfter(b)
+			s.wentOut(b)
 		} else {
 			b, _ = s.store.data.Brief(id)
 		}
@@ -1037,7 +1037,7 @@ func (s *EtherTimes) follow(id string) {
 		}
 		if open && b.Asked.IsZero() && b.Out() {
 			open = false
-			s.shareAfter(b)
+			s.wentOut(b)
 		}
 		if b.Step != istore.StepSending || b.Stopped {
 			return
@@ -1225,7 +1225,7 @@ func (s *EtherTimes) MarkSent(anyway bool) (Marked, error) {
 			// Marked sent by hand, it went out now, so its thread is
 			// posted as one sent now is. One found sent before a
 			// collection keeps its thread for Post the rest.
-			s.shareAfter(b)
+			s.wentOut(b)
 		}
 		return err
 	})

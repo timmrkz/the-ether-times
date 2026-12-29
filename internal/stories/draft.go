@@ -1740,6 +1740,9 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 	}
 	drafts = drafts[:min(len(drafts), want)]
 	r.Short += want - len(drafts)
+	for i := range drafts {
+		drafts[i].Learned = e.Learned
+	}
 	if mark != nil {
 		for i := range drafts {
 			if drafts[i].Unstated = mark(drafts[i]); drafts[i].Unstated != "" {

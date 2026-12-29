@@ -92,6 +92,9 @@ type hostedModel struct {
 	ready chan struct{}
 	users int
 	idle  func() bool
+	// giveBack asks for the memory back, nil for a model: this is not one but
+	// the memory lent to other work, see Machine.Borrow.
+	giveBack func()
 }
 
 // One language model at a time, never two. The embedding model, about
@@ -285,7 +288,11 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 			return "", nil, errModelBusy
 		default:
 			// Another model in use or on its way. This ask waits for it to
-			// be let go of rather than load a second one beside it.
+			// be let go of rather than load a second one beside it. Work that
+			// only borrowed the memory gives it back for the ask.
+			if h.giveBack != nil {
+				h.giveBack()
+			}
 			wait := host.changed.WaitLocked()
 			host.waiting++
 			host.news.WakeLocked()
@@ -348,6 +355,102 @@ func (e *Engine) load(ctx context.Context, m LocalModel, size int) (string, func
 		return "", nil, err
 	}
 	return up.url, h.release, nil
+}
+
+// ErrGaveBack is work that gave the memory back, since a model was asked for.
+var ErrGaveBack = errors.New("the language model was asked for")
+
+// Borrow runs work with the language model out of the memory, for work that
+// needs need bytes of it, as a training does, and no second model fits beside.
+// It waits until nobody has asked a model for quiet, and never holds up an ask:
+// the first one ends the context of work, waits until work has ended, and loads
+// its model. Work ended that way is ErrGaveBack.
+func (m *Machine) Borrow(ctx context.Context, need int64, quiet time.Duration, work func(ctx context.Context) error) error {
+	host := &m.host
+	lent, working, end, err := host.lend(ctx, quiet)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		end()
+		host.mu.Lock()
+		defer host.mu.Unlock()
+		if host.model == lent {
+			host.model = nil
+		}
+		close(lent.ready)
+		host.changedLocked()
+	}()
+	if free := m.freeMemory(); free > 0 && need > free {
+		return tooLittleMemory(need, free, nil)
+	}
+	err = work(working)
+	if why := context.Cause(working); ctx.Err() == nil && why != nil && err != nil {
+		return why
+	}
+	return err
+}
+
+// lend takes the model out of the memory once nobody has asked one for quiet, and
+// gives what stands in its place, the context an ask for a model ends, and what to
+// call once the work is over.
+func (host *modelHost) lend(ctx context.Context, quiet time.Duration) (lent *hostedModel, working context.Context, end func(), err error) {
+	host.mu.Lock()
+	defer host.mu.Unlock()
+	for {
+		if host.closed {
+			return nil, nil, nil, ErrCancelled
+		}
+		host.buryLocked()
+		h := host.model
+		if h == nil || loaded(h) && h.users == 0 {
+			// Every ask that ends, and every model that comes or goes, wakes
+			// whoever waits on changed, so a quiet that ends undisturbed was one.
+			waited, wait := make(chan struct{}), host.changed.WaitLocked()
+			// No recover: it closes a channel.
+			callOff := host.idleFor(quiet, func() { close(waited) })
+			host.news.WakeLocked()
+			host.mu.Unlock()
+			select {
+			case <-waited:
+			case <-wait:
+			case <-ctx.Done():
+			}
+			callOff()
+			host.mu.Lock()
+			if ctx.Err() != nil {
+				return nil, nil, nil, ctx.Err()
+			}
+			select {
+			case <-wait:
+				continue
+			default:
+			}
+			if host.closed || host.model != h || h != nil && h.users > 0 {
+				continue
+			}
+			if h != nil {
+				h.shutLocked()
+			}
+			working, giveBack := context.WithCancelCause(ctx)
+			// No recover: it calls the work off.
+			unwatch := context.AfterFunc(host.downLocked(), func() { giveBack(ErrCancelled) })
+			lent := &hostedModel{host: host, ready: make(chan struct{}), users: 1, giveBack: func() { giveBack(ErrGaveBack) }}
+			host.model = lent
+			host.changedLocked()
+			return lent, working, func() { unwatch(); giveBack(nil) }, nil
+		}
+		wait := host.changed.WaitLocked()
+		host.mu.Unlock()
+		select {
+		case <-wait:
+		case <-ctx.Done():
+		}
+		host.mu.Lock()
+		if ctx.Err() != nil {
+			return nil, nil, nil, ctx.Err()
+		}
+	}
 }
 
 // release lets go of the model. The last one to let go decides how long it

@@ -57,6 +57,13 @@ func (t Trainer) Do(ctx context.Context, program, model string, args ...string) 
 	return []byte(r.Stdout), nil
 }
 
+// Ready has everything Do needs in place, which is fetched from the internet the
+// first time.
+func (t Trainer) Ready(ctx context.Context) error {
+	_, err := t.ready(ctx)
+	return err
+}
+
 // ready writes the programs and makes their environment, unless the one there
 // was made of the same packages.
 func (t Trainer) ready(ctx context.Context) (string, error) {

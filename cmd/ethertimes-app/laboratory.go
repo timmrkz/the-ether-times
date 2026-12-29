@@ -185,6 +185,18 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	if err != nil {
 		return nil, err
 	}
+	// What a test calls as today is without what the app learned since, so a run
+	// goes on as it began.
+	taught := func(file string) stories.Model {
+		opts := s.store.Settings().options()
+		eng := engine.NewEngine(engineLog("stories"), s.store.machine)
+		s.store.setUp(eng, &opts)
+		opts.LLMLearned = file
+		return asksOf(eng, opts)
+	}
+	if s.askModel == nil {
+		e.Model, e.Learned = taught(""), ""
+	}
 	sleeps := keptAwake()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
@@ -193,16 +205,10 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},
 		Train: func(ctx context.Context, program string, args ...string) ([]byte, error) {
-			return s.train(ctx, folder, program, model, args...)
+			return s.labTrains(ctx, folder, program, model, args...)
 		},
 		Files: afero.NewOsFs(), Course: filepath.Join(folder, "course"), Editor: e,
-		Taught: func(file string) stories.Model {
-			opts := s.store.Settings().options()
-			eng := engine.NewEngine(engineLog("stories"), s.store.machine)
-			s.store.setUp(eng, &opts)
-			opts.LLMLearned = file
-			return asksOf(eng, opts)
-		},
+		Taught: taught,
 	}, nil
 }
 
@@ -230,10 +236,10 @@ func trainingFolder() (string, error) {
 	return filepath.Join(caches, "The Ether Times", "training"), nil
 }
 
-// train runs a program of internal/learning/training on model once every turn of
+// labTrains runs a program of internal/learning/training on model once every turn of
 // research is the test's, one of them its case's already, and the language
 // model is out of the memory, which holds no second one.
-func (s *EtherTimes) train(ctx context.Context, folder, program, model string, args ...string) ([]byte, error) {
+func (s *EtherTimes) labTrains(ctx context.Context, folder, program, model string, args ...string) ([]byte, error) {
 	for range s.researchTurn.size() - 1 {
 		give, err := s.researchTurn.takeBehind(ctx, func(int) {})
 		if err != nil {

@@ -186,6 +186,140 @@ func TestAModelWithALayerIsAnotherModel(t *testing.T) {
 	}
 }
 
+// lendInHand is work that borrows the memory of e once its quiet, which the test
+// ends, is over. It gives how the work ended.
+func lendInHand(t *testing.T, e *Engine, idle *idleWait, need int64, work func(ctx context.Context) error) <-chan error {
+	t.Helper()
+	host := &e.host
+	host.mu.Lock()
+	waits := host.news.WaitLocked()
+	host.mu.Unlock()
+	ended := make(chan error, 1)
+	go func() { ended <- e.Borrow(t.Context(), need, time.Minute, work) }()
+	<-waits
+	idle.up()
+	return ended
+}
+
+// The memory is lent with no model in it, and an ask gets it back at once: it
+// ends the work, waits for its end and only then loads the model.
+func TestAnAskGetsTheMemoryBack(t *testing.T) {
+	t.Parallel()
+	s := useStandIn(t)
+	e, idle := s.engine(), idleInHand(s.machine)
+	_, release, err := e.holdModel(t.Context(), gemma, 32768)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release(warmKeep)
+	asked := make(chan error, 1)
+	err = <-lendInHand(t, e, idle, 0, func(ctx context.Context) error {
+		if s.running.Load() != 0 {
+			t.Error("a model runs beside the work")
+		}
+		if _, _, err := e.warmModel(t.Context(), gemma, 32768); !errors.Is(err, errModelBusy) {
+			t.Errorf("a warm-up took the memory: %v", err)
+		}
+		if ctx.Err() != nil {
+			t.Error("a warm-up ended the work")
+		}
+		go func() {
+			_, release, err := e.holdModel(t.Context(), gemma, 32768)
+			if err == nil {
+				release(warmKeep)
+			}
+			asked <- err
+		}()
+		<-ctx.Done()
+		if s.running.Load() != 0 {
+			t.Error("the ask did not wait for the end of the work")
+		}
+		return ctx.Err()
+	})
+	if !errors.Is(err, ErrGaveBack) {
+		t.Errorf("the work ended with %v", err)
+	}
+	if err := <-asked; err != nil || s.running.Load() != 1 {
+		t.Errorf("the ask: %v, %d models run", err, s.running.Load())
+	}
+}
+
+// Nothing is lent while a model is in use, and an ask begins the quiet anew.
+func TestTheMemoryIsLentOnlyAfterAQuiet(t *testing.T) {
+	t.Parallel()
+	s := useStandIn(t)
+	e, idle := s.engine(), idleInHand(s.machine)
+	news := func() <-chan struct{} {
+		e.host.mu.Lock()
+		defer e.host.mu.Unlock()
+		return e.host.news.WaitLocked()
+	}
+	_, release, err := e.holdModel(t.Context(), gemma, 32768)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release(warmKeep)
+	begins := news()
+	began, ended := make(chan struct{}), make(chan error, 1)
+	go func() {
+		ended <- e.Borrow(t.Context(), 0, time.Minute, func(context.Context) error { close(began); return nil })
+	}()
+	<-begins
+	first := idle.last()
+	_, release, err = e.holdModel(t.Context(), gemma, 32768)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The minutes are over in the middle of an ask.
+	first()
+	select {
+	case <-began:
+		t.Fatal("the memory was lent in the middle of an ask")
+	default:
+	}
+	release(warmKeep)
+	for {
+		anew := news()
+		if idle.kept() == time.Minute {
+			break
+		}
+		<-anew
+	}
+	idle.up()
+	if err := <-ended; err != nil {
+		t.Errorf("the work ended with %v", err)
+	}
+}
+
+// Work ends as it ended by itself, one too big for the memory never begins, and
+// the app's end ends it.
+func TestWhatEndsBorrowedMemory(t *testing.T) {
+	t.Parallel()
+	s := useStandIn(t)
+	e, idle := s.engine(), idleInHand(s.machine)
+	wrong := errors.New("wrong")
+	if err := <-lendInHand(t, e, idle, 0, func(context.Context) error { return wrong }); !errors.Is(err, wrong) {
+		t.Errorf("work that failed: %v", err)
+	}
+	s.machine.free = func() int64 { return 10 }
+	if err := <-lendInHand(t, e, idle, 11, func(context.Context) error { t.Error("it began"); return nil }); !errors.Is(err, ErrNoRoom) {
+		t.Errorf("too little memory: %v", err)
+	}
+	closed := make(chan struct{})
+	err := <-lendInHand(t, e, idle, 10, func(ctx context.Context) error {
+		go func() { s.machine.CloseModels(); close(closed) }()
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	if !errors.Is(err, ErrCancelled) {
+		t.Errorf("the app closed: %v", err)
+	}
+	<-closed
+	if err := e.Borrow(t.Context(), 0, time.Minute, func(context.Context) error { return nil }); !errors.Is(err, ErrCancelled) {
+		t.Errorf("after the app closed: %v", err)
+	}
+}
+
 // An ask that needs more room than the model was loaded with starts it
 // again, and one model runs at a time.
 func TestABiggerAskStartsTheModelAgain(t *testing.T) {
@@ -229,6 +363,13 @@ func (w *idleWait) kept() time.Duration {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.keep
+}
+
+// last is what ends the last wait begun so far.
+func (w *idleWait) last() func() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.gone
 }
 
 // up ends the last wait as its minutes would, with host.mu not held.

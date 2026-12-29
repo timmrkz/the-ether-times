@@ -306,6 +306,10 @@ type Draft struct {
 	// itself: it is what the sentences put right are counted out of, see
 	// quality.Story.
 	Checked int `json:"checked,omitempty"`
+	// Learned is the layer the model wrote it with, see internal/learning,
+	// empty for the model as it came. Nothing shows it: what the user changes
+	// in drafts with one and without is told apart by it.
+	Learned string `json:"learned,omitempty"`
 	// From is what the card read before the polish this wording is, see
 	// stories.Polish, zero for every other: so its card shows what the
 	// polish changed, and nothing reads it as words Tim wrote. Typing

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -36,7 +37,7 @@ func (s *EtherTimes) editor() *stories.Editor {
 		}), s.embed, s.holdEmbed
 		return e
 	}
-	opts := s.store.Settings().options()
+	opts := s.store.options()
 	eng := engine.NewEngine(engineLog("stories"), s.store.machine)
 	s.store.setUp(eng, &opts)
 	// The embedding model groups by meaning when it is on this Mac, with
@@ -78,6 +79,9 @@ func (s *EtherTimes) editor() *stories.Editor {
 		return e
 	}
 	e.Model = asksOf(eng, opts)
+	if opts.LLMLearned != "" {
+		e.Learned = filepath.Base(opts.LLMLearned)
+	}
 	return e
 }
 

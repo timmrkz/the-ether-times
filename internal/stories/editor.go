@@ -196,6 +196,9 @@ type Editor struct {
 	// Model asks the local model, nil when there is none: then items are
 	// grouped by what they share and nothing is judged.
 	Model Model
+	// Learned names the layer Model writes drafts with, see Ask.Learned, empty
+	// for none.
+	Learned string
 	// Slots says how many asks Model answers at once, engine.Machine.Slots
 	// in the app, nil for one, so as many stories are judged side by side.
 	Slots func() int

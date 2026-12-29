@@ -10,15 +10,15 @@
 // may be none. So nothing it learns reaches a draft before it has shown itself on
 // stories it never saw, and a layer that stops helping goes out of use by itself.
 //
-// It takes three steps, since a training needs the memory the models of the app
-// are in, for ten minutes and more, and the user quits the app minutes after a
-// brief is out:
+// It takes three steps, since a training needs the memory the models of the app are
+// in, for ten minutes and more:
 //
 //  1. Prepare makes the lessons once a brief is out, while the models are there.
-//  2. The app starts evening.py as it is quit, see training, which writes down what
-//     it learned every few lessons and ends when the app is opened again.
-//  3. Settle takes in what it came to as the app opens, a matter of reading a file,
-//     and says which layer drafts are written with from then on.
+//  2. evening.py learns from them in the quiet moments of the app, see training. It
+//     writes down what it learned every few lessons and is ended the moment a model
+//     is asked for.
+//  3. Settle takes in what it came to each time, and says which layer drafts are
+//     written with from then on.
 //
 // Every step starts from what lies in the folder, so one that is cut short is gone
 // on with by the next, and a day without the app loses nothing.
@@ -144,13 +144,11 @@ func (f Folder) Layer() string {
 }
 
 // asked is what evening.py reads: the lessons, the stories it is measured on, the
-// layer in use and how far off the model was on those with it and without, where
-// that was measured before.
+// layer in use.
 type asked struct {
-	Learn []stories.Lesson     `json:"learn"`
-	Check []stories.Lesson     `json:"check"`
-	Used  string               `json:"used"`
-	Off   map[string][]float64 `json:"off"`
+	Learn []stories.Lesson `json:"learn"`
+	Check []stories.Lesson `json:"check"`
+	Used  string           `json:"used"`
 }
 
 // result is what evening.py writes after every few lessons. Best is the layer of
@@ -172,12 +170,12 @@ type result struct {
 }
 
 // The files between the app and evening.py: what it is asked, the stories it
-// learned from for good and what it came to. going is there from the app's end to
-// its next start, and evening.py ends once it is gone. The last two are the layers
-// it made and what it goes on from.
+// learned from for good, what it came to, and how far off the model was on each
+// story measured so far. The last two are the layers it made and what it goes on
+// from.
 const (
-	askedFile, doneFile, resultFile, going = "asked.json", "done.json", "result.json", "going"
-	taughtFiles, stateFiles                = "now-*.gguf", "state*"
+	askedFile, doneFile, resultFile, measuredFile = "asked.json", "done.json", "result.json", "measured.json"
+	taughtFiles, stateFiles                       = "now-*.gguf", "state*"
 )
 
 // Waits says whether lessons lie ready for a training of this model.
@@ -186,16 +184,10 @@ func (f Folder) Waits() bool {
 	return err == nil && had.Of != "" && !had.Done && f.has(askedFile)
 }
 
-// Begin lets a training go on until Settle.
-func (f Folder) Begin() error { return fileio.WriteUnflushed(f.Files, f.at(going), nil) }
-
-// Settle ends a training still going and takes in what it came to: which stories
-// it learned from, and which layer drafts are written with from now on. It gives
-// nil where nothing was measured since the last time.
+// Settle takes in what a training came to, which has ended: which stories it
+// learned from, and which layer drafts are written with from now on. It gives nil
+// where nothing was measured since the last time.
 func (f Folder) Settle() (*Look, error) {
-	if err := f.remove(going); err != nil {
-		return nil, err
-	}
 	var taught []string
 	var came result
 	hadTaught, err := f.read(doneFile, &taught)
@@ -218,15 +210,13 @@ func (f Folder) Settle() (*Look, error) {
 		return nil, err
 	}
 	a.Learn = slices.DeleteFunc(a.Learn, func(l stories.Lesson) bool { return slices.Contains(taught, l.Story) })
+	was := had.Layer
 	var look *Look
 	if n := len(came.Best.Off); hadCome && n > 0 && len(came.Off[AsItCame]) == n && len(came.Looks) > 0 {
 		if look, err = f.take(&had, came); err != nil {
 			return nil, err
 		}
-		a.Used, a.Off = had.Layer, map[string][]float64{AsItCame: came.Off[AsItCame]}
-		if used := map[string][]float64{InUse: came.Off[InUse], JustTaught: came.Best.Off}[look.Uses]; used != nil {
-			a.Off[InUse] = used
-		}
+		a.Used = had.Layer
 	}
 	had.Done = had.Done || look != nil && (came.Whole || look.Again)
 	if err := f.keep(had); err != nil {
@@ -237,7 +227,7 @@ func (f Folder) Settle() (*Look, error) {
 	} else if f.has(askedFile) {
 		err = f.write(askedFile, a)
 	}
-	return look, errors.Join(err, f.tidy(had.Layer, look != nil && look.Again))
+	return look, errors.Join(err, f.tidy(had.Layer, was, look != nil && look.Again))
 }
 
 // take puts the layer that comes closest into use, by came, and gives what is to be
@@ -381,7 +371,7 @@ func (p *Preparer) Prepare(ctx context.Context) (int, error) {
 	had.Of, had.Done = of, len(a.Check) < fewest || len(a.Learn) == 0
 	if had.Done {
 		a.Learn, err = nil, p.remove(askedFile)
-	} else if err = p.Files.MkdirAll(p.Dir, 0o700); err == nil {
+	} else if err = errors.Join(p.Files.MkdirAll(p.Dir, 0o700), p.remove(measuredFile)); err == nil {
 		err = p.write(askedFile, a)
 	}
 	return len(a.Learn), errors.Join(err, p.keep(had))
@@ -499,14 +489,15 @@ func (f Folder) removeAll(like string) error {
 	return errors.Join(errs...)
 }
 
-// tidy takes away what a training left and the layers no longer in use, and with
-// again what it would go on from.
-func (f Folder) tidy(uses string, again bool) error {
+// tidy takes away what a training left and the layers neither in use nor in use
+// before, which a Write that began earlier may still ask for, and with again what a
+// training would go on from.
+func (f Folder) tidy(uses, was string, again bool) error {
 	errs := []error{f.remove(doneFile), f.remove(resultFile), f.removeAll(taughtFiles)}
 	layers, err := afero.Glob(f.Files, f.at("write-*.gguf"))
 	errs = append(errs, err)
 	for _, path := range layers {
-		if name := filepath.Base(path); name != uses {
+		if name := filepath.Base(path); name != uses && name != was {
 			errs = append(errs, f.remove(name))
 		}
 	}

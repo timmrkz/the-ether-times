@@ -171,9 +171,6 @@ func TestTheModelLearnsFromTheBriefsBeforeTheLast(t *testing.T) {
 	if m.left(t) {
 		t.Error("the lessons lie ready and are left to prepare")
 	}
-	if err := m.Begin(); err != nil || !m.has(going) {
-		t.Fatalf("a training is not let go on: %v", err)
-	}
 	m.trains(t, 8, helped())
 	look := m.settles(t)
 	if look == nil || look.Uses != JustTaught || look.Lessons != 8 || look.Stories != 4 || look.Off[AsItCame] != 2 || look.Brief != "2026-12-22" {
@@ -219,17 +216,14 @@ func TestWhatIsNewComesFirst(t *testing.T) {
 	}
 }
 
-// A training the user ends by opening the app keeps what it learned, and the next
-// goes on with the stories it had not come to, measuring nothing twice.
+// A training an ask ends keeps what it learned, and the next
+// goes on with the stories it had not come to.
 func TestATrainingThatIsEndedIsGoneOnWith(t *testing.T) {
 	t.Parallel()
 	m := newMac(t, "2026-12-20", "2026-12-21", "2026-12-22")
 	m.prepares(t)
-	if err := m.Begin(); err != nil {
-		t.Fatal(err)
-	}
 	m.trains(t, 5, nil)
-	if look := m.settles(t); look != nil || m.has(going) || !m.Waits() || m.Layer() != "" {
+	if look := m.settles(t); look != nil || !m.Waits() || m.Layer() != "" {
 		t.Fatalf("ended before it was measured it came to %+v, and drafts are written with %q", look, m.Layer())
 	}
 	if a := m.waiting(t); len(a.Learn) != 3 || a.Learn[0].Story != "2026-12-20-1" {
@@ -237,8 +231,8 @@ func TestATrainingThatIsEndedIsGoneOnWith(t *testing.T) {
 	}
 	m.trains(t, 1, helped())
 	m.settles(t)
-	if a := m.waiting(t); len(a.Learn) != 2 || a.Used != "write-1.gguf" || a.Off[AsItCame][0] != 2 || a.Off[InUse][0] != 1 {
-		t.Errorf("%d lessons are left, it uses %q and knows %v", len(a.Learn), a.Used, a.Off)
+	if a := m.waiting(t); len(a.Learn) != 2 || a.Used != "write-1.gguf" {
+		t.Errorf("%d lessons are left, and it uses %q", len(a.Learn), a.Used)
 	}
 	m.trains(t, 2, map[string][]float64{AsItCame: {2, 2, 2, 2}, InUse: {1, 1, 1, 1}, JustTaught: {3, 1, 1, 1}})
 	if look := m.settles(t); look.Uses != InUse || m.Layer() != dir+"/write-1.gguf" || m.Waits() {

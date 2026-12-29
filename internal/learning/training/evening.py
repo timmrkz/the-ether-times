@@ -1,10 +1,10 @@
-"""Teaches the language model the stories the user sent, once the app was quit, and
-says how close it comes to the last brief by it.
+"""Teaches the language model the stories the user sent, in the quiet moments of the
+app, and says how close it comes to the last brief by it.
 
 It goes on from where the time before ended. asked.json says what it learns from
 and what it is measured on, a brief it never learned from, see internal/learning.
-What it learned is safe after every few lessons, since it ends the moment the app
-is opened again, which takes away the file going, or the Mac slept.
+It is ended in the middle of a lesson whenever the app needs the memory, so what it
+learned is safe after every few lessons, and each story is measured only once.
 """
 
 import json
@@ -22,27 +22,23 @@ from words import Words
 
 # After how many lessons what was learned is safe, and after how many it is
 # measured.
-SAFE, LOOK = 8, 24
-# How often it looks whether it is to end, in seconds. A look that comes much
-# later than that means the Mac slept, and whoever woke it wants the memory.
-WATCH, SLEPT = 0.5, 60
+SAFE, LOOK = 4, 24
+# How often it looks whether the app is still there, in seconds.
+WATCH = 1
 FAR = 1e6
 
 
-def watch(going):
-    last = time.time()
-    while True:
+def watch(app):
+    """Ends this program with the app, one that crashed too. Every file is written
+    whole."""
+    while os.getppid() == app:
         time.sleep(WATCH)
-        now = time.time()
-        if now - last > SLEPT or not os.path.exists(going):
-            # At once, in the middle of a lesson. Every file is written whole.
-            os._exit(0)
-        last = now
+    os._exit(0)
 
 
 def main(path, folder):
     at = lambda name: os.path.join(folder, name)  # noqa: E731
-    threading.Thread(target=watch, args=(at("going"),), daemon=True).start()
+    threading.Thread(target=watch, args=(os.getppid(),), daemon=True).start()
 
     def write(name, what):
         with open(at(name + ".new"), "w") as file:
@@ -66,22 +62,38 @@ def main(path, folder):
     room = allowed()
     model = learner(f, c)
     on = Course(model, folder, "state")
-    off, looks, best = dict(asked["off"] or {}), [], None
+    looks, best = [], None
+    # How far off the model was on each story measured so far, by its layer.
+    measured = {}
+    if os.path.exists(at("measured.json")):
+        with open(at("measured.json")) as file:
+            measured = json.load(file)
     mx.reset_peak_memory()
+
+    def off(layer):
+        """How far off the model is with the layer it has on now, which is called
+        layer, on each story."""
+        had = measured.setdefault(layer, [])
+        for x in check[len(had) :]:
+            miss = measure(model, [x], c.final_logit_softcapping)[0]
+            # Words it has no number for any more are as far off as can be.
+            had.append(miss if math.isfinite(miss) else FAR)
+            write("measured.json", measured)
+        return had
 
     def look(whole, seconds):
         """Measures what was learned so far, and writes down the layer that did
-        best, for the app to choose from once it is opened."""
+        best, for the app to choose from."""
         nonlocal best
-        # Words it has no number for any more are as far off as can be.
-        now = [x if math.isfinite(x) else FAR for x in measure(model, check, c.final_logit_softcapping)]
+        now = off(f"now-{on.steps}.gguf")
         learned = tree_flatten(model.trainable_parameters())
+        others = {}
         # These two stay the same as long as the brief does.
         for which, layer in (("none", None), ("used", asked["used"])):
-            if which in off or (which == "used" and not layer):
-                continue
-            wear(model, layer and at(layer))
-            off[which] = measure(model, check, c.final_logit_softcapping)
+            if which == "none" or layer:
+                if len(measured.get(layer or "none", [])) < len(check):
+                    wear(model, layer and at(layer))
+                others[which] = off(layer or "none")
         model.update(tree_unflatten(learned))
         looks.append({"steps": on.steps, "off": now})
         had = best
@@ -89,7 +101,7 @@ def main(path, folder):
             best = {"file": f"now-{on.steps}.gguf", "off": now}
             adapter(model, at(best["file"]))
         write("result.json", {
-            "best": best, "looks": looks, "off": off, "whole": whole, "lessons": len(done),
+            "best": best, "looks": looks, "off": others, "whole": whole, "lessons": len(done),
             "seconds": seconds, "gb": mx.get_peak_memory() / GB, "room": room,
         })
         if had and had is not best:
