@@ -106,14 +106,11 @@ long the brief took them, and how often a draft they left alone was wrong.
 ## What failed
 
 Small trials, most of them read by one agent alone, and few had their setup
-checked by another before the result was drawn, as every trial has to now,
-see [experiments.md](../.claude/skills/review/experiments.md) in the review
-skill. So each row is a hint. It closes the form that was tried and never
-the idea behind it, and a new try brings something new.
-
-Looked at again, four of these tests could not have told, so the idea is
-open: the storylines, the connected stories, which questions pay off and
-the links that are questions.
+checked by another, as every trial has to now, see
+[experiments.md](../.claude/skills/review/experiments.md) in the review
+skill. So each row is a hint, and closes no idea. The ones looked at again
+that could not have told stand under [Open ideas](#open-ideas) too. A new
+try brings something new.
 
 | Tried | What came of it |
 | --- | --- |
@@ -125,6 +122,26 @@ the links that are questions.
 | moving questions and answers closer in the number space | as good after 50 lessons as after 1,348, and with wrong ones too |
 | links that are questions, made by the language model on the user's Mac, 96 read by hand | 15 right and 7 partly |
 | searching GitHub, or handing whole pages over, for the open questions | see [the Laboratory's record](decisions/2026-12-27-a-laboratory-in-the-app.md) |
+
+## Open ideas
+
+Tried in a test that could not have told, so neither held nor failed. Best
+first, by how likely it is to work and what the brief gains by it. An idea
+leaves this list when it held or failed in a trial whose setup was checked.
+
+| Idea | What a fair test needs |
+| --- | --- |
+| links that are short questions, one story opens it and a later one answers it | short questions, written before the later story is seen, and marked by somebody else. Those tried were long, and long ones were wrong twice as often |
+| learning which questions of research are worth asking | questions taken apart, so that one teaches something about the next, and marks by hand in place of the app's own word |
+| learning which sentence answers a question | the questions asked of every hack or law first, where it won 10 and lost 1 of 62. The free ones hardly come back, and their lessons were right for 22 of 51 |
+| learning which sentences the user keeps inside one draft | the comparison with a sentence's place in the blurb, on the briefs that are there |
+| a fact checker that learns | about 100 false sentences of the app's own writer, each with what is wrong. Errors made up for the purpose looked like none of the real ones |
+| a memory of storylines that goes by its own guesses | a limit for how sure a guess must be. The one tried took the nearest story of every day |
+| walking from fact to fact | an exam of questions whose answer is made of several facts. For answers of one sentence, reading more of the closest ones was better |
+
+Weights learned from the stories the user connects are no trial of their
+own. They are one more lesson for whatever learns which stories belong
+together.
 
 ## The Laboratory
 
@@ -144,7 +161,8 @@ cloud session too, far slower, and is enough for a few asks.
 **How it goes:**
 
 1. The session drops what a replay of old reports can already show does
-   not work. A replay that looks good proves nothing yet.
+   not work, if the check of its setup says it could have shown it. A
+   replay that looks good proves nothing yet.
 2. It opens a pull request with the mechanism as it would run in the app,
    and its test in `lab.Tests`, `internal/lab/tests.go`. The page is in
    the app only in a build that has one. Each pull request brings its own

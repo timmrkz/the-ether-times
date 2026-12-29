@@ -148,13 +148,11 @@ good argument choose what to try. They do not prove it.
 - **Write the line down before the first run:** what counts as better, on
   how many cases, how likely chance alone would reach it, and what is
   taken out if it does not.
-- **Have the setup checked before drawing the result,** by an agent that
-  did none of it and is not told how it came out, the way a pull request
-  is reviewed, see [experiments.md](../review/experiments.md) in the
-  review skill. A result with no check is a hint, good or bad.
-- **Drop only what a fair test failed.** Too few cases or bad lessons say
-  nothing about the idea: it is not shown, and stays on the list with what
-  a fair test needs.
+- **Somebody else checks the setup,** before the result is drawn, the way
+  a pull request is reviewed. Read
+  [experiments.md](../review/experiments.md) in the review skill before
+  building a trial: it says what a trial must be able to show before it
+  may drop an idea.
 - **Say who made the marks.** The agent that had the idea marks in its
   favour without knowing. Somebody marks blind, without seeing which way
   made what.
@@ -192,6 +190,5 @@ good argument choose what to try. They do not prove it.
 5. The gauge is where somebody will read it, and it is said when.
 6. The user has less to do than before, or it is said until when they do
    not.
-7. The setup of each trial it stands on was checked by an agent that did
-   none of it, and each idea it dropped failed a test that could have
-   shown it to work.
+7. The setup of each trial it stands on was checked by somebody else, or
+   the trial is called a hint.
