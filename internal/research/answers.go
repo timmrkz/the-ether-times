@@ -125,16 +125,16 @@ func (r Run) confirm(ctx context.Context, st *state, c *Counts) {
 // no draft is told that somebody knew.
 func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Question, of []found) bool {
 	r.doing(StepPlanning, "")
-	choice := store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(st.id, q.ID), Way: answersWay, By: store.ChosenByModel}
+	choice := store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(st.id, q), Way: answersWay, By: store.ChosenByModel}
 	var said []string
 	var held []store.Sentence
 	for _, f := range of {
 		said = append(said, st.titled(f.page)+f.words)
-		held = append(held, store.Sentence{Words: f.words, Page: f.page, Title: oneLine(st.titles[f.page], 160), Day: st.published(f.page)})
+		held = append(held, store.Sentence{Words: f.words, Page: f.page, Title: oneLine(st.titles[f.page], 160), Day: st.published(f.page), Kind: KindOf(f.page), Unnamed: st.unnamed[f.page]})
 		choice.Of, choice.Hints = append(choice.Of, held[len(held)-1].ID()), append(choice.Hints, f.hints)
 	}
 	at, looking := trace.Start(ctx, "hold a question against sentences", trace.Int("sentences", len(of)))
-	pick, sure, err := stories.AnswerOf(at, r.Model, st.headline, q.Text, said)
+	pick, sure, err := stories.AnswerOf(at, r.Model, st.news(), q.Text, said)
 	looking.End(err)
 	if err != nil {
 		c.AgainFailed = c.AgainFailed || !errors.Is(err, context.Canceled)
@@ -162,7 +162,7 @@ func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Questio
 	if pick < 0 {
 		return false
 	}
-	if unsaid.MatchString(of[pick].words) {
+	if unsaidOf(q.Text, of[pick].words) {
 		now.Unsaid = true
 		c.Unsaid++
 		return true
@@ -186,8 +186,38 @@ func (st *state) published(link string) time.Time {
 }
 
 // unsaid is how a page says that nobody knows a thing yet, or that whoever does
-// did not tell.
-var unsaid = regexp.MustCompile(`(?i)\b(?:(?:has|have|had|did|does|do|was|were|is|are)(?: not|n[’']t) (?:yet |been |yet been |publicly )*(?:disclosed?|revealed?|announced?|said|say|named?|specified|specify|shared?|known|clear|confirmed?|released?|published)|undisclosed|unknown|unclear|declined to|no (?:date|timeline|timetable|details|figure|amount|reason)s? (?:has|have|had|was|were|is|are))\b`)
+// did not tell. An unknown attacker is somebody nobody knows, and no word on how much
+// they took.
+var unsaid = regexp.MustCompile(`(?i)\b(?:(?:has|have|had|did|does|do|was|were|is|are)(?: not|n[’']t) (?:yet |been |yet been |publicly )*(?:disclosed?|revealed?|announced?|said|say|named?|specified|specify|shared?|known|clear|confirmed?|released?|published)|(?:is|are|was|were|remains?|remained|stays?|stayed) (?:still |yet |currently |as yet )*(?:undisclosed|unknown|unclear)|undisclosed (?:sum|amount|price|fee|figure|terms|number)|declined to|no (?:date|timeline|timetable|details|figure|amount|reason)s? (?:has|have|had|was|were|is|are))\b`)
+
+// unsaidOf says words tell that nobody knows what question asks. A sentence may say
+// that of one thing and give another: "It is not known who paid, but Acme refunded
+// $4 million". Then the part of it that shares the most words with the question
+// decides.
+func unsaidOf(question, words string) bool {
+	if !unsaid.MatchString(words) {
+		return false
+	}
+	asked := stories.Terms(question)
+	most, says := -1, false
+	for _, part := range partsOf.Split(words, -1) {
+		in := stories.Terms(part)
+		shares := 0
+		for _, t := range asked {
+			if slices.Contains(in, t) {
+				shares++
+			}
+		}
+		// Of two that share as many, the one that tells something counts.
+		if is := unsaid.MatchString(part); shares > most || shares == most && !is {
+			most, says = shares, is
+		}
+	}
+	return says
+}
+
+// partsOf parts a sentence where another thing begins.
+var partsOf = regexp.MustCompile(`(?i)[,;:] (?:but |while |though |and |although |yet )?| (?:but|while|though|although) `)
 
 // archived is the sentences about the story of the pages of the archive that may
 // answer q.
@@ -217,7 +247,7 @@ func (st *state) archived(a *Archive, q store.Question) []again {
 // or less.
 func (r Run) closest(ctx context.Context, st *state, q store.Question, all []again) []found {
 	if r.Graded != nil {
-		if graded := r.Graded(store.AskedOf(st.id, q.ID)); len(graded) > 0 {
+		if graded := r.Graded(store.AskedOf(st.id, q)); len(graded) > 0 {
 			pressed := func(p again) int { return graded[store.Sentence{Words: p.words, Page: p.page}.ID()] }
 			all = slices.DeleteFunc(slices.Clone(all), func(p again) bool { return pressed(p) == store.GradeWrong })
 			for i := range all {
@@ -227,7 +257,7 @@ func (r Run) closest(ctx context.Context, st *state, q store.Question, all []aga
 	}
 	best := byWords(all, q.Text, answersRead)
 	texts := make([]string, 0, len(best)+1)
-	texts = append(texts, stories.PagesThatAnswer(oneLine(st.headline, 120)+". "+oneLine(q.Text, 300)))
+	texts = append(texts, stories.PagesThatAnswer(oneLine(st.news(), 120)+". "+oneLine(q.Text, 300)))
 	for _, f := range best {
 		texts = append(texts, f.words)
 	}

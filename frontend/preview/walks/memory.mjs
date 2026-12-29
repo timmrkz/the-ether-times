@@ -3,8 +3,8 @@
 // asks two questions and goes on from an earlier one: a card starts in the
 // middle, H twice and Return says Wrong and brings the next, Undo brings it
 // back, a tab never leads to another kind of question, and a press on a
-// storyline shows on the story. What a press does to the memory is tested in
-// internal/memory. See The walks in docs/TESTING.md.
+// storyline shows on the story. What a press makes of the story is tested in
+// internal/review, and what it teaches in internal/memory. See The walks in docs/TESTING.md.
 //
 //   node preview/walks/memory.mjs http://127.0.0.1:PORT
 //
@@ -53,7 +53,7 @@ try {
   await goTo("Memory");
   await card("Who paid the users back?");
   await card("The bridge was built by Acme.");
-  await button("Answers 2").waitFor();
+  await button("Answers 3").waitFor();
   await here.getByText("Asked of: The bridge pays its users").waitFor();
   expect((await chosen()) === "Leave it", `a card starts on ${await chosen()}`);
   const stood = await at();
@@ -65,7 +65,7 @@ try {
   expect((await chosen()) === "Wrong", `three to the left chose ${await chosen()}`);
   await page.keyboard.press("Enter");
   await card("When does it open again?");
-  await button("Answers 1").waitFor();
+  await button("Answers 2").waitFor();
   await here.getByText("Last card: Wrong").waitFor();
   expect((await chosen()) === "Leave it", `the next card starts on ${await chosen()}`);
   expect(JSON.stringify(await at()) === JSON.stringify(stood), "the five buttons moved from one card to the next");
@@ -80,6 +80,11 @@ try {
   expect((await chosen()) === "Closer", `the arrow right chose ${await chosen()}`);
   await button("Right").click();
   await here.getByText("Last card: Right").waitFor();
+
+  say("A card of an earlier brief takes a press as well, and its brief stays as it was sent");
+  await card("Who drained the bridge?");
+  await button("Wrong").click();
+  await here.getByText("Last card: Wrong").waitFor();
 
   say("The question whose answer was wrong comes back with the next sentence, still in the same tab");
   await goTo("Sources");

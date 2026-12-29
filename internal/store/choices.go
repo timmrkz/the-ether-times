@@ -67,8 +67,13 @@ const (
 	ChoiceAnswers = "answers"
 )
 
-// AskedOf names the question id of story in a Choice.
-func AskedOf(story string, id int) string { return story + "?" + strconv.Itoa(id) }
+// AskedOf names the question q of story in a Choice, by its words too: research
+// taken back and run again counts its questions from 1 again.
+func AskedOf(story string, q Question) string {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(q.Text))
+	return story + "?" + strconv.Itoa(q.ID) + "." + strconv.FormatUint(uint64(h.Sum32()), 16)
+}
 
 // Sentence is what somebody wrote on a page, Title and Day the page's, empty
 // where it does not say.
@@ -77,7 +82,17 @@ type Sentence struct {
 	Page  string    `json:"page"`
 	Title string    `json:"title,omitempty"`
 	Day   time.Time `json:"day,omitzero"`
+	// Kind is the page's, and Unnamed whom it never names, for the fact it becomes,
+	// see Fact.
+	Kind    string   `json:"kind,omitempty"`
+	Unnamed []string `json:"unnamed,omitzero"`
 }
+
+// In says f holds the sentence whole.
+func (s Sentence) In(f Fact) bool { return f.Page == s.Page && strings.Contains(f.Quote, s.Words) }
+
+// Sentence is f as a Choice names it.
+func (f Fact) Sentence() Sentence { return Sentence{Words: f.Quote, Page: f.Page} }
 
 // ID names the sentence in a Choice, which holds no word of anybody's.
 func (s Sentence) ID() string {

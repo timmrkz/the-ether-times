@@ -15,7 +15,7 @@ import (
 // and what else was known of the pair, like how close the two lie. They start at
 // its own word and are held to that, so with nobody guiding nothing changes, and
 // what they learned is used only once it was right more often on briefs it never
-// saw. A pick they then doubt is kept, see store.Choice.Doubted, and nothing goes
+// saw, by more than chance gives. A pick they then doubt is kept, see store.Choice.Doubted, and nothing goes
 // by it: research looks on for an answer, and the user is shown it first.
 //
 // Which posts tell one event has weights of its own, see Events, since there the
@@ -41,6 +41,10 @@ const (
 	// trustLeast is the fewest cases of other briefs what was learned is tried
 	// with.
 	trustLeast = 30
+	// overChance is how far over the model's own word the weights have to be, in how
+	// far chance alone takes them: of the picks they doubt, as many would be right as
+	// wrong. Two is by chance in about two of a hundred.
+	overChance = 2
 )
 
 // Trust is what the user taught of when to go by the model's pick of one kind.
@@ -124,6 +128,7 @@ func (m *Memory) Trust(kind string) (Trust, error) {
 		}
 		return out
 	}
+	doubted := 0
 	for b, held := range briefs {
 		if t.Cases-len(held) < trustLeast {
 			continue
@@ -134,15 +139,19 @@ func (m *Memory) Trust(kind string) (Trust, error) {
 				continue
 			}
 			t.Tried++
-			if (w.Chance(l.Hints) >= 0.5) == l.Right {
+			goes := w.Chance(l.Hints) >= 0.5
+			if goes == l.Right {
 				t.Right++
+			}
+			if !goes {
+				doubted++
 			}
 			if l.Right {
 				t.Start++
 			}
 		}
 	}
-	if t.Right > t.Start {
+	if lead := t.Right - t.Start; lead > 0 && float64(lead) >= overChance*math.Sqrt(float64(doubted)) {
 		t.Weights, t.Learned = start.Learn(learnt(-1)), true
 	}
 	return t, nil

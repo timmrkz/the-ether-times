@@ -66,18 +66,27 @@ left with one key.
   it. The app's choices stay as they were made, and `memory.Choices` puts the
   presses over them for whoever reads them.
 - **It counts at once** for a story whose brief has not gone out: the answer Write is
-  handed, the storyline, the sentence from before. Right and Wrong stand over
-  whatever the model says later. Closer and Farther move how sure the app is by a
-  quarter.
+  handed and the sentence from before. A storyline counts on every day. Right and
+  Wrong stand over whatever the model says later. Closer and Farther move how sure
+  the app is by a quarter, and Leave it changes nothing.
+- **Only `internal/review/` writes the story,** as for an act on Today. It keeps how
+  the app had the question beside it, `store.Guided`, so a press taken back brings
+  exactly that back, and does the same again when a run of research ends, so a press
+  made while it ran stands. Right and Wrong on a storyline are Connect and Take this
+  story out, and Z on Today takes the press back with the act, `Press.Acted`.
+- **A question the plan alone closed is a card only until its brief goes out.** Nobody
+  goes by it after that, and nothing was known of it that a press could teach.
+  Cards that teach come before those that do not.
 - **It teaches,** `memory.Trust`: a few weights learn when the model's pick is to be
   gone by, from how sure it was and what else was known. They start at the model's
   own word, are used only once they were right more often on briefs they never saw,
-  and a pick they doubt is kept, marked and shown to the user first.
+  by two times the root of the picks they doubted, and a pick they doubt is kept, marked and shown to the user first.
 
 ```
 the page, frontend/src/screens/Memory.svelte
   cmd/ethertimes-app, guiding.go
-    internal/memory, guide.go and trust.go
+    internal/review, guided.go: what a press makes of its story
+    internal/memory, guide.go and trust.go: the cards, the presses, the weights
       internal/weigh       internal/store, presses.go and choices.go
 ```
 
@@ -93,6 +102,9 @@ a sentence comes, and whether a pick is doubted, `Run.Graded` and `Run.Doubts`.
   such presses was tried on 76 questions marked by a session. On stories it had not
   seen it found the right sentence for 25 to 29, and 28 without. So no press moves
   the space.
+- **Chance:** with hints that mean nothing, the weights got by in 24 of 40 made-up
+  rounds when being right once more was enough, and in 2 of 40 as it is now,
+  `TestChanceTeachesNothing`.
 - **It is wrong** if the log's line "what the user taught was tried on picks it had
   not seen" never has `right` over `start` after some 200 presses of a kind.
 - Cards of links made before this change hold no numbers of what was known, so a

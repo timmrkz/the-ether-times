@@ -1,7 +1,6 @@
 package memory
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -9,6 +8,9 @@ import (
 )
 
 const said = "https://news.example/said"
+
+// whoPaid names the question of the story s of asking.
+var whoPaid = store.AskedOf("s", store.Question{ID: 4, Text: "Who paid the users back?"})
 
 // asking is a brief whose story s asks who paid, held against two sentences, the
 // app having picked the first.
@@ -22,8 +24,8 @@ func asking(t *testing.T) (w *world, brief string, first, second store.Sentence)
 		s.Research.Facts = []store.Fact{{ID: 1, Quote: first.Words, Page: said}}
 		s.Research.Questions = []store.Question{{ID: 4, Text: "Who paid the users back?", Own: true, State: store.QuestionAnswered, Answer: []int{1}, Best: 1, Sure: 0.6, Held: []store.Sentence{first, second}}}
 	})
-	if err := w.Store.AddChoices(brief, []store.Choice{{Kind: store.ChoiceAnswers, About: store.AskedOf("s", 4), Of: []string{first.ID(), second.ID()}, Best: 1, Sure: 0.6, By: store.ChosenByModel},
-		{Kind: store.ChoiceAsks, About: store.AskedOf("s", 4), Of: []string{"trades | bridge"}, Best: 1, Sure: 1, By: store.ChosenByModel}}); err != nil {
+	if err := w.Store.AddChoices(brief, []store.Choice{{Kind: store.ChoiceAnswers, About: whoPaid, Of: []string{first.ID(), second.ID()}, Best: 1, Sure: 0.6, By: store.ChosenByModel},
+		{Kind: store.ChoiceAsks, About: whoPaid, Of: []string{"trades | bridge"}, Best: 1, Sure: 1, By: store.ChosenByModel}}); err != nil {
 		t.Fatal(err)
 	}
 	return w, brief, first, second
@@ -34,15 +36,6 @@ func (w *world) update(brief string, fn func(s *store.Story)) {
 	if err := w.Store.UpdateBrief(brief, func(b *store.Brief) error { fn(&b.Stories[0]); return nil }); err != nil {
 		w.t.Fatal(err)
 	}
-}
-
-func (w *world) question(brief string) store.Question {
-	w.t.Helper()
-	b, err := w.Store.Brief(brief)
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	return b.Stories[0].Research.Questions[0]
 }
 
 func (w *world) next(kind string) *Card {
@@ -64,69 +57,50 @@ func (w *world) press(c *Card, grade int) {
 	w.t.Helper()
 	p := c.On()
 	p.Grade = grade
-	if err := w.Press(c.Brief, p); err != nil {
+	if err := w.Press(p); err != nil {
 		w.t.Fatal(err)
 	}
 }
 
 func TestACardAsksOfTheAppsPickAndThenOfTheNext(t *testing.T) {
-	w, brief, first, second := asking(t)
+	w, _, first, second := asking(t)
 	c := w.next(store.ChoiceAnswers)
 	if c == nil || c.One.Words != "Who paid the users back?" || c.Story != "A bridge was drained" || c.Other != (Side{Words: first.Words, More: "The bridge", From: "news.example", Page: said, Day: noon}) {
 		t.Fatalf("the first card is %+v", c)
 	}
 	picked := c
 	w.press(c, store.GradeWrong)
-	if q := w.question(brief); q.Best != 0 || q.State != store.QuestionOpen {
-		t.Errorf("with its answer wrong the question is %+v, want it open", q)
-	}
 	if c = w.next(store.ChoiceAnswers); c == nil || c.Other.Words != second.Words {
 		t.Fatalf("after a wrong one the card is %+v, want the other sentence", c)
 	}
 	w.press(c, store.GradeRight)
-	if q := w.question(brief); q.Best != 2 || q.Sure != 1 || q.State != store.QuestionAnswered || !slices.Contains(q.Answer, 2) {
-		t.Errorf("with its answer right the question is %+v, want the new fact 2", q)
-	}
 	if c = w.next(store.ChoiceAnswers); c != nil {
 		t.Errorf("a question settled is asked again: %+v", c)
 	}
-	// Taken back, the app's pick stands again.
+	// Taken back, the card is there again.
 	for _, of := range []store.Sentence{second, first} {
 		p := picked.On()
 		p.Of = of.ID()
-		if err := w.Unpress(brief, p); err != nil {
+		was, err := w.Standing(p)
+		if err != nil || was.Seq == 0 {
+			t.Fatal(was, err)
+		}
+		if err := w.Unpress(was); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if q := w.question(brief); q.Best != 1 || q.Sure != 0.6 || q.State != store.QuestionAnswered {
-		t.Errorf("with both taken back the question is %+v, want the app's pick", q)
+	if c = w.next(store.ChoiceAnswers); c == nil || c.On() != picked.On() {
+		t.Errorf("with both taken back the card is %+v, want the first", c)
 	}
 }
 
-func TestAPressBesideTheMiddleMovesAndSettlesNothing(t *testing.T) {
-	for grade, sure := range map[int]float64{store.GradeFarther: 0.35, store.GradeLeft: 0.6, store.GradeCloser: 0.85} {
-		w, brief, first, _ := asking(t)
-		c := w.next(store.ChoiceAnswers)
-		w.press(c, grade)
-		if q := w.question(brief); q.Best != 1 || q.State != store.QuestionAnswered || q.Sure < sure-1e-9 || q.Sure > sure+1e-9 {
-			t.Errorf("pressed %d the question is %+v, want it as sure as %v", grade, q, sure)
-		}
-		if of, err := w.Grades(store.AskedOf("s", 4)); err != nil || of[first.ID()] != grade || len(of) != 1 {
-			t.Errorf("pressed %d research is told %v, %v", grade, of, err)
-		}
-	}
-}
-
-func TestABriefThatWentOutStaysAsItWasSent(t *testing.T) {
+// What is learned from is what the user said, on a brief that went out too.
+func TestThePressesStandOverTheAppsChoices(t *testing.T) {
 	w, brief, _, _ := asking(t)
-	w.update(brief, func(*store.Story) {})
 	if err := w.Store.UpdateBrief(brief, func(b *store.Brief) error { b.Step = store.StepSent; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	w.press(w.next(store.ChoiceAnswers), store.GradeWrong)
-	if q := w.question(brief); q.Best != 1 || q.State != store.QuestionAnswered {
-		t.Errorf("the question of a sent brief is %+v, want it untouched", q)
-	}
 	chosen, err := w.Choices(brief)
 	if err != nil || len(chosen) != 2 || chosen[0].Best != 0 || chosen[0].By != store.ChosenByUser || chosen[1].Best != 0 {
 		t.Errorf("what is learned from is %+v, %v, want the user's no of the sentence and so of the tool", chosen, err)
@@ -134,6 +108,7 @@ func TestABriefThatWentOutStaysAsItWasSent(t *testing.T) {
 }
 
 // Every run before questions were held against sentences closed them by its plan.
+// Once the brief went out nothing goes by that any more, and it is no card.
 func TestAQuestionThePlanClosedIsACardToo(t *testing.T) {
 	w := newWorld(t)
 	brief := w.day(told{id: "s", words: "A bridge was drained"})
@@ -149,9 +124,11 @@ func TestAQuestionThePlanClosedIsACardToo(t *testing.T) {
 	if c == nil || c.One.Words != "Who paid?" || c.Other.Words != "Acme paid the users back." {
 		t.Fatalf("the card is %+v", c)
 	}
-	w.press(c, store.GradeRight)
-	if q := w.question(brief); q.Best != 1 || q.Sure != 1 {
-		t.Errorf("the question is %+v, want it answered by fact 1", q)
+	if err := w.Store.UpdateBrief(brief, func(b *store.Brief) error { b.Step = store.StepSent; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if c = w.next(store.ChoiceAnswers); c != nil {
+		t.Errorf("a brief that went out asks %+v", c)
 	}
 }
 
@@ -184,15 +161,15 @@ func TestEachKindHasCardsOfItsOwnWords(t *testing.T) {
 			t.Errorf("the card of %q is %+v, want %+v", kind, c, want)
 		}
 	}
-	// What the reader is told first goes with a press, and comes back.
+	// What the reader is told first goes with a press.
 	c := w.next(store.ChoiceKnown)
 	w.press(c, store.GradeRight)
 	known := func() *store.Known {
-		b, err := w.Store.Brief(brief)
+		k, err := w.Needed(brief, "b")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return b.Stories[0].Research.Known
+		return k
 	}
 	if k := known(); k == nil || k.Quote != "The upgrade doubles the blobs." {
 		t.Errorf("the reader is told %+v first, want the sentence", k)
@@ -204,54 +181,19 @@ func TestEachKindHasCardsOfItsOwnWords(t *testing.T) {
 }
 
 func TestAPressOfNoCardIsRefused(t *testing.T) {
-	w, brief, first, _ := asking(t)
+	w, _, first, _ := asking(t)
 	for _, p := range []store.Press{
-		{Kind: "taste", About: "s?4", Of: first.ID()},
-		{Kind: store.ChoiceAnswers, About: "s?4", Of: first.ID(), Grade: 3},
+		{Kind: "taste", About: whoPaid, Of: first.ID()},
+		{Kind: store.ChoiceAnswers, About: whoPaid, Of: first.ID(), Grade: 3},
 		{Kind: store.ChoiceAnswers, Of: first.ID()},
 	} {
-		if err := w.Press(brief, p); err == nil {
+		if err := w.Press(p); err == nil {
 			t.Errorf("the press %+v was taken", p)
 		}
 	}
 	if pressed, err := w.Store.Decisions().Presses(); err != nil || len(pressed) != 0 {
 		t.Errorf("the log has %v, %v, want nothing", pressed, err)
 	}
-}
-
-// Right connects two stories as Connect on Today does, Wrong takes the one out,
-// and what was said by hand before comes back with the press.
-func TestAPressOnAStorylineSaysWhatConnectSays(t *testing.T) {
-	for _, by := range []store.Said{store.SaidNothing, store.SaidOne} {
-		w := newWorld(t)
-		w.day(told{id: "a", words: "The upgrade has a date"})
-		brief := w.day(told{id: "b", words: "The upgrade is live"})
-		if err := w.Store.AddChoices(brief, []store.Choice{{Kind: store.ChoiceGoesOn, About: "b", Of: []string{"a"}, Best: 1, Sure: 0.95, By: store.ChosenByModel}}); err != nil {
-			t.Fatal(err)
-		}
-		w.today("a", "b", by)
-		c := w.next(store.ChoiceGoesOn)
-		for _, step := range []struct {
-			grade int
-			want  store.Said
-		}{{store.GradeRight, store.SaidOne}, {store.GradeWrong, store.SaidApart}, {store.GradeCloser, by}, {store.GradeWrong, store.SaidApart}} {
-			w.press(c, step.grade)
-			if got := w.saidOf("a", "b"); got != step.want {
-				t.Errorf("said %q before, pressed %d they are %q, want %q", by, step.grade, got, step.want)
-			}
-		}
-		if err := w.Unpress(brief, c.On()); err != nil {
-			t.Fatal(err)
-		}
-		if got := w.saidOf("a", "b"); got != by {
-			t.Errorf("taken back they are %q, want %q", got, by)
-		}
-	}
-}
-
-func (w *world) saidOf(a, b string) (said store.Said) {
-	w.Store.Read(func(d *store.Data) { said = d.Said(a, b) })
-	return said
 }
 
 // A post is held against several others, each a card of its own, and a pair the

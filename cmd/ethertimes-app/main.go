@@ -211,7 +211,7 @@ func main() {
 	svc.collecting.fielder = finder
 	// The stories after each collection, and Tim's acts on them, see
 	// today.go.
-	svc.review = &review.Review{Store: st.data, OnX: svc.xOn}
+	svc.review = &review.Review{Store: st.data, OnX: svc.xOn, Said: svc.graded}
 	svc.collecting.editor = svc.editor
 	svc.holdBehind = svc.store.machine.HoldBehind
 	svc.collecting.ahead = svc.holdBehind
@@ -492,6 +492,8 @@ type EtherTimes struct {
 	// memory is what the app learns from its own work, nil in a test without
 	// one, see remembering.go.
 	memory *memory.Memory
+	// guiding is held while a press on Memory is kept and its story goes by it.
+	guiding sync.Mutex
 	// seeker searches the web for a question research left open and
 	// counts what that brought, the discover.Finder, nil to search for
 	// none, see seek.

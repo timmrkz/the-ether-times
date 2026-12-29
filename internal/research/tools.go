@@ -542,7 +542,7 @@ func (st *state) chosen(story string) []store.Choice {
 		c := q.choice
 		c.About = story
 		if i := slices.IndexFunc(st.res.Questions, func(o store.Question) bool { return o.Text == text }); i >= 0 {
-			c.About = store.AskedOf(story, st.res.Questions[i].ID)
+			c.About = store.AskedOf(story, st.res.Questions[i])
 		}
 		out = append(out, c)
 	}
