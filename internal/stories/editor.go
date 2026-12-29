@@ -133,6 +133,9 @@ type Result struct {
 	Near      []int    `json:"near,omitempty"`
 	Pairs     []string `json:"pairs,omitempty"`
 	NoMeaning string   `json:"no_meaning,omitempty"`
+	// NoSame is why posts in doubt could not all be settled, see Editor.Same:
+	// the rules of ties went by the rest.
+	NoSame string `json:"no_same,omitempty"`
 	// PointsKept is how many texts grouping had a point for from before,
 	// kept in the brief's folder, rather than asked the embedding model,
 	// and PointsUnkept why the points kept could not be read, or the
@@ -212,6 +215,9 @@ type Editor struct {
 	// read as another's.
 	Embed    Embed
 	Embedder string
+	// Same settles which posts in doubt tell one event, nil where nobody does:
+	// then the rules of ties do, see doubt.go.
+	Same Same
 	// Hold starts the embedding model for the texts of a whole Collect or a
 	// whole research, see Asking, nil to ask each through Embed.
 	Hold Hold
@@ -479,13 +485,20 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 		}
 	}
 	aside := setAside(&seen, m)
-	g := plannedApart(&seen, named, m.event, aside)
+	said, err := e.settle(ctx, &seen, m.event, aside)
+	if ctx.Err() != nil {
+		return groupWork{}, ctx.Err()
+	}
+	if err != nil {
+		r.NoSame = err.Error()
+	}
+	g := plannedApart(&seen, named, m.event, aside, said)
 	g.Joinings = besideOf(&seen, g.Joinings, m.event)
 	back := retold(&seen, before, m.event)
 	err = e.update(ctx, id, func(b *store.Brief) error {
 		if shape(b) != shape(&seen) {
 			aside = setAside(b, m)
-			g = plannedApart(b, named, m.event, aside)
+			g = plannedApart(b, named, m.event, aside, said)
 			g.Joinings = besideOf(b, g.Joinings, m.event)
 			back = retold(b, before, m.event)
 		}
@@ -506,6 +519,31 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 	return groupWork{points: m.event, before: before, back: back}, err
 }
 
+// settle has the pairs of posts in doubt settled that no story of b holds
+// together: a new post beside any other, and two of two stories, which grouping
+// may join.
+func (e *Editor) settle(ctx context.Context, b *store.Brief, points map[string][]float32, aside map[string]bool) (map[[2]string]bool, error) {
+	if e.Same == nil {
+		return nil, nil
+	}
+	story, out := map[string]string{}, map[string]bool{}
+	for id := range aside {
+		out[id] = true
+	}
+	for _, s := range b.Stories {
+		for _, id := range s.Items {
+			story[id] = s.ID
+			out[id] = out[id] || s.Aside
+		}
+	}
+	items := b.Items
+	pairs := doubted(items, meantFor(b, points), func(i, j int) bool {
+		a, c := items[i].ID, items[j].ID
+		return !out[a] && !out[c] && (story[a] == "" || story[a] != story[c])
+	})
+	return e.Same(ctx, b.ID, pairs)
+}
+
 // groupWork is what grouping worked out that the judge needs once it finds
 // a story's lead: the points of the items, and the news of the briefs
 // before. All empty when there was nothing to group.
@@ -516,8 +554,9 @@ type groupWork struct {
 }
 
 // plannedApart is Plan over b without the items set aside, now or before:
-// they tie to nothing and nothing ties to them.
-func plannedApart(b *store.Brief, named map[string]bool, points map[string][]float32, aside map[string]bool) Grouping {
+// they tie to nothing and nothing ties to them. said is the pairs of posts in
+// doubt that are settled, see settle.
+func plannedApart(b *store.Brief, named map[string]bool, points map[string][]float32, aside map[string]bool, said map[[2]string]bool) Grouping {
 	out := map[string]bool{}
 	for id := range aside {
 		out[id] = true
@@ -530,11 +569,11 @@ func plannedApart(b *store.Brief, named map[string]bool, points map[string][]flo
 		}
 	}
 	if len(out) == 0 {
-		return Plan(b, named, meantFor(b, points))
+		return Plan(b, named, withSettled(b.Items, meantFor(b, points), said))
 	}
 	v := *b
 	v.Items = slices.DeleteFunc(slices.Clone(b.Items), func(it store.Item) bool { return out[it.ID] })
-	return Plan(&v, named, meantFor(&v, points))
+	return Plan(&v, named, withSettled(v.Items, meantFor(&v, points), said))
 }
 
 // putAside makes each item of aside still in no story a story of its

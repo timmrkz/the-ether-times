@@ -386,7 +386,7 @@ func ties(items []store.Item, tells []happening, meant func(i, j int) float32) (
 	}
 	for i := range n {
 		for j := i + 1; j < n; j++ {
-			if tells[i].apartFrom(tells[j]) {
+			if tells[i].apartFrom(tells[j]) || meant != nil && meant(i, j) == apartNews {
 				continue
 			}
 			if cosine(vecs[i], vecs[j]) >= wordTie || meant != nil && (meant(i, j) >= sameNews || meant(i, j) >= meaningTie && oneIncident(told, i, j)) {

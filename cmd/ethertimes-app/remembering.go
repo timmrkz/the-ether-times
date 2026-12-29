@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"time"
 
 	"github.com/rs/zerolog"
 
@@ -219,4 +220,23 @@ func (s *EtherTimes) AnswerMemory(key string, said int) (Memory, error) {
 	}
 	s.storiesChanged()
 	return s.remembering.refresh(), nil
+}
+
+// sameEvent has the memory settle the posts in doubt of e, see
+// memory.SameEvent, and says in the log what became of them: counts and what the
+// weights had learned by then, no word of a post. nil without a memory.
+func (s *EtherTimes) sameEvent(e *stories.Editor) stories.Same {
+	m := s.remembering.memory
+	if m == nil {
+		return nil
+	}
+	return func(ctx context.Context, brief string, pairs []stories.Pair) (map[[2]string]bool, error) {
+		said, did, err := m.SameEvent(ctx, e.Model, brief, pairs, time.Now)
+		level := zerolog.InfoLevel
+		if err != nil && ctx.Err() == nil {
+			level = zerolog.WarnLevel
+		}
+		theLog.line(level, "memory").Str("brief", brief).Interface("pairs", did).Err(err).Msg("the posts in doubt are settled")
+		return said, err
+	}
 }
