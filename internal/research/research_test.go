@@ -1598,6 +1598,50 @@ func TestAFindingIsReadWithWhatItsNumbersSay(t *testing.T) {
 	}
 }
 
+// Every fact research can keep of a finding's numbers says whose they are and
+// what they count: "In the 30 days before: $1.28 million, 11th" was BlackRock
+// BUIDL's, and the drafts of the next story told it as Invesco USTB's.
+func TestEveryNumberOfAFindingSaysWhoseItIs(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		it   store.Item
+		want []string
+	}{
+		"of a list": {
+			it: store.Item{Kind: "finding", Author: "Fees paid on Ethereum in RWA", Title: "BlackRock BUIDL enters the top 10 of fees paid on Ethereum in RWA, from 11th",
+				Text: "BlackRock BUIDL: $3.25 million in the last 30 days, 4th of 16 protocols on the board. In the 30 days before: $1.28 million, 11th. The top 5 now: Circle USYC $7.08 million, BlackRock BUIDL $3.25 million."},
+			want: []string{
+				"Fees paid on Ethereum in RWA: BlackRock BUIDL: $3.25 million in the last 30 days, 4th of 16 protocols on the board.",
+				"BlackRock BUIDL, Fees paid on Ethereum in RWA: In the 30 days before: $1.28 million, 11th.",
+				"Fees paid on Ethereum in RWA: The top 5 now: Circle USYC $7.08 million, BlackRock BUIDL $3.25 million.",
+			},
+		},
+		"of a chart": {
+			it: store.Item{Kind: "finding", Author: "Weekly fees of Midas RWA", Title: "Weekly fees of Midas RWA up 852 % in a week",
+				Text: "Weekly fees of Midas RWA was $1.71 million on 25 December 2026. A week before: $180k, +852 %."},
+			want: []string{
+				"Weekly fees of Midas RWA was $1.71 million on 25 December 2026.",
+				"Weekly fees of Midas RWA: A week before: $180k, +852 %.",
+			},
+		},
+		"a post is left as it is": {
+			it:   store.Item{Kind: "post", Author: "acme", Title: "Fees doubled over the last thirty days on the bridge.", Text: "Fees doubled over the last thirty days on the bridge."},
+			want: []string{"Fees doubled over the last thirty days on the bridge."},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var facts []string
+			for _, l := range linesOf(c.it.Title, itemText(c.it)) {
+				facts = append(facts, l.fact)
+			}
+			if !slices.Equal(facts, c.want) {
+				t.Errorf("the facts are\n%q, want\n%q", facts, c.want)
+			}
+		})
+	}
+}
+
 // Research reads a finding's numbers first and the dashboard's page
 // after them, where it read the longer of the two. The page as it
 // stands that day is longer and holds no change of a week, so research
@@ -1606,10 +1650,10 @@ func TestAFindingIsReadWithWhatItsNumbersSay(t *testing.T) {
 // the longer of its own text and its page.
 func TestAFindingIsReadBeforeItsDashboardsPage(t *testing.T) {
 	t.Parallel()
-	finding := "Weekly operations on BOB was 13,656 on 13 December 2026. A week before: 78,599, -83 %."
+	finding := "Weekly operations on BOB was 13,656 on 13 December 2026."
 	dashboard := strings.Repeat("BOB is an OP Stack rollup. Value secured $7.92 M, down 7.47 % in a day. ", 20)
 	items := []store.Item{
-		{ID: "f", Kind: "finding", URL: "https://ethbeat.org/scaling/projects/bob", Title: "Weekly operations on BOB down 83 % in a week", Text: finding},
+		{ID: "f", Kind: "finding", URL: "https://ethbeat.org/scaling/projects/bob", Author: "Weekly operations on BOB", Title: "Weekly operations on BOB down 83 % in a week", Text: finding + " A week before: 78,599, -83 %."},
 		{ID: "n", Kind: "article", URL: "https://news.example/bob", Text: "BOB opens a gateway."},
 	}
 	st := newState(&store.Research{}, store.Story{}, items, nil, nil)
@@ -1617,7 +1661,7 @@ func TestAFindingIsReadBeforeItsDashboardsPage(t *testing.T) {
 		return Page{Link: link, Title: "BOB", Text: dashboard}, nil
 	}
 	got, err := st.page(context.Background(), read, "https://ethbeat.org/scaling/projects/bob")
-	if err != nil || !strings.HasPrefix(got.Text, finding) || !strings.Contains(got.Text, "down 7.47 % in a day") {
+	if err != nil || !strings.HasPrefix(got.Text, finding+"\nWeekly operations on BOB: A week before: 78,599, -83 %.") || !strings.Contains(got.Text, "down 7.47 % in a day") {
 		t.Errorf("the finding's page was read as %q, %v, want its numbers first and the dashboard after", got.Text, err)
 	}
 	if got, err := st.page(context.Background(), read, "https://news.example/bob"); err != nil || got.Text != dashboard {

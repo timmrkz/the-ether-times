@@ -193,6 +193,14 @@ attacker twice" says of nobody who that was, and Write gave it to the wrong one.
 A sentence whose every amount the news gives already is left out in Go, since the
 model picked one though it was told not to.
 
+A dashboard names everybody it lists, so there the sentence itself has to name
+whom the new story is about. The first pick a user saw was wrong for want of that:
+"In the 30 days before: $1.28 million, 11th" of BlackRock BUIDL went into three of
+the four drafts on Invesco USTB, whose own numbers were $1.39 million and 10th,
+report of 29 December 2026, 22:43. Since then research also puts in front of each
+sentence of a finding whose number it is and what it counts, `whose` in
+`internal/research/state.go`, so a fact says it wherever it goes.
+
 It comes seldom. Of 57 stories of 25 to 28 December 20 were linked, 13 of
 them rightly as a session read them and 4 wrongly, and 7 got a sentence, one of them
 that amount told again. No wrong link got one: the page never named whom the story

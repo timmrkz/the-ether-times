@@ -1755,15 +1755,43 @@ func (st *state) settle(turn int) int {
 
 // itemText is the text of it as research reads it: a finding with what
 // its series says, worked out in Go, so research notes the numbers of a
-// data story and the model works out none of its own. The brief keeps
-// the item as it was.
+// data story and the model works out none of its own, each sentence with
+// whose number it is, see whose. The brief keeps the item as it was.
 func itemText(it store.Item) string {
-	if it.Kind != "finding" || it.Series == nil {
+	if it.Kind != "finding" {
 		return it.Text
 	}
-	told := data.Told(it.Author, *it.Series)
-	if told == "" {
-		return it.Text
+	if it.Series == nil {
+		return whose(it, it.Text)
 	}
-	return strings.TrimSpace(it.Text + "\n\n" + told)
+	return strings.TrimSpace(whose(it, it.Text) + "\n\n" + whose(it, data.Told(it.Author, *it.Series)))
+}
+
+// whose is text, what the app wrote of the finding it, a line for each
+// sentence, and in front of one that leaves it out whose number it tells of and
+// what is counted: "In the 30 days before: $1.28 million, 11th" was kept as a
+// fact of BlackRock BUIDL's story and told as Invesco USTB's in the next, report
+// of 29 December 2026. A list's finding starts with whom of the list it is
+// about, and it.Author is what the list counts. A chart's is both in one.
+func whose(it store.Item, text string) string {
+	of := []string{it.Author}
+	if name, _, ok := strings.Cut(it.Text, ": "); ok && strings.Contains(it.Title, name) && !strings.HasPrefix(it.Title, it.Author) {
+		of = []string{name, it.Author}
+	}
+	var lines []string
+	for l := range strings.Lines(text) {
+		for _, s := range stories.Sentences(l) {
+			if s = strings.TrimSpace(s); s == "" {
+				continue
+			}
+			left := slices.DeleteFunc(slices.Clone(of), func(n string) bool {
+				return n == "" || strings.Contains(strings.ToLower(s), strings.ToLower(n))
+			})
+			if len(left) > 0 {
+				s = strings.Join(left, ", ") + ": " + s
+			}
+			lines = append(lines, s)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
