@@ -390,13 +390,6 @@ export const api = {
   laboratory: () => call<Laboratory>("Laboratory"),
   startLaboratory: () => call<Laboratory>("StartLaboratory"),
   stopLaboratory: () => call<Laboratory>("StopLaboratory"),
-  // What the app remembers of the stories told, tried in the Laboratory, see
-  // remembering.go.
-  memory: () => call<Memory>("Memory"),
-  openMemory: () => call<Memory>("OpenMemory"),
-  growMemory: () => call<Memory>("GrowMemory"),
-  stopMemory: () => call<Memory>("StopMemory"),
-  answerMemory: (key: string, said: number) => call<Memory>("AnswerMemory", key, said),
   sources: () => call<SourcesPage>("Sources"),
   addSources: (text: string, wire: boolean) => call<AddedSources>("AddSources", text, wire),
   sourceAddress: (text: string) => call<string>("SourceAddress", text),
@@ -1066,75 +1059,6 @@ export interface LabOutcome {
   came: "told" | "whole" | "gone" | "failed";
   why?: string;
   ms: number;
-}
-
-// What the app learned of how its stories belong together, see internal/memory:
-// the next two stories to ask of, which never say what the app guessed, the
-// answer given last, the storylines it knows and of how many stories, how many
-// links it made itself and how many the user did, and how it does.
-export interface Memory {
-  // The stories told were placed, so there is something to say of them.
-  read: boolean;
-  next: { key: string; earlier: MemoryShown; later: MemoryShown } | null;
-  last: MemorySaid | null;
-  lines: number;
-  stories: number;
-  own: number;
-  new: number;
-  yours: number;
-  score: MemoryScore;
-  // The language model has read all but left of all the stories.
-  left: number;
-  all: number;
-  // The app reads the briefs now, or grows, stops growing, or waits behind
-  // research to, and seconds is about how long what is left takes.
-  running: boolean;
-  growing: boolean;
-  stopping: boolean;
-  waiting: boolean;
-  seconds: number;
-  error: string;
-}
-
-export interface MemoryShown {
-  brief: string;
-  story: string;
-  headline: string;
-  blurb: string;
-}
-
-// 1 is Yes and 2 is No. by is the headline of the linked story that led the app
-// to its guess, and kept_out of the one kept out that did.
-export interface MemorySaid {
-  key: string;
-  you: number;
-  app: number;
-  by: string;
-  kept_out: string;
-}
-
-// How many answers there are and how many a Yes, how the app did with all it
-// learned, with its own links and as Today does it, of how many storylines the
-// first and the last differ, and how often the first was then right.
-export interface MemoryScore {
-  said: number;
-  yes: number;
-  taught: MemoryWay;
-  own: MemoryWay;
-  today: MemoryWay;
-  differ: number;
-  won: number;
-  verdict: string;
-}
-
-export interface MemoryWay {
-  right: number;
-  found: number;
-  let_in: number;
-}
-
-export function onMemory(fn: (m: Memory) => void): () => void {
-  return Events.On("memory", (ev) => fn(ev.data as Memory));
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {

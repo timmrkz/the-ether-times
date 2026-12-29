@@ -40,8 +40,9 @@ import (
 // since Tim's report of 14 December 2026 could not say where a source
 // came from. laboratory.json is what the tests of a build gave, where the user
 // ran them, with the questions they asked and the sentences found, since
-// they are run to be sent, see laboratory.go. memory.json is what the app
-// learns there, see internal/memory. goroutines.txt and the process in about.json say what
+// they are run to be sent, see laboratory.go. memory.json is the
+// links between stories it made on 29 December 2026, IDs alone, see
+// internal/memory. goroutines.txt and the process in about.json say what
 // the app's own process ran and used, since his report of 15 December
 // could not say where a running fan and 4 GB came from. Paths under the
 // home folder are written as ~, so the Mac's user name does not travel. Bugs in the

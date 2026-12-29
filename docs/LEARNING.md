@@ -51,7 +51,8 @@ its row.
 | The block | What it is here | Does it get better with use |
 | --- | --- | --- |
 | the number space | where the embedding model puts each post, story, page and question, for grouping, for keeping other news out of research and for what lies close, `internal/stories/memo.go` | No. It fills up, and nothing in it ever moves. How close is close enough is set by hand |
-| the links between stories | which story goes on from which, as research finds it and the user connects them, `internal/research/continues.go` and `internal/review/running.go` | They become more. Only the line of research on Today reads them, nothing research or Write does goes differently for it |
+| the links between stories | which story goes on from which. The language model says it once for each story researched, `internal/memory/before.go`, pages research read say it, and the user connects and takes out | Yes. Every link lets the next story find chapters it lies too far from by itself, and Write is handed the sentence its reader needs out of all that was found along the storyline |
+| which posts tell one event | the pairs in doubt of every Collect, asked of the language model and kept with what spoke for each, `internal/memory/events.go` | Yes. Weights learn from the answers and settle pairs by themselves, once they do as well as the model on briefs they never saw. A merge or a split by hand counts for five answers |
 | the kept facts | the posts, the stories told and the facts found for every story, searched by the next research, `research.Archive` | It grows for 60 days, then only what a sent brief ran stays, `internal/store/forget.go`. Nobody counts apart how often what comes from it ends in what is sent |
 | questions and answers | what research asks of each story and which facts answered it. What stays open is searched for, `internal/store/openquestions.go` | An open question drives a search. What answered one kind of question teaches nothing about where to look for the next |
 | which pages pay off | a count for each form of page, and weights trained after every brief, used only once they win on briefs they never saw, `internal/research/learn.go` and `weights.go` | Not yet. The counts are used and [brought nothing when tried](decisions/2026-12-25-research-learns-which-pages-pay-off.md), the weights have not won. See under the table |
@@ -84,11 +85,11 @@ below, and what is being tried in the open pull requests.
 
 | The part | What could grade it with nobody asked | The question |
 | --- | --- | --- |
-| the memory | authors who link two stories, a later page that tells the older news again | How do links form by themselves, and how does a storyline carry what is known into the next chapter without lending one story the facts of another |
+| the memory | authors who link two stories, a later page that names the page of the older one | Which links are wrong, found by what comes later, since the language model gives them all and nobody takes one out |
 | research | a question a page answered, a fact that was sent, a question open for days that a later story answers | How does an answer found once say where to look for the next question of its kind. What maps a question to its answer, and can that be kept |
 | the story of the day | what was sent and in what order, without the stories the app took in by itself, and what others still tell of days later | How does the judge get a memory of what mattered, in place of 24 examples |
 | the writer | the sentences the user kept, reworded and took out, about 15 pairs a brief | Can the model itself be trained on them on the user's Mac, and what teaches it truth, which edits do not |
-| grouping | posts whose authors link the same page, stories merged and split by hand, which are few | Can a small model weigh names, links and closeness together, where a closeness set by hand joins right and wrong ones alike |
+| grouping | posts whose authors link the same page, stories merged and split by hand, which are few | What puts the language model's own mistakes right, since its answers teach the weights and the user's are few |
 | finding sources | which source told a story first that was later sent | Which kinds of place bring such stories, before a source has been read for 20 briefs |
 
 **How they feed each other** is a question of its own. Research leaves

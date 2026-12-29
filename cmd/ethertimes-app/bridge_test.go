@@ -697,17 +697,9 @@ func TestWalks(t *testing.T) {
 			}
 			g := &gate{}
 			s.askModel = g.model(walkModel)
-			// Stories the app learns from, and a test of two cases, which no
-			// other walk has.
+			// A test of two cases, which no other walk has, so no other
+			// shows the page.
 			if name == "laboratory" {
-				aMemory(t, s, func(ctx context.Context, texts []string) ([][]float32, error) {
-					if err := g.wait(ctx); err != nil {
-						return nil, err
-					}
-					return theirPoints(ctx, texts)
-				})
-				s.remembering.model = func() (stories.Model, error) { return g.model(picksTheClosest), nil }
-				s.remembering.turn = func(context.Context) (func(), error) { return func() {}, nil }
 				aLaboratory(t, s, g.model(answersAnything))
 			}
 			reads := &gate{}

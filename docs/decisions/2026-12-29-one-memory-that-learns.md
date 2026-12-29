@@ -98,9 +98,59 @@ less it asks.
 
 The user's own merge or split of two posts counts for five of the model's answers.
 
+### The second kind: what a story goes on from
+
+Research had likeness and a shared name to say it. On the user's 36 answers that
+found 13 of 29 and was right on 20, and the language model's links found 24 and
+were right on 27. So each story researched is asked of once, right before it is
+written: which of the six closest earlier stories does it go on from, or none.
+Nobody presses anything. A new story is held against every story of a storyline,
+so each link lets the next one be placed where likeness to the last chapter
+would not. What the user connected or took out stands over both.
+
+### The third kind: what a reader needs from before
+
+Links alone changed no draft: since [a story is written from its
+pages](2026-12-28-a-story-is-written-from-its-pages.md), Write reads no earlier
+story. A rule for what to hand on was not found. The closest sentence repeats the
+news, and the one closest to a question answers another one.
+
+So the model picks, out of the four closest sentences found along the storyline,
+the one the reader needs, or none. It goes to Write and to the fact check word for
+word, with its page and its day, after the pages of the news and as the first to
+give way. On ten linked stories of 25 to 28 December five got a sentence, read as
+helpful by a session, five got none, and none got a wrong one. The line for how
+sure the model has to be, 0.6, was set after looking at those ten.
+
+Facts whose page never names whom they are about, and what the story's own pages
+say already, are never offered.
+
+### What may teach and what may not
+
+Four objections of the sessions that designed the other parts, all taken:
+
+- **"It stands" is no lesson.** A draft left alone may be one nobody read. What
+  counts is an act: a merge, a split, a connection, a story taken out.
+- **The right and the wrong of a lesson come out of the same draw.** Weights taught
+  with wrong ones picked for being close learned that close is bad.
+- **A story's own pages come first.** Of 45 open questions 8 were answered there and
+  2 more anywhere else in the app.
+- **"Nobody has said" is an answer,** and not the same as none of these.
+
+A lens over the number space, design 2's own idea, was tried on 722 answered
+questions and found a right sentence for 13 of 76 where closeness has 32. It
+stays out until it has better lessons.
+
+## What it costs
+
+A Collect asks for its pairs in doubt, 97 to 336 a day in the briefs looked at
+and 150 at most, until the weights settle them. Each story researched costs two
+short questions more. Neither was timed on the user's Mac.
+
 ## What is not proven
 
 - The pairs were marked by a session, not by the user.
-- Whether fewer wrong joins make better drafts was not measured.
+- Whether fewer wrong joins make better drafts was not measured, nor whether the
+  sentence from before does.
 - The model teaches the weights its own mistakes. Only the user's merges and
   splits, and pages of a later day, put those right.

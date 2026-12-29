@@ -33,7 +33,6 @@
   import { finding } from "./lib/finding.svelte";
   import { findShows } from "./lib/finding";
   import { laboratory } from "./lib/laboratory.svelte";
-  import { memory } from "./lib/memory.svelte";
   import { tags } from "./lib/tags.svelte";
 
   // The sidebar is a rail until the pointer reaches it, and stays open when
@@ -395,9 +394,9 @@
         <span class="label">Performance</span>
       </button>
       <!-- The tests a build brings, for the user to run on their Mac, as
-           they asked on 27 December 2026, and what the app learns there
-           since the day after. A build with neither has no such page. -->
-      {#if laboratory.now?.tests.length || memory.now}
+           they asked on 27 December 2026. A build without any has no such
+           page. -->
+      {#if laboratory.now?.tests.length}
         <button
           class="quiet nav"
           class:current={nav.view.name === "laboratory"}
@@ -406,7 +405,7 @@
         >
           <span class="mark">
             <Icon name="laboratory" />
-            {#if laboratory.now?.running || memory.now?.running}<span class="dot busy"></span>{/if}
+            {#if laboratory.now.running}<span class="dot busy"></span>{/if}
           </span>
           <span class="label">Laboratory</span>
         </button>

@@ -1,6 +1,9 @@
 # A memory of links between stories, tried in the Laboratory
 
-28 December 2026.
+28 December 2026. On 29 December its page came out of the Laboratory, and what
+it had shown went into the daily work: see [One memory that learns from its own
+choices](2026-12-29-one-memory-that-learns.md). The page, its Grow button and
+its exam below are gone from the code.
 
 ## The problem
 
