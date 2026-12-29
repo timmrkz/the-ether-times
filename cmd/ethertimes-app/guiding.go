@@ -64,3 +64,25 @@ func (s *EtherTimes) graded(about string) map[string]int {
 	}
 	return out
 }
+
+// trusted is what the user taught of when to go by the model's picks of kind.
+// Research is as good without it as with a memory nobody guided.
+func (s *EtherTimes) trusted(kind string) memory.Trust {
+	if s.memory == nil {
+		return memory.Trust{}
+	}
+	t, err := s.memory.Trust(kind)
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "memory").Err(err).Msg("what the user taught of the app's picks could not be read")
+	}
+	sayTrust(t)
+	return t
+}
+
+// sayTrust says in the log how what the user taught of a kind of pick did on briefs
+// it had not seen, and nothing before they taught anything.
+func sayTrust(t memory.Trust) {
+	if t.Cases > 0 {
+		theLog.line(zerolog.InfoLevel, "memory").Str("kind", t.Kind).Int("cases", t.Cases).Int("tried", t.Tried).Int("right", t.Right).Int("start", t.Start).Bool("used", t.Learned).Msg("what the user taught was tried on picks it had not seen")
+	}
+}

@@ -141,6 +141,10 @@ func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Questio
 		return false
 	}
 	choice.Best, choice.Sure, choice.At = pick+1, sure, r.now()
+	if choice.Doubted = pick >= 0 && of[pick].pressed <= store.GradeLeft && r.Doubts != nil && r.Doubts(choice); choice.Doubted {
+		c.Doubted++
+		pick = stories.Unsure
+	}
 	st.chose = append(st.chose, choice)
 	c.Held++
 	now := st.question(q.ID)
@@ -267,8 +271,8 @@ func spreadOf(all []found, hint int) func(found) float64 {
 }
 
 // byWords is the most of all that share the rarest words with question, the best
-// first, none that shares no word with it but one looked up for it. Its second hint is the share of the
-// question's words it has, each counted by how rare it is.
+// first, none that shares no word with it but one looked up for it. Its second
+// hint is the share of the question's words it has, each counted by how rare it is.
 func byWords(all []again, question string, most int) []found {
 	in := map[string]int{}
 	terms := make([]map[string]bool, len(all))

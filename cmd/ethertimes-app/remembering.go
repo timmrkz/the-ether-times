@@ -42,6 +42,9 @@ func (s *EtherTimes) before(ctx context.Context, brief, id string, e *stories.Ed
 		line = line.Str("known", k.ID())
 	}
 	line.Msg("what came before the story was looked for")
+	for _, t := range found.Trusts {
+		sayTrust(t)
+	}
 }
 
 // stillKnown takes from the story id of brief what an earlier story lent it, see

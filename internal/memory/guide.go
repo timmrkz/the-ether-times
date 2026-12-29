@@ -187,6 +187,9 @@ func cardsOf(w words, chosen []store.Choice, graded map[store.Press]int) []Card 
 			continue
 		}
 		card := Card{Kind: c.Kind, About: c.About, Of: c.Of[of], Brief: b.ID, open: w.open, round: round, doubt: 0.5 - math.Abs(c.Sure-0.5)}
+		if c.Doubted {
+			card.doubt = 0.5
+		}
 		if w.fill(&card) {
 			out = append(out, card)
 		}
@@ -574,6 +577,10 @@ func pressedOver(c store.Choice, graded map[store.Press]int) store.Choice {
 	}
 	if wrong > 0 && wrong == len(c.Of) {
 		c.Sure, c.By = 1, store.ChosenByUser
+	}
+	// One nobody goes by is gone by once the user moves it closer.
+	if c.Doubted && c.Best > 0 && graded[store.Press{Kind: c.Kind, About: c.About, Of: c.Of[c.Best-1]}] <= store.GradeLeft {
+		c.Best = 0
 	}
 	return c
 }

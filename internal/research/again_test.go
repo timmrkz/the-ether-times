@@ -25,10 +25,15 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 		says, answer string
 		want         string
 		unsaid       bool
+		graded       int
+		doubts       bool
 	}{
-		"the answer":         {answer, answer, store.QuestionAnswered, false},
-		"none of them":       {"", answer, "", false},
-		"nobody has said it": {"has not disclosed", "The team has not disclosed how much ETH devnet 3 holds.", "", true},
+		"the answer":                     {says: answer, answer: answer, want: store.QuestionAnswered},
+		"none of them":                   {answer: answer},
+		"nobody has said it":             {says: "has not disclosed", answer: "The team has not disclosed how much ETH devnet 3 holds.", unsaid: true},
+		"what the user taught doubts it": {says: answer, answer: answer, doubts: true},
+		"the user said it is wrong":      {says: answer, answer: answer, graded: store.GradeWrong},
+		"the user moved it closer":       {says: answer, answer: answer, graded: store.GradeCloser, doubts: true, want: store.QuestionAnswered},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -39,6 +44,10 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 			var chosen []store.Choice
 			run := Run{Model: m.ask, Read: pages{page: {Title: "Devnet 3 in numbers", Text: text, Whole: text + c.answer}}.read,
 				Chose: func(c []store.Choice) { chosen = c },
+				Graded: func(string) map[string]int {
+					return map[string]int{store.Sentence{Page: page, Words: c.answer}.ID(): c.graded}
+				},
+				Doubts: func(store.Choice) bool { return c.doubts },
 				Seek: func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
 					if slices.ContainsFunc(open, func(q store.Question) bool { return q.ID == 1 }) {
 						sought++
@@ -51,10 +60,19 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if c.graded == store.GradeWrong {
+				if slices.ContainsFunc(shown, func(s string) bool { return strings.Contains(s, c.answer) }) || res.Questions[0].State == store.QuestionAnswered {
+					t.Errorf("a sentence the user said is wrong was offered again: %q", shown)
+				}
+				return
+			}
 			if len(shown) == 0 || !strings.Contains(shown[0], "The question: How much ETH does devnet 3 hold?\n") || !strings.Contains(shown[0], "[Devnet 3 in numbers] "+c.answer) {
 				t.Fatalf("the model was shown %q, want the question and the sentence under its page's title", shown)
 			}
 			q := res.Questions[0]
+			if doubted := slices.ContainsFunc(chosen, func(c store.Choice) bool { return c.Doubted }); doubted != (c.doubts && c.graded == 0) || (got.Doubted > 0) != doubted {
+				t.Errorf("a pick is doubted: %v, %d counted", doubted, got.Doubted)
+			}
 			if len(chosen) == 0 || chosen[0].Kind != store.ChoiceAnswers || chosen[0].About != store.AskedOf(s.ID, 1) || !slices.Contains(chosen[0].Of, store.Sentence{Page: page, Words: c.answer}.ID()) || len(chosen[0].Hints) != len(chosen[0].Of) {
 				t.Errorf("the choice kept is %+v", chosen)
 			}

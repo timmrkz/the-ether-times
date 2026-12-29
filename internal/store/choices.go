@@ -44,6 +44,9 @@ type Choice struct {
 	Sure float64   `json:"sure"`
 	By   string    `json:"by"`
 	At   time.Time `json:"at"`
+	// Doubted says that what the user taught spoke against Best when it was
+	// chosen, so nobody went by it, see memory.Trust.
+	Doubted bool `json:"doubted,omitempty"`
 }
 
 // The kinds of Choice.
