@@ -371,6 +371,19 @@ func ofChain(chain string, angles []Angle, tells []string) (alone string, apart 
 
 func tellsChain(a Angle) bool { return a.Key == chainAngle }
 
+// withLine is d with line, what the chain alone says, as its last sentence where
+// it does not say it, and d as it is for no line. Asked three times for the one
+// draft that was to say it, the model wrote the news over again each time, in the
+// user's test of 29 December 2026. The line is a sentence a reader can take as it
+// stands, see data.OnChain, so the app puts it there itself rather than ask on.
+func withLine(d store.Draft, line string) store.Draft {
+	if line == "" || d.Blurb == "" || saysLine(d.Headline+"\n"+d.Blurb, line) {
+		return d
+	}
+	d.Blurb = strings.TrimSpace(d.Blurb) + " " + line
+	return d
+}
+
 // tellsMost is how many angles have what they tell written out: the four
 // drafts Settings asks for as the app comes. Told only to use the one of
 // another, a draft made up its own.
@@ -633,7 +646,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		chain := toldByChain(s, items, from.String())
 		alone, apart := ofChain(chain, angles, tells)
 		user.WriteString(ownWords(s) + anglesAsked(angles, tells, called, is, alone))
-		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, rest...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String() + "\n" + chain), told: told, tied: len(tells) > 0, apart: apart}
+		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, rest...), core: coreRule(from.String(), findings), unstated: unstatedRule(from.String() + "\n" + chain), told: told, tied: len(tells) > 0, apart: apart, tells: alone}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -674,7 +687,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
-	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, rest...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String() + "\n" + chain), told: told, tied: len(tells) > 0, apart: apart}
+	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, rest...), last: last, core: coreRule(from.String(), findings), unstated: unstatedRule(from.String() + "\n" + chain), told: told, tied: len(tells) > 0, apart: apart, tells: alone}
 }
 
 // ownWords is the cards Tim wrote or had polished, as an ask for drafts shows
@@ -1722,7 +1735,7 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 		named, more, out, err := parseRound(text, set.words)
 		r.DraftAsks++
 		for i, d := range out.drafts {
-			out.drafts[i] = styled(d)
+			out.drafts[i] = styled(withLine(d, a.tells))
 		}
 		left.add(out)
 		if err != nil {
@@ -1739,7 +1752,7 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 		need := coreAmountsOf(core)
 		fresh := 0
 		for _, d := range more {
-			d = styled(d)
+			d = styled(withLine(d, a.tells))
 			switch {
 			case slices.Contains(drafts, d):
 			case repeats(d):

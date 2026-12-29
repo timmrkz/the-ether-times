@@ -563,6 +563,25 @@ func toldByChain(s store.Story, items map[string]store.Item, from string) string
 // were worth is the app's own sum, so it is no amount of its own, and coins whose
 // worth is known are.
 func tellsAmount(line string, known []amount) bool {
+	return slices.ContainsFunc(amountsOfLine(line, known), func(a amount) bool { return !holds(known, a) })
+}
+
+// saysLine says text has what a line of the chain tells: its amounts, or its days
+// where it has none.
+func saysLine(text, line string) bool {
+	in := amounts(text)
+	of := amountsOfLine(line, nil)
+	if len(of) == 0 {
+		days := Days(text)
+		return slices.ContainsFunc(Days(line), func(d time.Time) bool { return slices.ContainsFunc(days, d.Equal) })
+	}
+	return !slices.ContainsFunc(of, func(a amount) bool { return !holds(in, a) })
+}
+
+// amountsOfLine is the amounts of a line of the chain but for what its coins were
+// worth, and but for the coins whose worth is among known.
+func amountsOfLine(line string, known []amount) []amount {
+	var all []amount
 	parts := strings.Split(line, " (worth ")
 	for i, part := range parts {
 		if i > 0 {
@@ -575,11 +594,9 @@ func tellsAmount(line string, known []amount) bool {
 				of = of[:len(of)-1]
 			}
 		}
-		if slices.ContainsFunc(of, func(a amount) bool { return !holds(known, a) }) {
-			return true
-		}
+		all = append(all, of...)
 	}
-	return false
+	return all
 }
 
 // movers is whoText by its lines, one for each who moved the number, so a draft

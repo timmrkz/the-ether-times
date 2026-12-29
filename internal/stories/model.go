@@ -72,6 +72,8 @@ type Ask struct {
 	// which this ask leaves out: that draft is asked for alone, see
 	// Editor.round.
 	apart bool
+	// tells is that line, in the ask for that draft alone.
+	tells string
 }
 
 // Print is a short print of the ask's system turn: two asks of one name

@@ -728,10 +728,10 @@ func TestNotFoundIsSaidOnlyWhereNothingWas(t *testing.T) {
 func TestADraftIsGivenWhatOnlyTheChainSays(t *testing.T) {
 	t.Parallel()
 	const (
-		less  = "On Ethereum 0xa507…86b1 received 2.62 million DAI on 27 December 2026."
-		same  = "The transaction 0x50c6…61e1 on Ethereum was made on 27 December 2026. In it 0xa507…86b1 received 8,426 ETH (worth $12 million then)."
-		old   = "The transaction 0x50c6…61e1 on Ethereum was made on 9 January 2026. In it 0xa507…86b1 received 8,426 ETH."
-		worth = "On Ethereum 0xa507…86b1 received 700 WETH (worth $16.1 million then) on 27 December 2026."
+		less  = "On Ethereum the address 0xa507…86b1 received 2.62 million DAI on 27 December 2026."
+		same  = "On Ethereum the address 0xa507…86b1 received 8,426 ETH (worth $12 million then) on 27 December 2026, in the transaction 0x50c6…61e1."
+		old   = "On Ethereum the address 0xa507…86b1 received 8,426 ETH on 9 January 2026, in the transaction 0x50c6…61e1."
+		worth = "On Ethereum the address 0xa507…86b1 received 700 WETH (worth $16.1 million then) on 27 December 2026."
 		note  = "Whose key was it?"
 	)
 	items := map[string]store.Item{"n": {ID: "n", Kind: "post", Title: "$16M moved to one address", Text: "It got 8,426 ETH.", At: time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)}}
@@ -778,10 +778,11 @@ func TestADraftIsGivenWhatOnlyTheChainSays(t *testing.T) {
 
 // A round asks for the draft that tells what the chain says by itself, once it
 // has the others, so none of them reads it. In one ask for all four the model
-// named it the core, and all four ended with it.
+// named it the core, and all four ended with it. Where the model tells only the
+// news in it, as it did in three asks on 29 December 2026, the app adds the line.
 func TestTheDraftOfTheChainIsAskedForApart(t *testing.T) {
 	t.Parallel()
-	const line = "On Ethereum 0xa507…86b1 received 2.62 million DAI on 27 December 2026."
+	const line = "On Ethereum the address 0xa507…86b1 received 2.62 million DAI on 27 December 2026."
 	const whole = "0xa507acb70a78c5cf7acf3367ccd0c121ec3886b1"
 	items := map[string]store.Item{"n": {ID: "n", Kind: "post", Title: "$16M moved to one address", Text: "It is " + whole, At: time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)}}
 	s := store.Story{ID: "n", Items: []string{"n"}, Headline: items["n"].Title, Research: &store.Research{OnChain: line}}
@@ -789,17 +790,28 @@ func TestTheDraftOfTheChainIsAskedForApart(t *testing.T) {
 		"change": "A post says sixteen million dollars went to one address today.",
 		"how":    "The money was swapped from bitcoin and then sent across to Ethereum.",
 		"why":    "Investigators traced it back from a wallet where payments met.",
+		"":       "Payments of sixteen million met at one wallet, a post says.",
 		"fact":   "Only " + whole + " holds a part, since 2.62 million DAI came there.",
 	}
-	// lost is a draft the first answer leaves out, "" for none.
-	for lost, want := range map[string]int{"": 2, "how": 3} {
+	// lost is a draft the first answer leaves out, "" for none, and fact is the
+	// blurb of the draft that is to tell the line.
+	for _, tc := range []struct {
+		lost, fact string
+		want       int
+		ends       string
+	}{{"", "fact", 2, "came there."}, {"how", "fact", 3, "came there."}, {"", "", 2, "a post says. " + line}} {
+		lost, want := tc.lost, tc.want
 		var asks []string
 		e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
 			asks = append(asks, a.User)
 			var out []string
 			for _, angle := range Angles[:4] {
 				if strings.Contains(a.User, ". "+angle.Key+": ") && (angle.Key != lost || len(asks) > 1) {
-					out = append(out, fmt.Sprintf(`{"angle":%q,"headline":%q,"blurb":%q}`, angle.Key, "Of the "+angle.Key, blurbs[angle.Key]))
+					blurb := blurbs[angle.Key]
+					if angle.Key == "fact" {
+						blurb = blurbs[tc.fact]
+					}
+					out = append(out, fmt.Sprintf(`{"angle":%q,"headline":%q,"blurb":%q}`, angle.Key, "Of the "+angle.Key, blurb))
 				}
 			}
 			return `{"drafts":[` + strings.Join(out, ",") + `]}`, nil
@@ -815,7 +827,7 @@ func TestTheDraftOfTheChainIsAskedForApart(t *testing.T) {
 				t.Errorf("with %q lost, ask %d of %d has the chain's line: %v", lost, i+1, len(asks), got)
 			}
 		}
-		if last := drafts[3]; last.Angle != "fact" || last.Unstated != "" || !strings.Contains(last.Blurb, "0xa507…86b1") {
+		if last := drafts[3]; last.Angle != "fact" || last.Unstated != "" || !strings.Contains(last.Blurb, "0xa507…86b1") || !strings.HasSuffix(last.Blurb, tc.ends) {
 			t.Errorf("with %q lost, the last draft is %+v", lost, last)
 		}
 	}

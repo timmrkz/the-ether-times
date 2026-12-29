@@ -97,12 +97,16 @@ const silentMost = 2
 type heard struct {
 	mu sync.Mutex
 	of map[string]*heardOf
+	// missed is what was asked for and nobody gave, in the order it was found
+	// missing.
+	missed []string
 }
 
 // heardOf counts the calls to one node: those it answered, refused for its
 // limit, met with an error, and left with no answer at all. row is how many of
-// the last two came one after the other.
-type heardOf struct{ gave, refused, failed, silent, row int }
+// the last two came one after the other. unfit is how many answers were none to
+// what was asked, see fits.
+type heardOf struct{ gave, refused, failed, silent, row, unfit int }
 
 func newHeard() *heard {
 	h := &heard{of: map[string]*heardOf{}}
@@ -148,6 +152,24 @@ func (h *heard) hear(address string, got []byte, err error) {
 	n.row = 0
 }
 
+// unfit counts an answer of the node at address that was none.
+func (h *heard) unfit(address string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if n := h.of[address]; n != nil {
+		n.unfit++
+	}
+}
+
+// miss notes that nobody gave what.
+func (h *heard) miss(what string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !slices.Contains(h.missed, what) {
+		h.missed = append(h.missed, what)
+	}
+}
+
 // said is what was heard of each node that did not give everything, to stand
 // after how a reading ended, "" where all did.
 func (h *heard) said() string {
@@ -155,10 +177,16 @@ func (h *heard) said() string {
 	defer h.mu.Unlock()
 	out := ""
 	for _, address := range namedNodes {
-		if n := h.of[address]; n.refused+n.failed+n.silent > 0 {
+		if n := h.of[address]; n.refused+n.failed+n.silent+n.unfit > 0 {
 			out += fmt.Sprintf(", %s answered %d, refused %d for its limit, met %d with an error and left %d unanswered",
 				strings.TrimPrefix(address, "https://"), n.gave, n.refused, n.failed, n.silent)
+			if n.unfit > 0 {
+				out += fmt.Sprintf(", with %d answers that were none", n.unfit)
+			}
 		}
+	}
+	if len(h.missed) > 0 {
+		out += ", and nobody gave " + strings.Join(h.missed, ", ")
 	}
 	return out
 }
@@ -247,8 +275,10 @@ func OnChain(ctx context.Context, client *http.Client, items []store.Item, note 
 			r.from = from
 		}
 	}
+	r.among = map[string]bool{}
 	for _, h := range handles {
 		r.reach(h.chain)
+		r.among[h.id] = true
 	}
 	lines, whole := make([]string, len(handles)), make([]bool, len(handles))
 	together(len(handles), 2, func(i int) {
@@ -411,13 +441,14 @@ func coinsNamed(texts []string) map[string]bool {
 // last is waited for when it refuses, the others have one to take their place.
 // logs is how logNode is asked, the last of Ethereum's nodes: one asker for
 // both, which stops for both where the node refuses.
-func asksOf(chain string, post func(string, []byte) ([]byte, error), logs nodeAsk, wait func(time.Duration) error) nodeAsk {
-	asks, batch := []nodeAsk{nodeAsker(post, chainNodes[chain].node, chainNodes[chain].pace, wait)}, chainNodes[chain].batch
+func (h *heard) asksOf(chain string, post func(string, []byte) ([]byte, error), logs nodeAsk, wait func(time.Duration) error) nodeAsk {
+	node := chainNodes[chain].node
+	asks, batch := []nodeAsk{h.fitting(node, nodeAsker(post, node, chainNodes[chain].pace, wait))}, chainNodes[chain].batch
 	if chain == "ethereum" {
 		asks, batch = nil, nodeBatch
 		for _, n := range namedNodes {
 			if n != logNode {
-				asks = append(asks, nodeAskerFor(nil, post, n, 0, wait))
+				asks = append(asks, h.fitting(n, nodeAskerFor(nil, post, n, 0, wait)))
 			}
 		}
 		asks = append(asks, logs)
@@ -431,8 +462,54 @@ func asksOf(chain string, post func(string, []byte) ([]byte, error), logs nodeAs
 				askMissing(out[from:to], params[from:to], func(of []string) []json.RawMessage { return ask(method, of) })
 			}
 		}
+		if slices.ContainsFunc(out, func(raw json.RawMessage) bool { return raw == nil }) {
+			h.miss(method)
+		}
 		return out
 	}
+}
+
+// fitting is ask of the node at address without the answers that are none, so
+// the next node is asked for those: a run on the user's Mac on 29 December 2026
+// ended with no answer though every node had given one.
+func (h *heard) fitting(address string, ask nodeAsk) nodeAsk {
+	return func(method string, params []string) []json.RawMessage {
+		out := ask(method, params)
+		for i, raw := range out {
+			if raw != nil && !fits(method, raw) {
+				h.unfit(address)
+				out[i] = nil
+			}
+		}
+		return out
+	}
+}
+
+// fits says raw is an answer to method that something can be read from.
+func fits(method string, raw json.RawMessage) bool {
+	switch method {
+	case "eth_call":
+		_, ok := wordOf(raw)
+		return ok
+	case "eth_getBlockByNumber":
+		_, _, ok := readMined(raw)
+		return ok
+	case "eth_getLogs":
+		var of []movedCoin
+		return json.Unmarshal(raw, &of) == nil
+	case "eth_getTransactionReceipt", "eth_getTransactionByHash":
+		return bytes.HasPrefix(raw, []byte("{"))
+	}
+	return true
+}
+
+// wordOf is the number a contract gave as the first word of raw.
+func wordOf(raw json.RawMessage) (*big.Int, bool) {
+	var s string
+	if raw == nil || json.Unmarshal(raw, &s) != nil || len(s) < 66 {
+		return nil, false
+	}
+	return new(big.Int).SetString(s[2:66], 16)
 }
 
 // askMissing fills the places of got that are nil with what ask gives for the
@@ -464,6 +541,8 @@ type namedReader struct {
 	heard *heard
 	// from is the time an address is read from, zero for namedDays ago.
 	from time.Time
+	// among is every address the story names.
+	among map[string]bool
 	// post and wait are what a chain not asked yet is asked with, see reach.
 	post func(string, []byte) ([]byte, error)
 	wait func(time.Duration) error
@@ -492,7 +571,7 @@ func newNamedReader(ctx context.Context, client *http.Client, coins map[string]b
 		},
 		wait: func(d time.Duration) error { return sleep(ctx, d) },
 	}
-	r.logs = nodeAsker(r.post, logNode, 0, r.wait)
+	r.logs = h.fitting(logNode, nodeAsker(r.post, logNode, 0, r.wait))
 	r.reach("ethereum")
 	return r
 }
@@ -500,7 +579,7 @@ func newNamedReader(ctx context.Context, client *http.Client, coins map[string]b
 // reach has the chain of that key among those that can be asked.
 func (r namedReader) reach(chain string) {
 	if r.asks[chain] == nil {
-		r.asks[chain] = asksOf(chain, r.post, r.logs, r.wait)
+		r.asks[chain] = r.heard.asksOf(chain, r.post, r.logs, r.wait)
 	}
 }
 
@@ -577,14 +656,15 @@ func (r namedReader) coinsAt(prefix string, at time.Time, addresses []string) (m
 		if !at.IsZero() {
 			address = fmt.Sprintf(llamaPricesThen, at.Unix(), ids)
 		}
-		body, err := r.get(address)
-		if err != nil {
-			return nil, false
-		}
 		var a struct {
 			Coins map[string]coin `json:"coins"`
 		}
-		if json.Unmarshal(body, &a) != nil {
+		body, err := r.get(address)
+		if err != nil || json.Unmarshal(body, &a) != nil {
+			body, err = r.get(address)
+		}
+		if err != nil || json.Unmarshal(body, &a) != nil {
+			r.heard.miss("the price of a coin")
 			return nil, false
 		}
 		for id, c := range a.Coins {
@@ -656,8 +736,8 @@ func (r namedReader) speaksOf(symbol string) bool {
 }
 
 // transaction is what the chain says of the transaction h: when it was made
-// and by whom, and who came out of it with coins, whole false when it could
-// not be read.
+// and by whom, on the last of its lines, and before it one for each who came out
+// of it with coins, whole false when it could not be read.
 func (r namedReader) transaction(h handle) (line string, whole bool) {
 	ask := r.asks[h.chain]
 	var doc struct {
@@ -681,10 +761,10 @@ func (r namedReader) transaction(h handle) (line string, whole bool) {
 	if !ok {
 		return "", false
 	}
-	line = fmt.Sprintf("The transaction %s on %s was made on %s by %s.",
+	made := fmt.Sprintf("The transaction %s on %s was made on %s by %s.",
 		cutHash(h.id), chainCalled(h.chain), block.at.Format("2 January 2006 at 15:04 UTC"), num.CutAddresses(strings.ToLower(doc.From)))
 	if doc.Status == "0x0" {
-		return line + " It failed, so it moved nothing.", !h.linked
+		return made + " It failed, so it moved nothing.", !h.linked
 	}
 	gains, ok := r.gains(h.chain, block.at, doc.Logs)
 	if !ok {
@@ -722,15 +802,18 @@ func (r namedReader) transaction(h handle) (line string, whole bool) {
 		if who[i] == strings.ToLower(doc.From) {
 			called = "the sender"
 		}
+		if called == num.CutAddresses(who[i]) {
+			called = "the address " + called
+		}
 		got, named = append(got, called+" received "+andList(words)), named || of
 	}
 	if h.linked && !named {
 		return "", true
 	}
-	if len(got) > 0 {
-		line += " In it " + strings.Join(got, ", and ") + "."
+	for i, one := range got {
+		got[i] = fmt.Sprintf("On %s %s on %s, in the transaction %s.", chainCalled(h.chain), one, longDay(block.at, 0), cutHash(h.id))
 	}
-	return line, true
+	return strings.Join(append(got, made), "\n"), true
 }
 
 // names is what growthepie and DefiLlama call each of the addresses, with the
@@ -876,6 +959,7 @@ func (r namedReader) transfers(asked []string, most int) (moves []movedCoin, ok 
 		for _, raw := range got {
 			var of []movedCoin
 			if raw == nil || json.Unmarshal(raw, &of) != nil {
+				r.heard.miss("eth_getLogs")
 				return nil, false
 			}
 			if moves = append(moves, of...); len(moves) > most {
@@ -928,7 +1012,10 @@ func (p passed) mostWith() string {
 	return sortedBy(p.with, func(x float64) float64 { return x })[0]
 }
 
-// addressSaid is address of the transfers moves.
+// addressSaid is address of the transfers moves: a line for each coin that went
+// one way, the one worth the most first. Each stands by itself in the words of a
+// brief, since the model copied one of several in one, routers, addresses and
+// all, into a draft on 29 December 2026.
 func (r namedReader) addressSaid(h handle, moves []movedCoin) (line string, whole bool) {
 	var addresses []string
 	for _, m := range moves {
@@ -968,7 +1055,11 @@ func (r namedReader) addressSaid(h handle, moves []movedCoin) (line string, whol
 		}
 	}
 	names := r.names(h.chain, with)
-	said := map[way][]string{}
+	type telling struct {
+		says  string
+		worth float64
+	}
+	var said []telling
 	named := false
 	for _, p := range ps {
 		s, l, ok := r.passedSaid(h, coins[p.coin], p, names)
@@ -979,21 +1070,34 @@ func (r namedReader) addressSaid(h handle, moves []movedCoin) (line string, whol
 			continue
 		}
 		named = named || r.speaksOf(l.Symbol)
-		said[p.way] = append(said[p.way], s)
+		said = append(said, telling{fmt.Sprintf("On %s the address %s %s.", chainCalled(h.chain), num.CutAddresses(h.id), s), p.much * coins[p.coin].Price})
 	}
-	if len(said) == 0 || h.linked && !named {
+	if h.linked && !named {
 		return "", true
 	}
-	var did []string
-	for _, w := range []struct {
-		way  way
-		does string
-	}{{came, "received %s"}, {fetched, "fetched %s, by transactions of its own"}, {went, "sent %s"}} {
-		if len(said[w.way]) > 0 {
-			did = append(did, fmt.Sprintf(w.does, andList(said[w.way])))
-		}
+	slices.SortStableFunc(said, func(a, b telling) int { return cmp.Compare(b.worth, a.worth) })
+	lines := make([]string, len(said))
+	for i, t := range said {
+		lines[i] = t.says
 	}
-	return fmt.Sprintf("On %s %s %s.", chainCalled(h.chain), num.CutAddresses(h.id), strings.Join(did, ". It ")), true
+	return strings.Join(lines, "\n"), true
+}
+
+// whose is what a reader is told of the account a, called name: who has it
+// rather than which of theirs it is, its address only where the story names it
+// too, and nothing where nobody knows whose it is.
+func (r namedReader) whose(a, name string) string {
+	owner, _, known := strings.Cut(name, " (")
+	if i := strings.LastIndex(owner, " of "); i >= 0 {
+		owner = owner[i+len(" of "):]
+	}
+	switch {
+	case !known && r.among[a]:
+		return num.CutAddresses(a)
+	case !known:
+		return ""
+	}
+	return owner
 }
 
 // stepsOf is the steps of moves that are no trade, ok false when a transaction
@@ -1078,7 +1182,7 @@ func passedBy(steps []step, w way, coins map[string]coin) []passed {
 // Two that got the same have half each.
 const mostOfIt = 0.6
 
-// passedSaid is p in words and as a lump, of what the coin was worth on its
+// passedSaid is what was done with p in words, and p as a lump, of what the coin was worth on its
 // last day.
 func (r namedReader) passedSaid(h handle, c coin, p passed, names map[string]string) (said string, l lump, ok bool) {
 	var at [2]mined
@@ -1097,23 +1201,42 @@ func (r namedReader) passedSaid(h handle, c coin, p passed, names map[string]str
 		l.Price = t.Price
 	}
 	with := p.mostWith()
-	far := "from " + names[with]
+	did, far := "received", r.whose(with, names[with])
+	all := p.with[with] >= p.much*0.995
 	switch {
 	case p.way == went && with == noAccount:
 		far = "burnt"
-	case p.way == went:
-		far = "to " + names[with]
+		if did = "sent"; all {
+			did, far = "burnt", ""
+		}
 	case with == noAccount:
 		far = "newly made"
+		if all {
+			l.made, far = true, ""
+		}
+	case p.way == went:
+		if did = "sent"; far != "" {
+			far = "to " + far
+		}
+	case far != "":
+		far = "from " + far
 	}
-	said = l.said()
+	if p.way == fetched {
+		did = "fetched"
+	}
+	said = did + " " + l.said()
 	switch {
-	case p.with[with] >= p.much*0.995:
+	case far == "":
+	case all:
 		said += " " + far
 	case p.with[with] >= p.much*mostOfIt:
-		said += ", most of it " + far
+		said += ", most of it " + far + ","
 	}
-	return said + " " + daysSaid(at[0].at, at[1].at), l, true
+	said += " " + daysSaid(at[0].at, at[1].at)
+	if p.way == fetched {
+		said += ", by transactions of its own"
+	}
+	return said, l, true
 }
 
 // daysSaid is from the day of a to the day of b.

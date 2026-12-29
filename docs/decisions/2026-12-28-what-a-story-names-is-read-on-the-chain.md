@@ -94,8 +94,8 @@ internal/sources/data/
 - Of a transaction it says when it was made and which coins went to whom, with
   their worth that day by DefiLlama. Of an address, which coins came to it, which
   it fetched by transactions of its own, as a thief does, and which it sent on,
-  from three weeks before the news, with whom the most of them came from or went
-  to.
+  from three weeks before the news, and whom the most of them came from or went
+  to where somebody knows whose that is.
 - A fund's buyers go the way there is, `Behind.Who`, since they are who moved a
   number. `fund` reads every transfer of the fund's coin over the finding's
   days, takes each account's balance, and finds a buyer's name where one of the
@@ -157,6 +157,21 @@ Drafts of three were as they should be, and it found two more faults:
   other address is an exchange's, whose transfers the node never gives, and
   waiting for it used up the time. A call for transfers is now given 2.5 seconds
   and no longer 4: of 48 answers the slowest took 2.2.
+
+A third run on 29 December gave the lone draft what it asked for and found three
+more faults:
+
+- The draft of the theft told what the main wallet got, in the very words of the
+  line: "from Coinbase10 of Coinbase (0xa9d1…3e43)", with a second sentence of
+  routers. So a line is a sentence of its own for each coin and way, fit to stand
+  in a brief, with an owner's name in place of one of its contracts, and an
+  address only where the story names it too.
+- The draft of the $100 million never said the amount, in three asks. The app now
+  looks whether the draft says it, and where not puts the line at its end itself.
+- The fund came back with nothing, though every node had answered. The log does
+  not say what was wrong with which answer. So an answer nothing can be read from
+  now counts as none and the next node is asked, a price is asked for twice, and
+  the log says what nobody gave.
 
 The transfers of a coin come from one node alone, `rpc.mevblocker.io`, since the
 others give none or, worse, an empty list. Where it refuses, an address is not

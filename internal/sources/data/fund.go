@@ -262,11 +262,7 @@ func (r namedReader) boughtOf(token string, first, last int64) (by map[string]*b
 // block, in whole coins.
 func (r namedReader) coinCall(c coin, address, call string, block int64) (float64, bool) {
 	raw := r.asks["ethereum"]("eth_call", []string{fmt.Sprintf(`[{"to":%q,"data":%q},"0x%x"]`, address, call, block)})[0]
-	var s string
-	if raw == nil || json.Unmarshal(raw, &s) != nil || len(s) < 66 {
-		return 0, false
-	}
-	n, ok := new(big.Int).SetString(s[2:66], 16)
+	n, ok := wordOf(raw)
 	if !ok {
 		return 0, false
 	}
