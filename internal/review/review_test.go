@@ -487,7 +487,7 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 					_ = r.Accept(brief, id)
 				case 2:
 					_ = r.Move(brief, id, 1)
-					_, _ = r.Split(brief, id, "x"+id, "")
+					_, _ = r.Split(brief, id, "x"+id, "", false)
 					_ = r.Merge(brief, id, fmt.Sprintf("s%d", (g*3+i+1)%12))
 				case 3:
 					_, _ = r.Undo(brief)
@@ -2071,10 +2071,10 @@ func TestASplitSourceIsAStoryOfItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &Review{Store: st}
-	if _, err := r.Split(b.ID, "s", "missing", ""); err == nil {
+	if _, err := r.Split(b.ID, "s", "missing", "", false); err == nil {
 		t.Error("an item the story does not have was split")
 	}
-	split, err := r.Split(b.ID, "s", "b", "")
+	split, err := r.Split(b.ID, "s", "b", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2132,7 +2132,7 @@ func TestASplitSourceIsAStoryOfItsOwn(t *testing.T) {
 		t.Fatalf("redo: %v %v", ok, err)
 	}
 	check("done again", true)
-	if _, err := r.Split(b.ID, fresh, "b", ""); err == nil {
+	if _, err := r.Split(b.ID, fresh, "b", "", false); err == nil {
 		t.Error("a story of one source was split")
 	}
 }
@@ -2190,7 +2190,7 @@ func TestUndoingASplitLosesNoItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &Review{Store: st}
-	split, err := r.Split(b.ID, "s", "a", "")
+	split, err := r.Split(b.ID, "s", "a", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2248,13 +2248,13 @@ func TestARowSaysHowOftenItsStoryWasResearched(t *testing.T) {
 	if got := row().ResearchRuns; got != 0 {
 		t.Errorf("a story never researched says %d runs", got)
 	}
-	if err := r.Researched(id, "a", store.Research{Runs: 2, Turns: 5}, false); err != nil {
+	if err := r.Researched(id, "a", store.Research{Runs: 2, Turns: 5}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := row().ResearchRuns; got != 2 {
 		t.Errorf("a story researched twice says %d runs", got)
 	}
-	if err := r.Researched(id, "a", store.Research{Runs: 2, Aside: true}, false); err != nil {
+	if err := r.Researched(id, "a", store.Research{Runs: 2, Aside: true}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := row().ResearchRuns; got != 0 {
@@ -2281,7 +2281,7 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 			{Link: "https://example.org/three", Failed: "404", Turn: 2, Run: 2, At: at(32)},
 		},
 	}
-	if err := r.Researched(id, "a", found, false); err != nil {
+	if err := r.Researched(id, "a", found, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.DraftsLanded(id, "a", at(34)); err != nil {
@@ -2322,7 +2322,7 @@ func TestThePaneListsWhatResearchDid(t *testing.T) {
 		t.Errorf("a page research never read opens %q", u)
 	}
 	found.Aside = true
-	if err := r.Researched(id, "a", found, false); err != nil {
+	if err := r.Researched(id, "a", found, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if s, err := r.Story(id, "a"); err != nil || s.Research != nil {
@@ -2340,7 +2340,7 @@ func TestThePaneSaysThereWasNothingToWriteFrom(t *testing.T) {
 	if err := r.NothingSaid(id, "a", at); err != nil {
 		t.Fatalf("a story never researched: %v", err)
 	}
-	if err := r.Researched(id, "a", store.Research{Runs: 1, Ran: []store.Ran{{Start: at, Steps: []store.Step{{What: store.StepReason, Words: "Why"}}}}}, false); err != nil {
+	if err := r.Researched(id, "a", store.Research{Runs: 1, Ran: []store.Ran{{Start: at, Steps: []store.Step{{What: store.StepReason, Words: "Why"}}}}}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.NothingSaid(id, "a", at); err != nil {
@@ -2354,7 +2354,7 @@ func TestThePaneSaysThereWasNothingToWriteFrom(t *testing.T) {
 	if len(steps) != 2 || steps[0].What != store.StepWords || steps[0].Words == "" || steps[0].Found || steps[0].Failed || !steps[0].At.Equal(at) {
 		t.Errorf("the run's steps show %+v, want the words looked for and not found on top", steps)
 	}
-	if err := r.Researched(id, "a", store.Research{Runs: 1, Nobody: "Many small ones did.", Ran: []store.Ran{{Start: at}}}, false); err != nil {
+	if err := r.Researched(id, "a", store.Research{Runs: 1, Nobody: "Many small ones did.", Ran: []store.Ran{{Start: at}}}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.NoStoryYet(id, "a", at); err != nil {
@@ -2398,7 +2398,7 @@ func TestThePaneSaysWhatTheFactCheckLeft(t *testing.T) {
 	if got := says(left, false); got != nil {
 		t.Errorf("a story never researched says %q", got)
 	}
-	if err := r.Researched(id, "a", store.Research{Runs: 1, Ran: []store.Ran{{Start: at}}}, false); err != nil {
+	if err := r.Researched(id, "a", store.Research{Runs: 1, Ran: []store.Ran{{Start: at}}}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := says(stories.Result{}, false); got != nil {
@@ -2818,7 +2818,7 @@ func TestASourceGoesToTheListItIsLetGoOver(t *testing.T) {
 			t.Parallel()
 			r, brief := twoNews(t, nil)
 			was := today(t, r, brief)
-			st, err := r.Split(brief, "s", "wallet", c.to)
+			st, err := r.Split(brief, "s", "wallet", c.to, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -2860,7 +2860,7 @@ func TestASourceGoesToTheListItIsLetGoOver(t *testing.T) {
 		})
 	}
 	r, brief := twoNews(t, nil)
-	if _, err := r.Split(brief, "s", "wallet", "elsewhere"); err == nil {
+	if _, err := r.Split(brief, "s", "wallet", "elsewhere", false); err == nil {
 		t.Error("a source went to a list there is none of")
 	}
 }
@@ -2899,7 +2899,7 @@ func TestDraftsGoWithTheSourceTheyWereToldFrom(t *testing.T) {
 			t.Parallel()
 			r, brief := twoNews(t, c.change)
 			was, _ := story(briefNow(t, r, brief), "s")
-			st, err := r.Split(brief, "s", c.item, GroupLeftOut)
+			st, err := r.Split(brief, "s", c.item, GroupLeftOut, false)
 			if err != nil || st.Untold != c.untold {
 				t.Fatalf("%+v, %v, want drafts gone %v", st, err, c.untold)
 			}

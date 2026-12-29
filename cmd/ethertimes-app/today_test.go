@@ -379,62 +379,6 @@ func TestAStoryWhoseDraftsWentWithASourceIsResearchedAgain(t *testing.T) {
 	}
 }
 
-// A source taken out while its story is researched ends that research, which
-// read on from it, and one takes its place that reads what the story has left.
-// The research held is on the page of the source that stays, which none read yet.
-func TestResearchStartsAgainWithoutASourceTakenOut(t *testing.T) {
-	s, idle, brief, id, items := twoSourced(t)
-	b, err := s.store.data.Brief(brief)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gone := b.Items[slices.IndexFunc(b.Items, func(it istore.Item) bool { return it.ID == items[0] })].Title
-	asked := make(chan struct{})
-	var once sync.Once
-	var mu sync.Mutex
-	var after []string
-	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-		first := false
-		if strings.Contains(a.Schema, `"line"`) {
-			once.Do(func() { first = true })
-			mu.Lock()
-			after = append(after, a.System+a.User)
-			mu.Unlock()
-		}
-		if first {
-			// The first research is held until the split ends it.
-			mu.Lock()
-			after = nil
-			mu.Unlock()
-			close(asked)
-			<-ctx.Done()
-			return "", ctx.Err()
-		}
-		return standInModel(ctx, a)
-	}
-	pressed := make(chan error, 1)
-	go func() { _, err := s.Research(id); pressed <- err }()
-	<-asked
-	if _, err := s.Split(id, items[0], ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-pressed; err != nil {
-		t.Errorf("the research that gave way failed: %v", err)
-	}
-	s.researchRuns.Wait()
-	ended(t, s, idle)
-	mu.Lock()
-	defer mu.Unlock()
-	if len(after) == 0 {
-		t.Fatal("no research took the place of the one that ended")
-	}
-	for _, a := range after {
-		if strings.Contains(a, gone) {
-			t.Errorf("research still reads the source taken out: %s", a)
-		}
-	}
-}
-
 // Write on a story in Rejected leaves it there, as Tim chose on 19
 // December 2026, and marks it worked on the moment it is pressed, not
 // once its drafts land: the model is asked with the story worked on

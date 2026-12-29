@@ -423,7 +423,7 @@ func (s *EtherTimes) FixLink(id, link string) (review.Today, error) {
 // again, so the judge reads the new story and the one it left.
 func (s *EtherTimes) Split(id, item, to string) (review.Today, error) {
 	brief := s.shown()
-	st, err := s.review.Split(brief, id, item, to)
+	st, err := s.review.Split(brief, id, item, to, s.redrafts.has(brief, id))
 	if err == nil {
 		theLog.line(zerolog.InfoLevel, "today").Str("story", id).Str("fresh", st.Story).Str("to", to).Bool("drafts_went", st.Untold).Msg("a source was taken out of a story")
 		s.parted(brief, st)
@@ -436,18 +436,15 @@ func (s *EtherTimes) Split(id, item, to string) (review.Today, error) {
 }
 
 // parted sees to the work on the story of brief the act st took a source out of,
-// or gave it back to. Research that runs or waits reads on from the source, so
-// it starts again on the story as it is now. A story whose drafts went with the
-// source is researched by itself as one taken in is, if it is in the brief, see
-// afterAct.
+// or gave it back to. Research or a Write that runs or waits was begun from the
+// sources before, so it begins again on the story as it is now. A story whose
+// drafts went with the source is researched by itself as one taken in is, if it
+// is in the brief, see afterAct.
 func (s *EtherTimes) parted(brief string, st review.Step) {
 	if st.Untold {
 		s.askAgain(brief, st.From)
 	}
-	for _, as := range s.redrafts.over(brief, st.From) {
-		s.askAgain(brief, st.From)
-		s.researchAll(brief, []string{st.From}, func(string) workAs { return as })
-	}
+	s.redrafts.over(brief, st.From)
 }
 
 // Merge puts the story gone into the story keep, as a row dropped on the
@@ -586,10 +583,12 @@ func (s *EtherTimes) undid(st review.Step) {
 	brief := s.shown()
 	switch {
 	case st.Untold:
-		// Its drafts are back, so the research the split started ends.
+		// Its drafts are back, so the research the split started ends, and
+		// what ran before it begins again from every source.
 		if s.redrafts.left(brief, st.From, st.Seq) {
 			theLog.line(zerolog.InfoLevel, "research").Msg("the research of a story ended, as Undo gave it its source and its drafts back")
 		}
+		s.redrafts.over(brief, st.From)
 	case st.From != "":
 		s.parted(brief, st)
 	}

@@ -1602,7 +1602,7 @@ func TestWriteAfterAStoppedResearchPicksThePagesFirst(t *testing.T) {
 	const fact, link = "The change lowers the fee floor to a tenth.", "https://a.example/1"
 	left := istore.Research{Runs: 1, Turns: 1, Ran: []istore.Ran{{Start: s.store.data.Now()}}, Core: "A rollup cuts its fees",
 		Facts: []istore.Fact{{ID: 1, Quote: fact, Page: link}}}
-	if err := s.review.Researched(before.Brief, out, left, true); err != nil {
+	if err := s.review.Researched(before.Brief, out, left, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.store.data.AddPages(before.Brief, out, []istore.ResearchPage{paged(link, fact)}); err != nil {
@@ -1722,7 +1722,7 @@ func TestNoDraftIsWrittenFromAnotherMatter(t *testing.T) {
 	}
 	left := istore.Research{Runs: 1, Turns: 1, Ran: []istore.Ran{{Start: s.store.data.Now()}}, Core: "A rollup cuts its fees",
 		Facts: []istore.Fact{{ID: 1, Quote: own, Page: "https://a.example/1"}, {ID: 2, Quote: other, Page: "https://b.example/1"}}}
-	if err := s.review.Researched(before.Brief, out, left, true); err != nil {
+	if err := s.review.Researched(before.Brief, out, left, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Redraft(out, ""); err != nil {

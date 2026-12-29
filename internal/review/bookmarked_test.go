@@ -167,7 +167,7 @@ func TestAStoryKeepsThatItCameFromABookmark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	split, err := r.Split(brief, "plain", plain.Items[len(plain.Items)-1], "")
+	split, err := r.Split(brief, "plain", plain.Items[len(plain.Items)-1], "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
