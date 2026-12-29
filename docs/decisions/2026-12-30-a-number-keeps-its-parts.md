@@ -170,5 +170,10 @@ often the model puts a bent one right. The log says from now on how many looked 
   for its fees, DEX and options volumes. The lines say that day now, where a draft used
   to give the day of reading. Ethproofs does not say when its 7 days end, so its line
   has the day of reading, unchecked.
+- This is the second link of a chain on questions, research and memory, which the user
+  wants merged together. `stories.Agree` says for the links after it whether two
+  readings of one number are the same, another, or can't be told. It answers only for
+  one name, one measure and the same days, so it says nothing of two sites that call
+  a measure by different names. Nothing in this link asks it.
 - It was wrong if `bent` counts sentences that were right, seen in a draft's `Mended`,
   or if it stays at 0 while the user still finds numbers of others in drafts.
