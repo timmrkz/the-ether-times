@@ -2,8 +2,8 @@
 // cmd/ethertimes-app/bridge_test.go, with Ghost stood in for: a collection
 // drafts the brief, P shows the email with its checks, the title is typed
 // into, the split button sends a test to the user's own address only, and with
-// turned over to Publish by its icon it asks first, sends once and is never
-// offered again. With X connected, stood in for, the thread X stopped
+// turned over to Publish by its icon it can be taken back for five seconds,
+// sends once and is never offered again. With X connected, stood in for, the thread X stopped
 // says so in the head of the preview and Post the rest posts what is missing. The next collection opens the next brief, and the
 // arrows beside the date go back to the one that went out, read only,
 // and forward again. See The walks in docs/TESTING.md.
@@ -55,6 +55,9 @@ try {
       // The email's frame has no storage.
     }
   });
+  // The page's clock is the walk's: it runs as time does, and is stepped
+  // over the seconds a Publish can be taken back in.
+  await page.clock.install();
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
@@ -796,64 +799,85 @@ try {
     expect(faces.publish === faces.icon && faces.icon === faces.plain, `in the ${scheme} theme the faces are ${JSON.stringify(faces)}`);
   }
 
-  say("Publish asks first, Cancel sends nothing, and Send now sends it once");
-  await page.locator(".pane .head button", { hasText: "Publish" }).click();
-  await until(() => document.querySelector("dialog")?.open);
-  expect(
-    await page.evaluate(() => document.activeElement?.textContent === "Cancel"),
-    "the box does not start on Cancel",
-  );
-  expect(
-    await page.evaluate(() => document.querySelectorAll("dialog .failed li").length > 0),
-    "the box does not name the checks that fail",
-  );
-  say("Every button of the box stands inside it, clear of its edge");
-  expect(
-    await page.evaluate(() => {
-      const dialog = document.querySelector("dialog");
-      const box = dialog?.getBoundingClientRect();
-      const pad = dialog ? parseFloat(getComputedStyle(dialog).paddingRight) : 0;
-      const buttons = [...(dialog?.querySelectorAll("button") ?? [])].map((b) => b.getBoundingClientRect());
-      return !!box && buttons.length > 1 && buttons.every((b) => b.left >= box.left + pad - 0.5 && b.right <= box.right - pad + 0.5);
-    }),
-    "a button of the box runs into or past its edge",
-  );
-  say("The box fits a short window, what it says scrolls and its buttons stay in sight");
-  await page.setViewportSize({ width: 1000, height: 200 });
-  expect(
-    await page.evaluate(() => {
-      const dialog = document.querySelector("dialog");
-      const last = [...(dialog?.querySelectorAll("button") ?? [])].at(-1)?.getBoundingClientRect();
-      const box = dialog?.getBoundingClientRect();
-      const body = dialog?.querySelector(".body");
-      return !!last && !!box && !!body && box.top >= 0 && box.bottom <= innerHeight && last.bottom <= box.bottom && body.scrollHeight > body.clientHeight;
-    }),
-    "the box or its buttons run out of a short window, or what it says does not scroll",
-  );
-  say("The box sits on a whole pixel in the middle of the window, whatever the window's size, issue #30");
-  for (const [width, height] of [
-    [1001, 801],
-    [1280, 799],
-    [999, 640],
-    [1280, 800],
-  ]) {
-    await page.setViewportSize({ width, height });
-    const at = await page.evaluate(() => {
-      const box = document.querySelector("dialog")?.getBoundingClientRect();
-      return box && { top: box.top, left: box.left, high: (innerHeight - box.height) / 2, wide: (innerWidth - box.width) / 2 };
-    });
-    expect(
-      !!at && Number.isInteger(at.top) && Number.isInteger(at.left) && Math.abs(at.top - at.high) <= 1 && Math.abs(at.left - at.wide) <= 1,
-      `in a window of ${width} by ${height} the box is at ${JSON.stringify(at)}, not on a whole pixel in the middle`,
-    );
-  }
-  await press("Enter");
-  await until(() => !document.querySelector("dialog"));
-  expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "Cancel published");
+  say("What there is to look at before the brief goes out is counted beside Publish, before it is pressed, and a click on it lists it, as the box that asked first did until 29 December 2026");
+  const status = page.locator(".pane .head .status");
+  expect(/^\d+ to check( · |$)/.test((await status.textContent()).trim()), `beside Publish stands ${JSON.stringify(await status.textContent())}`);
+  await status.locator("button").click();
+  await until(() => document.querySelectorAll(".panel.thread .checks li").length > 0);
+  const checks = await page.evaluate(() => {
+    const box = document.querySelector(".panel.thread").getBoundingClientRect();
+    return { lines: [...document.querySelectorAll(".panel.thread .checks li")].map((l) => l.textContent), said: document.querySelector(".pane .head .status .check").textContent, inside: box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight };
+  });
+  expect(checks.said === `${checks.lines.length} to check` && checks.lines.some((l) => l.startsWith("The brief")) && checks.inside, `the panel lists ${JSON.stringify(checks)}`);
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".panel.thread"));
 
-  say("A brief that changes while the box is open is not sent: the toast says why, and the preview shows the brief as it is now");
-  await page.locator(".pane .head button", { hasText: "Publish" }).click();
-  await until(() => document.querySelector("dialog")?.open);
+  // The countdown of Publish passes at once, as the page's clock is the
+  // walk's own, see page.clock above.
+  const passes = (seconds) => page.clock.runFor(seconds * 1000);
+  const word = () => page.evaluate(() => document.querySelector(".pane .head .split > button:not(.flip)").textContent.trim());
+  const wordIs = (want) => until((want) => document.querySelector(".pane .head .split > button:not(.flip)")?.textContent.trim() === want, want);
+  // How much of the time to take it back is left on the button's foot, and
+  // whether the rule of its work runs there.
+  const undoFoot = () =>
+    page.evaluate(() => {
+      const split = document.querySelector(".pane .head .split");
+      const left = split.querySelector(".rundown i");
+      const fill = left?.getBoundingClientRect();
+      const line = left?.parentElement.getBoundingClientRect();
+      const button = split.getBoundingClientRect();
+      return { left: left ? (fill.right - line.left) / line.width : null, whole: line ? Math.abs(line.width - button.width) < 1.5 : null, runs: !!split.querySelector(".rule-frame:not(.rundown):not(.ending)") };
+    });
+  const askedToPublish = () => page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").length);
+
+  say("Publish asks nothing: it turns to Undo in the frame of the press, its time running down along the foot of both halves under the pointer, says where the brief goes, and a click on it, a Z or a double click never sends, as Tim asked on 29 December 2026");
+  const publish = page.locator(".pane .head .split > button:not(.flip)");
+  const undone = () => page.evaluate(() => window.__calls.filter((c) => c.name === "UndoAct").length);
+  const undoneBefore = await undone();
+  const pressed = await page.evaluate(async () => {
+    const b = document.querySelector(".pane .head .split > button:not(.flip)");
+    b.click();
+    await new Promise((done) => requestAnimationFrame(done));
+    return `${b.textContent.trim()} ${document.querySelector(".pane .head .flip").disabled} ${!!document.querySelector("dialog[open]")}`;
+  });
+  expect(pressed === "Undo true false", `a frame after the press the button, its icon and a box are ${pressed}`);
+  await publish.hover();
+  await until(() => (document.querySelector(".pane .head .split .rundown i")?.getAnimations() ?? []).some((a) => a.playState === "running"));
+  const going = await undoFoot();
+  expect(going.left > 0 && going.left <= 1 && going.whole && !going.runs, `the foot of Undo is ${JSON.stringify(going)}`);
+  expect((await status.textContent()).includes("To Ghost"), `beside Undo stands ${await status.textContent()}`);
+  await publish.click();
+  await wordIs("Publish");
+  expect((await undoFoot()).left === null, "the time runs on after Undo");
+  await passes(6);
+  // The second click of a double click is no Undo, and Z is one.
+  await publish.dblclick();
+  await wordIs("Undo");
+  await page.mouse.move(700, 300);
+  await press("z");
+  await wordIs("Publish");
+  await passes(6);
+  expect((await askedToPublish()) === 0 && (await undone()) === undoneBefore, "a Publish taken back was sent, or Z took back an act too");
+  // Cmd+Q asks, and says that nothing went out.
+  await publish.click();
+  await wordIs("Undo");
+  await page.evaluate(() => fetch("/quit", { method: "POST" }));
+  await until(() => document.querySelector(".leaving")?.textContent.includes("The brief has not gone out yet"));
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".leaving"));
+  await wordIs("Undo");
+  // The preview closed and opened again, the time went on, and Undo is
+  // still there.
+  await press("p");
+  await press("p");
+  await wordIs("Undo");
+  await publish.click();
+  await wordIs("Publish");
+
+  say("A brief that changes while it can still be taken back is not sent: the toast says why, and the preview shows the brief as it is now");
+  await publish.click();
+  await wordIs("Undo");
+  await settled();
   // Work in the background changes the brief, as drafting after a
   // collection would: straight to the Go side, past the interface.
   await page.evaluate(
@@ -864,15 +888,15 @@ try {
     }),
     preview[0],
   );
-  await page.locator("dialog button", { hasText: "Send now" }).click();
-  await until(() => document.querySelector(".toast")?.textContent.includes("changed since you looked at it"));
+  await passes(5);
+  await until(() => document.querySelector(".toast")?.textContent.includes("changed since you pressed Publish"));
   await until(() => document.querySelector(".pane .subject input")?.value === "A title changed meanwhile");
   expect(
     await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").every((c) => c.failed)),
     "a changed brief was published",
   );
 
-  say("Words typed that cannot be saved, as on a full disk, stay where they stand, in the email and on the card, and Publish sends nothing without them and says where they are, issue 571: the next press saves them and asks");
+  say("Words typed that cannot be saved, as on a full disk, stay where they stand, in the email and on the card, and Publish sends nothing without them and says where they are, issue 571: the next press saves them");
   const toastSays = (words) => until((w) => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes(w)), words);
   // A toast lies over the email's first words until it is closed.
   const noToasts = async () => {
@@ -894,10 +918,13 @@ try {
   await page.keyboard.type(" Put right by hand.");
   const blurbTyped = await mailReads();
   expect(blurbTyped !== blurbBefore, "nothing was typed into the email");
-  await page.locator(".pane .head button", { hasText: "Publish" }).click();
+  const sentSoFar = await askedToPublish();
+  await publish.click();
   await toastSays("nothing was sent");
   await settled();
-  expect(await page.evaluate(() => !document.querySelector("dialog")), "Publish asked to send a brief without the words typed last");
+  await wordIs("Publish");
+  await passes(6);
+  expect((await askedToPublish()) === sentSoFar, "Publish sent a brief without the words typed last");
   expect((await mailReads()) === blurbTyped, `the email reads ${JSON.stringify(await mailReads())}, not what was typed`);
   const saidWhere = await page.evaluate(() => [...document.querySelectorAll(".toast")].map((t) => t.textContent).join(" | "));
   expect(/What you typed into story 1 of Brief could not be saved/.test(saidWhere), `the toasts say ${saidWhere}`);
@@ -922,11 +949,11 @@ try {
   expect((await page.getByLabel("Subject", { exact: true }).inputValue()) === subjectTyped, "the subject typed went as it could not be saved");
   await noToasts();
   full = false;
-  await page.locator(".pane .head button", { hasText: "Publish" }).click();
-  await until(() => document.querySelector("dialog")?.open);
-  await page.locator("dialog button", { hasText: "Cancel" }).click();
-  await until(() => !document.querySelector("dialog")?.open);
+  await publish.click();
+  await wordIs("Undo");
   await settled();
+  await publish.click();
+  await wordIs("Publish");
   await until(() => !document.querySelector(".pane .subject .lost"));
   await mailShows(() => !document.querySelector("[data-lost]"));
   await mailShows((w) => document.querySelector('[data-field="blurb"]')?.textContent === w, blurbTyped);
@@ -940,20 +967,16 @@ try {
 
   // X connected in Settings, the post after the first refused once.
   await page.evaluate(() => fetch("/x/connect", { method: "POST", body: "1" }));
-  say("With Ghost and Substack off, Publish asks to post the brief on X alone, now, with no time to send at, as Tim chose on 19 December 2026");
+  say("With Ghost and Substack off, Publish goes to X alone, as Tim chose on 19 December 2026");
   const ghostSwitch = (on) =>
     page.evaluate((on) => fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.SetEditorSetting", args: ["publish_ghost", String(on)] }) }), on);
   await ghostSwitch(false);
   await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
-  await page.locator(".pane .head button", { hasText: "Publish" }).click();
-  await until(() => document.querySelector("dialog")?.open);
-  const alone = await page.evaluate(() => ({
-    says: document.querySelector("dialog p")?.textContent.trim(),
-    buttons: [...document.querySelectorAll("dialog button")].map((b) => b.textContent.trim()),
-  }));
-  expect(alone.says === "To X. It can't be taken back." && alone.buttons.join("|") === "Cancel|Post now", `with no email the box said ${JSON.stringify(alone)}`);
-  await page.locator("dialog button", { hasText: "Cancel" }).click();
-  await until(() => !document.querySelector("dialog")?.open);
+  await publish.click();
+  await until(() => document.querySelector(".pane .head .status")?.textContent.includes("To X"));
+  expect(!(await status.textContent()).includes("Ghost"), `with no email the head says ${await status.textContent()}`);
+  await publish.click();
+  await wordIs("Publish");
   await ghostSwitch(true);
 
   say("The {minutes} of the line under the email's heading follow the words typed into a story there, after a pause and with the caret still in it, as Tim asked on 24 December 2026");
@@ -1047,13 +1070,30 @@ try {
   await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
   await until(() => document.querySelector(".pane .status")?.textContent.includes("Email copied"));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Publish");
-  await page.locator(".pane .head button", { hasText: "Publish" }).click();
-  await until(() => document.querySelector("dialog")?.open);
-  expect(
-    await page.evaluate(() => document.querySelector("dialog p")?.textContent.trim() === "To Ghost and X. It can't be taken back."),
-    "the box does not name X among the places the brief goes",
-  );
-  await page.locator("dialog button", { hasText: "Send now" }).click();
+  say("Its time over, Publish says Sending in the frame Undo goes, its rule running until the email and every post of the thread are out or one stopped, never the word alone: the rule ended as Ghost took the email, Tim found on 29 December 2026");
+  await publish.click();
+  await until(() => document.querySelector(".pane .head .status")?.textContent.includes("To Ghost and X"));
+  await settled();
+  // Every frame from Undo on: what the button says, and whether time runs
+  // down or the rule of its work runs along its foot.
+  await page.evaluate(() => {
+    window.__foot = [];
+    const read = () => {
+      const split = document.querySelector(".pane .head .split");
+      const now = split && [split.querySelector("button:not(.flip)").textContent.trim(), split.querySelector(".rundown") ? "time" : split.querySelector(".rule-frame:not(.ending)") ? "work" : "rest"].join(" ");
+      if (now && window.__foot.at(-1) !== now) window.__foot.push(now);
+    };
+    read();
+    new MutationObserver(read).observe(document.querySelector(".pane .head"), { subtree: true, childList: true, characterData: true, attributes: true });
+  });
+  await page.evaluate(() => window.__hold("Publish"));
+  await passes(5);
+  await wordIs("Sending");
+  expect((await status.textContent()).includes("To Ghost and X"), `while it goes out the head says ${await status.textContent()}`);
+  await page.evaluate(() => window.__release("Publish"));
+  await wordIs("Post the rest");
+  const foots = await page.evaluate(() => window.__foot);
+  expect(foots.join() === "Undo time,Sending work,Post the rest rest", `from Undo on the button and its foot were ${foots.join()}`);
   const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length);
   expect(published === 1, `Publish went through ${published} times`);
 
@@ -2018,7 +2058,7 @@ try {
         (c) =>
           c.failed &&
           !["Updates", "Chrome"].includes(c.name) &&
-          !(c.name === "Publish" && c.failed.includes("changed since you looked")) &&
+          !(c.name === "Publish" && c.failed.includes("changed since you pressed Publish")) &&
           !c.failed.includes("no space left on device") &&
           !(["OpenThread", "OpenBriefLink"].includes(c.name) && c.failed === "there is no app to open it from"),
       )

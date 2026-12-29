@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { Preview } from "./api";
 
@@ -13,8 +13,11 @@ const go = vi.hoisted(() => ({
   // waits for.
   asked: [] as string[],
   keep: Promise.resolve() as Promise<unknown>,
-  shown: { now: { brief: "b" } },
+  shown: { now: { brief: "b" } as { brief: string } | null, load: () => {}, unsaved: async () => go.lost },
   toasts: [] as string[],
+  // Whether what was typed last could not be saved, and how Publish ends.
+  lost: false,
+  sent: null as (() => Promise<unknown>) | null,
 }));
 vi.mock("./api", () => ({
   api: {
@@ -28,6 +31,14 @@ vi.mock("./api", () => ({
       await go.keep;
       return { brief: "b", threads: [] };
     },
+    publish: (at: string, version: string) => {
+      go.asked.push(`publish ${at || "now"} ${version}`);
+      return go.sent!();
+    },
+    markSent: async () => {
+      go.asked.push("mark");
+      return { preview: { brief: "b", step: "sent", threads: [] }, missing: "" };
+    },
     postAgain: async () => {
       go.asked.push("post");
       return { brief: "b", threads: [] };
@@ -40,6 +51,7 @@ vi.mock("./api", () => ({
   },
 }));
 vi.mock("./today.svelte", () => ({ today: go.shown }));
+vi.mock("./tags.svelte", () => ({ tags: { load: async () => {} } }));
 vi.mock("./toast.svelte", () => ({ toasts: { say: (_: string, words: string) => go.toasts.push(words) } }));
 
 import { preview } from "./preview.svelte";
@@ -177,5 +189,150 @@ describe("preview", () => {
       [true, 1_000_000],
       [false, 1_000_001],
     ]);
+  });
+});
+
+// Publish waits five seconds in which it can be taken back, in place of the
+// box that asked first, as Tim asked on 29 December 2026.
+describe("Publish, taken back or on its way", () => {
+  const open = { brief: "b", step: "", findings: [], threads: [], version: "send day", version_now: "v1", places: { ghost: true } };
+  const show = (more: object = {}) => (preview.now = { ...open, ...more } as unknown as Preview);
+  // press presses act on the brief, which the Go side reads as it is now.
+  async function press(act: "publish" | "mark" | "post", more: object = {}) {
+    preview.press(act);
+    await vi.advanceTimersByTimeAsync(0);
+    go.answer?.({ ...open, ...more } as unknown as Preview);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  let answer = (_: object) => {};
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    go.asked.length = go.toasts.length = 0;
+    go.shown.now = { brief: "b" };
+    go.lost = false;
+    go.answer = null;
+    go.sent = () => new Promise((done) => (answer = (p) => done({ ...open, ...p })));
+    show();
+  });
+  afterEach(async () => {
+    // A Publish still out is answered, so the next test starts at rest.
+    preview.undo();
+    answer({ step: "sent" });
+    await wait(0);
+    vi.useRealTimers();
+  });
+
+  test("nothing is asked of the Go side for five seconds, and then the very brief shown goes out once", async () => {
+    await press("publish");
+    expect(preview.held?.brief).toBe("b");
+    expect(preview.going).toBe(false);
+    // A second press starts no second countdown.
+    await wait(3000);
+    preview.press("publish");
+    await wait(1999);
+    expect(go.asked).toEqual([]);
+    await wait(1);
+    expect(preview.held).toBeNull();
+    expect(go.asked).toEqual(["publish now v1"]);
+    await wait(60_000);
+    expect(go.asked).toEqual(["publish now v1"]);
+  });
+
+  test("Undo, up to the last moment, sends nothing, and Publish can be pressed again", async () => {
+    await press("publish");
+    await wait(4999);
+    expect(preview.undo()).toBe(true);
+    await wait(60_000);
+    expect(go.asked).toEqual([]);
+    expect(go.toasts).toEqual([]);
+    expect(preview.undo()).toBe(false);
+    await press("publish");
+    await wait(5000);
+    expect(go.asked).toEqual(["publish now v1"]);
+  });
+
+  // The rule ran only until the Go side answered, while Ghost was still
+  // sending the email and before the first post, Tim found on 29 December.
+  test("it is on its way from the end of the countdown until the email and every post are out", async () => {
+    const x = (out: number, more: object = {}) => ({ network: "X", posting: out < 2, posts: [{ posted: out > 0 }, { posted: out > 1 }], ...more });
+    await press("publish");
+    await wait(5000);
+    expect([preview.going, preview.share]).toEqual([true, -1]);
+    answer({ step: "sending", threads: [x(0)] });
+    await wait(0);
+    expect(preview.publishing).toBe(false);
+    expect([preview.going, preview.share]).toEqual([true, 0]);
+    show({ step: "sent", threads: [x(1)] });
+    expect(preview.going).toBe(true);
+    expect(preview.share).toBeCloseTo(2 / 3);
+    show({ step: "sent", threads: [x(2)] });
+    expect(preview.going).toBe(false);
+    // The email still on its way with every post out, and one with no post.
+    show({ step: "sending", threads: [x(2)] });
+    expect(preview.going).toBe(true);
+    show({ step: "sending" });
+    expect([preview.going, preview.share]).toEqual([true, -1]);
+    // What stopped is on its way no more, nor is another brief shown.
+    show({ step: "sending", stopped: true });
+    expect(preview.going).toBe(false);
+    show({ step: "sent", threads: [x(1, { posting: false, failed: "X is over capacity" })] });
+    expect(preview.going).toBe(false);
+    show({ step: "sending" });
+    go.shown.now = { brief: "c" };
+    expect(preview.going).toBe(false);
+  });
+
+  test("words that could not be saved, or too many cashtags, end the countdown at once", async () => {
+    go.lost = true;
+    await press("publish");
+    expect(preview.held).toBeNull();
+    go.lost = false;
+    await press("publish", { findings: [{ kind: "cashtags" }] });
+    expect(preview.held).toBeNull();
+    await wait(60_000);
+    expect(go.asked).toEqual([]);
+  });
+
+  test("another brief on Today as the countdown ends sends nothing and says so, and one gone back to is sent", async () => {
+    await press("publish");
+    go.shown.now = { brief: "c" };
+    await wait(5000);
+    expect(go.asked).toEqual([]);
+    expect(go.toasts).toEqual([expect.stringContaining("Another brief was opened")]);
+    expect([preview.held, preview.going]).toEqual([null, false]);
+    go.shown.now = { brief: "b" };
+    await press("publish");
+    go.shown.now = { brief: "c" };
+    await wait(2000);
+    go.shown.now = { brief: "b" };
+    await wait(3000);
+    expect(go.asked).toEqual(["publish now v1"]);
+  });
+
+  // The countdown stands still while the Mac sleeps, and hours later is not
+  // when Tim pressed Publish.
+  test("a Mac that slept sends nothing as it wakes, and says so", async () => {
+    vi.setSystemTime("2026-12-29T23:10:00Z");
+    await press("publish");
+    vi.setSystemTime("2026-12-30T07:10:00Z");
+    await wait(5000);
+    expect(go.asked).toEqual([]);
+    expect(go.toasts).toEqual([expect.stringContaining("nothing was sent")]);
+  });
+
+  test("Mark sent and Post the rest wait the same way", async () => {
+    await press("mark");
+    await wait(4999);
+    expect(go.asked).toEqual([]);
+    await wait(1);
+    expect(go.asked).toEqual(["mark"]);
+    show({ step: "sent", threads: [{ network: "X", posting: false, posts: [{ posted: false }] }] });
+    await press("post", { step: "sent" });
+    await wait(4999);
+    expect(go.asked).toEqual(["mark"]);
+    await wait(1);
+    expect(go.asked).toEqual(["mark", "post"]);
   });
 });

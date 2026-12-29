@@ -263,7 +263,7 @@ func (p *Publisher) draft(ctx context.Context, id string, post Post) (store.Brie
 
 // ErrChanged is a brief that changed since the user last looked at it,
 // so what would go out is not what they agreed to send.
-var ErrChanged = errors.New("the brief changed since you looked at it, as the work after a collection went on. Look at it again in Preview, then publish")
+var ErrChanged = errors.New("the brief changed since you pressed Publish, so nothing was sent. Look at it again, then press Publish")
 
 // Version names what a post says, so a send can hold to the brief the
 // user saw: the same subject, opening line and email give the same

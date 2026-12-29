@@ -696,14 +696,11 @@ type Preview struct {
 	Seconds  int                `json:"seconds"`
 	Cap      int                `json:"cap"`
 	Findings []thebrief.Finding `json:"findings"`
-	// Version names what the preview shows, so Publish sends only that,
-	// see internal/publish.
-	Version string `json:"version"`
-	// VersionNow names the same email sent now, dated today, and
-	// TitleNow is its subject, so the box that asks first names the
-	// subject each of its buttons sends.
+	// VersionNow names what the preview shows, the email sent now, dated
+	// today, so Publish sends only that, see internal/publish. Version is
+	// the same email dated the day it goes out by Settings.
+	Version    string `json:"version"`
 	VersionNow string `json:"version_now"`
-	TitleNow   string `json:"title_now"`
 	// SendAt is when it goes out by Settings, or when it was sent or
 	// scheduled, and Step and Link how far publishing got.
 	SendAt time.Time `json:"send_at"`
@@ -912,26 +909,29 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		// What went out, as it went: no checks, and no other version.
 		v := thebrief.Version(b.Sent.Subject, b.Sent.HTML)
 		return Preview{Brief: brief, Title: b.Sent.Subject, TitleTyped: b.Title, HTML: b.Sent.HTML,
-			Version: v, VersionNow: v, TitleNow: b.Sent.Subject,
+			Version: v, VersionNow: v,
 			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
 			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Stopped: b.Stopped, Substack: b.Substack, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail, Tags: []PreviewTag{}, Fields: []PreviewField{}}, nil
 	}
 	html := thebrief.Email(out)
-	// Sent now, the email carries today's date, which is not the send
-	// day's after a collection past the send time: Send now holds to
-	// that email's version, see internal/publish.
+	// Publish sends at the press, with today's date, which is not the send
+	// day's after a collection past the send time. So the email shown is
+	// the one dated today, see brief.GoesOut: it was dated the send day until
+	// 29 December 2026, when a box still stood between the press and the send.
 	// The email is made a second time only when the days differ.
 	version := thebrief.Version(out.Title, html)
-	versionNow, titleNow := version, out.Title
-	if today := r.Store.Now().In(store.Berlin); today.Format(time.DateOnly) != is.Day.Format(time.DateOnly) {
-		dated := is
-		dated.Day = today
-		nowOut := thebrief.Of(&b, dated)
-		versionNow = thebrief.Version(nowOut.Title, thebrief.Email(nowOut))
-		titleNow = nowOut.Title
+	versionNow := version
+	if at := thebrief.GoesOut(r.Store, &b); !at.IsZero() && at.In(store.Berlin).Format(time.DateOnly) != is.Day.Format(time.DateOnly) {
+		dated, err := thebrief.IssueAt(r.Store, &b, at)
+		if err != nil {
+			return Preview{}, err
+		}
+		out = thebrief.Of(&b, dated)
+		html = thebrief.Email(out)
+		versionNow = thebrief.Version(out.Title, html)
 	}
 	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
-		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
+		HTML: html, Version: version, VersionNow: versionNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
 		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Stopped: b.Stopped, Substack: b.Substack, Places: places, Threads: threadsOf(&b, r.Store.Now()), NoEmail: b.Sent != nil && b.Sent.NoEmail,
 		Tags: previewTags(&out), Fields: previewFields(&b, &out), CashtagsAPost: r.cashtags()}, nil

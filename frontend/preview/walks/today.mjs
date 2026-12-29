@@ -3210,6 +3210,46 @@ try {
     drafting.title === "Stop the writing?" && drafting.buttons === "Keep writing,Stop" && drafting.focused === "Keep writing" && drafting.danger,
     `Write pressed again asks ${JSON.stringify(drafting)}`,
   );
+  say("Every button of the box stands inside it, clear of its edge");
+  expect(
+    await page.evaluate(() => {
+      const dialog = document.querySelector("dialog");
+      const box = dialog?.getBoundingClientRect();
+      const pad = dialog ? parseFloat(getComputedStyle(dialog).paddingRight) : 0;
+      const buttons = [...(dialog?.querySelectorAll("button") ?? [])].map((b) => b.getBoundingClientRect());
+      return !!box && buttons.length > 1 && buttons.every((b) => b.left >= box.left + pad - 0.5 && b.right <= box.right - pad + 0.5);
+    }),
+    "a button of the box runs into or past its edge",
+  );
+  say("The box fits a short window, what it says scrolls and its buttons stay in sight");
+  await page.setViewportSize({ width: 1000, height: 200 });
+  expect(
+    await page.evaluate(() => {
+      const dialog = document.querySelector("dialog");
+      const last = [...(dialog?.querySelectorAll("button") ?? [])].at(-1)?.getBoundingClientRect();
+      const box = dialog?.getBoundingClientRect();
+      const body = dialog?.querySelector(".body");
+      return !!last && !!box && !!body && box.top >= 0 && box.bottom <= innerHeight && last.bottom <= box.bottom && body.scrollHeight > body.clientHeight;
+    }),
+    "the box or its buttons run out of a short window, or what it says does not scroll",
+  );
+  say("The box sits on a whole pixel in the middle of the window, whatever the window's size, issue #30");
+  for (const [width, height] of [
+    [1001, 801],
+    [1280, 799],
+    [999, 640],
+    [1280, 800],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const at = await page.evaluate(() => {
+      const box = document.querySelector("dialog")?.getBoundingClientRect();
+      return box && { top: box.top, left: box.left, high: (innerHeight - box.height) / 2, wide: (innerWidth - box.width) / 2 };
+    });
+    expect(
+      !!at && Number.isInteger(at.top) && Number.isInteger(at.left) && Math.abs(at.top - at.high) <= 1 && Math.abs(at.left - at.wide) <= 1,
+      `in a window of ${width} by ${height} the box is at ${JSON.stringify(at)}, not on a whole pixel in the middle`,
+    );
+  }
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector("dialog[open]"));
   expect((await act("Writing")) === "Writing", `Escape left Write saying ${await act("Writing")}`);

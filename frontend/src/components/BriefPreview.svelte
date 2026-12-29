@@ -11,8 +11,8 @@
   // itself, edited where it stands, and back to the Subject in Settings
   // once emptied. Tim found a blank field to retype the whole subject in
   // no use, 11 December 2026. The checks
-  // are in each story's pane and in the box Publish asks in, so the email
-  // has the pane, as Tim asked on 11 December 2026. Publish is first in
+  // are in each story's pane and behind the count beside Publish, so the
+  // email has the pane, as Tim asked on 11 December 2026. Publish is first in
   // the head, and only there, as Tim asked on 15 December 2026: the brief
   // is sent from where it is read. A test is sent from it, with Send a
   // test picked on its icon, see Publish.svelte, and the head says when
@@ -29,7 +29,7 @@
   import { onDestroy, onMount, untrack } from "svelte";
   import { Popover } from "bits-ui";
   import { api, errorText, onUndo, type TagRow } from "../lib/api";
-  import { live, out, places, stepWords, SUBSTACK, testWords, wentWords, type Place } from "../lib/brief";
+  import { live, out, places, placeWords, socialWords, stepWords, SUBSTACK, testWords, toCheck, wentWords, type Place } from "../lib/brief";
   import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
   import type { Where, Wording } from "../lib/saves.svelte";
@@ -375,9 +375,14 @@
   });
 
   // How far publishing got, and once the brief went out, when, which
-  // Publish no longer says on the button, see Publish.svelte.
+  // Publish no longer says on the button, see Publish.svelte. From the
+  // press on Publish until all of it is out it says where the brief goes
+  // instead, since the button says Undo and then Sending. The app only marks
+  // what the user sent on Substack, so with Ghost off it names the social
+  // networks alone.
+  const goes = $derived(p && (preview.going || preview.held?.brief === p.brief) && !preview.thread ? (p.places.ghost ? placeWords(p.places) : socialWords(p.places)) : "");
   const went = $derived(
-    !p?.step || p.stopped ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
+    goes ? `To ${goes}` : !p?.step || p.stopped ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
   );
   // Which of the two the pointer is on, for its copy button, read from the
   // one thing under the pointer, so never both and never one it left. The
@@ -427,6 +432,11 @@
   // click there and a click on a place opens it in the browser.
   const pages = $derived(places(p));
   let open = $state(false);
+  // What there is to look at before the brief goes out, the checks that
+  // fail and a brief two places both email, counted beside Publish and listed in
+  // the same panel. A box named them after the press until 29 December
+  // 2026. Before it is pressed there is still time to put them right.
+  const check = $derived(toCheck(p));
   // The panel's groups, one for each network with a post left, so one
   // that stopped is never hidden behind another: what became of its
   // thread, the posts that are out, the one it stopped at with why under
@@ -449,7 +459,7 @@
   // pressed meanwhile posts them whole.
   let talking = $state<Record<string, boolean>>({});
   const dictated = $derived(Object.values(talking).some(Boolean));
-  const opens = $derived((!thread?.posting || dictated) && (groups.length > 0 || pages.length > 0));
+  const opens = $derived((!thread?.posting || dictated) && (groups.length > 0 || pages.length > 0 || check.length > 0));
   $effect(() => {
     if (!opens) open = false;
   });
@@ -508,9 +518,9 @@
       <Popover.Root bind:open={() => open, (on) => (open = on || dictated)}>
         <Popover.Trigger>
           {#snippet child({ props })}
-            <button {...props} class="quiet told" data-log="Where the brief went out"
+            <button {...props} class="quiet told" data-log={check.length > 0 ? "What to check" : "Where the brief went out"}
               ><span class="words"
-                >{#if halted}<span class="stopped">{halted}</span>{said || thread ? " · " : ""}{/if}{said}{#if thread}{said ? " · " : ""}<span class:stopped={thread.stopped}>{thread.words}</span>{/if}</span
+                >{#if halted}<span class="stopped">{halted}</span>{said || thread || check.length > 0 ? " · " : ""}{/if}{#if check.length > 0}<span class="check">{check.length} to check</span>{said ? " · " : ""}{/if}{said}{#if thread}{said ? " · " : ""}<span class:stopped={thread.stopped}>{thread.words}</span>{/if}</span
               ><Icon
                 name={open ? "ascending" : "descending"}
                 size={14}
@@ -521,7 +531,7 @@
         <Popover.Portal>
           <Popover.Content sideOffset={6} align="start" onCloseAutoFocus={(e) => e.preventDefault()}>
             {#snippet child({ props, wrapperProps, open: shownNow })}
-              {#if shownNow && (groups.length > 0 || pages.length > 0)}
+              {#if shownNow && (groups.length > 0 || pages.length > 0 || check.length > 0)}
                 <div {...wrapperProps}>
                   <!-- Keys pressed in the panel are the panel's: none
                        reaches Today behind it, where X would reject the
@@ -531,6 +541,15 @@
                       step(e);
                       if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
                     }}>
+                    {#if check.length > 0}
+                      <!-- A line each, the headline cut short where it is
+                           long, what is wrong with it never. -->
+                      <ul class="checks">
+                        {#each check as c, i (i)}
+                          <li><span class="what-of">{c.headline}</span><span class="check">{c.wrong}</span></li>
+                        {/each}
+                      </ul>
+                    {/if}
                     {#if pages.length > 0}
                       <!-- Where the brief is out, a row each, from edge to
                            edge as a menu's rows run, opening in the browser. -->
@@ -737,6 +756,32 @@
     width: 30em;
     max-width: calc(100dvw - 2 * var(--edge));
     font-size: var(--size-s);
+  }
+
+  .check {
+    color: var(--warn);
+  }
+
+  /* A headline keeps 12em to be read, and where that and what is wrong do
+     not fit on one line, what is wrong goes under it. */
+  .thread .checks {
+    padding: 6px 0;
+  }
+
+  .checks li {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 10px;
+    padding: 4px 10px;
+    line-height: 1.5;
+  }
+
+  .what-of {
+    flex: 1 1 12em;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   /* The pages the brief is out on, a row each, from edge to edge, the

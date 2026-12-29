@@ -7,7 +7,7 @@
 // story was judged or drafted too, which issue 225 took away.
 
 import { api, errorText, onPreview, type Preview } from "./api";
-import { threadState, type ThreadState } from "./brief";
+import { cashtagsHold, shareOut, threadState, type ThreadState } from "./brief";
 import { tags } from "./tags.svelte";
 import { today } from "./today.svelte";
 import { toasts } from "./toast.svelte";
@@ -16,8 +16,30 @@ export type SendTo = "test" | "all";
 
 const TO_KEY = "send-to";
 
+// How long a press on Publish can be taken back, in seconds: the button
+// says Undo meanwhile, its time running down along its foot, and nothing
+// reaches anybody before it is over, as Tim asked on 29 December 2026 in
+// place of the box that asked first.
+export const undoLasts = 5;
+
+// How late the end of that time may come, in milliseconds. A Mac put to
+// sleep stops the countdown and wakes it hours later, and what goes out in
+// Tim's name goes out when he pressed for it or not at all.
+const lateMost = 60_000;
+
+// Held is a press that cannot be taken back once it is done, waiting out
+// its countdown: Publish, Mark sent with Ghost off, or Post the rest.
+// brief is the one it was pressed on, at when, and ready the version of the
+// brief as it stood then, or null when it is not to go out after all.
+export type Held = {
+  act: "publish" | "mark" | "post";
+  brief: string;
+  at: number;
+  ready: Promise<string | null>;
+};
+
 // A choice never made is a test: nothing reaches a subscriber until
-// Publish is picked, and that still asks first.
+// Publish is picked.
 function readTo(): SendTo {
   try {
     return localStorage.getItem(TO_KEY) === "all" ? "all" : "test";
@@ -51,9 +73,98 @@ class PreviewState {
     if (t?.posting && this.again !== p.brief && !this.reposting) return null;
     return t;
   }
+
+  // held is what was pressed and waits out its countdown, null for nothing.
+  // It is kept here and not on the button, so it goes on, and can be taken
+  // back, with the preview closed or on another page. Nothing has reached
+  // the Go side while it lasts, so to quit then sends nothing.
+  held = $state.raw<Held | null>(null);
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  // press starts the countdown of act on the brief shown. What was typed a
+  // moment ago is kept first and the brief read as it is then, while the
+  // countdown runs, since what goes out is the brief as it stood at the
+  // press: one that changed since is refused, see internal/publish. With
+  // words that could not be kept the brief waits, since what would go out
+  // is without them, and so it does with cashtags no network takes.
+  press(act: Held["act"]) {
+    const brief = today.now?.brief;
+    if (!brief || this.held || this.going || this.reposting) return;
+    const held: Held = {
+      act,
+      brief,
+      at: Date.now(),
+      ready: this.asPressed().then((version) => {
+        if (version === null && this.held === held) this.undo();
+        return version;
+      }),
+    };
+    this.held = held;
+    this.timer = setTimeout(() => void this.due(held), undoLasts * 1000);
+  }
+
+  private async asPressed(): Promise<string | null> {
+    const p = (await today.unsaved("nothing was sent")) ? null : await this.load();
+    return p && !cashtagsHold(p) ? p.version_now : null;
+  }
+
+  // undo takes the press back, and says whether there was one to take back.
+  undo(): boolean {
+    if (!this.held) return false;
+    clearTimeout(this.timer);
+    this.held = null;
+    return true;
+  }
+
+  // due does what was pressed, its countdown over. It is on its way from
+  // the same frame, so the button goes from Undo to Sending with nothing
+  // between.
+  private async due(held: Held) {
+    if (this.held !== held) return;
+    this.held = null;
+    if (Date.now() - held.at > undoLasts * 1000 + lateMost) {
+      toasts.say("today", "The Mac was asleep before the brief went out, so nothing was sent. Press again to send it now.");
+      return;
+    }
+    if (held.act === "mark") this.marking = true;
+    else if (held.act === "publish") this.publishing = true;
+    const version = await held.ready;
+    this.marking = this.publishing = false;
+    if (version === null) return;
+    // The Go side sends the brief Today shows, so another one opened
+    // meanwhile sends nothing.
+    if (today.now?.brief !== held.brief) {
+      toasts.say("today", "Another brief was opened before this one went out, so nothing was sent. Go back to it and press again.");
+      return;
+    }
+    if (held.act === "mark") await this.mark();
+    else if (held.act === "post") await this.postAgain();
+    else await this.publish(version);
+  }
+
+  // going says the brief is on its way: from the end of the countdown
+  // until its email went out and every post of its threads with it. The
+  // button says so and its rule runs for as long. Publish answers sooner,
+  // as Ghost takes the email and before the first post, and the rule ended
+  // there while the button still said Sending, Tim found on 29 December
+  // 2026.
+  get going(): boolean {
+    if (this.publishing || this.marking) return true;
+    const p = this.now;
+    if (!p || p.brief !== today.now?.brief) return false;
+    return (p.step === "sending" && !p.stopped) || !!threadState(p.threads)?.posting;
+  }
+
+  // share is how much of that is done, from 0 to 1, the email one step and
+  // each post one, and -1 while it is not known, as for an email alone.
+  get share(): number {
+    if (this.publishing || this.marking) return -1;
+    return shareOut(this.now);
+  }
+
   // What the split button by Preview does, kept between runs of the app:
   // test, his own address only, as often as Tim likes, or all, every
-  // subscriber, which asks first. Tim asked for a kept choice so he can
+  // subscriber. Tim asked for a kept choice so he can
   // test the brief again and again, 11 December 2026. It is a view
   // preference, so it lives in the webview, as the sidebar's does.
   to = $state<SendTo>(readTo());
@@ -133,11 +244,11 @@ class PreviewState {
   }
 
   // marking is Mark sent while it runs: with Ghost off, Publish marks the
-  // brief sent on Substack once Tim said yes in the box, and keeps the
-  // post's page when the feed shows it.
+  // brief sent on Substack, and keeps the post's page when the feed shows
+  // it.
   marking = $state(false);
 
-  async mark() {
+  private async mark() {
     if (this.marking) return;
     this.marking = true;
     try {
@@ -294,16 +405,16 @@ class PreviewState {
     }
   }
 
-  // publish sends the brief to every subscriber, at a time in RFC 3339
-  // or now for "", the brief whose version the box showed and nothing
-  // else. Asked first, see Publish.svelte. A brief that changed since is
-  // refused and read again, so the preview shows what would go now.
-  async publish(at: string, version: string) {
+  // publish sends the brief to every subscriber, now, the brief of this
+  // version and nothing else. Its countdown came first, see press. A brief
+  // that changed since is refused and read again, so the preview shows what
+  // would go now.
+  private async publish(version: string) {
     if (this.publishing) return;
     this.publishing = true;
     const ticket = ++this.asked;
     try {
-      const p = await api.publish(at, version);
+      const p = await api.publish("", version);
       // The thread posting after the send tells the window its posts,
       // which may come before this answer.
       if (ticket === this.asked) this.now = p;
