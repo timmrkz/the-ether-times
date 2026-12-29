@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/spf13/afero"
@@ -52,7 +53,14 @@ const (
 	// story and the number of the fact, see Known.ID.
 	ChoiceGoesOn = "goes on"
 	ChoiceKnown  = "known before"
+	// ChoiceAnswers is which sentence answers a question a story left open, About
+	// the question, see AskedOf, and each of Of a sentence, see
+	// research.SentenceID.
+	ChoiceAnswers = "answers"
 )
+
+// AskedOf names the question id of story in a Choice.
+func AskedOf(story string, id int) string { return story + "?" + strconv.Itoa(id) }
 
 // Who made a Choice.
 const (

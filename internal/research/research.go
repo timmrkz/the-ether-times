@@ -162,6 +162,9 @@ type Run struct {
 	// asking can be tried again on them, see store.ResearchPage. nil
 	// keeps none.
 	KeepPages func([]store.ResearchPage)
+	// Chose is given each choice the language model made of which sentence
+	// answers a question, for the app to keep, see store.Choice. nil keeps none.
+	Chose func(store.Choice)
 	// Pages is what KeepPages was given in the story's earlier runs, see
 	// state.recall.
 	Pages func() []store.ResearchPage
@@ -238,10 +241,12 @@ type Counts struct {
 	// web would have been asked for next, see askArchive.
 	Kept int
 	// Again is how many questions were answered by what the run had read
-	// already, see lookAgain, AgainFailed that a look for them went wrong,
-	// and Placed how many pages Place gave.
-	Again, Placed int
-	AgainFailed   bool
+	// already or the app had kept, see lookAgain, Held how many questions were
+	// held against sentences in all, Unsaid how many a page says nobody knows
+	// yet, AgainFailed that one of these went wrong, and Placed how many pages
+	// Place gave.
+	Again, Held, Unsaid, Placed int
+	AgainFailed                 bool
 	// Course is the shape of the course of a data story's number, see
 	// data.Course, and DayNews how many pages of news of the day it broke
 	// were found, see state.dayNews.
@@ -375,7 +380,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	near := func() int {
 		if !looked {
 			looked = true
-			r.lookAgain(ctx, st, &c, againQuestions)
+			r.lookAgain(ctx, st, &c, againQuestions, true)
 		}
 		return r.askArchive(ctx, st, &c) + r.place(ctx, st, &c)
 	}
@@ -396,7 +401,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		// The pages read since are looked through first, since the web is
 		// paid for: who got the $42 million of the brief of 26 December
 		// 2026 stood in an article read the turn before it was asked.
-		r.lookAgain(ctx, st, &c, againQuestions)
+		r.lookAgain(ctx, st, &c, againQuestions, false)
 		n := r.seek(ctx, st)
 		c.Sought = n
 		if n > 0 {
@@ -535,7 +540,8 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
-	r.lookAgain(ctx, st, &c, againLast)
+	r.lookAgain(ctx, st, &c, againLast, false)
+	r.confirm(ctx, st, &c)
 	r.doing(StepSorting, "")
 	if err := r.apart(ctx, st, &c); err != nil {
 		return cut(c, err)

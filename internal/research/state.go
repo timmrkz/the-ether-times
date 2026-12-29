@@ -24,6 +24,8 @@ type state struct {
 	// read as it stands, see Run.Progress.
 	pages, most int
 	res         *store.Research
+	// id is the story's.
+	id string
 	// under are the pages of this turn opened so far, which are read
 	// though their line of the trail comes once their notes are made.
 	under []store.Read
@@ -96,6 +98,9 @@ type state struct {
 	// titles are the titles of the pages read in this run, by link, which
 	// a fact may name the subject of a note's question in, see about.
 	titles map[string]string
+	// days is when the pages of the archive a question was held against were
+	// published, by link.
+	days map[string]time.Time
 	// unnamed is who the story is about that each of them never names, see
 	// store.Fact.Unnamed.
 	unnamed map[string][]string
@@ -189,7 +194,7 @@ const maxFrontier = 100
 // or closed by pages that gave nothing open again, which nobody could ask
 // again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, unnamed: map[string][]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
 	st.lastFact = lastNamed(res)
 	for _, w := range stories.Terms(st.news()) {
@@ -209,9 +214,12 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	// Research kept before share buttons were left out may hold some.
 	res.Frontier = slices.DeleteFunc(res.Frontier, func(l store.Lead) bool { return shareLink(l.Link) })
 	for i := range res.Questions {
-		if q := &res.Questions[i]; q.State == store.QuestionUnfound || q.State == store.QuestionDead {
+		q := &res.Questions[i]
+		if q.State == store.QuestionUnfound || q.State == store.QuestionDead {
 			q.State, q.Dead = store.QuestionOpen, 0
 		}
+		// Somebody may know by now.
+		q.Unsaid = false
 	}
 	// The questions of Settings as they stand now: one taken out is set
 	// aside, one put back is asked again.
@@ -444,7 +452,7 @@ func (st *state) behind(l store.Linked) {
 func (st *state) wanted() []store.Question {
 	var asked, on, first, all, bare []store.Question
 	for _, q := range st.res.Questions {
-		if !q.OfStory() || q.State == store.QuestionAnswered || q.State == store.QuestionAside || strings.TrimSpace(q.Text) == "" {
+		if !q.OfStory() || q.State == store.QuestionAnswered || q.State == store.QuestionAside || q.Unsaid || strings.TrimSpace(q.Text) == "" {
 			continue
 		}
 		if q.Note {
@@ -677,17 +685,22 @@ func (st *state) query(q store.Question) string {
 // kept is the leads to the archive's best n pages for questions, and holds
 // what the app kept of each, which is what is read.
 func (st *state) kept(a *Archive, query string, n int, questions []int) []store.Lead {
-	skip := func(p Page) bool {
-		return st.own[p.Link] || st.read(p.Link) || !st.aboutStory(store.Lead{Link: p.Link, For: questions}, p)
-	}
 	var out []store.Lead
-	for _, p := range a.Search(query, n, skip) {
+	for _, p := range st.fromArchive(a, query, n, questions) {
 		if _, ok := st.items[p.Link]; !ok {
 			st.items[p.Link] = p
 		}
 		out = append(out, store.Lead{Link: p.Link, Why: FromArchive, Step: 1, For: questions})
 	}
 	return out
+}
+
+// fromArchive is the archive's best n pages for questions that are about the
+// story and no page of its own or one it read.
+func (st *state) fromArchive(a *Archive, query string, n int, questions []int) []Page {
+	return a.Search(query, n, func(p Page) bool {
+		return st.own[p.Link] || st.read(p.Link) || !st.aboutStory(store.Lead{Link: p.Link, For: questions}, p)
+	})
 }
 
 // hasLead says a lead not read yet is for question q, a list of

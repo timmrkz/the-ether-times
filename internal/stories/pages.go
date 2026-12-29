@@ -261,12 +261,7 @@ func knownText(s store.Story) string {
 		return ""
 	}
 	k := found.Known
-	host, _, _ := strings.Cut(strings.TrimPrefix(k.Page, "https://"), "/")
-	day := ""
-	if !k.Day.IsZero() {
-		day = " on " + k.Day.UTC().Format("2 January 2006")
-	}
-	return fmt.Sprintf("\n"+knownHead+"\n%s%s: %q\n", cut(host, 80), day, k.Quote)
+	return "\n" + knownHead + "\n" + saidBy(k.Page, k.Day, k.Quote)
 }
 
 // knownHead is what stands over it.
@@ -387,9 +382,13 @@ func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Sou
 			writeFacts(&w, []store.Fact{why})
 		}
 	}
-	// Before is the first to give way: the news stands without it.
-	before := knownText(s)
-	w.WriteString(before + hackText(s, items) + shareText(s) + latestText(s))
+	// Before is the first to give way, then what answers a question the news
+	// leaves open: the news stands without them.
+	before, answers := knownText(s), answersText(s, w.String())
+	w.WriteString(answers + before + hackText(s, items) + shareText(s) + latestText(s))
+	if answers != "" {
+		give = append([]yield{{text: strings.TrimPrefix(answers, "\n"), lines: true}}, give...)
+	}
 	if before != "" {
 		give = append([]yield{{text: before}}, give...)
 	}

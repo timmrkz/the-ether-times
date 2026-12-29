@@ -58,12 +58,30 @@ type model struct {
 	// kept picks the pages of the archive that may answer a question, nil for
 	// a model that takes none.
 	kept func(user string) string
-	// again finds the answers in what was read already, nil for a model that
-	// finds none.
+	// again is the sentence that answers a question, of those the model is shown,
+	// "" for none of them, nil for a model that finds none.
 	again func(user string) string
 	asks  map[string]int
 	// schemas is the schema of each ask, by the ask.
 	schemas map[string]string
+}
+
+// picked is how sure a model is of none of the sentences of user and of each of
+// them that picks the one with says, or none where none has it.
+func picked(user, says string) string {
+	odds, at := []string{"0.9"}, 0
+	for l := range strings.Lines(user) {
+		if len(l) > 3 && l[1:3] == ". " && l[0] >= 'a' && l[0] <= 'd' {
+			if odds = append(odds, "0.02"); says != "" && at == 0 && strings.Contains(l, says) {
+				at = len(odds) - 1
+			}
+		}
+	}
+	odds[0], odds[at] = odds[at], "0.9"
+	if at == 0 {
+		odds[0] = "0.9"
+	}
+	return "[[" + strings.Join(odds, ",") + "]]"
 }
 
 // quoteOf is a fact as a test writes it, by the words of the page.
@@ -117,6 +135,13 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 		m.asks = map[string]int{}
 	}
 	switch {
+	case a.Name == "what answers a question":
+		m.asks["again"]++
+		says := ""
+		if m.again != nil {
+			says = m.again(a.User)
+		}
+		return picked(a.User, says), nil
 	case strings.Contains(a.Schema, `"why"`):
 		m.asks["why"]++
 		if m.why == nil {
@@ -157,12 +182,6 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 			return `{}`, nil
 		}
 		return m.kept(a.User), nil
-	case againSystem:
-		m.asks["again"]++
-		if m.again == nil {
-			return `{}`, nil
-		}
-		return m.again(a.User), nil
 	case shortSystem:
 		m.asks["short"]++
 		if m.short != nil {
