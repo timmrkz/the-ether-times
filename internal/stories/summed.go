@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"regexp"
@@ -19,10 +20,9 @@ import (
 // three right, since the day and the number stand side by side in its sources.
 //
 // The finding says how many days it counts, in words the app wrote itself, so
-// Go writes the days in: "In the 30 days to 28 December 2026". What it writes is
-// true by the finding whatever else the sentence says, so nothing turns red and
-// nobody is asked. Of the drafts kept from 12 to 29 December 2026 it changes
-// those three sentences and no other.
+// Go writes the days in: "In the 30 days to 28 December 2026". It knows the sum
+// by its number alone, so a number is the sum only when it is written as the
+// finding has it, or shorter. Nothing turns red and nobody is asked.
 //
 // Only findings are read. A page says such a sum in words of its own, and
 // "$2.27 billion, up 25 % in the last 30 days" is none.
@@ -34,19 +34,22 @@ type Summed struct {
 	percents []amount
 }
 
-// sum is an amount counted over days, up to the day on. Of the days before
-// those it has no day.
+// sum is a number counted over days, up to the day on. Of the days before
+// those it has neither.
 type sum struct {
-	value float64
-	days  int
-	on    time.Time
+	written
+	days int
+	on   time.Time
 }
 
+// How a finding says what a number is counted over: right after it, or at the
+// head of a sentence for every number in it, see spanText in
+// internal/sources/data. A list of now is counted as the finding's own is.
 var (
-	// sumAfter and sumBefore are how a finding says what an amount is counted
-	// over, after it and before it, see spanText in internal/sources/data.
-	sumAfter  = regexp.MustCompile(`^ in the (?:last (\d+) days|\d+ days before)\b`)
-	sumBefore = regexp.MustCompile(`\bIn the \d+ days before: $`)
+	sumAfter   = regexp.MustCompile(`^ in the (?:last (\d+) days|\d+ days before)\b`)
+	sumsOver   = regexp.MustCompile(`^The top \d+ in the last (\d+) days: `)
+	sumsNow    = regexp.MustCompile(`^The top \d+ now: `)
+	sumsBefore = regexp.MustCompile(`^(?:In the \d+ days|The top \d+ (?:a month|in the \d+ days)) before: `)
 )
 
 // SummedOf is the sums the findings among items tell.
@@ -56,20 +59,31 @@ func SummedOf(items []store.Item) Summed {
 		if it.Kind != "finding" {
 			continue
 		}
-		n := len(s.sums)
-		for _, a := range amountsIn(it.Text) {
-			after := sumAfter.FindStringSubmatch(it.Text[a.to():])
-			switch {
-			case a.percent:
-			case after != nil && after[1] != "":
-				s.sums = append(s.sums, sum{a.value, atoi(after[1]), it.At.UTC()})
-			case after != nil || sumBefore.MatchString(it.Text[:a.from]):
-				s.sums = append(s.sums, sum{value: a.value})
+		var sums []sum
+		own := 0
+		for _, t := range Sentences(it.Text) {
+			over, listed := 0, sumsBefore.MatchString(t)
+			if m := sumsOver.FindStringSubmatch(t); m != nil {
+				over, listed = atoi(m[1]), true
+			} else if sumsNow.MatchString(t) {
+				over, listed = own, true
+			}
+			for _, a := range amountsIn(t) {
+				days := over
+				if m := sumAfter.FindStringSubmatch(t[a.to():]); m != nil {
+					days = atoi(m[1])
+				} else if !listed {
+					continue
+				}
+				own = cmp.Or(own, days)
+				sums = append(sums, sum{a, days, it.At.UTC()})
 			}
 		}
-		if len(s.sums) == n {
+		// A list of levels, what is locked now, sums nothing.
+		if own == 0 {
 			continue
 		}
+		s.sums = append(s.sums, sums...)
 		for _, a := range amounts(it.Title + "\n" + it.Text) {
 			if a.percent {
 				s.percents = append(s.percents, a)
@@ -79,12 +93,14 @@ func SummedOf(items []store.Item) Summed {
 	return s
 }
 
-// of is the sum a is, the nearest to it, and false for none.
-func (s Summed) of(a amount) (sum, bool) {
+// of is the sum a is, the nearest to it, and false for none. It is written as
+// the finding has it or shorter, $1.7 million for $1.73 million: $1.71 million
+// is another number, and so is 1.73 million of anything but dollars.
+func (s Summed) of(a written) (sum, bool) {
 	var found sum
 	off := math.Inf(1)
 	for _, t := range s.sums {
-		if d := math.Abs(t.value - a.value); !a.percent && same(t.value, a.value) && d < off {
+		if d := math.Abs(t.value - a.value); t.percent == a.percent && t.money() == a.money() && shorterSaid(a.value, t.value) && d < off {
 			found, off = t, d
 		}
 	}
@@ -92,8 +108,9 @@ func (s Summed) of(a amount) (sum, bool) {
 }
 
 var (
-	// aSpan is a time longer than a day that a sentence names.
-	aSpan = regexp.MustCompile(`(?i)\b(?:days|(?:\d+|seven|thirty)[- ]days?|weeks?|months?|weekly|monthly|period|quarter|year|annual(?:ly)?)\b`)
+	// aSpan is a time that a sentence names beside its day: the days of its
+	// sum, or that it is of one day or of a year after all.
+	aSpan = regexp.MustCompile(`(?i)\b(?:days?|daily|24h|hours?|hourly|weeks?|weekly|months?|monthly|quarter(?:ly)?|years?|yearly|annual(?:ly|i[sz]ed)?|period)\b`)
 	// spanBefore is one of the days before: it says nothing of the sum it is
 	// held against.
 	spanBefore = regexp.MustCompile(`(?i)\b(?:(?:previous|prior|preceding|earlier)(?: (?:\d+|seven|thirty))?[- ](?:days?|weeks?|months?|period)(?:[- ](?:period|total|window))?|(?:days?|weeks?|months?) (?:before|earlier|prior|ago))\b`)
@@ -125,7 +142,7 @@ func (s Summed) told(text string, d dayIn) (sum, bool) {
 	if !ok {
 		return sum{}, false
 	}
-	found, ok := s.of(a.amount)
+	found, ok := s.of(a)
 	runsTo := func(at time.Time) bool { return at.Month() == d.on.month && at.Day() == d.on.day }
 	if !ok || found.days < 2 || !runsTo(found.on) && !runsTo(found.on.AddDate(0, 0, -1)) {
 		return sum{}, false

@@ -260,12 +260,20 @@ finding's own words, `Summed` in `internal/stories/summed.go`. Where a
 sentence gives such a sum to the day it runs to, and no word says it is a sum,
 "on" becomes "in the 30 days to". A headline loses the day. It runs on the
 drafts before the check and on each mending, never on the user's own words.
-What it writes is true by the finding, so nothing turns red and nobody is
-asked. Of the 8,316 sentences the app drafted from 12 to 29 December it
-changes the three false ones and no other.
+Nothing turns red and nobody is asked.
 
-Not caught: such a sum with "daily" or "a day" beside it, which no draft had,
-one told with no days at all, and one that only a page states.
+It knows a sum by its number alone, so the number has to be written as the
+finding has it, or shorter: $1.7 million is $1.73 million, $1.71 million is
+not. A sentence that names any other time, a week or "daily", stays as it is.
+
+Of the 8,316 sentences and headlines the app drafted from 12 to 29 December,
+75 tell such a sum and 4 of those give a day with "on". It changes the three
+false ones and leaves the right one. Four are too few to say how it does on
+others.
+
+Not caught: such a sum with "daily" or "a day" beside it, or after a day with
+no comma, which no draft had, one told with no days at all, and one that only
+a page states.
 
 ## What follows
 

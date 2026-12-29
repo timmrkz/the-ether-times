@@ -57,6 +57,9 @@ type written struct {
 // to is where the words end.
 func (w written) to() int { return w.from + len(w.text) }
 
+// money says it is written with a dollar sign.
+func (w written) money() bool { return strings.HasPrefix(w.text, "$") }
+
 // amountsIn is amounts with the words each is written in.
 func amountsIn(text string) []written {
 	var out []written
