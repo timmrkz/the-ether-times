@@ -34,8 +34,15 @@ type Tool struct {
 	// was none, so it is asked why a story happened. The others tell a number,
 	// which is never why it moved.
 	Explains bool
-	Ask      func(context.Context, Question) Answer
+	// Has says there may be something of that thing, by the lists its name is from,
+	// nil for of any. One asked in vain takes the place of one that could answer,
+	// since a question asks only a few.
+	Has func(Thing) bool
+	Ask func(context.Context, Question) Answer
 }
+
+// For says the tool can be asked about of.
+func (t Tool) For(of Thing) bool { return t.Of == of.Kind && (t.Has == nil || t.Has(of)) }
 
 // A Question is what a tool is asked: about whom, and up to which day. A zero To
 // is now. A From asks for how it stood on that day too, and an address is read
@@ -209,11 +216,15 @@ func toolsOf(client *http.Client, names Names, now func() time.Time) []Tool {
 	for _, a := range appNumbers {
 		number(llama, a.kind, a.name, a.answers, App)
 	}
-	out = append(out, chainTools(client, now)...)
+	for i, c := range chainNumbers {
+		out[i].Has = func(t Thing) bool { return names.counts(t.Key, c.kind) }
+	}
+	out = append(out, chainTools(client, names, now)...)
 	out = append(out,
 		Tool{Name: appsTool, Answers: "Which apps of a chain took the most fees and had the most trades this week.", Of: Chain,
 			Ask: func(ctx context.Context, q Question) Answer { return appsOf(ctx, client, q, now()) }},
 		Tool{Name: "value locked in an app", Answers: "How much money is locked in an app or a protocol, its TVL.", Of: App,
+			Has: func(t Thing) bool { return names.locked[t.Key].now > 0 },
 			Ask: func(_ context.Context, q Question) Answer { return names.lockedSaid(q, now()) }},
 		Tool{Name: "what an app is", Answers: "What an app or a protocol is, who is behind it and on which chains it runs.", Of: App,
 			Ask: func(ctx context.Context, q Question) Answer { return aboutApp(ctx, client, q, now()) }},
