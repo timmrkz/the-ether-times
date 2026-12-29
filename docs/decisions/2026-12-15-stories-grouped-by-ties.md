@@ -98,7 +98,10 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   December 2026: there a story's later items reached nothing, so the
   same news stayed apart at cosines of 0.85 to 0.95, while whole
   chains over that day's 568 items made no story of more than 19.
-  Clusters start from the earliest item not yet in one.
+  Clusters start from the earliest item not yet in one. Since 29
+  December 2026 only keys chain so, and other ties join two groups where
+  a third of their pairs are tied, see
+  [One memory that learns](2026-12-29-one-memory-that-learns.md).
 - **Themes do not chain.** Until 20 December 2026 every meaning tie
   chained, and the user's report of 19 December showed post-quantum
   news of five days, Circle's deadline, then a Solana vote, then
