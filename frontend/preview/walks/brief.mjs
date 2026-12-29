@@ -371,6 +371,10 @@ try {
   const blurb = await page.frameLocator(".pane iframe.email").locator("p").first().boundingBox();
   const corner = await page.locator(".pane .mail .copy").boundingBox();
   expect(corner.y + corner.height <= blurb.y + 1, `the email's copy button ends at ${corner.y + corner.height}, over the first blurb at ${blurb.y}`);
+  const row = await page.locator(".pane .subject").boundingBox();
+  const [subjects, emails] = await Promise.all([".subject", ".mail"].map((s) => page.locator(`.pane ${s} .copy svg`).boundingBox()));
+  const [above, below] = [row.y + row.height - 1 - (subjects.y + subjects.height), emails.y - (row.y + row.height)];
+  expect(above === below && subjects.x === emails.x, `the subject's copy icon stands ${above} px over the line between the two and the email's ${below} px under it, at ${subjects.x} and ${emails.x}`);
   expect(!(await page.locator(".pane .status").textContent()).includes("Email copied"), "a copy with Substack off handed the brief over");
 
   say("Only the button of what the pointer is on shows, and at once: from the email over its button to the subject, right after a copy too, from the subject typed into down and up again, and none over the list or while another app is in front, as Tim found on 29 December 2026");

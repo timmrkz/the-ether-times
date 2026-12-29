@@ -884,9 +884,10 @@
   }
 
   /* The copy buttons show while the pointer is on what they copy, or the
-     keyboard is on them, and take no room from it: the subject's stands
-     at the end of its line, the email's level with its first headline. An
-     icon alone, brighter under the pointer, as the info mark is: with a
+     keyboard is on them, and take no room from it. Both belong to the line
+     between the subject and the email: at its end, one over it and one
+     under it, as far from it, as Tim asked on 29 December 2026. An icon
+     alone, brighter under the pointer, as the info mark is: with a
      ground of its own it touched the line under the subject and the words
      under the headline, as Tim saw on 29 December 2026. The icon is 3 px
      in from its box, which is moved out as far, so it ends where the line
@@ -906,11 +907,11 @@
     opacity: 0;
   }
 
-  /* A press a little beside the icon is one on it. */
+  /* A press a little beside the icon is one on it, as far as the line. */
   .copy::after {
     content: "";
     position: absolute;
-    inset: -4px;
+    inset: -3px;
   }
 
   .copy.shown,
@@ -935,11 +936,20 @@
     display: flex;
   }
 
-  /* It lies over the end of the headline's line, so no word of a long one
-     shows through it. */
+  /* What is under the line is the email's, the room over its first words
+     too, so its button shows from the line on. */
+  .mail::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--gap)) 0 100%;
+  }
+
+  /* Under the line by what the subject's stands over it: that is centred
+     in its row, whose last pixel is the line. It reaches a little into
+     the email, so no word scrolled there shows through it. */
   .copy.corner {
     position: absolute;
-    top: 0;
+    top: calc((var(--control-h) - 20px) / 2 - 1px - var(--gap));
     right: 0;
   }
 
