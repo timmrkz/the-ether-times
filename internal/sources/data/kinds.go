@@ -31,13 +31,13 @@ const (
 	kindMade = 0.5
 )
 
-// kindMoved is what moved the kind of DEX in the finding it: how the sum
+// kindMoved is what moved the kind of DEX in the change m: how the sum
 // moved day by day, which DEXs made the change, see Behind.Who, and the page
 // that says what the first of them is. Everything is empty where the finding
 // tells no move, a DEX's days cannot be read, or the days do not add up to
 // the change the finding tells.
-func kindMoved(fetch func(string) ([]byte, error), most func(string, int64) ([]byte, error), kind string, it store.Item) (c Course, who string, l looked) {
-	if !rowMoved(it) || !placeSubject.MatchString(kind) {
+func kindMoved(fetch func(string) ([]byte, error), most func(string, int64) ([]byte, error), kind string, m asked) (c Course, who string, l looked) {
+	if !m.row || !placeSubject.MatchString(kind) {
 		return Course{}, "", looked{}
 	}
 	var doc, tagged []byte
@@ -78,8 +78,8 @@ func kindMoved(fetch func(string) ([]byte, error), most func(string, int64) ([]b
 		return Course{}, "", looked{}
 	}
 	sum := summed(days)
-	over := movedDays(it)
-	at, ok := endOf(sum, it, over, true)
+	over := m.days
+	at, ok := endOf(sum, m, true)
 	if !ok {
 		return Course{}, "", looked{}
 	}

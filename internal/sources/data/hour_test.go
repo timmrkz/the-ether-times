@@ -107,7 +107,7 @@ func TestTheHourInkRoseIsReadFromGrowthepie(t *testing.T) {
 		t.Fatal(err)
 	}
 	it := store.Item{Title: "Weekly transactions on Ink up 106 % in a week", At: time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)}
-	w, ok := jumpIn(hours, windowsOf(it, Course{}), true)
+	w, ok := jumpIn(hours, windowsOf(askedOf(it), Course{}), true)
 	if want := time.Date(2026, 12, 22, 6, 0, 0, 0, time.UTC); !ok || !w.now.Equal(want) {
 		t.Errorf("it began at %v, %v, want %v", w.now, ok, want)
 	}
