@@ -1,0 +1,196 @@
+package grammar
+
+import (
+	"math"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// Thing is something a sentence speaks of, as a phrase of its own words without
+// "the" and "a". It is what a link between two facts can hang on.
+type Thing struct {
+	// Words are the words of the phrase, "Ethereum node operators", and Head the
+	// one the others belong to.
+	Words []Word
+	Head  int
+	// Part is what it is in the sentence: Doer, Object, or the small word it
+	// hangs by, "on" in "a vote on the fee". Empty where it has none.
+	Part string
+	// Act is the word it hangs on, what is done or the thing it belongs to, and
+	// empty for what the whole sentence is about.
+	Act string
+	// Unsure says that the parser nearly read its part otherwise.
+	Unsure bool
+}
+
+// Word is one word of a thing and where it stands, From and To the bytes of the
+// text. Name is how likely it is part of a name, from 0 to 1, by the sentence
+// alone: a word like Ink or Base is as often none, so whoever knows more of it, the
+// names met before for one, weighs that beside it.
+type Word struct {
+	Text     string
+	From, To int
+	Name     float64
+}
+
+// Doer and Object are the parts of a thing that does what the sentence tells and of
+// one it is done to, whichever stands first.
+const (
+	Doer   = "doer"
+	Object = "object"
+)
+
+// From and To are where the thing stands in the text.
+func (t Thing) From() int { return t.Words[0].From }
+
+// To is the byte behind it.
+func (t Thing) To() int { return t.Words[len(t.Words)-1].To }
+
+// Things are the things a sentence names, in their order: who, what and to whom.
+// Words like "it" and "they" are none, and neither is a number by itself. It needs no
+// capital letters. A text of more than MostWords words is read in pieces.
+func Things(sentence string) []Thing { return weights().Things(sentence) }
+
+// Things are the things of a sentence by the weights of m.
+func (m *Model) Things(sentence string) []Thing {
+	var out []Thing
+	for w := range slices.Chunk(words(sentence), MostWords) {
+		out = append(out, m.things(w)...)
+	}
+	return out
+}
+
+func (m *Model) things(w []word) []Thing {
+	k, plain := &taker{}, plainWords(w)
+	t := m.read(plain, k)
+	named := k.named
+	parts := t.places()
+	unsure := make([]bool, len(w))
+	for _, c := range k.close(near, turns) {
+		for i, p := range m.read(plain, &taker{turned: c}).places() {
+			unsure[i] = unsure[i] || p != parts[i]
+		}
+	}
+	var out []Thing
+	for i, p := range parts {
+		if !p.is {
+			continue
+		}
+		x := Thing{Part: p.part, Unsure: unsure[i]}
+		for _, j := range t.span(i) {
+			if j == i {
+				x.Head = len(x.Words)
+			}
+			x.Words = append(x.Words, Word{Text: w[j].text, From: w[j].from, To: w[j].to, Name: nameChance(named[j])})
+		}
+		if p.on >= 0 {
+			x.Act = t.words[p.on]
+			if t.tags[p.on] == "VERB" {
+				x.Act = t.act(p.on)
+			}
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+// nameChance is how often a word so far over the other kinds is a name, counted on
+// 50,296 words of the web the parser never learned from, half of them in small
+// letters: where names and the next kind are level it is one in 57 to 67 of 100.
+func nameChance(over float32) float64 { return 1 / (1 + math.Exp(-(0.17*float64(over) + 0.4))) }
+
+// place is what the word at one place is in its sentence: whether a thing hangs
+// on it, as what, and on which word.
+type place struct {
+	is   bool
+	part string
+	on   int
+}
+
+// places reads what each word is off the tree.
+func (t *tree) places() []place {
+	out := make([]place, len(t.words))
+	for i := range t.words {
+		out[i] = place{on: none}
+		if t.head(i) {
+			out[i].is = true
+			out[i].part, out[i].on = t.place(i)
+		}
+	}
+	return out
+}
+
+// head says that a thing hangs on the word at i, and that it is not only a word
+// before another, the "node" of "node operators".
+func (t *tree) head(i int) bool {
+	switch t.tags[i] {
+	case "NOUN", "PROPN", "X":
+	default:
+		return false
+	}
+	if !strings.ContainsFunc(t.words[i], unicode.IsLetter) {
+		return false
+	}
+	return t.heads[i] < 0 || !is(t.labels[i], "compound", "flat", "fixed", "goeswith", "amod", "nummod") || !slices.Contains(t.span(t.heads[i]), i)
+}
+
+// place is what the thing at i is and the word it hangs on.
+func (t *tree) place(i int) (part string, on int) {
+	for range t.words {
+		h := t.heads[i]
+		if h < 0 {
+			if t.kid(i, "cop") >= 0 {
+				return Object, t.kid(i, "cop") // "Base is a rollup": the rollup
+			}
+			return "", none
+		}
+		switch t.labels[i] {
+		case "nsubj", "csubj":
+			if c := t.kid(h, "cop"); c >= 0 {
+				return Doer, c
+			}
+			return Doer, h
+		case "nsubj:pass", "obj", "iobj":
+			return Object, h
+		case "obl:agent":
+			return Doer, h
+		case "nmod:poss":
+			return "of", h
+		case "conj", "appos":
+			i = h // what the first of a list is, the others are
+			continue
+		}
+		by := t.preposition(i)
+		if by == "by" && t.labels[i] == "obl" && participle(t.words[h]) && !t.day(i) {
+			return Doer, h
+		}
+		return by, h
+	}
+	return "", none
+}
+
+// span is the words of the thing at i, one after the other: what stands before it
+// and belongs to it, and the end of a name.
+func (t *tree) span(i int) []int {
+	from, to := i, i
+	var take func(int)
+	take = func(j int) {
+		from, to = min(from, j), max(to, j)
+		for _, c := range t.kids[j] {
+			switch t.labels[c] {
+			case "compound", "flat", "fixed", "goeswith", "nummod", "amod":
+				if t.labels[c] == "amod" && c > j || wh(t.words[c]) != "" {
+					continue
+				}
+				take(c)
+			}
+		}
+	}
+	take(i)
+	out := make([]int, 0, to-from+1)
+	for j := from; j <= to; j++ {
+		out = append(out, j)
+	}
+	return out
+}

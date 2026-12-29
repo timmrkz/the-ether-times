@@ -37,8 +37,36 @@ func TestAQuestionIsTakenApart(t *testing.T) {
 // stays, since more of them are right than wrong.
 func TestAPartInDoubtStaysAndIsNamed(t *testing.T) {
 	got := Apart("Does the audit cover smart contract change requests?")
-	if !slices.Contains(got.Unsure, "object") || got.Verb != "cover" || got.Object != "smart contract change requests" {
+	if !slices.Contains(got.Unsure, "verb") || got.Verb != "cover" || got.Object != "smart contract change requests" {
 		t.Errorf("it is sure about %+v", got)
+	}
+}
+
+// A link between two facts hangs on the things both speak of, so they are found in
+// posts written without a capital too, each with what it does in the sentence and
+// where it stands, since the app marks it there.
+func TestTheThingsOfASentenceAreFoundWithoutCapitals(t *testing.T) {
+	type thing struct {
+		words, part, act string
+		name             bool
+	}
+	for _, c := range []struct {
+		sentence string
+		want     []thing
+	}{
+		{"Ink is a rollup built by Kraken on Arbitrum.", []thing{{"Ink", Doer, "is", true}, {"rollup", Object, "is", false}, {"Kraken", Doer, "built", true}, {"Arbitrum", "on", "built", true}}},
+		{"ethereum node operators and stakers must update their clients", []thing{{"ethereum node operators", Doer, "update", true}, {"stakers", Doer, "update", false}, {"clients", Object, "update", false}}},
+		// Its marks take more bytes than letters, and it is done to the first.
+		{"The drain on Swarm’s contract was found — again — by BlockSec.", []thing{{"drain", Object, "found", false}, {"Swarm", "of", "contract", true}, {"contract", "on", "drain", false}, {"BlockSec", Doer, "found", true}}},
+	} {
+		var got []thing
+		for _, x := range Things(c.sentence) {
+			name := slices.ContainsFunc(x.Words, func(w Word) bool { return w.Name > 0.5 })
+			got = append(got, thing{c.sentence[x.From():x.To()], x.Part, x.Act, name})
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s\n got %v\nwant %v", c.sentence, got, c.want)
+		}
 	}
 }
 
@@ -117,20 +145,65 @@ func FuzzApart(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		p := Apart(s)
+		p, read := Apart(s), oneForm(s)
 		for _, part := range []string{p.Asked, p.Of, p.Doer, p.Object} {
 			for _, w := range strings.Fields(part) {
-				if !strings.Contains(plain.Replace(s), strings.TrimLeft(w, "$")) && !strings.Contains(part, "-") {
+				if !strings.Contains(read, strings.TrimLeft(w, "$")) && !strings.Contains(part, "-") {
 					t.Errorf("%q is no word of %q", w, s)
 				}
 			}
 		}
 		for _, q := range Short(s, 12) {
-			if len(q) > len(plain.Replace(s))+1 {
+			if len(q) > len(read)+1 {
 				t.Errorf("%q made longer: %q", s, q)
 			}
 		}
 	})
+}
+
+// oneForm is s with one form of each mark, as the words of its parts have it.
+func oneForm(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if x, ok := plain[r]; ok {
+			b.WriteString(x)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// The sentences are those of pages and posts, and whoever marks a thing in one
+// needs its place right whatever stands around it.
+func FuzzThings(f *testing.F) {
+	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "ether\u2024fi\u00a0and (fact 3) wstETH/WETH", "3. é é's -", "\xff\u0085x"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		for _, thing := range Things(s) {
+			if thing.Head >= len(thing.Words) {
+				t.Fatalf("%q has no head in %+v", s, thing)
+			}
+			end := 0
+			for _, w := range thing.Words {
+				if w.From < end || w.To > len(s) || strings.TrimSpace(oneForm(s[w.From:w.To])) != w.Text && !strings.Contains(oneForm(s[w.From:w.To]), "\uFFFD") {
+					t.Fatalf("%q is not at %d to %d of %q", w.Text, w.From, w.To, s)
+				}
+				if w.Name < 0 || w.Name > 1 {
+					t.Fatalf("%q is a name by %v", w.Text, w.Name)
+				}
+				end = w.To
+			}
+		}
+	})
+}
+
+func BenchmarkThings(b *testing.B) {
+	weights()
+	for b.Loop() {
+		Things("Swerve Finance, a defunct Curve clone, was targeted in a governance attack in which the attacker made proposals to send the money to their own contract.")
+	}
 }
 
 func BenchmarkApart(b *testing.B) {

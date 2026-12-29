@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -12,27 +13,69 @@ import (
 var (
 	listMark = regexp.MustCompile(`^\s*(?:R?\d+[.)]|R\d+:?)\s+`)
 	factMark = regexp.MustCompile(`(?i)\s*\((?:see )?facts? [\d, and&-]+\)`)
-	plain    = strings.NewReplacer("’", "'", "‘", "'", "“", `"`, "”", `"`, "\u00a0", " ", "—", " — ", "–", " – ")
+	plain    = map[rune]string{'’': "'", '‘': "'", '“': `"`, '”': `"`, '\u00a0': " ", '—': " — ", '–': " – "}
 	enders   = []string{"n't", "'s", "'re", "'ve", "'ll", "'d", "'m"}
 )
 
-// word is one word of a text. Spaced says a space stands before it.
+// word is one word of a text. Spaced says a space stands before it, and from and
+// to are the bytes of the text it stands at.
 type word struct {
-	text   string
-	spaced bool
+	text     string
+	spaced   bool
+	from, to int
 }
 
 // words cuts a text into words the way the treebank the parser learned on
 // does: marks, signs of money and hyphens stand alone, 's too.
 func words(s string) []word {
-	s = factMark.ReplaceAllString(listMark.ReplaceAllString(plain.Replace(s), ""), "")
+	line, at := plainly(s)
 	var out []word
-	for _, w := range strings.Fields(s) {
-		for i, x := range cut(nil, w) {
-			out = append(out, word{x, i == 0})
+	for i := 0; ; {
+		gap := strings.IndexFunc(line[i:], func(r rune) bool { return !unicode.IsSpace(r) })
+		if gap < 0 {
+			return out
+		}
+		i += gap
+		n := strings.IndexFunc(line[i:], unicode.IsSpace)
+		if n < 0 {
+			n = len(line) - i
+		}
+		for k, x := range cut(nil, line[i:i+n]) {
+			last := at[i+len(x)-1]
+			_, wide := utf8.DecodeRuneInString(s[last:])
+			out = append(out, word{x, k == 0, at[i], last + wide})
+			i += len(x)
 		}
 	}
-	return out
+}
+
+// plainly is s with one form of each mark and without what is no part of it, see
+// listMark, and the byte of s each of its own comes from.
+func plainly(s string) (line string, at []int) {
+	var b strings.Builder
+	for i, r := range s {
+		x, ok := plain[r]
+		if !ok {
+			x = string(r)
+		}
+		b.WriteString(x)
+		for range len(x) {
+			at = append(at, i)
+		}
+	}
+	line = b.String()
+	for _, mark := range []*regexp.Regexp{listMark, factMark} {
+		for _, m := range slices.Backward(mark.FindAllStringIndex(line, -1)) {
+			from, to := m[0], m[1]
+			if r, _ := utf8.DecodeRuneInString(line[to:]); from > 0 && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
+				// What stood on both sides of it is no one word.
+				line = line[:from] + " " + line[from+1:]
+				from++
+			}
+			line, at = line[:from]+line[to:], slices.Delete(at, from, to)
+		}
+	}
+	return line, at
 }
 
 func plainWords(w []word) []string {
