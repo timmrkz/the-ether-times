@@ -278,35 +278,41 @@ stays out until it has better lessons.
 ## What it costs
 
 A Collect asks 40 short questions at most, two at a time, beside the usual 77 s. On
-the user's Mac they took 21.6 and 22.5 s in the two Collects of 29 December, 1.09 s a
-question, and 0.66 s of that went into writing an answer of one word: the mark of a
+the user's Mac they took 21.6, 22.5 and 22.0 s in three Collects of 29 December, 1.09 s
+a question, and 0.66 s of that went into writing an answer of one word: the mark of a
 thought the model may not think, a fence, an object and white space, 20 tokens in all.
-Now the answer is the word alone, `Question.Choices` with no schema, 5 tokens. On 248
-pairs of the user's posts, asked of the same model in a cloud session, 7 got another
-answer, 5 when the old form was asked twice. Of the 68 a session had marked 59 were
-right, 57 before. All 7 went from yes to no, so it may join a little less, which the
-share of yes in the next reports will say. With thinking switched off in the template too it is 2 tokens, and 13
-of 148 pairs got another answer, more than the 7 allowed beforehand, so that is not
-shown to be as good. What a Collect takes now is read from the user's next report.
+Now the answer is the word alone, `Question.Choices` with no schema, 5 tokens. What a
+Collect takes now is read from the user's next report.
+
+The word answers as the object did, on 248 pairs of the user's posts asked of the same
+model in a cloud session. 77 of them were close, and only those moved: 7 with the word, 5
+when the old form was asked twice. Of the 68 a session had marked 59 were right, 57
+before. All 7 went from yes to no, so it may join a little less, which the share of yes
+in the next reports will say.
+
+**Still open: 2 tokens,** with thinking switched off in the template too. 13 of 148 pairs
+moved, more than the 7 allowed beforehand, so it is not shown to be as good. It is not
+shown to be worse either: 7 of them turned right, 4 wrong and 2 nobody could say.
+
 Each story researched costs two short questions more, about 2 s of the usual 337 s,
 which is reckoned.
 
 **It costs no more after a year than after two months.** The app learns from the
 newest 60 briefs, `store.LessonBriefs`. A Collect takes the choices of any older one
-away but for its links, which a storyline of any age is worked out from, and the
-presses are read once a call, `memory.Settled`. `BenchmarkWhatWasChosen`, in a cloud
+away but for its links, which a storyline of any age is worked out from, and what the
+user pressed on. The presses are read once a call, `memory.Settled`. `BenchmarkWhatWasChosen`, in a cloud
 session, the middle of five runs, on briefs with as many choices as the user's of 29
 December:
 
 | What is read | Briefs | Before (ms) | After (ms) | Change |
 | --- | ---: | ---: | ---: | --- |
-| for one story's research | 60 | 530 | 357 | 33 % faster, ± 6 % |
-| for one story's research | 365 | 1679 | 352 | 79 % faster, ± 7 % |
-| to settle one Collect's posts | 60 | 755 | 546 | 28 % faster, ± 5 % |
-| to settle one Collect's posts | 365 | 1621 | 544 | 66 % faster, ± 14 % |
+| for one story's research | 60 | 393 | 304 | 23 % faster, ± 5 % |
+| for one story's research | 365 | 1177 | 344 | 71 % faster, ± 5 % |
+| to settle one Collect's posts | 60 | 581 | 500 | 14 % faster, ± 5 % |
+| to settle one Collect's posts | 365 | 1124 | 482 | 57 % faster, ± 1 % |
 
-What goes is lost for good: a new way of learning is tried on the newest 60 briefs,
-and the tab Progress of Memory goes back as far, but for the links.
+What goes is lost for good: a new way of learning is tried on the newest 60 briefs and
+on every press. The tab Progress of Memory counts presses, so it goes back all the way.
 
 ## What is not proven
 

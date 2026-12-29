@@ -162,15 +162,19 @@ func eventsFrom(cases [][]weigh.Case) Events {
 
 // Events is what every brief's choices taught so far.
 func (m *Memory) Events() (Events, error) {
+	over, err := m.Settled()
+	if err != nil {
+		return Events{}, err
+	}
+	return m.events(over)
+}
+
+func (m *Memory) events(over Settled) (Events, error) {
 	ids, err := m.Store.Briefs()
 	if err != nil {
 		return Events{}, err
 	}
 	ids = ids[max(0, len(ids)-store.LessonBriefs):]
-	over, err := m.Settled()
-	if err != nil {
-		return Events{}, err
-	}
 	var cases [][]weigh.Case
 	for _, id := range ids {
 		chosen, err := over.Choices(id)
@@ -242,16 +246,12 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 	if err != nil {
 		return nil, did, err
 	}
-	learned, err := m.Events()
+	learned, err := m.events(over)
 	if err != nil {
 		return nil, did, err
 	}
 	did.Learned, did.Answers, did.Tried, did.Right, did.Start = learned.Learned, learned.Answers, learned.Tried, learned.Right, learned.Start
-	said, err := m.carried(brief)
-	if err != nil {
-		return nil, did, err
-	}
-	graded, err := m.graded()
+	said, err := m.carried(brief, over)
 	if err != nil {
 		return nil, did, err
 	}
@@ -267,7 +267,7 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 	var open []inHand
 	for _, p := range pairs {
 		if c, there := said[p.Key()]; there && c.By != store.ChosenByWeights {
-			out[p.Key()] = moved(p, c.Best == 1, c.Sure, graded)
+			out[p.Key()] = moved(p, c.Best == 1, c.Sure, over.graded)
 			did.Known++
 			continue
 		}
@@ -303,7 +303,7 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 		} else {
 			did.Settled++
 		}
-		out[o.pair.Key()] = moved(o.pair, one, 1-doubt, graded)
+		out[o.pair.Key()] = moved(o.pair, one, 1-doubt, over.graded)
 		if before, there := said[o.pair.Key()]; there && by == store.ChosenByWeights && (before.Best == 1) == one {
 			continue
 		}
@@ -338,7 +338,7 @@ func moved(p stories.Pair, one bool, sure float64, graded map[store.Press]int) b
 // story of brief waited in before, by the pair, the newest over the older. The
 // story came along with its posts, and it is grouped again here by what was said
 // of them there, see stories.Moved.
-func (m *Memory) carried(brief string) (map[[2]string]store.Choice, error) {
+func (m *Memory) carried(brief string, over Settled) (map[[2]string]store.Choice, error) {
 	out := map[[2]string]store.Choice{}
 	b, err := m.Store.Brief(brief)
 	if err != nil {
@@ -352,7 +352,7 @@ func (m *Memory) carried(brief string) (map[[2]string]store.Choice, error) {
 	}
 	slices.Sort(before)
 	for _, id := range slices.Compact(before) {
-		chosen, err := m.Choices(id)
+		chosen, err := over.Choices(id)
 		if err != nil {
 			return nil, err
 		}

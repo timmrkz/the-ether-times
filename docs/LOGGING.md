@@ -70,7 +70,9 @@ enough. The report is one zip file on the Desktop, shown in Finder:
   can be tried again on them
 - what the app chose for each brief, `choices/2026-12-28.json` and on, like
   which two posts tell one event, what spoke for it and who chose, so a way
-  of learning from it can be tried again. IDs and numbers alone
+  of learning from it can be tried again. Of a brief older than the newest
+  60 only the links between stories and what the user pressed on. IDs and
+  numbers alone
 - the decision log, `decisions.jsonl`: every act on a story, a draft, a
   source, a search or a tag, with its note and what it changed, and every
   undo, in the order they came. A brief shows how a story ended, and this

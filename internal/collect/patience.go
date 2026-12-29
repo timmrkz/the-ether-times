@@ -168,7 +168,9 @@ func dead(s store.Source) bool {
 	return n >= leastTimes
 }
 
-// gaveUpAlways says every read the health of s keeps was given up on.
+// gaveUpAlways says every read the health of s keeps was given up on. Such a dead
+// source is waited for whole, so one that only grew slow is found out. The read
+// that was waited for is kept with the others, so it comes once in eleven Collects.
 func gaveUpAlways(s store.Source) bool {
 	return !slices.ContainsFunc(s.Health, func(c store.Collection) bool { return c.Skipped == "" && !c.Hung })
 }

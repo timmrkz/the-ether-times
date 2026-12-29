@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -52,9 +53,9 @@ func TestChoicesAreKeptBesideTheirBrief(t *testing.T) {
 }
 
 // Once a brief is older than the newest the app learns from, a Collect takes its
-// choices away but for the links between stories. The briefs still learned from
-// keep every one.
-func TestAnOldBriefKeepsOnlyItsLinks(t *testing.T) {
+// choices away but for the links between stories and what the user pressed on. The
+// briefs still learned from keep every one.
+func TestAnOldBriefKeepsItsLinksAndWhatWasPressedOn(t *testing.T) {
 	st, _, c := open(t)
 	var ids []string
 	for range LessonBriefs + 1 {
@@ -63,11 +64,22 @@ func TestAnOldBriefKeepsOnlyItsLinks(t *testing.T) {
 			t.Fatal(err)
 		}
 		ids = append(ids, b.ID)
-		if err := st.AddChoices(b.ID, []Choice{{Kind: ChoiceEvent, About: "a", Best: 1}, {Kind: ChoiceGoesOn, About: "s", Best: 1}, {Kind: ChoiceAnswers, About: "q"}}); err != nil {
+		if err := st.AddChoices(b.ID, []Choice{{Kind: ChoiceEvent, About: "a", Of: []string{"b"}, Best: 1}, {Kind: ChoiceGoesOn, About: "s", Best: 1}, {Kind: ChoiceAnswers, About: "q", Of: []string{"1"}},
+			{Kind: ChoiceEvent, About: "a", Of: []string{"pressed"}}, {Kind: ChoiceAsks, About: "q", Of: []string{"a tool"}, Said: []string{"pressed"}}}); err != nil {
 			t.Fatal(err)
 		}
 		c.at = c.at.Add(24 * time.Hour)
 	}
+	for _, kind := range []string{ChoiceEvent, ChoiceAnswers} {
+		after, err := json.Marshal(Press{Kind: kind, About: map[string]string{ChoiceEvent: "a", ChoiceAnswers: "q"}[kind], Of: "pressed", Grade: GradeRight})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.Decisions().Append(Decision{Act: ActGuide, After: after}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := []string{ChoiceGoesOn, ChoiceEvent, ChoiceAsks}
 	kinds := func(id string) (out []string) {
 		chosen, err := st.Choices(id)
 		if err != nil {
@@ -85,18 +97,18 @@ func TestAnOldBriefKeepsOnlyItsLinks(t *testing.T) {
 		}
 	}
 	forget()
-	if got := kinds(ids[0]); !slices.Equal(got, []string{ChoiceGoesOn}) {
-		t.Errorf("the brief nothing learns from any more keeps %q, want its link alone", got)
+	if got := kinds(ids[0]); !slices.Equal(got, kept) {
+		t.Errorf("the brief nothing learns from any more keeps %q, want %q", got, kept)
 	}
-	if got := kinds(ids[1]); len(got) != 3 {
-		t.Errorf("the oldest brief the app learns from keeps %q, want all three", got)
+	if got := kinds(ids[1]); len(got) != 5 {
+		t.Errorf("the oldest brief the app learns from keeps %q, want all five", got)
 	}
 	// What is chosen for it later, a queued story's, goes with the next Collect.
 	if err := st.AddChoices(ids[0], []Choice{{Kind: ChoiceKnown, About: "s"}}); err != nil {
 		t.Fatal(err)
 	}
 	forget()
-	if got := kinds(ids[0]); !slices.Equal(got, []string{ChoiceGoesOn}) {
-		t.Errorf("after a choice made late it keeps %q, want its link alone", got)
+	if got := kinds(ids[0]); !slices.Equal(got, kept) {
+		t.Errorf("after a choice made late it keeps %q, want %q", got, kept)
 	}
 }

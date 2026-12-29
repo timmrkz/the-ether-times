@@ -124,8 +124,9 @@ const (
 )
 
 // LessonBriefs is how many briefs, the newest, the app learns from. The choices of
-// any older one are read by nobody but for ChoiceGoesOn, the links a storyline is
-// worked out from, so Forget keeps those alone.
+// any older one teach nobody. Forget keeps two of them: ChoiceGoesOn, the links a
+// storyline is worked out from, and what the user pressed on, the rarest lessons
+// there are, which nobody could work out again.
 const LessonBriefs = 60
 
 // choicesMostBytes is the most the file is read to: a day of 1,000 choices is
@@ -172,25 +173,22 @@ func (s *Store) readChoices(path string) ([]Choice, error) {
 	return out, nil
 }
 
-// forgetChoices leaves the brief id its links alone, see LessonBriefs. A brief
-// with nothing else is remembered as done, so each is read once a run of the app.
-func (s *Store) forgetChoices(id string) error {
+// forgetChoices leaves the brief id its links and what is in pressed, see
+// LessonBriefs, and remembers it as done, so each is read once a run of the app.
+func (s *Store) forgetChoices(id string, pressed map[Press]bool) error {
 	path, err := s.choicesPath(id)
 	if err != nil {
 		return err
 	}
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
-	if s.linksOnly[id] {
-		return nil
-	}
 	all, err := s.readChoices(path)
 	if err != nil {
 		return err
 	}
-	links := slices.DeleteFunc(slices.Clone(all), func(c Choice) bool { return c.Kind != ChoiceGoesOn })
-	if len(links) < len(all) {
-		body, err := json.Marshal(links)
+	left := slices.DeleteFunc(slices.Clone(all), func(c Choice) bool { return c.Kind != ChoiceGoesOn && !c.in(pressed) })
+	if len(left) < len(all) {
+		body, err := json.Marshal(left)
 		if err != nil {
 			return err
 		}
@@ -198,11 +196,21 @@ func (s *Store) forgetChoices(id string) error {
 			return err
 		}
 	}
-	if s.linksOnly == nil {
-		s.linksOnly = map[string]bool{}
+	if s.forgotten == nil {
+		s.forgotten = map[string]bool{}
 	}
-	s.linksOnly[id] = true
+	s.forgotten[id] = true
 	return nil
+}
+
+// in says one of pressed is about c. A sentence a tool gave is pressed on as the
+// answer it is, see Said.
+func (c Choice) in(pressed map[Press]bool) bool {
+	kind, of := c.Kind, c.Of
+	if kind == ChoiceAsks {
+		kind, of = ChoiceAnswers, c.Said
+	}
+	return slices.ContainsFunc(of, func(of string) bool { return pressed[Press{Kind: kind, About: c.About, Of: of}] })
 }
 
 // AddChoices keeps what was chosen for the brief id, after what is kept.
@@ -216,7 +224,7 @@ func (s *Store) AddChoices(id string, chosen []Choice) error {
 	}
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
-	delete(s.linksOnly, id)
+	delete(s.forgotten, id)
 	all, err := s.readChoices(path)
 	if err != nil {
 		return err

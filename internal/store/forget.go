@@ -60,15 +60,29 @@ func (s *Store) Forget(before time.Time) (int, error) {
 }
 
 // forgetOldChoices takes the choices of every brief nothing is learned from any
-// more away, but for its links, see LessonBriefs.
+// more away, but for its links and what the user pressed on, see LessonBriefs.
 func (s *Store) forgetOldChoices() error {
 	ids, err := s.Briefs()
 	if err != nil {
 		return err
 	}
+	s.briefs.Lock()
+	old := slices.DeleteFunc(ids[:max(0, len(ids)-LessonBriefs)], func(id string) bool { return s.forgotten[id] })
+	s.briefs.Unlock()
+	if len(old) == 0 {
+		return nil
+	}
+	standing, err := s.Decisions().Presses()
+	if err != nil {
+		return err // What they pressed on is not known, so nothing goes.
+	}
+	pressed := map[Press]bool{}
+	for _, p := range standing {
+		pressed[p.On()] = true
+	}
 	var errs []error
-	for _, id := range ids[:max(0, len(ids)-LessonBriefs)] {
-		errs = append(errs, s.forgetChoices(id))
+	for _, id := range old {
+		errs = append(errs, s.forgetChoices(id, pressed))
 	}
 	return errors.Join(errs...)
 }

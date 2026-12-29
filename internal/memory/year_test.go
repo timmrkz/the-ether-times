@@ -48,7 +48,7 @@ func BenchmarkWhatWasChosen(b *testing.B) {
 				if _, err := over.Choices(open); err != nil {
 					b.Fatal(err)
 				}
-				if _, err := m.Events(); err != nil {
+				if _, err := m.events(over); err != nil {
 					b.Fatal(err)
 				}
 			}

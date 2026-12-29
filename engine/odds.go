@@ -91,7 +91,8 @@ var value = regexp.MustCompile(`(?:"([a-z]+)"|:\s*([0-9]+))\s*[,}\]]|(?:^|>\s*)(
 // takes 5. The thought a model opens first and the server closes at once, see
 // reasoning_budget_tokens in askAt, stays as it is in an object's answer. A form
 // with thinking switched off took 2 tokens and gave 13 of 148 pairs of posts
-// another answer, see docs/decisions/2026-12-29-one-memory-that-learns.md.
+// another answer, no worse by those read, but not shown to be as good, see
+// docs/decisions/2026-12-29-one-memory-that-learns.md.
 func oneOf(choices []string) string {
 	return `root ::= ("<|channel>thought" "\n"? "<channel|>" | "\n"* "</think>" "\n"*)? ("` + strings.Join(choices, `" | "`) + `")`
 }

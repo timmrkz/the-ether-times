@@ -85,8 +85,9 @@ func TestAnAnswerOfOneWordIsTheWordAlone(t *testing.T) {
 	if len(a.Odds) != 1 || math.Abs(a.Odds[0][0]-0.25) > 1e-9 || math.Abs(a.Odds[0][1]-0.75) > 1e-9 {
 		t.Errorf("the odds are %v, want 1 to 3 for yes", a.Odds)
 	}
-	grammar, _ := asked["grammar"].(string)
-	if !strings.HasSuffix(grammar, `("No" | "Yes")`) || asked["response_format"] != nil {
+	// The one the trial ran, its thought too: without it the model wants a thought
+	// where the word has to stand, and the odds are of neither.
+	if asked["grammar"] != `root ::= ("<|channel>thought" "\n"? "<channel|>" | "\n"* "</think>" "\n"*)? ("No" | "Yes")` || asked["response_format"] != nil {
 		t.Errorf("asked %v, want one of the two words alone", asked)
 	}
 	// As Gemma writes it, the thought closed by the server before the word.
