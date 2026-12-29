@@ -139,8 +139,9 @@ type Options struct {
 	// models folder when empty. LLMURL is a server that runs already.
 	LLMServer, LLMModel, LLMURL string
 	// LLMLearned is a layer a training made over LLMModel, a file
-	// llama-server takes with --lora, none when empty. The model with it and
-	// the one without are two models to the host.
+	// llama-server takes with --lora, none when empty. A question is answered
+	// with it only when it says so, see Question.Learned. The model started
+	// with it and the one started without are two models to the host.
 	LLMLearned string
 	// MaxTokens is the most a model may answer.
 	MaxTokens int

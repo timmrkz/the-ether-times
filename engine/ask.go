@@ -60,6 +60,12 @@ type Question struct {
 	// model was of, wherever the answer holds one of them, see
 	// Answer.Odds, nil for none.
 	Choices []string
+	// Learned has the model answer with the layer Options.LLMLearned names,
+	// where there is one. Every other question is answered without it.
+	Learned bool
+	// layer is how much of that layer the answer is made with, nil where the
+	// server has none, see askLocal.
+	layer *int
 }
 
 // Answer is what the model wrote and what it took.
@@ -165,6 +171,13 @@ func (e *Engine) askLocal(ctx context.Context, m LocalModel, q Question) (Answer
 		return Answer{}, err
 	}
 	defer release(askKeep)
+	if m.Learned != "" {
+		layer := 0
+		if q.Learned {
+			layer = 1
+		}
+		q.layer = &layer
+	}
 	a, err := e.askAt(ctx, url, q)
 	if errors.Is(err, ErrStalled) {
 		e.host.stalled(url)
@@ -198,6 +211,11 @@ func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, err
 	}
 	if q.Temperature != nil {
 		ask["temperature"] = *q.Temperature
+	}
+	if q.layer != nil {
+		// llama-server takes the layer question by question, so one model in
+		// the memory answers with it and without.
+		ask["lora"] = []map[string]int{{"id": 0, "scale": *q.layer}}
 	}
 	if q.Choices != nil {
 		ask["logprobs"], ask["top_logprobs"] = true, oddsRead

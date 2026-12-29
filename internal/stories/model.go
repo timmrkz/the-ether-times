@@ -50,6 +50,10 @@ type Ask struct {
 	// written. The Model then gives those odds in place of the answer, a
 	// JSON list of a list for each place, in the order of Choices.
 	Choices []string
+	// Learned has it answered with what the model learned from the stories the
+	// user sent, where there is any, see internal/learning. Only the drafts of a
+	// story are, since that is what it learns.
+	Learned bool
 	// yields are the parts of User that give way, in order, when the ask
 	// is bigger than the model as it is loaded, see fit.
 	yields []yield

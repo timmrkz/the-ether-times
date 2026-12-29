@@ -86,7 +86,7 @@ func asksOf(eng *engine.Engine, opts engine.Options) stories.Model {
 		answer, err := eng.Ask(ctx, opts, engine.Question{
 			Messages:  a.Messages(),
 			Schema:    []byte(a.Schema),
-			MaxTokens: a.MaxTokens, Think: a.Think, Seed: a.Seed, Temperature: a.Temperature, Choices: a.Choices,
+			MaxTokens: a.MaxTokens, Think: a.Think, Seed: a.Seed, Temperature: a.Temperature, Choices: a.Choices, Learned: a.Learned,
 		})
 		text := answer.Text
 		if err == nil && a.Choices != nil {

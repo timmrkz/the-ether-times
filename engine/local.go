@@ -297,7 +297,8 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		args = append(args, "--no-repack")
 	}
 	if m.Learned != "" {
-		args = append(args, "--lora", m.Learned)
+		// Each question says whether it wants the layer, see askAt.
+		args = append(args, "--lora", m.Learned, "--lora-init-without-apply")
 	}
 	if helper != "" {
 		// The small model that guesses what this one writes next, all of

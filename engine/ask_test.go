@@ -453,3 +453,46 @@ func TestAskLetsTheModelThinkAsLongAsTheQuestionAllows(t *testing.T) {
 		t.Errorf("the question that thinks takes %d, want %d", askContext(near), 2*warmContext)
 	}
 }
+
+// One model in the memory answers with the layer a training made and without:
+// each question says which it wants, and a model with no layer is told of none.
+func TestAQuestionSaysWhetherItWantsTheLayer(t *testing.T) {
+	t.Parallel()
+	var asked struct {
+		Lora []struct{ ID, Scale int }
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Lora = nil
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		streamed(w, `{}`)
+	}))
+	defer srv.Close()
+	s := useStandIn(t)
+	launch := s.machine.host.launch
+	s.machine.host.launch = func(e *Engine, ctx context.Context, m LocalModel, size int) (llamaServer, error) {
+		up, err := launch(e, ctx, m, size)
+		up.url = srv.URL
+		return up, err
+	}
+	taught := LocalModel{Model: "gemma", Learned: "/write-3.gguf"}
+	for i, c := range []struct {
+		model   LocalModel
+		learned bool
+		want    string
+	}{
+		{taught, true, "[{0 1}]"},
+		{taught, false, "[{0 0}]"},
+		{gemma, true, "[]"},
+	} {
+		q := Question{Messages: []Message{{Role: "user", Content: "Write."}}, MaxTokens: 20, Learned: c.learned}
+		if _, err := s.engine().askLocal(t.Context(), c.model, q); err != nil {
+			t.Fatal(err)
+		}
+		if got := fmt.Sprint(asked.Lora); got != c.want {
+			t.Errorf("%d: the server was told %s, want %s", i, got, c.want)
+		}
+	}
+	if s.started.Load() != 2 {
+		t.Errorf("the model was started %d times, want once for each layer", s.started.Load())
+	}
+}
