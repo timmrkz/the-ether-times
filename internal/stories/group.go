@@ -110,13 +110,16 @@ func keys(it store.Item, lists map[string]bool) []string {
 	}
 	// The post a thread's later post carries on is the same story.
 	add(PageKey(it.Continues))
-	// The EIPs a title names, or those a post's text names. A text that
-	// names more than mostEIPs is a roundup, about none of them.
+	// The EIPs a title names, or those the text of a post names, which has no
+	// title. A text that names more than mostEIPs is a roundup, about none of
+	// them. The text under a title often names one in passing: a post on
+	// EIP-8571, a forum topic whose text named it beside another EIP, and an
+	// article on hardware wallets that named that other one stood in one story.
 	if m := eipText.FindAllStringSubmatch(it.Title, -1); len(m) > 0 {
 		for _, n := range m {
 			add("eip:" + strings.TrimLeft(n[1], "0"))
 		}
-	} else if m := eipText.FindAllStringSubmatch(it.Text, -1); len(m) <= mostEIPs {
+	} else if m := eipText.FindAllStringSubmatch(it.Text, -1); it.Title == "" && len(m) <= mostEIPs {
 		for _, n := range m {
 			add("eip:" + strings.TrimLeft(n[1], "0"))
 		}

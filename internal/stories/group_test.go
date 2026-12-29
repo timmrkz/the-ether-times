@@ -67,6 +67,12 @@ func TestItemPairsGroupAsExpected(t *testing.T) {
 			item("b", "https://b.example/2", "", "EIP-1 again"), true},
 		{"a roundup of many EIPs", item("a", "https://a.example/1", "", "This week: EIP-1, EIP-2, EIP-3 and EIP-4"),
 			item("b", "https://b.example/2", "", "EIP-1 again"), false},
+		{"two articles whose texts name a standard in passing", item("a", "https://a.example/1", "Bridge moves its token to a new contract", "The ERC-20 token keeps its name"),
+			item("b", "https://b.example/2", "Exchange ends deposits from one rollup", "Any ERC-20 sent after Friday is lost"), false},
+		{"an article whose text names the EIP a post is about", item("a", "https://a.example/1", "Wallet maker asks for a faster signature", "It would sign for accounts under EIP-8141"),
+			item("b", "https://x.com/alice/status/1", "", "EIP-8141 is in the next fork"), false},
+		{"an article whose title names the EIP a post is about", item("a", "https://a.example/1", "What EIP-8141 changes for wallets", ""),
+			item("b", "https://x.com/alice/status/1", "", "EIP-8141 is in the next fork"), true},
 		{"one repository's release", item("a", "https://github.com/ethereum/consensus-specs/releases/tag/v1.7.0", "v1.7.0", ""),
 			item("b", "https://x.com/carol/status/5", "", "Spec release is out", "https://github.com/ethereum/consensus-specs/commit/4630"), true},
 		{"a pull request and a release of one repository", item("a", "https://github.com/ethereum/consensus-specs/pull/4630", "Add the fork choice for shorter slots", ""),
@@ -80,6 +86,22 @@ func TestItemPairsGroupAsExpected(t *testing.T) {
 		if got := grouped(t, c.a, c.b); got != c.one {
 			t.Errorf("%s: one story %v, want %v", c.name, got, c.one)
 		}
+	}
+}
+
+// A post on one EIP, a forum topic that names it beside another, and an
+// article that names only that other one are three pieces of news: no chain
+// of names given in passing ties the article to the post.
+func TestNamesInPassingChainNoStories(t *testing.T) {
+	t.Parallel()
+	br := &store.Brief{Items: []store.Item{
+		item("post", "https://x.com/alice/status/1", "", "A bad signer could empty every account", "https://eips.ethereum.org/EIPS/eip-8571"),
+		item("topic", "https://forum.example/t/breakout-one/9", "Breakout call one", "On the agenda: EIP-8571, then EIP-8141"),
+		item("article", "https://a.example/1", "Wallet maker asks for a faster signature", "It would sign for accounts under EIP-8141"),
+	}}
+	Apply(br, Plan(br, nil, nil).Joinings)
+	if len(br.Stories) != 3 {
+		t.Fatalf("three pieces of news make %d stories", len(br.Stories))
 	}
 }
 
