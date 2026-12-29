@@ -101,7 +101,7 @@ def main(path, folder):
             best = {"file": f"now-{on.steps}.gguf", "off": now}
             adapter(model, at(best["file"]))
         write("result.json", {
-            "best": best, "looks": looks, "off": others, "whole": whole, "lessons": len(done),
+            "best": best, "looks": looks, "off": others, "whole": whole,
             "seconds": seconds, "gb": mx.get_peak_memory() / GB, "room": room,
         })
         if had and had is not best:

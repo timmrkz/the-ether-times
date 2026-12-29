@@ -110,7 +110,7 @@ func (m *mac) trains(t *testing.T, n int, off map[string][]float64) {
 	if off != nil {
 		files["now-1.gguf"] = 1
 		files[resultFile] = map[string]any{"best": map[string]any{"file": "now-1.gguf", "off": off[JustTaught]}, "looks": []any{map[string]any{"off": off[JustTaught]}},
-			"off": off, "whole": n == len(a.Learn), "lessons": n}
+			"off": off, "whole": n == len(a.Learn)}
 	}
 	for name, v := range files {
 		if err := m.write(name, v); err != nil {

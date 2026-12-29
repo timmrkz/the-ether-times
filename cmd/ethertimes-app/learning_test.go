@@ -78,7 +78,7 @@ func (f *standInTrainer) Do(ctx context.Context, program, _ string, args ...stri
 	near, far := slices.Repeat([]float64{1}, len(a.Check)), slices.Repeat([]float64{2}, len(a.Check))
 	for name, v := range map[string]any{
 		"done.json": done, "now-1.gguf": program,
-		"result.json": map[string]any{"best": map[string]any{"file": "now-1.gguf", "off": near}, "looks": []any{map[string]any{"off": near}}, "off": map[string]any{"none": far}, "whole": true, "lessons": len(done)},
+		"result.json": map[string]any{"best": map[string]any{"file": "now-1.gguf", "off": near}, "looks": []any{map[string]any{"off": near}}, "off": map[string]any{"none": far}, "whole": true},
 	} {
 		body, err := json.Marshal(v)
 		if err != nil {

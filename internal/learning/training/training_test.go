@@ -2,6 +2,7 @@ package training
 
 import (
 	"context"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -112,5 +113,20 @@ func TestThePackagesOfATrainingArePinned(t *testing.T) {
 	}
 	if n := strings.Count(string(pins), "--hash=sha256:"); n < 10 {
 		t.Errorf("only %d files are pinned", n)
+	}
+}
+
+// Only the words to learn from count in a lesson, every other letter comes back as it
+// was, and no page can write a sign of the model's own.
+//
+// On the real disk: the programs are Python, which is run on them.
+func TestOnlyTheWordsToLearnFromCount(t *testing.T) {
+	t.Parallel()
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("there is no Python here")
+	}
+	if out, err := exec.CommandContext(t.Context(), python, "-B", "testdata/cut_test.py", ".").CombinedOutput(); err != nil {
+		t.Errorf("%v\n%s", err, out)
 	}
 }
