@@ -45,7 +45,7 @@ func TestEveryStepReadIsOneTheAppTimes(t *testing.T) {
 		}
 	}
 	for _, name := range []string{collecting, readSources, readSource, grouping, judging, judgeStory, researching, waitInLine, findSources,
-		writing, polishing, dictating, asking, waitForSlot, waitForLoad, loading, readPrompt, writeAnswer, writeRest, opening, takeTurn, notePage} {
+		writing, polishing, dictating, asking, waitForSlot, waitForLoad, loading, loadingSpeech, readPrompt, writeAnswer, writeRest, opening, takeTurn, notePage} {
 		if !timed[name] {
 			t.Errorf("the page reads %q, which nothing in the app times", name)
 		}

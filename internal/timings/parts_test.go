@@ -186,19 +186,21 @@ func TestWhatFailedIsStuckUntilOneGoesThrough(t *testing.T) {
 }
 
 // A card with a day a point says what the day took longer for, by the run in the
-// middle of it, and nothing of a day that was as usual.
+// middle of it, and nothing of a day that was as usual. Research of a story
+// researched before is left out.
 func TestASlowDaySaysWhatItTookLongerFor(t *testing.T) {
 	f := &file{app: "a"}
 	day := func(d int, reading ...int64) {
 		for h, ms := range reading {
-			f.ran(noon.AddDate(0, 0, d).Add(time.Duration(h)*time.Hour), step{name: "research", ms: ms + 10_000, in: []step{
+			f.ran(noon.AddDate(0, 0, d).Add(time.Duration(h)*time.Hour), step{name: "research", ms: ms + 10_000, more: fmt.Sprintf(`"story":"s%d"`, 10*d+h%5), in: []step{
 				{name: "read a page", ms: ms}, {name: "check the facts", at: ms, ms: 10_000}}})
 		}
 	}
 	for d := range 5 {
 		day(d, 20_000, 20_000)
 	}
-	day(5, 60_000, 60_000, 60_000)
+	// Five first ones, and seven of the same stories again, which say nothing of the day.
+	day(5, 60_000, 60_000, 60_000, 60_000, 60_000, 5000, 5000, 5000, 5000, 5000, 5000, 5000)
 	var points []Point
 	for _, m := range page(t, "a", f).Measures {
 		if m.Key == "research" {

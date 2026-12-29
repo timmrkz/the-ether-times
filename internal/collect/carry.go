@@ -2,6 +2,7 @@ package collect
 
 import (
 	"errors"
+	"path"
 	"slices"
 
 	"ethertimes/internal/store"
@@ -46,7 +47,9 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 		}
 	}
 	var left []store.Item
+	bookmarked := 0
 	for _, b := range before {
+		answered := map[string]bool{}
 		for _, it := range b.Items {
 			// A post that came into a later brief too counts by its mark
 			// there alone, the newest brief first, which goes once its story
@@ -56,6 +59,15 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 			}
 			done[it.ID] = true
 			if it.Bookmarked && !it.Forgotten() {
+				left, bookmarked = append(left, it), bookmarked+1
+				answered[path.Base(it.Continues)] = true
+			}
+		}
+		// The post a bookmark answers goes along with it. The two are held
+		// against each other by the post's number: a link to a post read a
+		// Collect later than its reply names no account.
+		for _, it := range b.Items {
+			if it.Answered && answered[path.Base(it.URL)] && !it.Forgotten() {
 				left = append(left, it)
 			}
 		}
@@ -63,7 +75,7 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 	if len(left) == 0 {
 		return 0, nil
 	}
-	return len(left), c.Store.UpdateBrief(open.ID, func(b *store.Brief) error {
+	return bookmarked, c.Store.UpdateBrief(open.ID, func(b *store.Brief) error {
 		for _, it := range left {
 			if !slices.ContainsFunc(b.Items, func(in store.Item) bool { return in.ID == it.ID }) {
 				b.Items = append(b.Items, it)

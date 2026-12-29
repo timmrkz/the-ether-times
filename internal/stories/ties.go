@@ -447,21 +447,30 @@ func tie(items []store.Item, pairs []map[int]bool, i, j int) {
 	}
 }
 
-// keyTies is the ties a key both items have makes, by both, see ties.
+// keyTies is the ties a key both items have makes, by both, see ties and, for an
+// EIP one of them names in passing, inPassing.
 func keyTies(items []store.Item) []map[int]bool {
 	n := len(items)
 	pairs := make([]map[int]bool, n)
 	hub := max(hubLeast, int(math.Ceil(hubShare*float64(n))))
-	byKey := map[string][]int{}
+	byKey, passing := map[string][]int{}, map[string][]int{}
 	lists := listPages(items)
 	for i, it := range roundupThreads(items) {
 		for _, k := range keys(it, lists) {
 			byKey[k] = append(byKey[k], i)
 		}
+		if k := inPassing(it); k != "" {
+			passing[k] = append(passing[k], i)
+		}
 	}
-	for _, at := range byKey {
-		if len(at) > hub {
+	for k, at := range byKey {
+		if len(at)+len(passing[k]) > hub {
 			continue
+		}
+		for _, x := range at {
+			for _, y := range passing[k] {
+				tie(items, pairs, x, y)
+			}
 		}
 		for x := range at {
 			for y := x + 1; y < len(at); y++ {
@@ -537,7 +546,8 @@ const threadPages = 1
 // story it links into one, the way a roundup article would. A thread of
 // one piece of news, its first post and the reply with the link, stays
 // one, and a recap's posts stand apart as they did before threads were
-// tied. items itself is not changed.
+// tied. A post Tim bookmarked stays with the one it answers, whatever the
+// two link. items itself is not changed.
 func roundupThreads(items []store.Item) []store.Item {
 	byPost := map[string]int{}
 	for i, it := range items {
@@ -580,7 +590,9 @@ func roundupThreads(items []store.Item) []store.Item {
 			out, cloned = slices.Clone(items), true
 		}
 		for _, i := range posts {
-			out[i].Continues = ""
+			if j, ok := byPost[PageKey(items[i].Continues)]; !ok || !items[j].Answered {
+				out[i].Continues = ""
+			}
 		}
 	}
 	return out

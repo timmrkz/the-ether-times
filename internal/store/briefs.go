@@ -49,7 +49,8 @@ type Item struct {
 	Later []string `json:"later,omitempty"`
 	// Continues is the address of the post this one carries on: an X
 	// post its author wrote as a reply to their own earlier post, the way
-	// a thread is written. Empty for every other item. Grouping puts the
+	// a thread is written, or the post Tim bookmarked a reply to, see
+	// Answered. Empty for every other item. Grouping puts the
 	// two in one story, so a thread's later posts, often the one with the
 	// link, are judged with its first, as Tim asked on 16 December 2026.
 	Continues string `json:"continues,omitempty"`
@@ -118,6 +119,11 @@ type Item struct {
 	// item, so its story still shows on Today where it came from, see
 	// review.Row.Kind.
 	ByBookmark bool `json:"by_bookmark,omitempty"`
+	// Answered says a post Tim bookmarked on X answers this one, which the
+	// collection read for it, so the story has what the reply is about, as he
+	// asked on 29 December 2026. It leads the story, as a bookmarked post
+	// does, and is no bookmark of his.
+	Answered bool `json:"answered,omitempty"`
 }
 
 // Series is a number a source gives day by day: Values, one a day from
@@ -1604,10 +1610,14 @@ func (b *Brief) OldItem(it Item) bool {
 // on 21 December 2026. An item with no time says nothing, so a story of
 // Tim's own, whose links are no items, ages only in Queued. So is one whose
 // items are new and whose news is not, by the pages research read, see
-// Story.HappenedOn.
+// Story.HappenedOn. A post that a bookmark answers ages no story that tells
+// the reply too: the reply is what is new, and Tim picked it today.
 func (b *Brief) Aged() map[string]bool {
-	old := make(map[string]bool, len(b.Items))
+	old, answered := make(map[string]bool, len(b.Items)), map[string]bool{}
 	for _, it := range b.Items {
+		if it.Answered {
+			answered[it.ID] = true
+		}
 		if b.OldItem(it) {
 			old[it.ID] = true
 		}
@@ -1618,8 +1628,10 @@ func (b *Brief) Aged() map[string]bool {
 			out[s.ID] = true
 			continue
 		}
-		for _, id := range s.Told() {
-			if old[id] {
+		told := s.Told()
+		alone := !slices.ContainsFunc(told, func(id string) bool { return !answered[id] })
+		for _, id := range told {
+			if old[id] && (alone || !answered[id]) {
 				out[s.ID] = true
 				break
 			}

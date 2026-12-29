@@ -176,8 +176,10 @@ func TestNothingIsUsualBeforeThereAreEnough(t *testing.T) {
 // the Mac's: a research at half past midnight in Berlin is of the new day.
 func TestTheDaysAreTheMacs(t *testing.T) {
 	f := &file{app: "a"}
+	stories := 0
 	research := func(at time.Time, line, ms int64) string {
-		return f.ran(at, step{name: "research", ms: line + ms, more: `"story":"s"`, in: []step{{name: "wait in line", ms: line}}})
+		stories++
+		return f.ran(at, step{name: "research", ms: line + ms, more: fmt.Sprintf(`"story":"s%d"`, stories), in: []step{{name: "wait in line", ms: line}}})
 	}
 	night := time.Date(2026, 12, 25, 0, 30, 0, 0, noon.Location())
 	research(night.Add(-time.Hour), 0, 1000)
@@ -188,6 +190,89 @@ func TestTheDaysAreTheMacs(t *testing.T) {
 	m := measure(t, p, "research")
 	if len(m.Points) != 2 || m.Points[0].Value != 1000 || m.Points[1].Value != 3000 || m.Points[1].Run != slow || m.Points[1].Of != 3 {
 		t.Errorf("research a day is %+v", m.Points)
+	}
+}
+
+// A story researched again has less left to read. On 29 December 2026 the user
+// researched five stories of that day again, and Builds said the build of that hour
+// had made Research 72 % faster. So the first research of a story alone says what is
+// usual, how a day was and whether a build changed it, and Overview and Runs say the
+// same usual time.
+func TestAStoryResearchedAgainSaysNothingOfTheUsual(t *testing.T) {
+	f := &file{app: "a"}
+	research := func(h int, story, build string, ms int64, end trace.Outcome) {
+		f.build = build
+		f.ran(noon.Add(time.Duration(h)*time.Hour), step{name: "research", ms: ms, end: end, more: fmt.Sprintf(`"story":%q`, story)})
+	}
+	// Stopped before its end, a story is still to be researched.
+	research(-49, "s0", "b1", 5000, trace.Stopped)
+	for i := range 8 {
+		research(i-48, fmt.Sprintf("s%d", i), "b1", 200_000+int64(i%3), trace.Done)
+	}
+	for i := range 8 {
+		research(i-20, fmt.Sprintf("s%d", i), "b2", 60_000, trace.Done)
+	}
+	p := page(t, "a", f)
+	if n := len(slices.DeleteFunc(slices.Clone(p.Runs), func(r Run) bool { return !r.Before })); n != 8 {
+		t.Errorf("%d runs are of a story researched before, want the 8 of the second build", n)
+	}
+	m := measure(t, p, "research")
+	if len(m.Points) != 1 || m.Points[0].Of != 8 || m.Usual != 200_001 || p.Kinds[0].Usual != 200_001 {
+		t.Errorf("Overview says %+v, usually %v, and Runs %v", m.Points, m.Usual, p.Kinds[0].Usual)
+	}
+	if len(p.Builds.Changes) != 0 {
+		t.Errorf("the builds changed %+v", p.Builds.Changes)
+	}
+}
+
+// Many short ones of stories researched before make no first one far, and a day is
+// far only from the usual time its card says.
+func TestWhatIsFarIsFarFromTheUsualThatIsSaid(t *testing.T) {
+	f := &file{app: "a"}
+	research := func(at time.Time, story int, ms int64) {
+		f.ran(at, step{name: "research", ms: ms, more: fmt.Sprintf(`"story":"s%d"`, story)})
+	}
+	for i := range 7 {
+		research(noon.Add(time.Duration(i)*time.Hour), i, 200_000+int64(i)*2000)
+	}
+	for i := range 24 {
+		research(noon.Add(time.Duration(8*60+i*5)*time.Minute), i%7, 70_000+int64(i%5)*500)
+	}
+	for _, r := range page(t, "a", f).Runs {
+		if r.Far {
+			t.Errorf("a run of %d ms is far from the usual of the first ones", r.MS)
+		}
+	}
+	f = &file{app: "a"}
+	for i := range 6 {
+		research(noon.AddDate(0, 0, i-6), i, 100_000+int64(i%2)*1000)
+	}
+	for i := range 9 {
+		research(noon.Add(time.Duration(i)*time.Minute), 10+i, 200_000)
+	}
+	m := measure(t, page(t, "a", f), "research")
+	if last := m.Points[len(m.Points)-1]; m.Usual != 200_000 || last.Value != 200_000 || last.Far {
+		t.Errorf("a day of %v is far %v from the usual %v", last.Value, last.Far, m.Usual)
+	}
+}
+
+// Research the end of the app cut off is no second one because the story was
+// researched to the end after it, and neither is one that was stopped.
+func TestOnlyResearchDoneToItsEndIsOfAStoryResearchedBefore(t *testing.T) {
+	was, is := &file{app: "a"}, &file{app: "b"}
+	for h, end := range []trace.Outcome{trace.Running, trace.Done, trace.Stopped, trace.Done} {
+		f := is
+		if h == 0 {
+			f = was
+		}
+		f.ran(noon.Add(time.Duration(h)*time.Hour), step{name: "research", ms: 9, end: end, more: `"story":"s"`})
+	}
+	var before []bool
+	for _, r := range page(t, "b", was, is).Runs {
+		before = append(before, r.Before)
+	}
+	if !slices.Equal(before, []bool{true, false, false, false}) {
+		t.Errorf("the newest first, researched before is %v", before)
 	}
 }
 

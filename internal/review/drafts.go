@@ -219,8 +219,10 @@ func polishedCard(s *store.Story, p stories.Polished) (int, bool) {
 // writes from that, ResearchDrafted. Research Tim asked for is a line of
 // its own in the log. Undo passes over this line, see isAct, and takes
 // back the drafts, which sets what research found aside. Research of a
-// story taken into the brief, which he did not ask for, logs nothing.
-func (r *Review) Researched(brief, id string, found store.Research, asked bool) error {
+// story taken into the brief, which he did not ask for, logs nothing. of is
+// the items the run began from: once one of them was taken out of the story
+// nothing is kept, stories.ErrParted, see stories.Parted.
+func (r *Review) Researched(brief, id string, found store.Research, asked bool, of []string) error {
 	return afterSend(func() error {
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -230,6 +232,9 @@ func (r *Review) Researched(brief, id string, found store.Research, asked bool) 
 			s, err := story(b, id)
 			if err != nil {
 				return err
+			}
+			if stories.Parted(*s, of) {
+				return stories.ErrParted
 			}
 			s.Research = &found
 			// What the user said of an answer while this run went on stands.

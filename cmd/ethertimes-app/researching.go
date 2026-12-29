@@ -44,9 +44,11 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	if e.Model == nil {
 		return review.Today{}, errors.New("research needs the language model. Download it in Settings")
 	}
-	ctx, done := s.begin(brief, id, workAs{research: true})
+	w, done := s.begin(brief, id, workAs{research: true})
 	defer done()
-	return s.research(ctx, brief, id, e, workAs{research: true})
+	return s.redrafts.through(w, func(ctx context.Context, as workAs) (review.Today, error) {
+		return s.research(ctx, brief, id, e, as)
+	})
 }
 
 // research researches the story id of brief and drafts it from what it
@@ -261,7 +263,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// What the whole turns before found is kept, so Research again
 		// goes on from there, after a stop by hand too.
 		if c.Turns > 0 {
-			if _, kept := s.worked(s.review.Researched(brief, id, res, pressed)); kept != nil {
+			if _, kept := s.worked(s.review.Researched(brief, id, res, pressed, story.Items)); kept != nil {
 				return review.Today{}, kept
 			}
 		}
@@ -297,7 +299,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		Str("stopped", c.Stopped).Float64("left_chance", c.Left).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).
 		Int("note_terms_given", c.NoteTermsGiven).Int("note_terms", c.NoteTerms).Msg("research ended")
-	if _, err := s.worked(s.review.Researched(brief, id, res, pressed)); err != nil {
+	if _, err := s.worked(s.review.Researched(brief, id, res, pressed, story.Items)); err != nil {
 		return review.Today{}, err
 	}
 	if c.Dates > 0 || c.PastDue {
@@ -829,7 +831,7 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 		}
 		// The work is begun before its goroutine, so an act right after
 		// this one finds it, see redrafts.left and gone.
-		ctx, done := s.begin(brief, id, w)
+		run, done := s.begin(brief, id, w)
 		s.researchRuns.Go(func() {
 			defer done()
 			defer s.storiesChanged()
@@ -843,7 +845,9 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 					failed(fmt.Sprintf("the research stopped unexpectedly: %v", v))
 				}
 			}()
-			if _, err := s.research(ctx, brief, id, e, w); err != nil {
+			if _, err := s.redrafts.through(run, func(ctx context.Context, as workAs) (review.Today, error) {
+				return s.research(ctx, brief, id, e, as)
+			}); err != nil {
 				failed(err.Error())
 			}
 		})

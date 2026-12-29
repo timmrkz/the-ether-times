@@ -20,6 +20,8 @@
 //
 // Made in a component, which it ends with.
 
+import type { Group } from "./today";
+
 // lifted says whether a press has moved far enough to be a drag.
 function lifted(x: number, y: number, e: { clientX: number; clientY: number }): boolean {
   return Math.hypot(e.clientX - x, e.clientY - y) >= 4;
@@ -42,6 +44,12 @@ type Does<T> = {
   // Called off, by Escape or by the system.
   off?: () => void;
 };
+
+// tabAt is the tab of a list under a point of the window, for what is let go
+// of over it, see Tabs.svelte, null for none.
+export function tabAt(x: number, y: number): Group | null {
+  return (document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-tab]")?.dataset.tab as Group | undefined) ?? null;
+}
 
 export class Drag<T extends object> {
   // What is held, from the press on, null with the hand empty.

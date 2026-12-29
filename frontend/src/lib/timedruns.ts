@@ -154,6 +154,7 @@ export function runSaid(r: TimedRunRow, p: PerformancePage): { words: string; st
   const all = [...did("reading the sources", "read", r.sources), ...did("judging the stories", "judged", r.judged), ...did("reading pages", "read", r.pages, r.turns)];
   if (all.length > 0) says.push(`It ${all.join(" and ")}.`);
   if (r.updated) says.push("It was the first start after an update.");
+  if (r.before && usual) says.push("The story was researched before, and usual is for a first time.");
   const why = r.why.filter((c) => !c.of);
   if (why.length > 0) says.push(`${whySaid(why, r.behind)}.`);
   // Behind is said of a long wait alone, see slotFrom in internal/timings.

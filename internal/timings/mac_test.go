@@ -49,13 +49,14 @@ func TestWorkThatLeavesItsMemoryBehindIsNamed(t *testing.T) {
 
 // Nothing is said of a run with another beside it, since either may have
 // taken the memory, nor of the last one of a start, after which nobody
-// looked, nor of the loading of the model as the app opens, whose memory is
-// in no reading.
+// looked, nor of the loading of the language model as the app opens, whose memory
+// is in no reading, nor of the speech model's, which the app keeps on purpose.
 func TestMemoryIsLaidOnARunOnlyWhereItIsKnown(t *testing.T) {
 	var files []*file
 	for i := range 3 {
 		f := &file{app: fmt.Sprintf("a%d", i)}
 		at := 200 * i
+		f.reads("load the speech model", at-12, 1000, 60, 400, 400)
 		f.reads("load the language model", at-10, 5000, 400, 800, 500)
 		// Four minutes of research with a Dictate in the middle of it.
 		f.reads("research", at, 240_000, 800, 1400, 1000)
@@ -68,6 +69,17 @@ func TestMemoryIsLaidOnARunOnlyWhereItIsKnown(t *testing.T) {
 		if len(s.Kept) != 0 {
 			t.Errorf("the start %s kept %+v, want nothing", s.App, s.Kept)
 		}
+	}
+}
+
+// A build of before timed a run called memory, whose usual time is no usual memory.
+func TestTheUsualMemoryIsNoUsualTime(t *testing.T) {
+	f := &file{app: "a"}
+	for i := range 5 {
+		f.reads("memory", i*24*60, 3000, 800, 900, 1000)
+	}
+	if m := measure(t, page(t, "a", f), "memory"); m.Usual < 900 || m.Usual >= 3000 {
+		t.Errorf("the usual memory is %v MB", m.Usual)
 	}
 }
 
