@@ -1057,7 +1057,7 @@ messages, pull request text, code comments and chat replies.
   as a kind does on Sources. A second click, Escape or the cross in the
   search shows every kind again, as the user asked that day.
 - The sidebar is a rail until the pointer reaches it: Today, Sources,
-  Searches and Tags at the top, Settings, Performance, Bugs and Updates at
+  Searches, Tags and Memory at the top, Settings, Performance, Bugs and Updates at
   the foot, with the Laboratory over Bugs in a build that has tests. Open, it
   lies over the screen rather than pushing it about. It stays open when
   it is pinned.
@@ -1078,15 +1078,22 @@ messages, pull request text, code comments and chat replies.
   stood empty for a second or two. The window comes into sight only once
   Today is drawn in it, five seconds after the start at the latest, and the
   models load only then.
-- **The app learns from its own choices, and shows none of it.** Which posts tell
+- **The app learns from its own choices, and shows them on Memory alone.** Which posts tell
   one event, which earlier story one goes on from, and what a reader needs from
   before are choices it keeps with the brief and learns from, `internal/memory/`,
   as the user asked on 28 and 29 December 2026: "the app can actually get better
   by being used by me". What they merge, split, connect or take out stands over
   each. The earlier sentence is handed to Write in the words of its page, with
   its day. A link the language model alone made is for that, and no pane shows it.
+- **Memory is where the user guides those choices,** as they asked on 29 December
+  2026. One thing, one other, and five points, Wrong, Farther, Leave it, Closer and
+  Right, the middle chosen on every new card. H and L or the arrows move, Return
+  takes it and goes on, one click does both, Z brings the last card back. A tab
+  holds one kind of link alone, never two in one flow: "this is just super hard for
+  my brain to like context switch". Nothing waits for the page, marks it in the
+  sidebar or counts how much of it was done.
 - **The product only serves making the brief.** No training screens and
-  no dataset export in the app. The Laboratory is the one exception, as the
+  no dataset export in the app, but for Memory. The Laboratory is an exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their
   Mac with its model, keys and connection, and sent back with Report a
   Problem. It is in the app only while a build has tests, `lab.Tests`, and a
@@ -1366,8 +1373,8 @@ request.
 - A story the user never opened counts as passed over, not as rejected.
 - What the app learns from the log it learns by itself, in the app, and
   uses only once it did better on stories it never saw, see
-  [docs/LEARNING.md](docs/LEARNING.md). There is no training screen, and
-  no export of the log beside the report.
+  [docs/LEARNING.md](docs/LEARNING.md). The one screen for
+  teaching it is Memory, and there is no export of the log beside the report.
 
 ## Cloud sessions
 

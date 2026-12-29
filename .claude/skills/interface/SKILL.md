@@ -169,6 +169,16 @@ is before picking an instrument:
 
 ## 7. What a hand feels
 
+- **A run of small decisions is one kind of decision.** Where a person
+  judges one thing after another, every one asks the same question, in
+  the same place, with the same answers and the same keys. Two kinds of
+  question never take turns, each has a tab or a screen of its own and
+  the person says when to change: finding out anew what is being asked
+  costs more than the answer. The answer that does nothing is chosen
+  already, so a thing nobody can judge costs one key, each stronger
+  answer lies one step further, and the key that takes it brings the
+  next. One key brings the last one back, so a slip costs nothing and
+  nobody slows down for fear of it.
 - **A click is answered in the frame it lands in.** Everything the click
   changes shows it in the same frame, the control and every place that
   shows the same work, saying what is under way (Stopping, Starting) and

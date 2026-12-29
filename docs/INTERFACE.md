@@ -270,6 +270,10 @@ the page says. The icon is now moved by the page, by `top` in
 
 ### What a hand feels
 
+- The first drawing of Memory mixed questions and answers, storylines and
+  posts in one run of cards. The user, on 29 December 2026: "this is just
+  super hard for my brain to like context switch". Each kind has a tab
+  now, and the walk `memory.mjs` holds every card to the kind of its tab.
 - Continue left a Stopped row empty for six frames, and Cancel said
   Cancelling at once while the row said the old state for a second. The
   rule covers the control, the row and the fill, and a probe reads them
