@@ -17,6 +17,7 @@ import (
 
 	"ethertimes/engine"
 	"ethertimes/internal/discover"
+	"ethertimes/internal/memory"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -2205,6 +2206,7 @@ func TestResearchAsksTheEmbeddingModelAboutEarlierStoriesOnce(t *testing.T) {
 func TestResearchSaysWhatAStoryGoesOnFrom(t *testing.T) {
 	s, idle, _ := todayWith(t)
 	_, log := testLog(t)
+	s.remembering.memory = &memory.Memory{Store: s.store.data}
 	told, err := s.store.data.NewBrief(testNow.Add(-72*time.Hour), testNow.Add(-96*time.Hour))
 	if err != nil {
 		t.Fatal(err)

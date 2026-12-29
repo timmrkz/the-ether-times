@@ -47,6 +47,11 @@ type Choice struct {
 const (
 	// ChoiceEvent is whether a post tells the same event as another.
 	ChoiceEvent = "same event"
+	// ChoiceGoesOn is which earlier story a story goes on from, and ChoiceKnown
+	// which sentence found for its storyline before its reader needs, each of Of a
+	// story and the number of the fact, see Known.ID.
+	ChoiceGoesOn = "goes on"
+	ChoiceKnown  = "known before"
 )
 
 // Who made a Choice.

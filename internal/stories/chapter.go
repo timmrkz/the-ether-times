@@ -56,22 +56,17 @@ func ChapterAsk(later Chapter, earlier []Chapter) Ask {
 const chapterAt = 0.9
 
 // ParseChapter reads the answer to ChapterAsk of n earlier stories: the place
-// of the one it is sure of, and -1 for none.
-func ParseChapter(answer string, n int) (int, error) {
-	odds, err := parseChoices(answer, 1, n+1)
-	if err != nil {
-		return -1, err
-	}
-	for i, p := range odds[0][1:] {
-		if p >= chapterAt {
-			return i, nil
-		}
-	}
-	return -1, nil
-}
+// of the one it is sure of, and -1 for none, and how sure the model was.
+func ParseChapter(answer string, n int) (int, float64, error) { return parsePick(answer, n, chapterAt) }
 
 // GoesOnFrom has the model say which of earlier, ChaptersMost at most, later
-// goes on from, -1 for none.
-func GoesOnFrom(ctx context.Context, m Model, later Chapter, earlier []Chapter) (int, error) {
-	return askFor(ctx, m, ChapterAsk(later, earlier), func(answer string) (int, error) { return ParseChapter(answer, len(earlier)) }, tries)
+// goes on from, -1 for none, and how sure it is of that.
+func GoesOnFrom(ctx context.Context, m Model, later Chapter, earlier []Chapter) (int, float64, error) {
+	var sure float64
+	at, err := askFor(ctx, m, ChapterAsk(later, earlier), func(answer string) (int, error) {
+		at, is, err := ParseChapter(answer, len(earlier))
+		sure = is
+		return at, err
+	}, tries)
+	return at, sure, err
 }
