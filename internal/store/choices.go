@@ -34,11 +34,15 @@ type Choice struct {
 	Kind  string   `json:"kind"`
 	About string   `json:"about"`
 	Of    []string `json:"of"`
+	// Said is, for ChoiceAsks, the sentence each of Of gave, as ChoiceAnswers names
+	// it, so what the user says of an answer reaches the tool that gave it.
+	Said []string `json:"said,omitempty"`
 	// Hints is what was known of each of Of before, as numbers whose meaning Way
 	// counts: hints of another way teach nothing.
 	Hints [][]float64 `json:"hints,omitempty"`
 	Way   int         `json:"way,omitempty"`
-	// Best is the place in Of of the one chosen, counted from 1, 0 for none.
+	// Best is the place in Of of the one chosen, counted from 1, 0 for none
+	// and -1 where whoever chose was sure of neither.
 	Best int `json:"best"`
 	// Sure is how sure whoever chose was of it, from 0 to 1, and By who that was.
 	Sure float64   `json:"sure"`

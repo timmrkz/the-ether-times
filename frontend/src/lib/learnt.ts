@@ -35,13 +35,23 @@ function lessonsTold(l: MemoryLearnt): string {
   return l.lessons < l.needs ? `It needs ${l.needs} lessons before it tries what it learned.` : "It tries what it learned once the lessons are of more briefs.";
 }
 
+const intro = (l: MemoryLearnt): string =>
+  l.kind === "asks"
+    ? "To answer a question, research also looks a chain, an app or an address up itself, with tools. Your presses on what they said, on Answers, teach which tool to go by. Of those questions, how many the app had right by itself."
+    : "Of what you said something of, how much the app had right by itself. It asks you first what it doubts most, so of all its picks more are right.";
+
+const modelsToo: Partial<Record<MemoryLearnt["kind"], string>> = {
+  "same event": " Here the language model's answers are lessons too, and yours count for more.",
+  asks: " Here the language model's answers are lessons too, and yours stand over them.",
+};
+
 // The cards, all of them of the brief at, -1 for every brief together.
 export function learntCards(all: MemoryLearnt[], briefs: string[], at: number): LearntCard[] {
   return all.map((l) => {
     const of = at < 0 ? l.judged : l.judged.filter((j) => j.brief === briefs[at]);
     const [n, same] = of.reduce(([n, same], j) => [n + j.of, same + j.same], [0, 0]);
     const none = at >= 0 ? "none of that brief" : l.pressed ? `${presses(l.pressed)}, all from before it kept its picks` : "no press yet";
-    const { tab } = guidedOf(l.kind);
+    const tab = l.kind === "asks" ? "Tools" : guidedOf(l.kind).tab;
     return {
       kind: l.kind,
       label: tab,
@@ -52,7 +62,7 @@ export function learntCards(all: MemoryLearnt[], briefs: string[], at: number): 
         const j = l.judged.find((j) => j.brief === brief);
         return { share: j ? j.same / j.of : 0, says: j ? `${j.same}/${j.of}` : "", label: `${tab}, brief of ${dayOfBrief(brief)}: ${j ? `${j.same} of ${j.of} right` : "none"}` };
       }),
-      about: `Of what you said something of, how much the app had right by itself. It asks you first what it doubts most, so of all its picks more are right. ${lessonsTold(l)}${l.kind === "same event" ? " Here the language model's answers are lessons too, and yours count for more." : ""}`,
+      about: `${intro(l)} ${lessonsTold(l)}${modelsToo[l.kind] ?? ""}`,
     };
   });
 }

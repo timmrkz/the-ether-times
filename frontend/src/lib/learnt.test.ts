@@ -26,6 +26,12 @@ it("presses the app kept no pick of are said, not passed over", () => {
   expect(learntCards(all, briefsOf(all), -1)[2].sub).toBe("2 presses, all from before it kept its picks");
 });
 
+it("the tools have a card, though no tab of their own asks of them", () => {
+  const [card] = learntCards([of({ kind: "asks", pressed: 3, lessons: 12, judged: [{ brief: "2026-12-29", of: 3, same: 2 }] })], [], -1);
+  expect([card.label, card.value, card.corner]).toEqual(["Tools", "2 of 3", "12 of 30 lessons"]);
+  expect(card.about).toContain("on Answers, teach which tool to go by");
+});
+
 it("what was learned says whether it is used, and what it did beside the app without it", () => {
   const used = of({ lessons: 40, tried: 30, right: 27, start: 21, used: true });
   expect(lessonsSaid(used)).toBe("Lessons in use");

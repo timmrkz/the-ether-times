@@ -78,6 +78,8 @@ const (
 	// asksTried is the fewest answers of other briefs what was learned is tried
 	// with, see AsksOf.
 	asksTried = 30
+	// AsksNeeds is that number, for the page that says how far it is.
+	AsksNeeds = asksTried
 	// recordHeld is how many answers of the usual kind a tool's own are held to.
 	recordHeld = 4
 )
@@ -101,8 +103,10 @@ type Asks struct {
 	// they put the right sentence first for Right, and nearness alone for Near.
 	Learned            bool
 	Tried, Right, Near int
-	asked, taken       map[string]int
-	allAsked, all      int
+	// Answers is how many answers there are to learn from.
+	Answers       int
+	asked, taken  map[string]int
+	allAsked, all int
 }
 
 // asksBriefs is how many briefs, the newest, the app learns from which tool to
@@ -140,7 +144,7 @@ func AsksOf(briefs [][]store.Choice) Asks {
 	cases, answered := make([][]weigh.Case, len(briefs)), make([][]store.Choice, len(briefs))
 	for b, chosen := range briefs {
 		for _, c := range chosen {
-			if c.Kind != store.ChoiceAsks || c.Way != asksWay || len(c.Hints) != len(c.Of) ||
+			if c.Kind != store.ChoiceAsks || c.Way != asksWay || len(c.Hints) != len(c.Of) || c.Best < 0 ||
 				slices.ContainsFunc(c.Hints, func(h []float64) bool { return len(h) != len(asksStart.Spread) }) {
 				continue
 			}
@@ -164,6 +168,7 @@ func AsksOf(briefs [][]store.Choice) Asks {
 	for _, held := range answered {
 		tries += len(held)
 	}
+	a.Answers = tries
 	for b, held := range answered {
 		if len(held) == 0 || tries-len(held) < asksTried {
 			continue
@@ -359,6 +364,7 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 	for _, o := range all[:min(len(all), most)] {
 		q.told = append(q.told, o.told)
 		q.choice.Of, q.choice.Hints = append(q.choice.Of, o.tool), append(q.choice.Hints, o.hints)
+		q.choice.Said = append(q.choice.Said, store.Sentence{Words: o.Text, Page: clean(o.URL)}.ID())
 	}
 	return q.told
 }
@@ -508,10 +514,10 @@ func (st *state) untold(question string) []told {
 }
 
 // toolsShown says the language model was shown what the tools gave for question and
-// was not sure of any, which teaches nothing of them.
+// was not sure of any, which teaches nothing of them but by what the user says.
 func (st *state) toolsShown(question string) {
 	if q := st.tools.questions[question]; q != nil {
-		q.shown = true
+		q.shown, q.taught, q.choice.Best = true, true, -1
 	}
 }
 

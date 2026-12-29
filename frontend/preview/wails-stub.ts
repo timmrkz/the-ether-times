@@ -1510,6 +1510,7 @@ const Answers = {
           { kind: "goes on", pressed: 9, judged: [{ brief: "2026-12-13", of: 5, same: 3 }, { brief: "2026-12-14", of: 4, same: 3 }], lessons: 9, needs: 30, tried: 0, right: 0, start: 0, used: false },
           { kind: "same event", pressed: 0, judged: [], lessons: 40, needs: 100, tried: 0, right: 0, start: 0, used: false },
           { kind: "known before", pressed: 2, judged: [], lessons: 0, needs: 30, tried: 0, right: 0, start: 0, used: false },
+          { kind: "asks", pressed: 6, judged: [{ brief: "2026-12-14", of: 5, same: 4 }], lessons: 12, needs: 30, tried: 0, right: 0, start: 0, used: false },
         ];
       case "PressMemory":
         guidedPresses.add(JSON.stringify([(args[1] as any).kind, (args[1] as any).about]));

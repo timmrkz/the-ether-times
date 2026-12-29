@@ -28,7 +28,7 @@ func asking(t *testing.T) (w *world, brief string, first, second store.Sentence)
 		s.Research.Questions = []store.Question{{ID: 4, Text: "Who paid the users back?", Own: true, State: store.QuestionAnswered, Answer: []int{1}, Best: 1, Sure: 0.6, Held: []store.Sentence{first, second}}}
 	})
 	if err := w.Store.AddChoices(brief, []store.Choice{{Kind: store.ChoiceAnswers, About: whoPaid, Of: []string{first.ID(), second.ID()}, Best: 1, Sure: 0.6, By: store.ChosenByModel},
-		{Kind: store.ChoiceAsks, About: whoPaid, Of: []string{"trades | bridge"}, Best: 1, Sure: 1, By: store.ChosenByModel}}); err != nil {
+		{Kind: store.ChoiceAsks, About: whoPaid, Of: []string{"trades", "fees"}, Said: []string{first.ID(), second.ID()}, Way: 2, Hints: [][]float64{{1, 1, 0}, {1, 0, 0}}, Best: 1, Sure: 1, By: store.ChosenByModel}}); err != nil {
 		t.Fatal(err)
 	}
 	return w, brief, first, second
@@ -107,6 +107,49 @@ func TestThePressesStandOverTheAppsChoices(t *testing.T) {
 	chosen, err := w.Choices(brief)
 	if err != nil || len(chosen) != 2 || chosen[0].Best != 0 || chosen[0].By != store.ChosenByUser || chosen[1].Best != 0 {
 		t.Errorf("what is learned from is %+v, %v, want the user's no of the sentence and so of the tool", chosen, err)
+	}
+}
+
+// A tool learns from the presses on what it said: the one whose sentence is right
+// gave the answer, though the model took another's or was sure of none, and it is
+// counted on Progress.
+func TestAPressOnWhatAToolSaidIsOfTheToolToo(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		first, second int
+		unsure        bool
+		best          int
+		by            string
+	}{
+		"another tool's is right":               {first: store.GradeWrong, second: store.GradeRight, best: 2, by: store.ChosenByUser},
+		"both are wrong":                        {first: store.GradeWrong, second: store.GradeWrong, by: store.ChosenByUser},
+		"the app was unsure and both are wrong": {first: store.GradeWrong, second: store.GradeWrong, unsure: true, by: store.ChosenByUser},
+		"left as they are":                      {best: 1, by: store.ChosenByModel},
+	} {
+		w, brief, first, second := asking(t)
+		if c.unsure {
+			chosen, err := w.Store.Choices(brief)
+			if err != nil {
+				t.Fatal(err)
+			}
+			chosen[1].Best = -1
+			if err := w.Store.AddChoices(brief, chosen[1:]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for of, grade := range map[string]int{first.ID(): c.first, second.ID(): c.second} {
+			if err := w.Press(store.Press{Kind: store.ChoiceAnswers, About: whoPaid, Of: of, Grade: grade}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		chosen, err := w.Choices(brief)
+		if err != nil || len(chosen) < 2 || chosen[len(chosen)-1].Best != c.best || chosen[len(chosen)-1].By != c.by {
+			t.Errorf("%s: what the tools learn from is %+v, %v", name, chosen, err)
+		}
+		l := learntOf(t, w, store.ChoiceAsks)
+		if on := c.first != 0; on != (l.Pressed == 2 && len(l.Judged) == 1 && (l.Judged[0].Same == 1) == c.unsure) || l.Lessons != min(1, c.best) {
+			t.Errorf("%s: Progress says %+v", name, l)
+		}
 	}
 }
 

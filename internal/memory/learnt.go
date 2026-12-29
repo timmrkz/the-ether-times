@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 
+	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 )
 
@@ -38,7 +39,8 @@ type Judged struct {
 	Same  int    `json:"same"`
 }
 
-// Learnt is that of every kind, in their order.
+// Learnt is that of every kind, in their order, and last of the tools, which have
+// no card of their own: a press on a sentence one of them gave is of it too.
 func (m *Memory) Learnt() ([]Learnt, error) {
 	graded, err := m.graded()
 	if err != nil {
@@ -89,8 +91,51 @@ func (m *Memory) Learnt() ([]Learnt, error) {
 		}
 		out = append(out, l)
 	}
-	return out, nil
+	tools, err := m.learntOfTools(ids, chosen, graded)
+	return append(out, tools), err
 }
+
+// learntOfTools is what became of the presses on what the tools said. chosen is
+// the choices of each of ids.
+func (m *Memory) learntOfTools(ids []string, chosen [][]store.Choice, graded map[store.Press]int) (Learnt, error) {
+	l := Learnt{Kind: store.ChoiceAsks, Judged: []Judged{}, Needs: research.AsksNeeds}
+	seen, pressed, all := map[string]bool{}, map[store.Press]bool{}, chosenIn{ids: ids, of: map[string][]store.Choice{}}
+	for i, id := range slices.Backward(ids) {
+		var said []store.Choice
+		for _, c := range chosen[i] {
+			as, ok := asAnswers(c)
+			if !ok {
+				continue
+			}
+			said = append(said, as)
+			all.of[id] = append(all.of[id], settled(c, graded))
+			for _, of := range as.Of {
+				if p := (store.Press{Kind: as.Kind, About: as.About, Of: of}); graded[p] != store.GradeLeft {
+					pressed[p] = true
+				}
+			}
+		}
+		if j := judgedOf(store.ChoiceAnswers, said, graded, seen); j.Of > 0 {
+			j.Brief = id
+			l.Judged = append(l.Judged, j)
+		}
+	}
+	slices.Reverse(l.Judged)
+	l.Pressed = len(pressed)
+	a, err := research.AsksFrom(all)
+	l.Lessons, l.Used, l.Tried, l.Right, l.Start = a.Answers, a.Learned, a.Tried, a.Right, a.Near
+	return l, err
+}
+
+// chosenIn is choices read before, by their brief, so the log of the presses is
+// not read once more for each of them.
+type chosenIn struct {
+	ids []string
+	of  map[string][]store.Choice
+}
+
+func (c chosenIn) Briefs() ([]string, error)                 { return c.ids, nil }
+func (c chosenIn) Choices(id string) ([]store.Choice, error) { return c.of[id], nil }
 
 // lessonsIn puts what was learned of the kind of l on it.
 func (m *Memory) lessonsIn(l *Learnt) error {

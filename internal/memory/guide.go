@@ -569,7 +569,8 @@ func (m *Memory) Briefs() ([]string, error) { return m.Store.Briefs() }
 // Choices is what was chosen for brief with what the user pressed over it: what
 // they say answers, goes on or belongs is the one chosen, by them, and what they
 // say does not is chosen no more. Whoever learns from a choice, or goes by it,
-// reads it here. A tool whose sentence they say is wrong gave no answer either.
+// reads it here. What they say of a sentence a tool gave holds for the tool too, so
+// their presses on Answers teach whom to go by as well, see research.AsksOf.
 func (m *Memory) Choices(brief string) ([]store.Choice, error) {
 	chosen, err := m.Store.Choices(brief)
 	if err != nil {
@@ -579,19 +580,32 @@ func (m *Memory) Choices(brief string) ([]store.Choice, error) {
 	if err != nil || len(graded) == 0 {
 		return chosen, err
 	}
-	refused := map[string]bool{}
-	for i := range chosen {
-		chosen[i] = pressedOver(chosen[i], graded)
-		if c := chosen[i]; c.Kind == store.ChoiceAnswers {
-			refused[c.About] = c.By == store.ChosenByUser && c.Best == 0
-		}
-	}
-	for i := range chosen {
-		if c := &chosen[i]; c.Kind == store.ChoiceAsks && refused[c.About] {
-			c.Best, c.By = 0, store.ChosenByUser
-		}
+	for i, c := range chosen {
+		chosen[i] = settled(c, graded)
 	}
 	return chosen, nil
+}
+
+// settled is c with what the user pressed over it, a choice among what the tools
+// said by their presses on those sentences.
+func settled(c store.Choice, graded map[store.Press]int) store.Choice {
+	as, ok := asAnswers(c)
+	if !ok {
+		return pressedOver(c, graded)
+	}
+	as = pressedOver(as, graded)
+	c.Best, c.Sure, c.By = as.Best, as.Sure, as.By
+	return c
+}
+
+// asAnswers is the choice c among what the tools said as one among the sentences
+// themselves, as the user presses on them, false for any other kind.
+func asAnswers(c store.Choice) (store.Choice, bool) {
+	if c.Kind != store.ChoiceAsks || len(c.Said) != len(c.Of) {
+		return c, false
+	}
+	c.Kind, c.Of = store.ChoiceAnswers, c.Said
+	return c, true
 }
 
 func pressedOver(c store.Choice, graded map[store.Press]int) store.Choice {
@@ -609,7 +623,7 @@ func pressedOver(c store.Choice, graded map[store.Press]int) store.Choice {
 		}
 	}
 	if wrong > 0 && wrong == len(c.Of) {
-		c.Sure, c.By = 1, store.ChosenByUser
+		c.Best, c.Sure, c.By = 0, 1, store.ChosenByUser
 	}
 	// One nobody goes by is gone by once the user moves it closer.
 	if c.Doubted && c.Best > 0 && graded[store.Press{Kind: c.Kind, About: c.About, Of: c.Of[c.Best-1]}] <= store.GradeLeft {
@@ -650,7 +664,7 @@ func (m *Memory) Needed(brief, story string) (*store.Known, error) {
 			if c.Kind != store.ChoiceKnown || c.About != story {
 				continue
 			}
-			if c = pressedOver(c, graded); c.Best == 0 {
+			if c = pressedOver(c, graded); c.Best < 1 {
 				return nil, nil
 			}
 			told, _, err := m.told()
