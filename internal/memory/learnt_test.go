@@ -9,7 +9,7 @@ import (
 func learntOf(t *testing.T, w *world, kind string) Learnt {
 	t.Helper()
 	all, err := w.Learnt()
-	if err != nil || len(all) != len(Kinds()) {
+	if err != nil || len(all) != len(Kinds())+1 {
 		t.Fatal(all, err)
 	}
 	for _, l := range all {

@@ -80,6 +80,9 @@ const (
 	// deckMost is how many cards of a kind the page is handed at once, so the next one is
 	// there the moment one was answered.
 	deckMost = 40
+	// oneIn is that one card in so many is drawn by lot, see mixIn. It is a rule of
+	// thumb.
+	oneIn = 10
 	// deckBriefs is how many briefs, the newest, the cards are of. Older ones
 	// have no words left of what was not sent, see store.Forget.
 	deckBriefs = 21
@@ -96,7 +99,7 @@ func NoCards() Deck {
 
 // Deck is the next cards of every kind: those of the brief being made first, where
 // a press still counts for what goes out, then those that teach, and of those the
-// ones the app was in most doubt of, which teach it most.
+// ones the app was in most doubt of, which teach it most. One in ten is drawn by lot.
 func (m *Memory) Deck() (Deck, error) {
 	d := NoCards()
 	graded, err := m.graded()
@@ -151,9 +154,30 @@ func (m *Memory) Deck() (Deck, error) {
 		slices.SortStableFunc(cards, func(a, b Card) int {
 			return cmp.Or(cmp.Compare(a.round, b.round), cmp.Compare(one(b.Open), one(a.Open)), cmp.Compare(one(b.Teaches), one(a.Teaches)), cmp.Compare(b.doubt, a.doubt))
 		})
+		mixIn(cards, d.Pressed[kind])
 		d.Cards[kind] = cards[:min(deckMost, len(cards))]
 	}
 	return d, nil
+}
+
+// mixIn puts at every tenth place of cards, counted on from the pressed ones before,
+// the one a lot draws of those that would come later. With the doubtful ones alone
+// the user would never meet a pick the app is sure of and wrong about, and what they
+// say would make it look worse than it is. A card keeps its lot, so it is drawn
+// again until it is answered, and one whose question was asked before is not drawn.
+func mixIn(cards []Card, pressed int) {
+	for at := oneIn - 1 - pressed%oneIn; at < min(deckMost, len(cards)); at += oneIn {
+		drawn := at
+		for i := at; i < len(cards); i++ {
+			c := cards[i]
+			if c.round == 0 && c.Teaches && (!cards[drawn].Teaches || cards[drawn].round > 0 || lotOf(c.About, c.Of) < lotOf(cards[drawn].About, cards[drawn].Of)) {
+				drawn = i
+			}
+		}
+		c := cards[drawn]
+		copy(cards[at+1:drawn+1], cards[at:drawn])
+		cards[at] = c
+	}
 }
 
 // graded is the presses that stand, by what they are of.
@@ -545,7 +569,8 @@ func (m *Memory) Briefs() ([]string, error) { return m.Store.Briefs() }
 // Choices is what was chosen for brief with what the user pressed over it: what
 // they say answers, goes on or belongs is the one chosen, by them, and what they
 // say does not is chosen no more. Whoever learns from a choice, or goes by it,
-// reads it here. A tool whose sentence they say is wrong gave no answer either.
+// reads it here. What they say of a sentence a tool gave holds for the tool too, so
+// their presses on Answers teach whom to go by as well, see research.AsksOf.
 func (m *Memory) Choices(brief string) ([]store.Choice, error) {
 	chosen, err := m.Store.Choices(brief)
 	if err != nil {
@@ -555,19 +580,32 @@ func (m *Memory) Choices(brief string) ([]store.Choice, error) {
 	if err != nil || len(graded) == 0 {
 		return chosen, err
 	}
-	refused := map[string]bool{}
-	for i := range chosen {
-		chosen[i] = pressedOver(chosen[i], graded)
-		if c := chosen[i]; c.Kind == store.ChoiceAnswers {
-			refused[c.About] = c.By == store.ChosenByUser && c.Best == 0
-		}
-	}
-	for i := range chosen {
-		if c := &chosen[i]; c.Kind == store.ChoiceAsks && refused[c.About] {
-			c.Best, c.By = 0, store.ChosenByUser
-		}
+	for i, c := range chosen {
+		chosen[i] = settled(c, graded)
 	}
 	return chosen, nil
+}
+
+// settled is c with what the user pressed over it, a choice among what the tools
+// said by their presses on those sentences.
+func settled(c store.Choice, graded map[store.Press]int) store.Choice {
+	as, ok := asAnswers(c)
+	if !ok {
+		return pressedOver(c, graded)
+	}
+	as = pressedOver(as, graded)
+	c.Best, c.Sure, c.By = as.Best, as.Sure, as.By
+	return c
+}
+
+// asAnswers is the choice c among what the tools said as one among the sentences
+// themselves, as the user presses on them, false for any other kind.
+func asAnswers(c store.Choice) (store.Choice, bool) {
+	if c.Kind != store.ChoiceAsks || len(c.Said) != len(c.Of) {
+		return c, false
+	}
+	c.Kind, c.Of = store.ChoiceAnswers, c.Said
+	return c, true
 }
 
 func pressedOver(c store.Choice, graded map[store.Press]int) store.Choice {
@@ -585,7 +623,7 @@ func pressedOver(c store.Choice, graded map[store.Press]int) store.Choice {
 		}
 	}
 	if wrong > 0 && wrong == len(c.Of) {
-		c.Sure, c.By = 1, store.ChosenByUser
+		c.Best, c.Sure, c.By = 0, 1, store.ChosenByUser
 	}
 	// One nobody goes by is gone by once the user moves it closer.
 	if c.Doubted && c.Best > 0 && graded[store.Press{Kind: c.Kind, About: c.About, Of: c.Of[c.Best-1]}] <= store.GradeLeft {
@@ -626,7 +664,7 @@ func (m *Memory) Needed(brief, story string) (*store.Known, error) {
 			if c.Kind != store.ChoiceKnown || c.About != story {
 				continue
 			}
-			if c = pressedOver(c, graded); c.Best == 0 {
+			if c = pressedOver(c, graded); c.Best < 1 {
 				return nil, nil
 			}
 			told, _, err := m.told()

@@ -325,9 +325,11 @@ func toAsk(open []inHand) []inHand {
 }
 
 // lot is a number drawn from the names of p alone.
-func lot(p stories.Pair) uint32 {
+func lot(p stories.Pair) uint32 { return lotOf(p.A.ID, p.B.ID) }
+
+func lotOf(a, b string) uint32 {
 	h := fnv.New32a()
-	_, _ = h.Write([]byte(p.A.ID + " " + p.B.ID))
+	_, _ = h.Write([]byte(a + " " + b))
 	return h.Sum32()
 }
 

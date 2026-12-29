@@ -233,11 +233,13 @@ func TestWhatAToolGaveIsShownForItsQuestion(t *testing.T) {
 	for name, c := range map[string]struct {
 		answer       string
 		own, failed  bool
+		unsure       bool
 		open         bool
 		choices, tak int
 	}{
 		"the tool has the answer":  {answer: words, choices: 1, tak: 1},
 		"nobody has it":            {open: true, choices: 1},
+		"nobody is sure":           {open: true, unsure: true, choices: 1, tak: -1},
 		"another page has it":      {answer: elsewhere, choices: 1},
 		"its own page has it":      {answer: elsewhere, own: true},
 		"the model did not answer": {failed: true, open: true},
@@ -252,6 +254,9 @@ func TestWhatAToolGaveIsShownForItsQuestion(t *testing.T) {
 				return c.answer
 			}}
 			ask := m.ask
+			if c.unsure {
+				ask = func(context.Context, stories.Ask) (string, error) { return "[[0.4,0.3]]", nil }
+			}
 			if c.failed {
 				ask = func(context.Context, stories.Ask) (string, error) { return "", errors.New("no answer") }
 			}
@@ -266,7 +271,7 @@ func TestWhatAToolGaveIsShownForItsQuestion(t *testing.T) {
 			if open := st.res.Questions[0].State == store.QuestionOpen; open != c.open {
 				t.Errorf("the question is %+v", st.res.Questions[0])
 			}
-			if shown != (!c.own && !c.failed) {
+			if shown != (!c.own && !c.failed && !c.unsure) {
 				t.Errorf("the model was shown what the tool gave: %v", shown)
 			}
 			chose := slices.DeleteFunc(st.chosen("s"), func(c store.Choice) bool { return c.Kind != store.ChoiceAsks })
@@ -274,7 +279,7 @@ func TestWhatAToolGaveIsShownForItsQuestion(t *testing.T) {
 				t.Fatalf("chose %+v", chose)
 			}
 			for _, got := range chose {
-				if got.Best != c.tak || !slices.Equal(got.Of, []string{"trades"}) {
+				if got.Best != c.tak || !slices.Equal(got.Of, []string{"trades"}) || !slices.Equal(got.Said, []string{store.Sentence{Words: words, Page: clean(metricPage)}.ID()}) {
 					t.Errorf("chose %+v", got)
 				}
 			}
@@ -294,6 +299,7 @@ func TestTheAppLearnsWhichToolAnswers(t *testing.T) {
 			out = append(out, []store.Choice{
 				{Kind: store.ChoiceAsks, Way: asksWay, Of: []string{"near", "good"}, Hints: [][]float64{{1, 1.2, -0.3}, {1, 1, 0.3}}, Best: best},
 				{Kind: store.ChoiceAsks, Way: asksWay + 1, Of: []string{"near"}, Hints: [][]float64{{1, 1, 0}}, Best: 1},
+				{Kind: store.ChoiceAsks, Way: asksWay, Of: []string{"unsure"}, Hints: [][]float64{{1, 1, 0}}, Best: -1},
 				{Kind: store.ChoiceEvent, Way: asksWay, Of: []string{"x"}, Hints: [][]float64{{float64(i)}}},
 			})
 		}
@@ -311,6 +317,9 @@ func TestTheAppLearnsWhichToolAnswers(t *testing.T) {
 		"nobody answered a question": {briefs(asksTried+1, 0), 0, 0},
 	} {
 		a := AsksOf(c.briefs)
+		if a.asked["unsure"] > 0 {
+			t.Errorf("%s: what nobody was sure of taught something", name)
+		}
 		if got := first([][]float64{{1, 1.2, a.record("near")}, {1, 1, a.record("good")}}, a.speaks); got != c.first || a.Learned != (c.first == 1) || a.Tried != c.tried {
 			t.Errorf("%s: number %d is first, after %+v", name, got, a)
 		}
