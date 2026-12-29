@@ -142,12 +142,17 @@ correcting may only mean that they gave up.
 A new mechanism is an experiment until it held. Papers, old data and a
 good argument choose what to try. They do not prove it.
 
-- **Drop ideas cheaply, prove them in use.** A replay of past cases is
-  enough to see that an idea fails. That it works is shown on fresh cases,
-  in the product.
+- **Drop ideas cheaply, prove them in use.** A replay of past cases can
+  show that an idea fails, if the idea could have won there. That it works
+  is shown on fresh cases, in the product.
 - **Write the line down before the first run:** what counts as better, on
   how many cases, how likely chance alone would reach it, and what is
   taken out if it does not.
+- **Somebody else checks the setup,** before the result is drawn, the way
+  a pull request is reviewed. Read
+  [experiments.md](../review/experiments.md) in the review skill before
+  building a trial: it says what a trial must be able to show before it
+  may drop an idea.
 - **Say who made the marks.** The agent that had the idea marks in its
   favour without knowing. Somebody marks blind, without seeing which way
   made what.
@@ -185,3 +190,5 @@ good argument choose what to try. They do not prove it.
 5. The gauge is where somebody will read it, and it is said when.
 6. The user has less to do than before, or it is said until when they do
    not.
+7. The setup of each trial it stands on was checked by somebody else, or
+   the trial is called a hint.
