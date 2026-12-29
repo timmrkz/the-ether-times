@@ -530,6 +530,12 @@ func TestWhoMadeAFundLarger(t *testing.T) {
 			if says.Outcome != want || strings.Join(told, "\n") != strings.TrimSpace(tc.who+"\n"+tc.size) {
 				t.Errorf("asked, it said %+v, want %s", says, want)
 			}
+			// How large the fund was says why its fees moved, and nobody made that.
+			for i, s := range says.Says {
+				if s.Ties != (i == len(says.Says)-1) {
+					t.Errorf("sentence %d of %d ties the change to the news: %v", i+1, len(says.Says), s.Ties)
+				}
+			}
 		})
 	}
 }

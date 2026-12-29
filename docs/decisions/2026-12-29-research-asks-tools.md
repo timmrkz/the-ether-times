@@ -137,8 +137,9 @@ Design 1, with the learning of 2.
   moved a chain, what moved with it, what filled the blocks, who bought into a fund.
   They say nothing where nothing changed. The others only tell the number again,
   and by nearness they came first: the fund tool was not asked why BlackRock BUIDL
-  climbed among the fees. What they say is read like a page and held to the same
-  checks as any reason. About a chain they are asked only when the headline comes
+  climbed among the fees. What a tool says first, who made the most of the change, is
+  the reason as it stands, with the sentence that ties the change to the news before
+  it, `Sentence.Ties`, and is held to the same checks as any reason. About a chain they are asked only when the headline comes
   near to them, which 9 of 9 headlines of transactions or users did, and 6 of 36 of news.
 
 ```
@@ -160,8 +161,12 @@ own.
 A question asks eleven tools on average, side by side. It costs a second or
 two, and who bought into a fund 3 to 23 s, from a cloud session. That one reads about 100 MB, 20 of them over the
 line, which is why it is held for an hour. The longest a run can wait for all tools
-is 60 s. A reason found in what a tool says costs one
-more page for the language model. None of it was timed on the user's Mac.
+is 60 s. A reason found in what a tool says costs the language model the checks of a
+reason alone. None of it was timed on the user's Mac.
+
+Until 30 December 2026 it was read as a page, and the model picked the line that says
+why. A story reads a page once. Research on Invesco USTB lost the reason in one run,
+asked the tool again in the next, and threw its answer away, since its page was read.
 
 The first shape of this change read every address a story named, asked or not, for
 up to 45 s. That is gone.

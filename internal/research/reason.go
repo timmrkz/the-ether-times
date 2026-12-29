@@ -270,11 +270,7 @@ func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, err
 func (st *state) reasonsKept() []store.Fact {
 	var out []store.Fact
 	for _, f := range st.res.Facts {
-		// A tool says what made the most of a change first, and that alone is why:
-		// beside it the model took who made 28 % of the rise of a fund's coin, with
-		// who made all of it right above, report of 29 December 2026.
-		less := st.given[f.Page] && slices.ContainsFunc(out, func(o store.Fact) bool { return o.Page == f.Page })
-		if f.Joins == store.JoinsReason && !less && len(out) < reasonsMost {
+		if f.Joins == store.JoinsReason && len(out) < reasonsMost {
 			out = append(out, f)
 		}
 	}

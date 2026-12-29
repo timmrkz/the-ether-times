@@ -220,10 +220,7 @@ func (a Asks) speaks(hints []float64) float64 {
 
 // told is a sentence that may answer a question: its page, who says it, and the
 // day it is of. It stands alone, so it names whose it is.
-type told struct {
-	Text, URL, By string
-	Day           time.Time
-}
+type told data.Sentence
 
 // toolAsk is one tool asked about one thing, and of which days, see
 // data.Question.
@@ -561,17 +558,20 @@ const FromTool = "looked up for a question left open"
 const toolsMost = 4
 
 // lookUpWhy asks why the story happened, of any story, the tools that say what
-// made a change, about whom its headline names, and puts what they say on the
-// frontier, a page for each place that says it: what a page gives as the reason is
-// held to its words, see findReason. It says how many pages there are. They are
-// asked all or none, so there is no choice in it to learn from. By nearness alone
-// who bought into a fund was not asked why one climbed among the fees: the
-// question lies nearer to every tool of fees, whose numbers only tell the change
-// again.
-func (r Run) lookUpWhy(ctx context.Context, st *state) int {
+// made a change, about whom its headline names. They are asked all or none, so
+// there is no choice in it to learn from. By nearness alone who bought into a fund
+// was not asked why one climbed among the fees: the question lies nearer to every
+// tool of fees, whose numbers only tell the change again.
+//
+// What each says first is a reason as it stands, see tellsWhy, and held to the
+// checks of any, see findReason. Until 30 December 2026 it was put on the frontier
+// as a page for the model to pick a line of. A page is read once a story, so when
+// the reason was lost once, Research again asked the tool again and threw its
+// answer away: who had bought all of the rise of Invesco USTB reached no draft.
+func (r Run) lookUpWhy(ctx context.Context, st *state, c *Counts) {
 	q := st.reason()
 	if r.Tools == nil || r.Embed == nil || q == nil || q.State == store.QuestionAnswered || st.settled(q.Answer) || ctx.Err() != nil {
-		return 0
+		return
 	}
 	var picks []toolAsk
 	about := r.whom(st)
@@ -587,33 +587,76 @@ func (r Run) lookUpWhy(ctx context.Context, st *state) int {
 		}
 	}
 	if len(picks) == 0 {
-		return 0
+		return
 	}
 	r.doing(StepPlanning, "")
 	at, step := trace.Start(ctx, "ask the tools why", trace.Int("tools", len(picks)))
 	defer step.End(nil)
 	r.askEach(at, st, q.Text, picks)
-	n := 0
+	var why []int
 	for _, p := range picks {
-		for _, t := range st.tools.gave[p.name()].Says {
-			link := clean(t.URL)
-			if link == "" || st.read(link) {
-				continue
-			}
-			if p, there := st.items[link]; there {
-				if st.given[link] && !strings.Contains(p.Text, t.Text) {
-					p.Text += "\n" + t.Text
-					st.items[link] = p
-				}
-				continue
-			}
-			st.items[link] = Page{Link: link, Title: t.By, Text: t.Text}
-			st.given[link] = true
-			st.lead(store.Lead{Link: link, Why: FromTool, Step: 0, For: []int{q.ID}})
-			n++
-		}
+		why = append(why, r.tellsWhy(st, q.ID, st.tools.gave[p.name()].Says)...)
 	}
-	return n
+	if len(why) == 0 {
+		return
+	}
+	c.Facts, c.Reasons = c.Facts+len(why), c.Reasons+len(why)
+	c.Closed += st.fromNotes(map[int][]int{q.ID: why})
+	r.keepPages(st)
+}
+
+// tellsWhy puts what one tool said of who or what made a change in the file, for
+// question, why the story happened: on each page it says it of, the first sentence,
+// who or what made the most of it, with what ties the change to the news before it,
+// see data.Sentence.Ties. Beside that first one the model took who made 28 % of the
+// rise of a fund's coin, with who made all of it right above, report of 29 December
+// 2026. Each page is on the trail like any other, so the history shows it. One said
+// in a run before is the same fact, a reason again. It gives the facts.
+func (r Run) tellsWhy(st *state, question int, says []data.Sentence) []int {
+	var pages []Page
+	var ties []string
+	first := map[string]string{}
+	for _, t := range says {
+		link := clean(t.URL)
+		if link == "" {
+			continue
+		}
+		if t.Ties {
+			ties = append(ties, t.Text)
+		} else if first[link] == "" {
+			first[link] = t.Text
+		}
+		if i := slices.IndexFunc(pages, func(p Page) bool { return p.Link == link }); i >= 0 {
+			pages[i].Text += "\n" + t.Text
+			continue
+		}
+		pages = append(pages, Page{Link: link, Title: t.By, Text: t.Text})
+	}
+	var why []int
+	for _, p := range pages {
+		if first[p.Link] == "" {
+			continue
+		}
+		lead := store.Lead{Link: p.Link, Why: FromTool, For: []int{question}}
+		st.led[p.Link], st.titles[p.Link], st.unnamed[p.Link] = lead, p.Title, st.neverNamed(p.Link, p)
+		st.had = append(st.had, p)
+		st.seen = append(st.seen, store.ResearchPage{Link: p.Link, Title: p.Title, Text: p.Text, At: r.now()})
+		fact := st.factOf(p.Link, first[p.Link])
+		fact.Joins, fact.Before = store.JoinsReason, strings.Join(ties, " ")
+		if i := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.Page == fact.Page && f.Quote == fact.Quote }); i >= 0 {
+			had := &st.res.Facts[i]
+			had.Joins, had.Before, had.Unnamed = fact.Joins, fact.Before, fact.Unnamed
+			why = append(why, had.ID)
+		} else {
+			fact.ID = st.nextID()
+			st.res.Facts = append(st.res.Facts, fact)
+			why = append(why, fact.ID)
+		}
+		lead.Link = ""
+		st.drop(p.Link)
+		r.keep(st, store.Read{Link: p.Link, Print: fingerprint(p.Text), Facts: 1, Turn: st.res.Turns, Run: st.res.Runs, At: r.now(), Lead: &lead, Question: question})
+	}
+	return why
 }
 
 // nearAChange says the news of headline is of what a chain is used for, so that who

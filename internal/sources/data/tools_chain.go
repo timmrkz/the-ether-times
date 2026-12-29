@@ -69,7 +69,7 @@ func ended(how string, lines []string, page, by string, at time.Time) Answer {
 	_, trouble, _ := strings.Cut(how, ", ")
 	out := Answer{Outcome: Said, Why: trouble}
 	for _, l := range lines {
-		out.Says = append(out.Says, Sentence{l, page, by, at})
+		out.Says = append(out.Says, Sentence{Text: l, URL: page, By: by, Day: at})
 	}
 	return out
 }
@@ -193,7 +193,11 @@ func whoBought(ctx context.Context, client *http.Client, q Question, now time.Ti
 	get, _ := askers(ctx, client)
 	at := q.lastDay(now)
 	says, how := fundOf(ctx, client, once(get), anyMost(ctx, client), q.About.Key, at)
-	return ended(how, append(strings.Split(says.who, "\n"), says.size), chainNodes["ethereum"].explorer+"/token/"+says.coin, "the chain", at)
+	a := ended(how, append(strings.Split(says.who, "\n"), says.size), chainNodes["ethereum"].explorer+"/token/"+says.coin, "the chain", at)
+	for i := range a.Says {
+		a.Says[i].Ties = a.Says[i].Text == says.size
+	}
+	return a
 }
 
 // pagesSaid is what pages say, a paragraph each.
@@ -202,7 +206,7 @@ func pagesSaid(pages []store.Linked, by string, at time.Time) Answer {
 	for _, p := range pages {
 		for line := range strings.SplitSeq(p.Text, "\n") {
 			if line != "" {
-				out.Outcome, out.Says = Said, append(out.Says, Sentence{line, p.URL, by, at})
+				out.Outcome, out.Says = Said, append(out.Says, Sentence{Text: line, URL: p.URL, By: by, Day: at})
 			}
 		}
 	}

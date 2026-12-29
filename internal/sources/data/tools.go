@@ -31,8 +31,8 @@ type Tool struct {
 	// Of is the kind of Thing it can be asked about.
 	Of string
 	// Explains says it tells who or what made a change, and nothing where there
-	// was none, so it is asked why a story happened. The others tell a number,
-	// which is never why it moved.
+	// was none, so it is asked why a story happened. What it says first made the
+	// most of it. The others tell a number, which is never why it moved.
 	Explains bool
 	// Has says there may be something of that thing, by the lists its name is from,
 	// nil for of any. One asked in vain takes the place of one that could answer,
@@ -75,10 +75,13 @@ type Answer struct {
 }
 
 // A Sentence is one thing a tool says, true by itself: the page to check it on,
-// who counted it, and the last day it is about.
+// who counted it, and the last day it is about. Ties says it tells no change, but
+// how the change the others tell moves what the news is of: a fund's fees go with
+// its size, so who bought into it is why they rose.
 type Sentence struct {
 	Text, URL, By string
 	Day           time.Time
+	Ties          bool
 }
 
 func notRead(err error) Answer { return Answer{Outcome: NotRead, Why: short(err.Error())} }
@@ -388,7 +391,7 @@ func appsOf(ctx context.Context, client *http.Client, q Question, now time.Time)
 	}
 	out := Answer{Outcome: Said}
 	for line := range strings.SplitSeq(page.Text, "\n") {
-		out.Says = append(out.Says, Sentence{line, page.URL, llama.Name, day(now)})
+		out.Says = append(out.Says, Sentence{Text: line, URL: page.URL, By: llama.Name, Day: day(now)})
 	}
 	return out
 }
@@ -411,7 +414,7 @@ func aboutApp(ctx context.Context, client *http.Client, q Question, now time.Tim
 	if !ok {
 		return notRead(errors.New("DefiLlama's answer could not be read"))
 	}
-	return Answer{Outcome: Said, Says: []Sentence{{page.Text, page.URL, llama.Name, day(now)}}}
+	return Answer{Outcome: Said, Says: []Sentence{{Text: page.Text, URL: page.URL, By: llama.Name, Day: day(now)}}}
 }
 
 // lockedSaid is what is locked in an app now, a week and a month before.
@@ -430,5 +433,5 @@ func (n Names) lockedSaid(q Question, now time.Time) Answer {
 	if in.month > 0 {
 		text += fmt.Sprintf(", and %s a month before, %s", amount(in.month, USD), signed(in.now/in.month-1))
 	}
-	return Answer{Outcome: Said, Says: []Sentence{{text + ".", llamaProtocolPage(q.About.Key), llama.Name, day(now)}}}
+	return Answer{Outcome: Said, Says: []Sentence{{Text: text + ".", URL: llamaProtocolPage(q.About.Key), By: llama.Name, Day: day(now)}}}
 }

@@ -392,7 +392,8 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			looked = true
 			r.lookAgain(ctx, st, &c, againQuestions, true)
 		}
-		kept := r.askArchive(ctx, st, &c) + r.lookUpWhy(ctx, st)
+		kept := r.askArchive(ctx, st, &c)
+		r.lookUpWhy(ctx, st, &c)
 		// What the app kept is read first. The tools answer in a second or two,
 		// from the numbers themselves.
 		if kept == 0 && r.lookUpOpen(ctx, st) {
