@@ -19,7 +19,9 @@ import (
 // answer is likeliest first: the pages of the story itself, then what a tool looked
 // up for it, every other page the run read, and all the app has kept. In each it holds the question against
 // the four sentences closest to it, and the language model says which of them
-// answers it, or none, see stories.AnswerOf. What it said is kept as a
+// answers it, or none, see stories.AnswerOf. One still open as the run ends is asked
+// of every sentence the app holds, for the user to say what that is worth, see
+// askEverywhere. What it said is kept as a
 // store.Choice, so the app can learn from it and the user can say it was wrong.
 //
 // Of 45 questions research had left open on 25 to 28 December 2026, 8 had their
@@ -119,15 +121,13 @@ func (r Run) confirm(ctx context.Context, st *state, c *Counts) {
 	}
 }
 
-// answered has the model say which of what was found answers q, keeps what it
-// said, and closes q by the sentence it chose. One that says nobody knows it yet
-// closes q too and is no answer, so nobody is asked for it again in this run and
-// no draft is told that somebody knew.
-func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Question, of []found) bool {
+// holds has the model say which of what was found answers q, as stories.AnswerOf
+// does, and gives that with the choice it makes and the sentences it was among.
+// It is false where the model gave no answer.
+func (r Run) holds(ctx context.Context, st *state, c *Counts, q store.Question, of []found, way int) (choice store.Choice, held []store.Sentence, pick int, _ bool) {
 	r.doing(StepPlanning, "")
-	choice := store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(st.id, q), Way: answersWay, By: store.ChosenByModel}
+	choice = store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(st.id, q), Way: way, By: store.ChosenByModel}
 	var said []string
-	var held []store.Sentence
 	for _, f := range of {
 		said = append(said, st.titled(f.page)+f.words)
 		held = append(held, store.Sentence{Words: f.words, Page: f.page, Title: oneLine(st.titles[f.page], 160), Day: st.published(f.page), Kind: KindOf(f.page), Unnamed: st.unnamed[f.page]})
@@ -138,9 +138,21 @@ func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Questio
 	looking.End(err)
 	if err != nil {
 		c.AgainFailed = c.AgainFailed || !errors.Is(err, context.Canceled)
-		return false
+		return choice, held, pick, false
 	}
 	choice.Best, choice.Sure, choice.At = pick+1, sure, r.now()
+	return choice, held, pick, true
+}
+
+// answered has the model say which of what was found answers q, keeps what it
+// said, and closes q by the sentence it chose. One that says nobody knows it yet
+// closes q too and is no answer, so nobody is asked for it again in this run and
+// no draft is told that somebody knew.
+func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Question, of []found) bool {
+	choice, held, pick, ok := r.holds(ctx, st, c, q, of, answersWay)
+	if !ok {
+		return false
+	}
 	if choice.Doubted = pick >= 0 && of[pick].pressed <= store.GradeLeft && r.Doubts != nil && r.Doubts(choice); choice.Doubted {
 		c.Doubted++
 		pick = stories.Unsure
@@ -170,7 +182,7 @@ func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Questio
 	if now.State != store.QuestionAnswered {
 		c.Again++
 	}
-	now.Best, now.Sure, now.Day = st.answeredBy(q.ID, of[pick].again), sure, st.published(of[pick].page)
+	now.Best, now.Sure, now.Day = st.answeredBy(q.ID, of[pick].again), choice.Sure, st.published(of[pick].page)
 	return true
 }
 
@@ -246,20 +258,34 @@ func (st *state) archived(a *Archive, q store.Question) []again {
 // wrong for q is out, and one they moved closer or farther counts that much more
 // or less.
 func (r Run) closest(ctx context.Context, st *state, q store.Question, all []again) []found {
-	if r.Graded != nil {
-		if graded := r.Graded(store.AskedOf(st.id, q)); len(graded) > 0 {
-			pressed := func(p again) int { return graded[store.Sentence{Words: p.words, Page: p.page}.ID()] }
-			all = slices.DeleteFunc(slices.Clone(all), func(p again) bool { return pressed(p) == store.GradeWrong })
-			for i := range all {
-				all[i].pressed = pressed(all[i])
-			}
-		}
+	return r.nearest(ctx, st, q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(p again) string { return p.words })
+}
+
+// pressed is all without those the user said are wrong for q, each of the others
+// with how near they said it comes.
+func (r Run) pressed(st *state, q store.Question, all []again) []again {
+	if r.Graded == nil {
+		return all
 	}
-	best := byWords(all, q.Text, answersRead)
+	graded := r.Graded(store.AskedOf(st.id, q))
+	if len(graded) == 0 {
+		return all
+	}
+	pressed := func(p again) int { return graded[store.Sentence{Words: p.words, Page: p.page}.ID()] }
+	all = slices.DeleteFunc(slices.Clone(all), func(p again) bool { return pressed(p) == store.GradeWrong })
+	for i := range all {
+		all[i].pressed = pressed(all[i])
+	}
+	return all
+}
+
+// nearest is the stories.AnswerMost of best that lie closest to q, see closest,
+// each placed by what text makes of it.
+func (r Run) nearest(ctx context.Context, st *state, q store.Question, best []found, text func(again) string) []found {
 	texts := make([]string, 0, len(best)+1)
 	texts = append(texts, stories.PagesThatAnswer(oneLine(st.news(), 120)+". "+oneLine(q.Text, 300)))
 	for _, f := range best {
-		texts = append(texts, f.words)
+		texts = append(texts, text(f.again))
 	}
 	if len(best) > 1 && st.point(ctx, r.Embed, texts) == nil {
 		for i := range best {

@@ -3,6 +3,7 @@ package memory
 import (
 	"testing"
 
+	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 )
 
@@ -64,6 +65,33 @@ func TestProgressCountsWhatTheAppHadRightByItself(t *testing.T) {
 		if len(l.Judged) != 1 || l.Judged[0].Brief != brief || l.Judged[0].Of != 1 || (l.Judged[0].Same == 1) != c.right {
 			t.Errorf("%s: %+v", name, l.Judged)
 		}
+	}
+}
+
+// What was found in all the app holds is asked of the user first, since the app
+// goes by none of it, and says nothing of how often the app was right by itself.
+func TestAnAnswerFromEverywhereIsAskedOfTheUserFirst(t *testing.T) {
+	t.Parallel()
+	w, brief, first, second := asking(t)
+	const text = "Who audited it?"
+	about := store.AskedOf("s", store.Question{ID: 5, Text: text})
+	w.update(brief, func(s *store.Story) {
+		s.Research.Questions = append(s.Research.Questions, store.Question{ID: 5, Text: text, Own: true, State: store.QuestionUnfound, Held: []store.Sentence{first, second}})
+	})
+	everywhere := store.Choice{Kind: store.ChoiceAnswers, About: about, Of: []string{first.ID(), second.ID()}, Way: research.EverywhereWay, Hints: [][]float64{{0.7, 0.5, 0}, {0.6, 0.5, 0}}, Best: 2, Sure: 0.98, By: store.ChosenByModel, Doubted: true}
+	if !research.FromEverywhere(everywhere) {
+		t.Fatal("the choice is of another kind")
+	}
+	if err := w.Store.AddChoices(brief, []store.Choice{everywhere}); err != nil {
+		t.Fatal(err)
+	}
+	c := w.next(store.ChoiceAnswers)
+	if c == nil || c.One.Words != text || c.Other.Words != second.Words {
+		t.Fatalf("the first card is %+v, want what was found in all the app holds", c)
+	}
+	w.press(c, store.GradeRight)
+	if l := learntOf(t, w, store.ChoiceAnswers); l.Pressed != 1 || len(l.Judged) != 0 {
+		t.Errorf("a pick nobody went by counts as the app's: %+v", l)
 	}
 }
 

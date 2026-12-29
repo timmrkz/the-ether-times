@@ -46,6 +46,8 @@ type Page struct {
 	// At is when the page was published, as the archive has it or the page
 	// says itself, zero where neither does and for a dashboard's number.
 	At time.Time
+	// Code says the page is a change to code, see store.Item.
+	Code bool
 	// Profiles is the accounts on X and Farcaster the page links to, or
 	// its source gives it, see store.Profiles, kept on the trail of a
 	// page that gave a fact.
@@ -256,7 +258,10 @@ type Counts struct {
 	// yet, Doubted how many had an answer Doubts spoke against, AgainFailed that
 	// one of these went wrong, and Placed how many pages Place gave.
 	Again, Held, Unsaid, Doubted, Placed int
-	AgainFailed                          bool
+	// Everywhere is how many questions left open were asked of every sentence the
+	// app holds, and Offered for how many the model picked one, see askEverywhere.
+	Everywhere, Offered int
+	AgainFailed         bool
 	// Course is the shape of the course of a data story's number, see
 	// data.Course, and DayNews how many pages of news of the day it broke
 	// were found, see state.dayNews.
@@ -588,6 +593,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if err := r.near(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}
+	r.askEverywhere(ctx, st, &c)
 	r.ended(&res, c)
 	ran := &res.Ran[len(res.Ran)-1]
 	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)

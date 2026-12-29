@@ -190,7 +190,7 @@ func (a *Archive) usage(word string) ways {
 func ItemsOf(b store.Brief) *Part {
 	return partOf(func(yield func(Page) bool) {
 		for _, it := range b.Items {
-			if !yield(Page{Link: clean(it.URL), Title: it.Title, Text: itemText(it), Links: it.Links, At: published(it)}) {
+			if !yield(Page{Link: clean(it.URL), Title: it.Title, Text: itemText(it), Links: it.Links, At: published(it), Code: it.Code}) {
 				return
 			}
 		}
