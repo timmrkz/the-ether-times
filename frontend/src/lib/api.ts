@@ -429,6 +429,8 @@ export const api = {
   pauseSearch: (key: string, paused: boolean) => call<void>("PauseSearch", key, paused),
   removeSearch: (key: string) => call<void>("RemoveSearch", key),
   putBackSearch: (key: string) => call<void>("PutBackSearch", key),
+  // What the app works on now, see working.go.
+  working: () => call<Working[]>("Working"),
   // The Performance page, see performance.go: how the app did in the last
   // days days, and one of its runs step by step, by its key and when it
   // began.
@@ -676,6 +678,12 @@ export function onAppLog(fn: (st: LogStatus) => void): () => void {
 // A run that is timed began or ended, for Performance, see timings.go.
 export function onTimed(fn: () => void): () => void {
   return Events.On("timed", () => fn());
+}
+
+// Everything the app works on now, told each time a run of it begins or
+// ends, whatever it is, see working.go.
+export function onWorking(fn: (now: Working[]) => void): () => void {
+  return Events.On("working", (ev) => fn(ev.data as Working[]));
 }
 
 // The report window opened or closed, for Bugs in the sidebar.
@@ -1089,6 +1097,15 @@ export interface OpenQuestions {
   spent: number;
   budget: number;
   few: number;
+}
+
+// A run at work now, see working.go: its name is the one in the timings,
+// which lib/working.ts says in words, and story is "" for one of no story.
+export interface Working {
+  id: string;
+  name: string;
+  story: string;
+  began: string;
 }
 
 // The Performance page, see performance.go and internal/timings: the runs,

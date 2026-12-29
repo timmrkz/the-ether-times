@@ -108,7 +108,7 @@ func (s *EtherTimes) checkWords(brief, id string) {
 		ctx, w, found, err := s.wordChecks.begin(id, func() (stories.WordsCheck, bool, error) { return e.Words(brief, id) })
 		if ctx != nil {
 			defer func() { s.wordChecks.ended(ctx, id, w.Key, found) }()
-			at, run := startTimed(ctx, "check the user's words", false, trace.Word("story", id))
+			at, run := startTimed(ctx, jobWords, false, trace.Word("story", id))
 			found, err = s.askWords(at, e, w, id)
 			run.End(err)
 			if ctx.Err() != nil {

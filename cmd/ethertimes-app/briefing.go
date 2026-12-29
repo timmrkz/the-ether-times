@@ -111,11 +111,11 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (_ review.Today, err e
 	// leaves the story to this Write while it runs, see redrafts.
 	ctx, done := s.begin(brief, id, workAs{})
 	defer done()
-	name := "write"
+	what := jobWrite
 	if polish {
-		name = "polish"
+		what = jobPolish
 	}
-	ctx, run := startTimed(ctx, name, true, trace.Word("story", id))
+	ctx, run := startTimed(ctx, what, true, trace.Word("story", id))
 	defer run.EndWith(&err)
 	// The user waits on the Write they pressed, so research's asks wait
 	// while it runs, see engine.Machine.HoldBehind.

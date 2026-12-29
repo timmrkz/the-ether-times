@@ -1,0 +1,157 @@
+package main
+
+import (
+	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"ethertimes/engine"
+	"ethertimes/engine/trace"
+	"ethertimes/internal/stories"
+)
+
+// noTime is a clock for runs whose times nobody reads.
+func noTime() time.Time { return time.Time{} }
+
+// jobNames are the names of the jobs working.go lists.
+//
+// On the real disk: what is read is the app's own source.
+func jobNames(t *testing.T) []string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), "working.go", nil, 0)
+	if err != nil {
+		t.Fatalf("reading working.go: %v", err)
+	}
+	var names []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		made, ok := n.(*ast.CompositeLit)
+		if !ok {
+			return true
+		}
+		if kind, ok := made.Type.(*ast.Ident); !ok || kind.Name != "job" {
+			return true
+		}
+		name, err := strconv.Unquote(made.Elts[0].(*ast.BasicLit).Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, name)
+		return true
+	})
+	if len(names) == 0 {
+		t.Fatal("working.go lists no job")
+	}
+	return names
+}
+
+// The app never works unseen, the user's hard rule of 29 December 2026: a
+// run has its words on the screen, or this fails. The runs the engine and
+// the opening start by themselves, which are no job, are named here.
+//
+// On the real disk: what is read is the interface's own source.
+func TestEveryRunIsSaidOnTheScreen(t *testing.T) {
+	const path = "../../frontend/src/lib/working.ts"
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading %s: %v", path, err)
+	}
+	var said []string
+	for _, m := range regexp.MustCompile(`(?m)^  (?:"([^"]+)"|([a-z]+)): \{ says: "[^"]+", why: "[^"]+" \},$`).FindAllStringSubmatch(string(body), -1) {
+		said = append(said, m[1]+m[2])
+	}
+	runs := append(jobNames(t), "load the language model", "load the speech model", "open the app", "ask")
+	for _, name := range runs {
+		if !slices.Contains(said, name) {
+			t.Errorf("the app works on %q and runsSaid in %s has no words for it, so nobody sees what it is", name, path)
+		}
+	}
+	for _, name := range said {
+		if !slices.Contains(runs, name) {
+			t.Errorf("%s has words for %q, which is no run", path, name)
+		}
+	}
+}
+
+// The window is told what the app works on as each run begins and ends,
+// the story it is on too, and never of a step.
+func TestTheWindowIsToldWhatTheAppWorksOn(t *testing.T) {
+	t.Parallel()
+	var a atWork
+	var told [][]string
+	a.tell(func(now []Working) {
+		names := []string{}
+		for _, w := range now {
+			names = append(names, w.Name+w.Story)
+		}
+		told = append(told, names)
+	})
+	ctx := trace.NewRecorder(noTime, a.heard).On(context.Background())
+	find, finding := trace.Start(ctx, "find sources")
+	_, step := trace.Start(find, "read a page")
+	_, research := trace.Start(ctx, "research", trace.Word("story", " s1"), trace.Word("by", "a press"))
+	step.End(nil)
+	finding.End(nil)
+	research.End(nil)
+	want := [][]string{{"find sources"}, {"find sources", "research s1"}, {"research s1"}, {}}
+	if !slices.EqualFunc(told, want, slices.Equal[[]string]) {
+		t.Errorf("the window was told %q, want %q", told, want)
+	}
+	if now := a.now(); now == nil || len(now) != 0 {
+		t.Errorf("at rest the app works on %#v, want an empty list and no null", now)
+	}
+}
+
+// Runs begin and end on many goroutines at once. The last the window is
+// told is that nothing runs, or work long over would show for good.
+func TestWorkThatEndedNeverStaysOnTheScreen(t *testing.T) {
+	t.Parallel()
+	var a atWork
+	var last []Working
+	a.tell(func(now []Working) { last = now })
+	ctx := trace.NewRecorder(noTime, a.heard).On(context.Background())
+	var all sync.WaitGroup
+	for range 50 {
+		all.Go(func() {
+			_, run := trace.Start(ctx, "research")
+			a.now()
+			run.End(nil)
+		})
+	}
+	all.Wait()
+	if len(last) != 0 {
+		t.Errorf("the window was last told that %d runs work, and none does", len(last))
+	}
+}
+
+// An ask of the language model that belongs to no run is one itself, and
+// one within a run is a step of it.
+//
+// Not parallel: it reads what the whole program works on.
+func TestTheLanguageModelNeverWorksUnseen(t *testing.T) {
+	var seen []string
+	model := asksTimed(func(context.Context, stories.Ask) (string, engine.Answer, error) {
+		for _, w := range theWork.now() {
+			seen = append(seen, w.Name)
+		}
+		return "", engine.Answer{}, nil
+	})
+	if _, err := model(t.Context(), stories.Ask{Name: "a test"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, run := startTimed(t.Context(), jobCollect, false)
+	if _, err := model(ctx, stories.Ask{Name: "a test"}); err != nil {
+		t.Fatal(err)
+	}
+	run.End(nil)
+	if want := []string{"ask", "collect"}; !slices.Equal(seen, want) {
+		t.Errorf("while the model answered the app said it works on %q, want %q", seen, want)
+	}
+}

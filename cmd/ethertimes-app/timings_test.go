@@ -247,7 +247,7 @@ func TestARunSaysWhatTheAppTakesOfTheMac(t *testing.T) {
 	theLog.sayUse(func() macUse {
 		return macUse{app: processUse{cpu: 1234.5, memory: 900 << 20}, window: processUse{cpu: -1, memory: 210 << 20}, awake: 77}
 	})
-	run, whole := startTimed(t.Context(), "collect", false)
+	run, whole := startTimed(t.Context(), jobCollect, false)
 	step, group := trace.Start(run, "group")
 	_, ask := trace.Start(step, "ask")
 	ask.End(nil)

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/wake"
 )
 
@@ -209,7 +210,11 @@ func (e *Engine) keepSpeech(ctx context.Context, dir string) (bool, error) {
 	if there || busy || e.OpenRecognizer == nil {
 		return false, nil
 	}
+	// A run of its own, as the local model's load is, so the app says that
+	// it works.
+	ctx, load := trace.Start(ctx, "load the speech model")
 	_, release, err := e.speech(ctx, dir)
+	load.End(err)
 	if err != nil {
 		return false, noSpeechModel(dir, err)
 	}

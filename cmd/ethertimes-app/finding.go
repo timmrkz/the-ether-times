@@ -203,7 +203,7 @@ func (f *finding) begin(find func(context.Context, func(discover.Progress)) (dis
 func (f *finding) run(ctx context.Context, cancel context.CancelFunc, find func(context.Context, func(discover.Progress)) (discover.Result, error), after, pressed bool) {
 	started := time.Now()
 	end := SourceFindingEnd{}
-	ctx, timing := startTimed(ctx, "find sources", pressed, trace.Yes("after", after))
+	ctx, timing := startTimed(ctx, jobFindSources, pressed, trace.Yes("after", after))
 	defer f.runs.Done()
 	defer func() {
 		if v := recover(); v != nil {
