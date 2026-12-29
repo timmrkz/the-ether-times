@@ -254,6 +254,38 @@ var ledgerNow = time.Date(2026, 12, 28, 18, 0, 0, 0, time.UTC)
 // inDecember is a time of that day of December 2026.
 func inDecember(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, time.UTC) }
 
+// wordsWith is the words of a story and its links, as research asks about them.
+func wordsWith(it store.Item, note string) string {
+	all := []string{it.Title, it.Text, note, it.URL}
+	for _, l := range it.Linked {
+		all = append(all, l.Title, l.Text, l.URL)
+	}
+	return strings.Join(append(all, it.Links...), "\n")
+}
+
+// askedOnChain is what the chain says of all a story names, a line a sentence, and
+// what went wrong on the way.
+func askedOnChain(t *testing.T, l ledger, it store.Item, note string) (said, how string) {
+	t.Helper()
+	words, client := wordsWith(it, note), l.serve(t)
+	q := Question{Words: words}
+	if !it.At.IsZero() {
+		q.From = it.At.AddDate(0, 0, -namedDays)
+	}
+	var lines, ended []string
+	for _, h := range handlesOf(words) {
+		q.About = h.thing()
+		got := handleSays(t.Context(), client, q, ledgerNow)
+		for _, s := range got.Says {
+			lines = append(lines, s.Text)
+		}
+		if got.Why != "" {
+			ended = append(ended, got.Why)
+		}
+	}
+	return strings.Join(lines, "\n"), strings.Join(ended, " and ")
+}
+
 // What a story names is read on the chain, and told only as the chain has it.
 // A post had $16 million go to an address that got $2.6 million, and an
 // article on one bridge linked two transactions of a coin it never names,
@@ -284,16 +316,14 @@ func TestWhatAStoryNamesIsReadOnTheChain(t *testing.T) {
 				{at: inDecember(13, 3), tx: ledgerTx(6), by: thief, coin: 2, from: pool, to: thief, much: 20},
 			}},
 			item: store.Item{Text: "$16M was sent to Ethereum via a bridge, to the following destination address: " + "0xA" + thief[3:] + " https://t.co/x"},
-			said: []string{"On Ethereum the address " + cut(thief) + " received 2.6 million USDC on 9 December 2026.", "On Ethereum the address " + cut(thief) + " sent 2.6 million USDC between 9 and 11 December 2026."},
-			how:  sendersRead},
+			said: []string{"On Ethereum the address " + cut(thief) + " received 2.6 million USDC on 9 December 2026.", "On Ethereum the address " + cut(thief) + " sent 2.6 million USDC between 9 and 11 December 2026."}},
 		{name: "coins it fetched itself, as a thief does",
 			l: ledger{moves: []ledgerMove{
 				{at: inDecember(9, 10), tx: ledgerTx(1), by: thief, coin: 1, from: pool, to: thief, much: 50_000},
 				{at: inDecember(9, 11), tx: ledgerTx(2), by: thief, coin: 1, from: thief, to: exchange, much: 50_000},
 			}},
 			item: store.Item{Text: "The wallet is " + thief + ", and the pool was " + pool + "."},
-			said: []string{"On Ethereum the address " + cut(thief) + " fetched 50,000 USDC from " + cut(pool) + " on 9 December 2026, by transactions of its own.", "On Ethereum the address " + cut(thief) + " sent 50,000 USDC to Big Exchange on 9 December 2026.", "On Ethereum the address " + cut(pool) + " sent 50,000 USDC to " + cut(thief) + " on 9 December 2026."},
-			how:  sendersRead},
+			said: []string{"On Ethereum the address " + cut(thief) + " fetched 50,000 USDC from " + cut(pool) + " on 9 December 2026, by transactions of its own.", "On Ethereum the address " + cut(thief) + " sent 50,000 USDC to Big Exchange on 9 December 2026.", "On Ethereum the address " + cut(pool) + " sent 50,000 USDC to " + cut(thief) + " on 9 December 2026."}},
 		{name: "a transaction linked, of a coin the story names",
 			l: ledger{moves: []ledgerMove{
 				{at: inDecember(18, 19), tx: ledgerTx(7), by: bot, coin: 2, from: none, to: thief, much: 5_000},
@@ -304,22 +334,15 @@ func TestWhatAStoryNamesIsReadOnTheChain(t *testing.T) {
 				"On Ethereum the address " + cut(thief) + " received 5,000 WETH (newly made) on 18 December 2026, in the transaction " + cutHash(ledgerTx(7)) + ".",
 				"On Ethereum the contract " + cut(pool) + " received 30,000 USDC on 18 December 2026, in the transaction " + cutHash(ledgerTx(7)) + ".",
 				"The transaction " + cutHash(ledgerTx(7)) + " on Ethereum was made on 18 December 2026 at 19:00 UTC by " + cut(bot) + ".",
-			},
-			how: sendersRead},
-		{name: "a transaction linked, of a coin the story does not name",
-			l:    ledger{moves: []ledgerMove{{at: inDecember(18, 19), tx: ledgerTx(7), by: bot, coin: 2, from: victim, to: thief, much: 5_000}}},
-			item: store.Item{Title: "The TAC bridge was drained", Links: []string{"https://etherscan.io/tx/" + ledgerTx(7)}},
-			how:  sendersRead},
+			}},
 		{name: "a plain transfer of ETH, on the chain of its explorer",
 			l:    ledger{moves: []ledgerMove{{at: inDecember(21, 11), tx: ledgerTx(8), by: victim, to: thief}}, value: map[string]float64{ledgerTx(8): 8_426}},
 			item: store.Item{Text: "8,426 ETH came back.", Links: []string{"https://arbiscan.io/tx/" + ledgerTx(8)}},
-			said: []string{"On Arbitrum the address " + cut(thief) + " received 8,426 ETH (worth $12.6 million then) on 21 December 2026, in the transaction " + cutHash(ledgerTx(8)) + ".", "The transaction " + cutHash(ledgerTx(8)) + " on Arbitrum was made on 21 December 2026 at 11:00 UTC by " + cut(victim) + "."},
-			how:  sendersRead},
+			said: []string{"On Arbitrum the address " + cut(thief) + " received 8,426 ETH (worth $12.6 million then) on 21 December 2026, in the transaction " + cutHash(ledgerTx(8)) + ".", "The transaction " + cutHash(ledgerTx(8)) + " on Arbitrum was made on 21 December 2026 at 11:00 UTC by " + cut(victim) + "."}},
 		{name: "a chain whose own coin is not ETH",
 			l:    ledger{moves: []ledgerMove{{at: inDecember(21, 11), tx: ledgerTx(8), by: victim, to: thief}}, value: map[string]float64{ledgerTx(8): 100_000}},
 			item: store.Item{Text: "100,000 ETH came in " + ledgerTx(8), Links: []string{"https://gnosisscan.io/tx/" + ledgerTx(8)}},
-			said: []string{"The transaction " + cutHash(ledgerTx(8)) + " on Gnosis was made on 21 December 2026 at 11:00 UTC by " + cut(victim) + "."},
-			how:  sendersRead},
+			said: []string{"The transaction " + cutHash(ledgerTx(8)) + " on Gnosis was made on 21 December 2026 at 11:00 UTC by " + cut(victim) + "."}},
 		{name: "WETH turned into ETH for another was not received, and what was made and passed on was made",
 			l: ledger{moves: []ledgerMove{
 				{at: inDecember(21, 11), tx: ledgerTx(7), by: bot, coin: 2, from: victim, to: pool, much: 222},
@@ -329,8 +352,7 @@ func TestWhatAStoryNamesIsReadOnTheChain(t *testing.T) {
 				{at: inDecember(21, 11), tx: ledgerTx(7), by: bot, coin: 1, from: exchange, to: thief, much: 700_000},
 			}},
 			item: store.Item{Text: "In " + ledgerTx(7)},
-			said: []string{"On Ethereum the address " + cut(thief) + " received 700k USDC (newly made) on 21 December 2026, in the transaction " + cutHash(ledgerTx(7)) + ".", "The transaction " + cutHash(ledgerTx(7)) + " on Ethereum was made on 21 December 2026 at 11:00 UTC by " + cut(bot) + "."},
-			how:  sendersRead},
+			said: []string{"On Ethereum the address " + cut(thief) + " received 700k USDC (newly made) on 21 December 2026, in the transaction " + cutHash(ledgerTx(7)) + ".", "The transaction " + cutHash(ledgerTx(7)) + " on Ethereum was made on 21 December 2026 at 11:00 UTC by " + cut(bot) + "."}},
 		{name: "split in two halves, made for it and burnt, at the price of the day",
 			l: ledger{then: 1_000, moves: []ledgerMove{
 				{at: inDecember(9, 10), tx: ledgerTx(1), by: bot, coin: 1, from: none, to: thief, much: 2_000_000},
@@ -340,40 +362,34 @@ func TestWhatAStoryNamesIsReadOnTheChain(t *testing.T) {
 				{at: inDecember(9, 14), tx: ledgerTx(5), by: bot, coin: 4, from: bot, to: thief, much: 9_000_000},
 			}},
 			item: store.Item{Text: "The wallet is " + thief, At: inDecember(9, 0)},
-			said: []string{"On Ethereum the address " + cut(thief) + " received 2 million USDC (newly made) on 9 December 2026.", "On Ethereum the address " + cut(thief) + " sent 2 million USDC on 9 December 2026.", "On Ethereum the address " + cut(thief) + " burnt 10 WETH (worth $10,000 then) on 9 December 2026."},
-			how:  sendersRead},
+			said: []string{"On Ethereum the address " + cut(thief) + " received 2 million USDC (newly made) on 9 December 2026.", "On Ethereum the address " + cut(thief) + " sent 2 million USDC on 9 December 2026.", "On Ethereum the address " + cut(thief) + " burnt 10 WETH (worth $10,000 then) on 9 December 2026."}},
 		{name: "no worth where that day has no price",
 			l:    ledger{then: -1, moves: []ledgerMove{{at: inDecember(9, 13), tx: ledgerTx(4), by: victim, coin: 2, from: victim, to: thief, much: 10}}},
 			item: store.Item{Text: "The wallet is " + thief},
-			said: []string{"On Ethereum the address " + cut(thief) + " received 10 WETH on 9 December 2026."},
-			how:  sendersRead},
+			said: []string{"On Ethereum the address " + cut(thief) + " received 10 WETH on 9 December 2026."}},
 		{name: "an address coins came to too often to say from whom",
 			l:    ledger{moves: append(manyMoves(comesMost+1, bot, thief), ledgerMove{at: inDecember(13, 3), tx: ledgerTx(6), by: thief, coin: 1, from: thief, to: next, much: 2_000})},
-			item: store.Item{Text: "The wallet is " + thief}, how: sendersRead},
+			item: store.Item{Text: "The wallet is " + thief}},
 		{name: "a trading contract",
 			l:    ledger{moves: manyMoves(namedMoves+1, thief, bot)},
-			item: store.Item{Text: "The wallet is " + thief}, how: sendersRead},
-		{name: "an address at the foot of a page, of a coin the story does not name",
-			l:    ledger{moves: []ledgerMove{{at: inDecember(9, 10), tx: ledgerTx(1), by: victim, coin: 1, from: victim, to: thief, much: 9_000}}},
-			item: store.Item{Title: "The bridge was drained", Linked: []store.Linked{{Text: "Donate: " + thief}}}, how: sendersRead},
+			item: store.Item{Text: "The wallet is " + thief}},
 		{name: "a transaction that failed, in the note",
 			l:    ledger{moves: []ledgerMove{{at: inDecember(21, 11), tx: ledgerTx(9), by: victim, coin: 1, from: victim, to: thief, much: 9_000}}, failed: map[string]bool{ledgerTx(9): true}},
 			note: "Is it " + ledgerTx(9) + "?",
-			said: []string{"The transaction " + cutHash(ledgerTx(9)) + " on Ethereum was made on 21 December 2026 at 11:00 UTC by " + cut(victim) + ". It failed, so it moved nothing."},
-			how:  sendersRead},
+			said: []string{"The transaction " + cutHash(ledgerTx(9)) + " on Ethereum was made on 21 December 2026 at 11:00 UTC by " + cut(victim) + ". It failed, so it moved nothing."}},
 		{name: "a node that does not say is not told as nothing",
 			l: ledger{silent: "query timeout", moves: []ledgerMove{
 				{at: inDecember(9, 10), tx: ledgerTx(1), by: victim, coin: 1, from: victim, to: thief, much: 2_600_000},
 			}},
 			item: store.Item{Text: "It went to " + thief + " and in " + ledgerTx(1)},
 			said: []string{"On Ethereum the address " + cut(thief) + " received 2.6 million USDC on 9 December 2026, in the transaction " + cutHash(ledgerTx(1)) + ".", "The transaction " + cutHash(ledgerTx(1)) + " on Ethereum was made on 9 December 2026 at 10:00 UTC by " + cut(victim) + "."},
-			how:  sendersInPart + ", and nobody gave eth_getLogs"},
+			how:  sendersNoAnswer + ", and nobody gave eth_getLogs"},
 		{name: "nothing named", item: store.Item{Title: "Fees fell", URL: "https://farcaster.xyz/~/conversations/" + thief}},
 		{name: "a transaction no node knows", item: store.Item{Text: "See " + ledgerTx(5)}, how: sendersNoAnswer + ", and nobody gave eth_getTransactionReceipt"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			said, how := OnChain(context.Background(), tc.l.serve(t), []store.Item{tc.item}, tc.note)
+			said, how := askedOnChain(t, tc.l, tc.item, tc.note)
 			if want := strings.Join(tc.said, "\n"); said != want || how != tc.how {
 				t.Errorf("said, %s:\n%s\nwant, %s:\n%s", how, said, tc.how, want)
 			}
@@ -397,17 +413,17 @@ func TestTheNextNodeAnswersForOneThatDoesNot(t *testing.T) {
 		said string
 		how  string
 	}{
-		{"none", nil, told, "read"},
-		{"the first refuses for its limit", map[string]int{first: 429}, told, "read, eth.drpc.org"},
-		{"the first meets an error", map[string]int{first: 500}, told, "read, eth.drpc.org"},
-		{"the first two", map[string]int{first: 429, second: 403}, told, "read, eth.drpc.org, cloudflare-eth.com"},
+		{"none", nil, told, ""},
+		{"the first refuses for its limit", map[string]int{first: 429}, told, "eth.drpc.org"},
+		{"the first meets an error", map[string]int{first: 500}, told, "eth.drpc.org"},
+		{"the first two", map[string]int{first: 429, second: 403}, told, "eth.drpc.org, cloudflare-eth.com"},
 		{"all", map[string]int{first: 429, second: 403, logNode: 500}, "", "no answer, eth.drpc.org, cloudflare-eth.com, rpc.mevblocker.io, and nobody gave eth_getBlockByNumber"},
-		{"the first gives answers that are none", map[string]int{first: noneOf}, told, "read, eth.drpc.org, with N answers that were none"},
+		{"the first gives answers that are none", map[string]int{first: noneOf}, told, "eth.drpc.org, with N answers that were none"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			l := ledger{moves: moves, down: tc.down, calls: &nodeCalls{to: map[string]int{}}}
-			said, how := OnChain(context.Background(), l.serve(t), []store.Item{{Text: "It went to " + thief}}, "")
+			said, how := askedOnChain(t, l, store.Item{Text: "It went to " + thief}, "")
 			if got := noneCounts.ReplaceAllString(heardCounts.ReplaceAllString(how, ""), "with N answers"); said != tc.said || got != tc.how {
 				t.Errorf("said, %s:\n%s\nwant, %s:\n%s", how, said, tc.how, tc.said)
 			}
@@ -440,19 +456,19 @@ func TestWhereWhatAStoryNamesIs(t *testing.T) {
 		item store.Item
 		want []handle
 	}{
-		{"two chains in a post", store.Item{Text: "Ethereum｜401,992.28 USDC " + a + " Base｜150,985 USDC " + b}, []handle{{"ethereum", a, false}}},
+		{"two chains in a post", store.Item{Text: "Ethereum｜401,992.28 USDC " + a + " Base｜150,985 USDC " + b}, []handle{{"ethereum", a}}},
 		{"a coin by its chain, and a cast", store.Item{Text: "3.50B ethereum:" + a + " minted", URL: "https://farcaster.xyz/~/conversations/" + b}, nil},
-		{"the chain said after it", store.Item{Text: "On Ethereum the thief " + a + " on Base got $5M, and " + b + " on the Ethereum side"}, []handle{{"ethereum", b, false}}},
-		{"on a page an item leads to", store.Item{Text: "News", Linked: []store.Linked{{Text: "Donate to " + a}}}, []handle{{"ethereum", a, true}}},
+		{"the chain said after it", store.Item{Text: "On Ethereum the thief " + a + " on Base got $5M, and " + b + " on the Ethereum side"}, []handle{{"ethereum", b}}},
+		{"on a page an item leads to", store.Item{Text: "News", Linked: []store.Linked{{Text: "Donate to " + a}}}, []handle{{"ethereum", a}}},
 		{"an explorer the app does not know", store.Item{Text: "In " + ledgerTx(1), Links: []string{"https://explorer.tac.build/tx/" + ledgerTx(1)}}, nil},
-		{"a link alone", store.Item{Links: []string{"https://eth.blockscout.com/address/" + a, "https://etherscan.io/token/" + b + "?a=" + c, "https://arkm.com/explorer/address/" + c}}, []handle{{"ethereum", a, true}, {"ethereum", c, true}}},
-		{"in the words and in a link", store.Item{Text: "Look at " + a + ".", Links: []string{"https://etherscan.io/address/" + a}}, []handle{{"ethereum", a, false}}},
-		{"an address of another chain", store.Item{Links: []string{"https://arbiscan.io/address/" + a, "https://arbiscan.io/tx/" + ledgerTx(1)}}, []handle{{"arbitrum", ledgerTx(1), true}}},
-		{"an address where most links are on another chain", store.Item{Text: "It went to " + a, Links: []string{"https://arkm.com/explorer/address/" + a, "https://etherscan.io/tx/" + ledgerTx(3), "https://arbiscan.io/tx/" + ledgerTx(1), "https://arbiscan.io/tx/" + ledgerTx(2)}}, []handle{{"ethereum", ledgerTx(3), true}, {"arbitrum", ledgerTx(1), true}, {"arbitrum", ledgerTx(2), true}}},
+		{"a link alone", store.Item{Links: []string{"https://eth.blockscout.com/address/" + a, "https://etherscan.io/token/" + b + "?a=" + c, "https://arkm.com/explorer/address/" + c}}, []handle{{"ethereum", a}, {"ethereum", c}}},
+		{"in the words and in a link", store.Item{Text: "Look at " + a + ".", Links: []string{"https://etherscan.io/address/" + a}}, []handle{{"ethereum", a}}},
+		{"an address of another chain", store.Item{Links: []string{"https://arbiscan.io/address/" + a, "https://arbiscan.io/tx/" + ledgerTx(1)}}, []handle{{"arbitrum", ledgerTx(1)}}},
+		{"an address where most links are on another chain", store.Item{Text: "It went to " + a, Links: []string{"https://arkm.com/explorer/address/" + a, "https://etherscan.io/tx/" + ledgerTx(3), "https://arbiscan.io/tx/" + ledgerTx(1), "https://arbiscan.io/tx/" + ledgerTx(2)}}, []handle{{"ethereum", ledgerTx(3)}, {"arbitrum", ledgerTx(1)}, {"arbitrum", ledgerTx(2)}}},
 		{"longer than an address", store.Item{Text: a + "ff and 0x" + a[2:] + a[2:]}, nil},
-		{"the most of each", store.Item{Text: strings.Join([]string{account("a", 1), account("a", 2), account("a", 3), account("a", 4)}, " , ")}, []handle{{"ethereum", a, false}, {"ethereum", b, false}, {"ethereum", c, false}}},
+		{"the most of each", store.Item{Text: strings.Join([]string{account("a", 1), account("a", 2), account("a", 3), account("a", 4)}, " , ")}, []handle{{"ethereum", a}, {"ethereum", b}, {"ethereum", c}}},
 	} {
-		if got := handlesOf(wordsOf([]store.Item{tc.item}, "")); !slices.Equal(got, tc.want) {
+		if got := handlesOf(wordsWith(tc.item, "")); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
@@ -598,7 +614,7 @@ func FuzzNamedAnswers(f *testing.F) {
 		ask := nodeAsker(post, logNode, 0, wait)
 		r := namedReader{get: func(string) ([]byte, error) { return []byte(llama), nil }, heard: newHeard(), logs: ask}
 		r.asks = map[string]nodeAsk{"ethereum": r.heard.asksOf("ethereum", post, ask, wait)}
-		for _, h := range []handle{{"ethereum", ledgerTx(1), false}, {"ethereum", a, false}} {
+		for _, h := range []handle{{"ethereum", ledgerTx(1)}, {"ethereum", a}} {
 			line, _ := r.transaction(h)
 			if !h.tx() {
 				line, _ = r.address(h)

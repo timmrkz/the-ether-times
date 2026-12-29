@@ -92,7 +92,7 @@ func fundOf(ctx context.Context, client *http.Client, fetch func(string) ([]byte
 	}
 	within, stop := context.WithTimeout(ctx, fundWait)
 	defer stop()
-	r := newNamedReader(within, client, nil)
+	r := newNamedReader(within, client)
 	says, how = r.fund(most, token, m)
 	return says, how + r.heard.said()
 }

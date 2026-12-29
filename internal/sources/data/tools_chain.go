@@ -65,7 +65,8 @@ func ended(how string, lines []string, page, by string, at time.Time) Answer {
 		}
 		return Answer{Outcome: NotRead, Why: how}
 	}
-	out := Answer{Outcome: Said}
+	_, trouble, _ := strings.Cut(how, ", ")
+	out := Answer{Outcome: Said, Why: trouble}
 	for _, l := range lines {
 		out.Says = append(out.Says, Sentence{l, page, by, at})
 	}
@@ -73,7 +74,7 @@ func ended(how string, lines []string, page, by string, at time.Time) Answer {
 }
 
 // handleSays is what the chain says of a transaction or an address. The words of
-// the question say which coins and which other addresses the story speaks of.
+// the question say which other addresses the story speaks of.
 func handleSays(ctx context.Context, client *http.Client, q Question, now time.Time) Answer {
 	h, ok := handleOf(q.About)
 	if !ok || !h.tx() && h.chain != "ethereum" {
@@ -81,9 +82,9 @@ func handleSays(ctx context.Context, client *http.Client, q Question, now time.T
 	}
 	within, stop := context.WithTimeout(ctx, namedWait)
 	defer stop()
-	r := newNamedReader(within, client, coinsNamed([]string{q.Words}))
+	r := newNamedReader(within, client)
 	r.from, r.among = q.From, map[string]bool{}
-	for _, o := range handlesOf([]string{q.Words}, nil, linkIn.FindAllString(q.Words, -1)) {
+	for _, o := range handlesOf(q.Words) {
 		r.among[o.id] = true
 	}
 	r.reach(h.chain)
@@ -96,11 +97,11 @@ func handleSays(ctx context.Context, client *http.Client, q Question, now time.T
 		read, path = r.transaction, "/tx/"
 	}
 	line, whole := read(h)
-	how := OnChainRead
+	how := sendersRead
 	if !whole {
-		how = sendersNoAnswer + r.heard.said()
+		how = sendersNoAnswer
 	}
-	return ended(how, []string{line}, page+path+h.id, chainCalled(h.chain), day(now))
+	return ended(how+r.heard.said(), []string{line}, page+path+h.id, chainCalled(h.chain), day(now))
 }
 
 // weekMoved is how the transactions of a chain moved in the week q asks about,

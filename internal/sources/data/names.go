@@ -438,7 +438,7 @@ func (n Names) In(text string) []Thing {
 		}
 	}
 	slices.SortStableFunc(order, func(a, b Thing) int { return cmp.Compare(times[b], times[a]) })
-	for _, h := range handlesOf([]string{text}, nil, linkIn.FindAllString(text, -1)) {
+	for _, h := range handlesOf(text) {
 		order = append(order, h.thing())
 	}
 	return order

@@ -52,7 +52,8 @@ const (
 	NotRead = "not read"
 )
 
-// An Answer is what a tool gave. Why says why it was not read, for the log.
+// An Answer is what a tool gave. Why is what went wrong on the way, for the log,
+// said also of one that was read in the end: which node refused.
 type Answer struct {
 	Outcome string
 	Says    []Sentence

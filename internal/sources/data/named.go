@@ -19,22 +19,19 @@ import (
 
 	"ethertimes/engine/num"
 	"ethertimes/internal/sources"
-	"ethertimes/internal/store"
 )
 
 // A post of 28 December 2026 said where the money of a theft would go, with
 // the address in it, and the drafts had $100 million arrive there. On the
 // chain $2.6 million had, and had gone on the same day. A post of the 25th
 // linked the transaction of a hack, which was of January, and no draft said
-// so. OnChain reads what a story itself names, a transaction or an address,
-// so the drafts have what happened there from the chain and not from who
-// tells of it. See
-// docs/decisions/2026-12-28-what-a-story-names-is-read-on-the-chain.md.
+// so. What a story itself names, a transaction or an address, is read here, for
+// any question research asks of it, see tools_chain.go.
 
-// namedTxs and namedAddresses are the most of each read for one story, and
-// namedWait how long all of them may take, beside the pages research reads.
-// An address is read from namedDays before the story's first item to now, and
-// no further back than namedDaysMost, logsSpan blocks in a call, the most
+// namedTxs and namedAddresses are the most of each found in one text, and
+// namedWait how long reading one may take. An address is read from the day a
+// question asks from to now, or else from namedDays ago, and no further back
+// than namedDaysMost, logsSpan blocks in a call, the most
 // the node gives, and one with more than namedMoves transfers is a trading
 // contract or an exchange, of which a list of coins says nothing.
 const (
@@ -198,14 +195,8 @@ var errLeft = errors.New("the node gives no answer")
 const noAccount = "0x0000000000000000000000000000000000000000"
 
 // A handle is a transaction or an address a story names, on the chain of
-// that key of chainNodes. linked is one in a link or on a page an item leads
-// to alone: an article links more than its news, and has an address for
-// donations at its foot, so what is found there is told only where it moved
-// a coin the story names.
-type handle struct {
-	chain, id string
-	linked    bool
-}
+// that key of chainNodes.
+type handle struct{ chain, id string }
 
 // otherCoin is the chains of chainNodes whose own coin is not ETH, so what a
 // transaction moved of it is not told.
@@ -218,12 +209,10 @@ var (
 	// before it. One in a link or after a chain's name and a colon, as
 	// ethereum:0x, a coin, is none.
 	handleSaid = regexp.MustCompile(`(^|[^0-9A-Za-z/:=?&#_])(0x(?:[0-9a-fA-F]{64}|[0-9a-fA-F]{40}))(?:[^0-9A-Za-z]|$)`)
-	linkSaid   = regexp.MustCompile(`https?://[^\s"'<>)\]]+`)
 	// chainNear is a chain's name, for the last one before a handle to say
 	// where it is.
 	chainNear = regexp.MustCompile(`(?i)\b(ethereum|mainnet|base|arbitrum(?: one)?|bnb|bsc|binance smart chain|polygon|optimism|op mainnet|avalanche|solana|tron|linea|zksync(?: era)?|gnosis|sonic|unichain|hyperliquid|hyperevm|berachain|mantle|celo|scroll|blast|ink|plasma|monad|robinhood chain|l2)\b`)
 	handleID  = regexp.MustCompile(`^0x(?:[0-9a-f]{64}|[0-9a-f]{40})$`)
-	coinWord  = regexp.MustCompile(`[A-Za-z0-9.+₮]+`)
 )
 
 // anyChain is the chain of a link that shows every one.
@@ -245,93 +234,16 @@ var explorers = func() map[string]string {
 	return out
 }()
 
-// OnChainRead is how OnChain ended where it read all the story names.
-const OnChainRead = sendersRead
-
-// ReadWhole says that how is of a reading of all the story names. What the
-// nodes did stands after it, see heard.said.
-func ReadWhole(how string) bool {
-	how, _, _ = strings.Cut(how, ", ")
-	return how == OnChainRead
-}
-
-// OnChain is what the chain says of the transactions and the addresses the
-// items of a story or its note name, a sentence or more for each on a line of
-// its own, and how reading it ended, for the log, empty where the story names
-// none. It says only what the chain has: what was not found, or not read
-// whole, is not told, since a node that has nothing and one that will not say
-// answer alike. Addresses are cut short as people write them.
-func OnChain(ctx context.Context, client *http.Client, items []store.Item, note string) (said, how string) {
-	texts, pages, links := wordsOf(items, note)
-	handles := handlesOf(texts, pages, links)
-	if len(handles) == 0 {
-		return "", ""
-	}
-	within, stop := context.WithTimeout(ctx, namedWait)
-	defer stop()
-	r := newNamedReader(within, client, coinsNamed(slices.Concat(texts, pages)))
-	for _, it := range items {
-		if from := it.At.AddDate(0, 0, -namedDays); !it.At.IsZero() && (r.from.IsZero() || from.Before(r.from)) {
-			r.from = from
-		}
-	}
-	r.among = map[string]bool{}
-	for _, h := range handles {
-		r.reach(h.chain)
-		r.among[h.id] = true
-	}
-	lines, whole := make([]string, len(handles)), make([]bool, len(handles))
-	together(len(handles), 2, func(i int) {
-		if handles[i].tx() {
-			lines[i], whole[i] = r.transaction(handles[i])
-		} else {
-			lines[i], whole[i] = r.address(handles[i])
-		}
-	})
-	how = OnChainRead
-	switch {
-	case !slices.Contains(whole, true):
-		how = sendersNoAnswer
-	case slices.Contains(whole, false):
-		how = sendersInPart
-	}
-	how += r.heard.said()
-	lines = slices.DeleteFunc(lines, func(l string) bool { return l == "" })
-	return strings.Join(lines, "\n"), how
-}
-
-// NamesOnChain says the items of a story or its note name something OnChain
-// reads.
-func NamesOnChain(items []store.Item, note string) bool {
-	return len(handlesOf(wordsOf(items, note))) > 0
-}
-
-// wordsOf is the texts of a story, its items and its note, those of the pages
-// they lead to, and every link of them.
-func wordsOf(items []store.Item, note string) (texts, pages, links []string) {
-	texts = append(texts, note)
-	for _, it := range items {
-		texts, links = append(texts, it.Title, it.Text), append(append(links, it.URL), it.Links...)
-		for _, l := range it.Linked {
-			pages, links = append(pages, l.Title, l.Text), append(links, l.URL)
-		}
-	}
-	for _, t := range slices.Concat(texts, pages) {
-		links = append(links, linkSaid.FindAllString(t, -1)...)
-	}
-	return texts, pages, links
-}
-
-// handlesOf is the handles of texts, then those of pages and links alone, the
+// handlesOf is the handles of text, then those of its links alone, the
 // transactions and the addresses each held to the most read. A link says
 // which chain one is on, and one in the explorer of a chain the app does not
 // read is left out. What its words name with no chain is on the chain most of its
 // links are on: the wallet that got what Arbitrum gave back to Binance was read
 // on Ethereum, where it had other coins of other weeks.
-func handlesOf(texts, pages, links []string) []handle {
+func handlesOf(text string) []handle {
 	var linked []handle
-	for _, l := range links {
-		if h, ok := handleOfLink(l); ok {
+	for _, l := range linkIn.FindAllString(text, -1) {
+		if h, ok := handleOfLink(strings.TrimRight(l, ".,;:!?")); ok {
 			linked = append(linked, h)
 		}
 	}
@@ -355,30 +267,28 @@ func handlesOf(texts, pages, links []string) []handle {
 			all = append(all, h)
 		}
 	}
-	for i, t := range slices.Concat(texts, pages) {
-		for at := 0; at < len(t); {
-			m := handleSaid.FindStringSubmatchIndex(t[at:])
-			if m == nil {
-				break
-			}
-			from, to := at+m[4], at+m[5]
-			at = to
-			h := handle{chain: home, id: strings.ToLower(t[from:to]), linked: i >= len(texts)}
-			near := chainNear.FindAllString(t[max(0, from-chainNearMost):from], -1)
-			if m := chainAfter.FindStringSubmatch(t[to:]); m != nil {
-				near = append(near, m[1])
-			}
-			if n := len(near); n > 0 {
-				h.chain = ""
-				if ofEthereum(near[n-1]) {
-					h.chain = "ethereum"
-				}
-			}
-			if i := slices.IndexFunc(linked, func(l handle) bool { return l.id == h.id }); i >= 0 {
-				h.chain = linked[i].chain
-			}
-			add(h)
+	for at := 0; at < len(text); {
+		m := handleSaid.FindStringSubmatchIndex(text[at:])
+		if m == nil {
+			break
 		}
+		from, to := at+m[4], at+m[5]
+		at = to
+		h := handle{chain: home, id: strings.ToLower(text[from:to])}
+		near := chainNear.FindAllString(text[max(0, from-chainNearMost):from], -1)
+		if m := chainAfter.FindStringSubmatch(text[to:]); m != nil {
+			near = append(near, m[1])
+		}
+		if n := len(near); n > 0 {
+			h.chain = ""
+			if ofEthereum(near[n-1]) {
+				h.chain = "ethereum"
+			}
+		}
+		if i := slices.IndexFunc(linked, func(l handle) bool { return l.id == h.id }); i >= 0 {
+			h.chain = linked[i].chain
+		}
+		add(h)
 	}
 	for _, h := range linked {
 		add(h)
@@ -417,22 +327,11 @@ func handleOfLink(link string) (handle, bool) {
 		return handle{}, false
 	}
 	host := strings.TrimPrefix(u.Hostname(), "www.")
-	h := handle{chain: explorers[host], id: id, linked: true}
+	h := handle{chain: explorers[host], id: id}
 	if (host == "arkm.com" || host == "platform.arkhamintelligence.com") && kind == "address" {
 		h.chain = anyChain
 	}
 	return h, true
-}
-
-// coinsNamed is every word of texts a coin can be called by.
-func coinsNamed(texts []string) map[string]bool {
-	out := map[string]bool{}
-	for _, t := range texts {
-		for _, w := range coinWord.FindAllString(t, -1) {
-			out[strings.Trim(w, ".")] = true
-		}
-	}
-	return out
 }
 
 // asksOf is how the chain of that key is asked: Ethereum's nodes one after
@@ -530,30 +429,27 @@ func askMissing(got []json.RawMessage, params []string, ask func([]string) []jso
 	}
 }
 
-// namedReader is how OnChain reads: get asks DefiLlama, asks each chain's
-// node by the chain, logs the node for the transfers of an address, and
-// coins is what the story names, see coinsNamed.
+// namedReader is how the chain is read: get asks DefiLlama, asks each chain's
+// node by the chain, and logs the node for the transfers of an address.
 type namedReader struct {
 	get   func(string) ([]byte, error)
 	asks  map[string]nodeAsk
 	logs  nodeAsk
-	coins map[string]bool
 	heard *heard
 	// from is the time an address is read from, zero for namedDays ago.
 	from time.Time
-	// among is every address the story names.
+	// among is every address the question names.
 	among map[string]bool
 	// post and wait are what a chain not asked yet is asked with, see reach.
 	post func(string, []byte) ([]byte, error)
 	wait func(time.Duration) error
 }
 
-// newNamedReader is a reader of Ethereum within ctx, of a story that names
-// coins.
-func newNamedReader(ctx context.Context, client *http.Client, coins map[string]bool) namedReader {
+// newNamedReader is a reader of Ethereum within ctx.
+func newNamedReader(ctx context.Context, client *http.Client) namedReader {
 	get, _ := askers(ctx, client)
 	h := newHeard()
-	r := namedReader{get: get, coins: coins, asks: map[string]nodeAsk{}, heard: h,
+	r := namedReader{get: get, asks: map[string]nodeAsk{}, heard: h,
 		post: func(address string, body []byte) ([]byte, error) {
 			if h.left(address) {
 				return nil, errLeft
@@ -718,21 +614,15 @@ func (l lump) said() string {
 }
 
 // told is the lumps worth telling, the largest first, in words.
-func (r namedReader) told(ls []lump) (words []string, named bool) {
+func toldOf(ls []lump) (words []string) {
 	ls = slices.DeleteFunc(slices.Clone(ls), func(l lump) bool { return l.worth() < toldLeast })
 	slices.SortStableFunc(ls, func(a, b lump) int {
 		return cmp.Or(cmp.Compare(b.worth(), a.worth()), strings.Compare(a.Symbol, b.Symbol))
 	})
 	for _, l := range ls[:min(len(ls), coinsTold)] {
-		words, named = append(words, l.said()), named || r.speaksOf(l.Symbol)
+		words = append(words, l.said())
 	}
-	return words, named
-}
-
-// speaksOf says the story names the coin of that symbol. WETH is ETH in the
-// form of a coin, and cbBTC is Bitcoin.
-func (r namedReader) speaksOf(symbol string) bool {
-	return r.coins[symbol] || r.coins[strings.TrimPrefix(strings.TrimPrefix(symbol, "cb"), "W")]
+	return words
 }
 
 // transaction is what the chain says of the transaction h: when it was made
@@ -764,7 +654,7 @@ func (r namedReader) transaction(h handle) (line string, whole bool) {
 	made := fmt.Sprintf("The transaction %s on %s was made on %s by %s.",
 		cutHash(h.id), chainCalled(h.chain), block.at.Format("2 January 2006 at 15:04 UTC"), num.CutAddresses(strings.ToLower(doc.From)))
 	if doc.Status == "0x0" {
-		return made + " It failed, so it moved nothing.", !h.linked
+		return made + " It failed, so it moved nothing.", true
 	}
 	gains, ok := r.gains(h.chain, block.at, doc.Logs)
 	if !ok {
@@ -785,10 +675,9 @@ func (r namedReader) transaction(h handle) (line string, whole bool) {
 		codes[i] = fmt.Sprintf("[%q,\"latest\"]", a)
 	}
 	names := r.names(h.chain, who)
-	named := false
 	var got []string
 	for i, raw := range ask("eth_getCode", codes) {
-		words, of := r.told(gains[who[i]])
+		words := toldOf(gains[who[i]])
 		if len(words) == 0 {
 			continue
 		}
@@ -805,10 +694,7 @@ func (r namedReader) transaction(h handle) (line string, whole bool) {
 		if called == num.CutAddresses(who[i]) {
 			called = "the address " + called
 		}
-		got, named = append(got, called+" received "+andList(words)), named || of
-	}
-	if h.linked && !named {
-		return "", true
+		got = append(got, called+" received "+andList(words))
 	}
 	for i, one := range got {
 		got[i] = fmt.Sprintf("On %s %s on %s, in the transaction %s.", chainCalled(h.chain), one, longDay(block.at, 0), cutHash(h.id))
@@ -1060,7 +946,6 @@ func (r namedReader) addressSaid(h handle, moves []movedCoin) (line string, whol
 		worth float64
 	}
 	var said []telling
-	named := false
 	for _, p := range ps {
 		s, l, ok := r.passedSaid(h, coins[p.coin], p, names)
 		if !ok {
@@ -1069,11 +954,7 @@ func (r namedReader) addressSaid(h handle, moves []movedCoin) (line string, whol
 		if !l.unpriced && l.worth() < toldLeast {
 			continue
 		}
-		named = named || r.speaksOf(l.Symbol)
 		said = append(said, telling{fmt.Sprintf("On %s the address %s %s.", chainCalled(h.chain), num.CutAddresses(h.id), s), p.much * coins[p.coin].Price})
-	}
-	if h.linked && !named {
-		return "", true
 	}
 	slices.SortStableFunc(said, func(a, b telling) int { return cmp.Compare(b.worth, a.worth) })
 	lines := make([]string, len(said))
