@@ -1490,16 +1490,12 @@ const Answers = {
         (window as any).__openedReadPage = [args[0], args[1]];
         return null;
       // A made up week read back by the Go side itself, written by
-      // internal/timings/preview_test.go. The steps are kept of the newest
-      // run of each name and of those that stand out, and stand in for the rest. ?untimed is an app that has timed nothing yet.
+      // internal/timings/preview_test.go. ?untimed is an app that has timed nothing
+      // yet, and with ?lost no Collect could read a source for days.
       case "Performance": {
-        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], measures: [], out: [], steps: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, sources: {}, stories: {} };
-        return { ...timed.page, sources: stubTimedSources, stories: stubTimedStories };
-      }
-      case "TimedRun": {
-        const run = timed.page.runs.find((r) => r.key === args[0]);
-        const steps = timed.runs.find((r) => r.key === run?.key) ?? timed.runs.find((r) => r.name === run?.name);
-        return { steps: steps?.steps ?? [], sources: stubTimedSources };
+        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], kinds: [], measures: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, sources: {}, stories: {}, lost: [] };
+        const lost = new URLSearchParams(location.search).has("lost") ? srcRows.filter((r) => r.health === "bad" && r.state === "active").map((r) => ({ id: r.id, name: r.name, read: Date.UTC(2026, 11, 20, 12), times: 13 })) : [];
+        return { ...timed, sources: stubTimedSources, stories: stubTimedStories, lost };
       }
       // A few made up cards of each kind but one, and one fewer after each press.
       case "Memory":

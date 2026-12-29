@@ -325,6 +325,26 @@ func (s Source) NeedsLook(now time.Time) bool {
 	return false
 }
 
+// lostFrom is how many collections in a row have to fail on a source until it
+// counts as lost, beside FreshDays without a word of it.
+const lostFrom = 3
+
+// ReadLast is when the source was last read whole, or added where it never was.
+func (s Source) ReadLast() time.Time {
+	if s.ReadTo.IsZero() {
+		return s.Added
+	}
+	return s.ReadTo
+}
+
+// Lost says collections read the source and nothing came of it for so long at
+// now that its news is old by the time it answers. The app tries on, and the user
+// may pause it. One that failed a time or two is not, since most sites that fail
+// answer again by themselves.
+func (s Source) Lost(now time.Time) bool {
+	return s.Due() && s.Errors >= lostFrom && now.Sub(s.ReadLast()) >= FreshDays*24*time.Hour
+}
+
 // Tally is how the listed sources stand at one moment, the numbers on
 // top of Sources and the counts of its tabs.
 type Tally struct {

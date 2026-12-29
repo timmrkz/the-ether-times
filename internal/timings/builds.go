@@ -101,7 +101,7 @@ func (r *Reading) builds() Builds {
 	from := r.from.UnixMilli()
 	for _, m := range measured {
 		all := slices.SortedStableFunc(slices.Values(r.points[m.Key]), func(a, b Point) int { return cmp.Compare(a.At, b.At) })
-		if len(all) == 0 || all[len(all)-1].At < from {
+		if m.mixed || len(all) == 0 || all[len(all)-1].At < from {
 			continue
 		}
 		all = all[max(0, len(all)-manyRuns):]

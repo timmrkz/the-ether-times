@@ -1,0 +1,187 @@
+// The tab Runs of Performance, as the user picked it on 29 December 2026 over a day
+// drawn and a day told: the kinds of work, a bar for each run of the one picked, and
+// of the run picked what happened in words and what its time went into beside what
+// that usually is. A list of steps and a table of numbers told them nothing: "I'm not
+// sure what I'm looking at here". The numbers are of internal/timings/parts.go. See
+// components/TimedRuns.svelte.
+
+import type { LostSource, PerformancePage, TimedCause, TimedPart, TimedRunRow } from "./api";
+import { at, counted, dayOf, named, seconds, sourceNamed } from "./performance";
+
+// The kinds in the order of the list, the ones the user presses first, and what one of
+// them is of. What is not here comes after them, by its name.
+const kinds: [key: string, label: string, of: string][] = [
+  ["collect", "Collect", "from the press to its end"],
+  ["research", "Research", "a story"],
+  ["write", "Write", "a story"],
+  ["polish", "Polish", "a card"],
+  ["batch", "Find sources after Collect", "a batch"],
+  ["find sources", "Find sources", "a press"],
+  ["dictate", "Dictate", "from Stop to the words"],
+  ["open the app", "Open the app", "until Today is on the screen"],
+];
+
+export const kindNamed = (key: string): string => kinds.find(([k]) => k === key)?.[1] ?? named(key);
+
+export interface KindRow {
+  key: string;
+  label: string;
+  runs: number;
+  usual: string;
+  // The last run of it took far longer than is usual.
+  far: boolean;
+}
+
+export function kindRows(p: PerformancePage): KindRow[] {
+  const place = (key: string) => (kinds.findIndex(([k]) => k === key) + 1 || kinds.length + 1);
+  return p.kinds
+    .map((k) => {
+      const runs = p.runs.filter((r) => r.kind === k.key);
+      return { key: k.key, label: kindNamed(k.key), runs: runs.length, usual: k.usual ? `usually ${seconds(k.usual)}` : "", far: !!runs.find((r) => r.end === "done")?.far };
+    })
+    .sort((a, b) => place(a.key) - place(b.key) || a.label.localeCompare(b.label));
+}
+
+// The most bars there is room for.
+const drawn = 200;
+
+export interface RunBars {
+  head: string;
+  of: string;
+  // The oldest first, each a share of the longest.
+  bars: { key: string; share: number; far: boolean; says: string }[];
+  // The time that is usual, as a share of the longest, 0 for none.
+  usual: number;
+  from: string;
+  to: string;
+}
+
+export function runBars(p: PerformancePage, kind: string, days: string): RunBars {
+  const all = p.runs.filter((r) => r.kind === kind);
+  const shown = all.slice(0, drawn).reverse();
+  const usual = p.kinds.find((k) => k.key === kind)?.usual ?? 0;
+  const top = Math.max(1, ...shown.map((r) => r.took));
+  const label = kindNamed(kind);
+  return {
+    head: all.length > drawn ? `${label}, the last ${drawn} of ${all.length}` : `${label}, the last ${days} days`,
+    of: `how long each took, ${kinds.find(([k]) => k === kind)?.[2] ?? "a run"}`,
+    bars: shown.map((r) => ({ key: r.key, share: r.took / top, far: r.far, says: `${at(r.began)}, ${r.end === "done" ? "" : `${ended[r.end]} after `}${seconds(r.took)}` })),
+    usual: usual <= top ? usual / top : 0,
+    from: shown.length ? dayOf(shown[0].began) : "",
+    to: shown.length ? dayOf(shown[shown.length - 1].began) : "",
+  };
+}
+
+const ended: Record<TimedRunRow["end"], string> = { done: "", failed: "failed", stopped: "stopped", running: "running", cut: "cut off" };
+
+// What a part that took longer works on, one and many.
+const works: Record<string, [done: string, one: string, many: string]> = {
+  "judging the stories": ["Judged", "story", "stories"],
+  "reading the sources": ["Read", "source", "sources"],
+  "reading pages": ["Read", "page", "pages"],
+};
+
+// A time so short is none a person would count.
+const none = 100;
+
+// Why a run took longer, a sentence a part: how many more there were of what it works
+// on, or how much longer each took.
+export function whySaid(why: TimedCause[], behind = ""): string {
+  return why
+    .map((c) => {
+      const w = works[c.part];
+      if (c.of && w) return `${w[0]} ${counted(c.of, w[1], w[2])}, usually ${c.usual_of}`;
+      const waited = c.part === "waiting for the language model";
+      return `${waited ? `Waiting for the language model${behindSaid(behind)}` : named(c.part)} took ${seconds(c.ms)}, usually ${c.usual < none ? "nothing" : seconds(c.usual)}`;
+    })
+    .join(". ");
+}
+
+const behindSaid = (behind: string): string => (behind ? ` behind ${behind.split(" and ").map(kindNamed).join(" and ")}` : "");
+
+const usually = (took: number, usual: number): string => {
+  const by = Math.round((100 * (took - usual)) / usual);
+  return Math.abs(by) < 10 ? "about as long as usual" : `${Math.abs(by).toLocaleString("en-US")} % ${by > 0 ? "longer" : "shorter"} than usual`;
+};
+
+// What happened in a run, in sentences: how long it took against usual, what it did, why
+// it took longer, and what the app got over by itself. What went wrong and has gone
+// through since says so, since there is nothing to do about it. stuck is one that
+// failed with none after it that went through, which the user may report.
+export function runSaid(r: TimedRunRow, p: PerformancePage): { words: string; stuck: boolean } {
+  const usual = p.kinds.find((k) => k.key === r.kind)?.usual ?? 0;
+  const says: string[] = [];
+  const took = seconds(r.took);
+  const later = p.runs.find((x) => x.kind === r.kind && x.began > r.began && x.end === "done");
+  const stuck = r.end === "failed" && !later;
+  switch (r.end) {
+    case "running":
+      says.push("It is running.");
+      break;
+    case "stopped":
+      says.push(`Stopped after ${took}.`);
+      break;
+    case "cut":
+      says.push(`The app was closed ${took} into it, so it never came to its end.`);
+      break;
+    case "failed":
+      says.push(`It failed after ${took}. ${later ? `The one of ${at(later.began)} went through.` : "None has gone through since."}`);
+      break;
+    default:
+      says.push(usual ? `${took}, ${usually(r.took, usual)}.` : `${took}.`);
+  }
+  if (r.sources && r.judged) says.push(`It read ${counted(r.sources, "source")} and judged ${counted(r.judged, "story", "stories")}.`);
+  else if (r.sources) says.push(`It read ${counted(r.sources, "source")}.`);
+  if (r.pages) says.push(`It read ${counted(r.pages, "page")}${r.turns ? ` in ${counted(r.turns, "turn")}` : ""}.`);
+  if (r.updated) says.push("It was the first start after an update.");
+  if (r.why.length > 0) says.push(`${whySaid(r.why, r.behind)}.`);
+  const waited = r.parts.find((x) => x.name === "waiting for the language model")?.ms ?? 0;
+  if (r.behind && waited >= 30_000 && !r.why.some((c) => c.part === "waiting for the language model")) says.push(`It waited ${seconds(waited)} for the language model${behindSaid(r.behind)}.`);
+  if (r.held) says.push(`${sourceNamed(p.sources, r.held)} kept it waiting ${seconds(r.held_ms)} after the others were read.`);
+  if (r.again) says.push(`${r.again === 1 ? "One answer" : counted(r.again, "answer")} of the language model did not fit and ${r.again === 1 ? "was" : "were"} asked for again, which cost ${seconds(r.again_ms)}.`);
+  return { words: says.join(" "), stuck };
+}
+
+export interface PartRow {
+  name: string;
+  ms: number;
+  usual: number;
+  // Shares of the longest of all.
+  share: number;
+  usually: number;
+  waits: boolean;
+}
+
+const rest = "everything else";
+// A part under one part in seen of the whole, of this run and usually, is not seen, and
+// counts to everything else.
+const seen = 100;
+
+// What the time of a run went into beside what is usual, in the order of what is usual,
+// so the rows stay where they are from run to run. None for a run nobody split.
+export function partRows(r: TimedRunRow, p: PerformancePage): PartRow[] {
+  const usual = p.kinds.find((k) => k.key === r.kind)?.parts ?? [];
+  const of = (parts: TimedPart[], name: string) => parts.find((x) => x.name === name)?.ms ?? 0;
+  const names = [...new Set([...usual, ...r.parts].map((x) => x.name))].filter((n) => n !== rest);
+  const least = Math.max(r.ms, ...usual.map((x) => x.ms)) / seen;
+  const rows = names.map((name) => ({ name, ms: of(r.parts, name), usual: of(usual, name) }));
+  const shown = rows.filter((x) => Math.max(x.ms, x.usual) >= least);
+  if (shown.length === 0) return [];
+  const small = rows.filter((x) => !shown.includes(x));
+  const sum = (key: "ms" | "usual", parts: TimedPart[]) => of(parts, rest) + small.reduce((n, x) => n + x[key], 0);
+  const last = { name: rest, ms: sum("ms", r.parts), usual: sum("usual", usual) };
+  if (Math.max(last.ms, last.usual) >= least) shown.push(last);
+  const top = Math.max(1, ...shown.flatMap((x) => [x.ms, x.usual]));
+  return shown.map((x) => ({ ...x, name: named(x.name), share: x.ms / top, usually: x.usual / top, waits: x.name.startsWith("waiting") }));
+}
+
+// What a source no Collect could read for days says of itself: since when, how often it was
+// tried, and what it costs the Collects of the days shown. more is how many others there are.
+export function lostSaid(l: LostSource, p: PerformancePage, more: number): { head: string; more: string } {
+  const collects = p.runs.filter((r) => r.kind === "collect");
+  const held = collects.filter((r) => r.held === l.id);
+  const says = [`${counted(l.times, "Collect")} in a row could not read it. The app goes on trying.`];
+  if (held.length > 0) says.push(`It held up ${held.length} of your last ${counted(collects.length, "Collect")}, ${held.length > 1 ? "up to " : ""}${seconds(Math.max(...held.map((r) => r.held_ms)))}.`);
+  if (more > 0) says.push(`${more === 1 ? "One more source is" : `${more} more sources are`} like it.`);
+  return { head: `${l.name} was last read on ${dayOf(l.read)}`, more: says.join(" ") };
+}

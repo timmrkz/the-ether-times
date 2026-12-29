@@ -143,7 +143,6 @@ export const CALLS = {
   OpenMemory: plain,
   Searches: "asks",
   Performance: "asks",
-  TimedRun: "asks",
   BriefQuality: "asks",
   AddSearch: kept(plain),
   PauseSearch: kept(plain),

@@ -1,7 +1,8 @@
-// How the tab Progress of Memory says what came of the user's presses, as they
-// asked on 29 December 2026: "I don't see on the memory page how I'm doing or how
-// the app is doing". A card for each kind, with a bar for each brief. No number is
-// called good or bad. See internal/memory/learnt.go for the numbers.
+// How the tab Memory of Performance says what came of the user's presses on the page
+// Memory, as they asked on 29 December 2026: "I don't see on the memory page how I'm
+// doing or how the app is doing". A card for each kind, with a bar for each brief, and
+// two that sum them up on Overview. No number is called good or bad. See
+// internal/memory/learnt.go for the numbers.
 
 import type { MemoryLearnt } from "./api";
 import { guidedOf } from "./guiding";
@@ -45,13 +46,41 @@ const modelsToo: Partial<Record<MemoryLearnt["kind"], string>> = {
   asks: " Here the language model's answers are lessons too, and yours stand over them.",
 };
 
+const tabOf = (kind: MemoryLearnt["kind"]): string => (kind === "asks" ? "Tools" : guidedOf(kind).tab);
+
+// The tile of Overview for how often the app was right by itself, over every kind. A
+// press on what a tool said is one on Answers too, so the tools are left out.
+export function rightTile(all: MemoryLearnt[]): { value: string; sub: string; bars: { share: number; says: string; label: string }[] } {
+  const asked = all.filter((l) => l.kind !== "asks");
+  const briefs = briefsOf(asked);
+  const sum = (of: { of: number; same: number }[]) => of.reduce((n, j) => ({ of: n.of + j.of, same: n.same + j.same }), { of: 0, same: 0 });
+  const whole = sum(asked.flatMap((l) => l.judged));
+  if (!whole.of) return { value: "None yet", sub: "Counts what you say of the cards on Memory", bars: [] };
+  return {
+    value: `${whole.same} of ${whole.of}`,
+    sub: `of what you judged, ${Math.round((100 * whole.same) / whole.of)} %`,
+    bars: briefs.map((brief) => {
+      const j = sum(asked.flatMap((l) => l.judged.filter((x) => x.brief === brief)));
+      return { share: j.same / j.of, says: `${j.same}/${j.of}`, label: `Memory, brief of ${dayOfBrief(brief)}: ${j.same} of ${j.of} right` };
+    }),
+  };
+}
+
+// The tile of Overview for how far the lessons are, a row a kind.
+export function lessonsTile(all: MemoryLearnt[]): { value: string; rows: { label: string; says: string; share: number }[] } {
+  return {
+    value: `${all.filter((l) => l.used).length} of ${all.length}`,
+    rows: all.map((l) => ({ label: tabOf(l.kind), says: l.used ? "in use" : l.lessons < l.needs ? `${l.lessons} of ${l.needs}` : `${l.lessons}`, share: l.used ? 1 : Math.min(1, l.lessons / (l.needs || 1)) })),
+  };
+}
+
 // The cards, all of them of the brief at, -1 for every brief together.
 export function learntCards(all: MemoryLearnt[], briefs: string[], at: number): LearntCard[] {
   return all.map((l) => {
     const of = at < 0 ? l.judged : l.judged.filter((j) => j.brief === briefs[at]);
     const [n, same] = of.reduce(([n, same], j) => [n + j.of, same + j.same], [0, 0]);
     const none = at >= 0 ? "none of that brief" : l.pressed ? `${presses(l.pressed)}, all from before it kept its picks` : "no press yet";
-    const tab = l.kind === "asks" ? "Tools" : guidedOf(l.kind).tab;
+    const tab = tabOf(l.kind);
     return {
       kind: l.kind,
       label: tab,

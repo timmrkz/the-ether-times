@@ -63,12 +63,8 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Before the first run is timed, and a run whose lines are gone.
+	// Before the first run is timed.
 	performance, err := s.Performance(7)
-	if err != nil {
-		t.Fatal(err)
-	}
-	timed, err := s.TimedRun("a/1", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +84,7 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	s.StartLaboratory()
 	s.laboratory.runs.Wait()
 	sent = append(sent, s.Laboratory())
-	sent = append(sent, licences, page, searches, tags, deck, dealt, learnt, pasted, performance, timed, counted)
+	sent = append(sent, licences, page, searches, tags, deck, dealt, learnt, pasted, performance, counted)
 	// A dashboard's row, with its map before the first walk.
 	s.kinds = collect.Readers(http.DefaultClient)
 	if err := s.store.data.Update(func(d *istore.Data) error {

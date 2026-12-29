@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"compress/gzip"
 	"errors"
 	"io"
@@ -30,12 +31,19 @@ type PerformancePage struct {
 	// neither.
 	Sources map[int64]string  `json:"sources"`
 	Stories map[string]string `json:"stories"`
+	// Lost are the sources no Collect could read for days, the one longest
+	// without an answer first, see store.Source.Lost: what is wrong now and the
+	// user can do something about.
+	Lost []LostSource `json:"lost"`
 }
 
-// TimedRun is one run, step by step.
-type TimedRun struct {
-	Steps   []timings.Step   `json:"steps"`
-	Sources map[int64]string `json:"sources"`
+// LostSource is a source no Collect could read for days: when it was last read,
+// and how many Collects failed on it since.
+type LostSource struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Read  int64  `json:"read"`
+	Times int    `json:"times"`
 }
 
 // performanceDays are the most days the page looks at, about as long as
@@ -49,7 +57,7 @@ func (s *EtherTimes) Performance(days int) (PerformancePage, error) {
 	if err := theLog.readTimings(reading.Read); err != nil {
 		return PerformancePage{}, err
 	}
-	page := PerformancePage{Page: reading.Page(), Sources: s.sourceNames()}
+	page := PerformancePage{Page: reading.Page(), Sources: s.sourceNames(), Lost: s.lostSources()}
 	var ids []string
 	for _, r := range page.Runs {
 		if r.Story != "" && !slices.Contains(ids, r.Story) {
@@ -65,18 +73,6 @@ func (s *EtherTimes) Performance(days int) (PerformancePage, error) {
 // are, for the tab Briefs, see internal/quality.
 func (s *EtherTimes) BriefQuality(days int) (quality.Page, error) {
 	return s.quality.Page(s.store.data, days)
-}
-
-// TimedRun is the run named key, one of PerformancePage's, step by step.
-// began is when it began, which its steps are told from.
-func (s *EtherTimes) TimedRun(key string, began int64) (TimedRun, error) {
-	run := TimedRun{Steps: []timings.Step{}, Sources: s.sourceNames()}
-	err := theLog.readTimings(func(r io.Reader) error {
-		steps, err := timings.Steps(r, key, time.UnixMilli(began))
-		run.Steps = append(run.Steps, steps...)
-		return err
-	})
-	return run, err
 }
 
 // OpenBuildChanges opens on GitHub what one build has that the one before it
@@ -127,6 +123,20 @@ func (s *EtherTimes) sourceNames() map[int64]string {
 		}
 	})
 	return names
+}
+
+// lostSources are the sources no Collect could read for days.
+func (s *EtherTimes) lostSources() []LostSource {
+	lost, now := []LostSource{}, s.store.data.Now()
+	s.store.data.Read(func(d *istore.Data) {
+		for _, src := range d.Sources {
+			if src.Lost(now) {
+				lost = append(lost, LostSource{ID: src.ID, Name: s.kinds.Title(*src), Read: src.ReadLast().UnixMilli(), Times: src.Errors})
+			}
+		}
+	})
+	slices.SortStableFunc(lost, func(a, b LostSource) int { return cmp.Compare(a.Read, b.Read) })
+	return lost
 }
 
 // storyNames is the headlines of the stories ids, from the briefs of the

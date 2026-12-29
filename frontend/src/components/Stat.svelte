@@ -17,15 +17,17 @@
     warn = false,
     corner = "",
     far = false,
-    bars,
-    on,
-    over,
-    onover,
-    onpick,
-    says,
+    bars = [],
+    on = -1,
+    over = -1,
+    onover = () => {},
+    onpick = () => {},
+    says = "",
     pressed = false,
     places = 8,
+    tall = false,
     info,
+    foot,
   }: {
     label: string;
     value: string;
@@ -42,22 +44,27 @@
     // A bar: its share of the highest, from 0 to 1, its number, "" for
     // none, its words for who cannot see it, and far, one to look at. Parts
     // are what it is made of from the foot up, each its share of the bar.
-    bars: { share: number; says: string; label: string; far?: boolean; parts?: { kind: StoryKind; share: number }[] }[];
+    bars?: { share: number; says: string; label: string; far?: boolean; parts?: { kind: StoryKind; share: number }[] }[];
     // The bar kept and the one the pointer is on, by their places, -1 for
     // none.
-    on: number;
-    over: number;
-    onover: (i: number) => void;
-    onpick: (i: number) => void;
+    on?: number;
+    over?: number;
+    onover?: (i: number) => void;
+    onpick?: (i: number) => void;
     // What a press on a bar is to the app's log, and whether a bar stays
     // pressed.
-    says: string;
+    says?: string;
     pressed?: boolean;
     // How many bars the card is laid out for, so the first ones are as wide
     // as they stay.
     places?: number;
-    // The mark after the label.
+    // Room for two lines under the number, on every card beside one whose
+    // line may be long.
+    tall?: boolean;
+    // The mark after the label, and what stands in the place of the line and
+    // the bars.
     info?: Snippet;
+    foot?: Snippet;
   } = $props();
 </script>
 
@@ -67,7 +74,8 @@
     {#if corner}<span class="corner" class:far>{corner}</span>{/if}
   </div>
   <div class="value">{value}</div>
-  <div class="sub" class:muted={!warn} class:warn>
+  {#if foot}{@render foot()}{:else}
+  <div class="sub" class:tall class:muted={!warn} class:warn>
     {#if legend}{#each legend as l (l.kind)}<span class="part" data-kind={l.kind}>{l.says}</span>{/each}{:else}{sub}{/if}
   </div>
   <div class="bars" style:--places={places} role="presentation" onpointerleave={() => onover(-1)}>
@@ -80,6 +88,7 @@
       </button>
     {/each}
   </div>
+  {/if}
 </div>
 
 <style>
@@ -134,6 +143,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .sub.tall {
+    height: 32px;
+    white-space: normal;
   }
 
   .warn {

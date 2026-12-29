@@ -440,7 +440,6 @@ export const api = {
   // days days, and one of its runs step by step, by its key and when it
   // began.
   performance: (days: number) => call<PerformancePage>("Performance", days),
-  timedRun: (key: string, began: number) => call<TimedRun>("TimedRun", key, began),
   // What one build has that the one before it has not, on GitHub.
   openBuildChanges: (from: string, build: string) => call<void>("OpenBuildChanges", from, build),
   // How good the briefs that went out in the last days days are, for its
@@ -1157,24 +1156,35 @@ export interface OpenQuestions {
 }
 
 // The Performance page, see performance.go and internal/timings: the runs,
-// the newest first, how each part of the app does, what stands out, the
-// steps by name, what the language model's time went into and what its
-// asks waited behind. Times are in ms and moments in ms since 1970. What a
-// source and a story are called is in sources and stories, by their IDs.
+// the newest first, what is usual for each kind of them, how each part of the
+// app does, what the language model's time went into and what its asks waited
+// behind. Times are in ms and moments in ms since 1970. What a source and a
+// story are called is in sources and stories, by their IDs, and lost are the
+// sources no Collect could read for days, the one longest without an answer
+// first.
 export interface PerformancePage {
   runs: TimedRunRow[];
+  kinds: TimedKind[];
   measures: Measure[];
-  out: Outlier[];
-  steps: StepSum[];
-  asks: StepSum[];
-  work: StepSum[];
-  behind: StepSum[];
+  asks: ModelSum[];
+  work: ModelSum[];
+  behind: ModelSum[];
   // Each start of the app in those days with what it took of the Mac, the
   // newest first.
   starts: MacStart[];
   builds: Builds;
   sources: Record<string, string>;
   stories: Record<string, string>;
+  lost: LostSource[];
+}
+
+// read is when the source was last read, and times how many Collects failed on
+// it since.
+export interface LostSource {
+  id: number;
+  name: string;
+  read: number;
+  times: number;
 }
 
 // How the parts of the app do over its builds, see builds.go: every run of
@@ -1217,39 +1227,70 @@ export interface BuildChange {
 // How a run or a step ended. cut is a run the end of the app cut off.
 export type Ending = "done" | "failed" | "stopped" | "running" | "cut";
 
-// A run: how long the language model worked in it, model, and how much
-// more of it something waited, waited. behind is how long it stood in line
-// while others had their turn, which is in no other number.
+// A run: ms is what it was worked on and took what the user waits for, which
+// for Dictate is the time from Stop on alone. kind is the key of its kind, far
+// says it took far longer than is usual for it, why what it took longer for,
+// and parts what its time went into.
 export interface TimedRunRow {
   key: string;
   name: string;
+  kind: string;
   began: number;
   ms: number;
+  took: number;
   end: Ending;
   build: string;
   story: string;
+  // What it worked on: the sources read with the items they gave, the stories
+  // judged, and the pages it took notes of in so many turns.
   sources: number;
   found: number;
   judged: number;
+  pages: number;
+  turns: number;
+  // How many answers of the language model did not fit and were asked for
+  // again, and how long those took.
+  again: number;
+  again_ms: number;
+  // The source that kept a Collect waiting after the others, 0 for none.
+  held: number;
+  held_ms: number;
+  // The names of the runs an ask of it waited behind for long.
+  behind: string;
   // The first start of a build, on a run of opening the app.
   updated: boolean;
-  model: number;
-  waited: number;
-  behind: number;
+  far: boolean;
+  why: TimedCause[];
+  parts: TimedPart[];
 }
 
-// A step, or one source or ask of it, over the days looked at: the time in
-// the middle, what one in ten took longer than, the longest, and all.
-export interface StepSum {
+export interface TimedPart {
   name: string;
-  source: number;
-  times: number;
+  ms: number;
+}
+
+// A part a run took longer for. of is how many there were of what it works on
+// where that is why, 0 where each took longer.
+export interface TimedCause {
+  part: string;
+  ms: number;
   usual: number;
-  high: number;
-  most: number;
+  of: number;
+  usual_of: number;
+}
+
+// What is usual for the runs of a kind, 0 until there are enough of them.
+export interface TimedKind {
+  key: string;
+  usual: number;
+  parts: TimedPart[];
+}
+
+// How often and how long together the language model did something.
+export interface ModelSum {
+  name: string;
+  times: number;
   all: number;
-  failed: number;
-  parts: StepSum[];
 }
 
 // How a part of the app does, a point a run or, daily, a day. more says
@@ -1291,21 +1332,6 @@ export interface MeasurePoint {
   far: boolean;
   // The build a run was of, and none on a day.
   build?: string;
-}
-
-// One thing that stands out, at its worst, see outliers.go.
-export interface Outlier {
-  kind: "held" | "slowest" | "slot" | "far" | "failed" | "cut" | "keeps";
-  name: string;
-  source: number;
-  ms: number;
-  // The memory a run left behind, for keeps alone.
-  mb: number;
-  of: number;
-  usual: number;
-  times: number;
-  run: string;
-  at: number;
 }
 
 // How good the briefs that went out are, see internal/quality: the briefs,
@@ -1353,27 +1379,6 @@ export interface CountedStory {
   checked: number;
   mended: number;
   red: number;
-}
-
-// One run, step by step.
-export interface TimedRun {
-  steps: TimedStep[];
-  sources: Record<string, string>;
-}
-
-// A step of a run, at ms after the run began, in the step it is part of.
-export interface TimedStep {
-  id: string;
-  in: string;
-  name: string;
-  // The language model at work, a wait, or neither.
-  does: "" | "model" | "wait";
-  at: number;
-  ms: number;
-  end: Ending;
-  ask: string;
-  source: number;
-  story: string;
 }
 
 // A week of them, its first and last day like 2026-12-24.
