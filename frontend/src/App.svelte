@@ -26,7 +26,7 @@
   import LaboratoryScreen from "./screens/Laboratory.svelte";
   import Acknowledgements from "./screens/Acknowledgements.svelte";
   import UpdatesScreen from "./screens/Updates.svelte";
-  import { typing } from "./lib/keys";
+  import { keysElsewhere, typing } from "./lib/keys";
   import { mailTyping } from "./lib/typing.svelte";
   import { hand } from "./lib/hand";
   import { followTheme } from "./lib/theme";
@@ -154,9 +154,12 @@
   // list first, and the sidebar that hovering opened only on the next press.
   // Read before the list hears it, so the press that closes the list is not
   // also the press that closes the sidebar. A field being typed in is a
-  // layer too: the press lets go of it, see escapeLetsGo.
+  // layer too: the press lets go of it, see escapeLetsGo. A box is one too.
+  // Nor does the page hear it, which would close the story or clear the
+  // search with the same press.
   function escape(e: KeyboardEvent) {
-    if (e.key !== "Escape" || holding || shell.pinned || !near || typing()) return;
+    if (e.key !== "Escape" || holding || shell.pinned || !near || keysElsewhere()) return;
+    e.preventDefault();
     reach(false);
     asking = false;
   }
@@ -293,9 +296,12 @@
     // press, quitAgain in quit.go.
     let asked: ReturnType<typeof setTimeout> | undefined;
     const dismiss = (e: KeyboardEvent) => {
-      if (e.key === "Escape") stayOpen();
+      if (e.key !== "Escape" || leaving !== "ask") return;
+      e.preventDefault();
+      stayOpen();
     };
-    window.addEventListener("keydown", dismiss);
+    // Before the page hears it, so the press takes the question alone.
+    window.addEventListener("keydown", dismiss, true);
     const noQuit = onQuit((what) => {
       clearTimeout(asked);
       leaving = what;
@@ -305,7 +311,7 @@
     window.addEventListener("click", letButtonGo);
     return () => {
       clearTimeout(asked);
-      window.removeEventListener("keydown", dismiss);
+      window.removeEventListener("keydown", dismiss, true);
       noQuit();
       window.removeEventListener("pointerdown", handOverFocus);
       window.removeEventListener("click", letButtonGo);

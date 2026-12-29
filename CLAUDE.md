@@ -1076,7 +1076,12 @@ messages, pull request text, code comments and chat replies.
   icon never moves, as the user chose on 22 December 2026. A click on the
   icon shows the stories of that kind alone, `kind:data` in the search,
   as a kind does on Sources. A second click, Escape or the cross in the
-  search shows every kind again, as the user asked that day.
+  search shows every kind again, as the user asked that day. Escape closes
+  what is open first, the preview or the story, and the next clears the search
+  that found it, with no click into the field, as they asked on 29 December
+  2026. The session that built it made Escape clear the search on every other
+  page too. One press does one thing: a bubble, a list, the sidebar or a field
+  being typed in takes it alone.
 - The sidebar is a rail until the pointer reaches it: Today, Sources,
   Searches, Tags and Memory at the top, Settings, Performance, Bugs and Updates at
   the foot, with the Laboratory over Bugs in a build that has tests. Open, it

@@ -3803,7 +3803,7 @@ try {
     await until((id) => !document.querySelector(`.today .rows .row[data-id="${id}"] .mark.done`), id);
   }
 
-  say("A click on the icon of a row shows the stories of its kind alone, kind:data in the search, on every tab, and opens no story. A second click, Escape and the cross in the search each show every kind again, and Escape keeps the story open, as Tim asked on 22 December 2026");
+  say("A click on the icon of a row shows the stories of its kind alone, kind:data in the search, on every tab, and opens no story. A second click, Escape and the cross in the search each show every kind again, as Tim asked on 22 December 2026, and Escape closes the preview and the story first, as he asked on the 29th");
   const everyKind = (await kindRows()).map((k) => k.id);
   const stories = page.locator('[aria-label="Search the stories"]');
   const icon = (id) => page.locator(`.today .rows .row[data-id="${id}"] .kind`);
@@ -3829,32 +3829,51 @@ try {
   await showing([markedStory]);
   await page.mouse.move(4, 4);
   expect(plain === "rgba(0, 0, 0, 0)" && (await round(markedStory)) !== plain, `the icon's round is ${plain}, then ${await round(markedStory)}`);
-  // With the preview open too, Escape takes the kind away first.
+  // With the preview open too, Escape takes the kind away last.
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   await until(() => document.querySelector(".pane")?.getAttribute("aria-label") === "Preview");
   await press("Escape");
-  await showing(everyKind);
-  expect(await page.evaluate(() => document.querySelector(".pane")?.getAttribute("aria-label") === "Preview"), "the first Escape closed the preview");
-  await press("Escape");
   await until(() => document.querySelector(".pane")?.getAttribute("aria-label") === "Story");
-  await icon(markedStory).click();
-  await showing([markedStory]);
+  expect((await stories.inputValue()) === "kind:bookmark" && (await openId()) === stayed, "the first Escape took the kind or the story away");
+  await press("Escape");
+  await until(() => !document.querySelector(".pane"));
+  expect((await stories.inputValue()) === "kind:bookmark", "the second Escape took the kind away");
   await press("Escape");
   await showing(everyKind);
-  expect((await stories.inputValue()) === "" && (await openId()) === stayed, "Escape left the search or put the story away");
+  expect((await stories.inputValue()) === "", "the third Escape left the search");
   await icon(plainStory).click();
   await showing(everyKind.filter((id) => id !== dataStory && id !== markedStory));
-  // The words typed stay as Escape takes the kind away.
+  // The words typed stay as Escape takes the kind away, and go with the next.
   await stories.fill("kind:data zzz");
   await until(() => document.querySelectorAll(".today .rows .row").length === 0);
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("Escape");
   expect((await stories.inputValue()) === "zzz", `Escape left ${await stories.inputValue()}`);
-  await stories.fill("");
+  await press("Escape");
+  await showing(everyKind);
   await icon(dataStory).click();
   await showing([dataStory]);
   await page.locator('.today .search [aria-label="Clear"]').click();
   await showing(everyKind);
+
+  say("A story opened from a search is closed by the first Escape, with the search and what it found as they were, and the next Escape clears the search with no click into it, as Tim asked on 29 December 2026");
+  const looked = (await page.locator(`.today .rows .row[data-id="${markedStory}"] .headline`).innerText()).toLowerCase();
+  await press("/");
+  await page.keyboard.type(looked);
+  await showing([markedStory]);
+  await page.locator(`.today .rows .row[data-id="${markedStory}"]`).click();
+  await until(() => document.querySelector(".pane")?.getAttribute("aria-label") === "Story");
+  await settled();
+  await press("Escape");
+  await until(() => !document.querySelector(".pane"));
+  await showing([markedStory]);
+  expect((await stories.inputValue()) === looked, `the first Escape left ${await stories.inputValue()} in the search`);
+  await press("Escape");
+  await showing(everyKind);
+  expect((await stories.inputValue()) === "", "the second Escape left the search");
+  await page.locator(`.today .rows .row[data-id="${markedStory}"]`).click();
+  await until(() => document.querySelector(".pane")?.getAttribute("aria-label") === "Story");
+  await settled();
 
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });
@@ -4015,6 +4034,13 @@ try {
   await page.keyboard.press("Escape");
   await until(() => document.querySelector('[aria-label="Sources"] tbody button[data-column="health"]')?.textContent.trim() === "OK");
   expect((await sought.inputValue()) === "", `Escape left the search saying ${await sought.inputValue()}`);
+  // Words typed go the same way, with the keyboard out of the field.
+  await sought.fill("zzz");
+  await until(() => !document.querySelector('[aria-label="Sources"] tbody tr'));
+  await sought.evaluate((field) => field.blur());
+  await page.keyboard.press("Escape");
+  await until(() => !!document.querySelector('[aria-label="Sources"] tbody tr'));
+  expect((await sought.inputValue()) === "", `Escape left the words ${await sought.inputValue()} in the search`);
 
   say("A source paused in a list sorted by health keeps its place until the pointer leaves the rows, and then stands with the paused. Taking a kind out of the search after a pause sorts every source again at once, with the pointer still on the rows and a key pressed");
   const pick = (selector) => page.$$eval(`[aria-label="Sources"] tbody ${selector}`, (all) => all.map((e) => e.value || e.textContent.trim()));
