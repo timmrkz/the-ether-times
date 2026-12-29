@@ -80,6 +80,8 @@ const (
 	// LostOtherWay is what made a number rise, of news that it fell, or the other
 	// way round.
 	LostOtherWay = "other_way"
+	// LostOtherDays is what moved a number in a month, of news of one week.
+	LostOtherDays = "other_days"
 )
 
 // tied is the model's answer to tiedAsk.
@@ -232,16 +234,16 @@ func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, err
 	if why := reasons[i]; st.tools.why[why.ID] {
 		// The app worked this one out itself, and Write is handed these words and
 		// none of the model's. So all there is to ask is whether the change it
-		// explains is the news. The model says so, and code that it is the same
-		// change, see explained. The check is no help there: it doubted that who
-		// bought a fund made its fees rise, which no source says in words, and was
-		// sure that they made them fall. Any other news is held to it like before.
-		way, its := wayOf(st.headline), wayOf(why.Words())
-		if way*its < 0 {
-			c.ReasonLost = LostOtherWay
+		// explains is the news. The model says so, and code where it can tell. The
+		// check is no help there: it doubted that who bought a fund made its fees
+		// rise, which no source says in words, and was sure that they made them
+		// fall, and that a month's buyer made one week's.
+		same, lost := st.sameChange(why)
+		if lost != "" {
+			c.ReasonLost = lost
 			return nil, nil
 		}
-		if way*its > 0 && st.explained(why) {
+		if same {
 			return []store.Bridge{{Words: why.Words(), Page: why.Page, Reason: true, Fact: why.ID}}, nil
 		}
 	}
@@ -300,20 +302,32 @@ func wayOf(text string) int {
 	return -1
 }
 
-// explained says the news of a dashboard's number is the very change why, what a
-// tool said, explains: a number of the same thing, of the same kind and over as
-// many days. False where one of them is not said.
-func (st *state) explained(why store.Fact) bool {
-	if st.core == "" || !st.day.IsZero() {
-		return false
+// sameChange says the news is the very change why, what a tool said, explains: a
+// dashboard's number of the same thing, that counts the same, over as many days and
+// the same way. lost is why it surely is another change, one that went the other way
+// or over other days. Neither where it is not said, and then the check decides.
+func (st *state) sameChange(why store.Fact) (same bool, lost string) {
+	headline, said := st.headline, why.Before+" "+why.Words()
+	if st.core != "" {
+		headline = st.finding.Title
 	}
-	said := why.Before + " " + why.Words()
-	days := daysOf(st.headline)
+	way := wayOf(headline) * wayOf(why.Words())
+	if way < 0 {
+		return false, LostOtherWay
+	}
+	if st.core == "" || !st.day.IsZero() {
+		return false, ""
+	}
+	days := daysOf(headline)
 	if days == 0 {
-		days = daysOf(st.core)
+		days = daysOf(st.finding.Text)
+	}
+	over := daysOf(said)
+	if days > 0 && over > 0 && days != over {
+		return false, LostOtherDays
 	}
 	of, _, _ := strings.Cut(why.Words(), ": ")
-	return leads(st.headline, of) && sameNumber(st.headline, said) && days > 0 && days == daysOf(said)
+	return way > 0 && days > 0 && days == over && leads(headline, of) && sameNumber(headline, said), ""
 }
 
 // leads says it is the number of name that headline says moved, and not that of

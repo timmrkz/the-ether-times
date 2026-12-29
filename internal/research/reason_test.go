@@ -675,28 +675,35 @@ func TestAToolExplainsOnlyTheVeryChange(t *testing.T) {
 		chart = "Weekly fees paid to BlackRock BUIDL was $1.79 million on 19 December 2026. A week before: $1.48 million, +21 %."
 	)
 	for _, c := range []struct {
-		headline, core string
-		want           bool
+		headline, text string
+		same           bool
+		lost           string
 	}{
-		{"BlackRock BUIDL enters the top 10 of fees paid on Ethereum in RWA, from 11th", board, true},
-		{"BlackRock BUIDL climbs to 2nd in value locked on Ethereum, from 5th", board, true},
-		{"Fees paid to BlackRock BUIDL up 154 % in 30 days", chart, true},
-		{"Weekly fees paid to BlackRock BUIDL up 21 % in a week", chart, false},
-		{"Weekly fees paid to BlackRock BUIDL passes $2 million for the first time", chart, false},
-		{"Ondo passes BlackRock BUIDL to lead fees paid on Ethereum in RWA", board, false},
-		{"BlackRock BUIDL's share of the top 16 in fees paid on Ethereum in RWA grows to 22 %", board, false},
-		{"BlackRock BUIDLX enters the top 10 of fees paid on Ethereum in RWA", board, false},
-		{"Holders of BlackRock BUIDL up 40 % in 30 days", board, false},
-		{"BlackRock BUIDL's yield climbs to 4.1 %", board, false},
-		{"BlackRock BUIDL enters the top 10 of fees paid on Ethereum in RWA, from 11th", "", false},
+		{"BlackRock BUIDL enters the top 10 of fees paid on Ethereum in RWA, from 11th", board, true, ""},
+		{"BlackRock BUIDL climbs to 2nd in value locked on Ethereum, from 5th", board, true, ""},
+		{"Fees paid to BlackRock BUIDL up 154 % in 30 days", chart, true, ""},
+		{"BlackRock BUIDL drops to 9th in fees paid on Ethereum in RWA, from 4th", board, false, LostOtherWay},
+		{"Weekly fees paid to BlackRock BUIDL up 21 % in a week", chart, false, LostOtherDays},
+		{"Weekly fees paid to BlackRock BUIDL passes $2 million for the first time", chart, false, ""},
+		{"Ondo passes BlackRock BUIDL to lead fees paid on Ethereum in RWA", board, false, ""},
+		{"BlackRock BUIDL's share of the top 16 in fees paid on Ethereum in RWA grows to 22 %", board, false, ""},
+		{"BlackRock BUIDLX enters the top 10 of fees paid on Ethereum in RWA", board, false, ""},
+		{"Holders of BlackRock BUIDL up 40 % in 30 days", board, false, ""},
+		{"BlackRock BUIDL's yield climbs to 4.1 %", board, false, ""},
 	} {
-		st := &state{headline: c.headline, core: c.core}
-		if got := st.explained(store.Fact{Quote: buyer, Before: size}); got != c.want {
-			t.Errorf("%q of %.30q is the change it explains: %v, want %v", c.headline, c.core, got, c.want)
+		why := store.Fact{Quote: buyer, Before: size}
+		st := &state{headline: c.headline, core: c.headline, finding: store.Item{Title: c.headline, Text: c.text}}
+		if same, lost := st.sameChange(why); same != c.same || lost != c.lost {
+			t.Errorf("%q is the change it explains: %v %q, want %v %q", c.headline, same, lost, c.same, c.lost)
 		}
-	}
-	st := &state{headline: "BlackRock BUIDL enters the top 10 of fees paid on Ethereum in RWA", core: board, day: day}
-	if st.explained(store.Fact{Quote: buyer, Before: size}) {
-		t.Error("who bought in a month is told as why one day moved")
+		// The move of one day, and a post, are for the check.
+		st.day = day
+		if same, _ := st.sameChange(why); same {
+			t.Errorf("%q: who bought in a month is told as why one day moved", c.headline)
+		}
+		st = &state{headline: c.headline}
+		if same, _ := st.sameChange(why); same {
+			t.Errorf("%q, a post, is told with no check", c.headline)
+		}
 	}
 }

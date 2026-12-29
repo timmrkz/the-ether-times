@@ -196,12 +196,13 @@ Invesco USTB climbed among the fees, the fund tool said which account had bought
 the rise, and no draft told it. The language model had picked that reason. Then its own
 sentence for it went through the fact check of a page's words, and was doubted: no
 source says in words that who bought a fund made its fees rise. On made up asks the
-check doubted three of four right reasons, and was 95 % sure of a wrong one, that fees
-fell because an account had bought.
+check doubted three of four right reasons. It was 95 % sure of a wrong one, that fees
+fell because an account had bought, and 98 % of another, that the buyer of a month made
+the fees of one week.
 
 What a tool says is worked out by the app, and Write is handed the tool's own sentence,
 never the model's. So only one thing is left to ask, whether that change is the news.
-The model says so, and code, `explained` in `internal/research/reason.go`, that all of
+The model says so, and code, `sameChange` in `internal/research/reason.go`, that all of
 this holds:
 
 - The news is a dashboard's number, not a post.
@@ -211,8 +212,9 @@ this holds:
 - It went the same way.
 - It moved over as many days. Who bought in a month does not explain one week.
 
-Where one does not hold, or is not said, the reason goes through the check as before.
-Only where the two went opposite ways it is refused at once, `other_way` in the log.
+Where the two went opposite ways, or a dashboard's number moved over other days, the
+reason is refused at once, `other_way` and `other_days` in the log. Where the rest does
+not hold, or is not said, it goes through the check as before.
 So nothing is told of a post, of another's number or of another span that was not told
 before this change.
 

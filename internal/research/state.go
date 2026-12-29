@@ -64,6 +64,8 @@ type state struct {
 	// core is a data story's finding, see stories.Finding, empty for any
 	// other story.
 	core string
+	// finding is that finding, whole.
+	finding store.Item
 	// from are the story's items and note its note, for whom the story is of
 	// where it names nobody, see aboutStory.
 	from []store.Item
@@ -257,7 +259,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	// rise of 235 % the whole chain's fall of 48 %, issue 264, and what
 	// Securitize said of the market what Securitize moved.
 	if stories.DataStory(s, byID) {
-		st.core = st.newsLine
+		st.core, st.finding = st.newsLine, stories.Finding(s, byID)
 		st.again = res.Core == st.core
 		res.Core = st.core
 	} else {

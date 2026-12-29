@@ -451,6 +451,7 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 		{"a chain busier than usual", "post", "Arbitrum pays more fees than ever", nil, []string{"chain fees of arbitrum, who"}, false, nil, false},
 		{"something on a chain", "post", "A wallet opens on Arbitrum", nil, nil, false, nil, false},
 		{"a number that went the other way", "finding", "Metric's volume down 12 % in a week", nil, []string{"trades of metric, who"}, false, nil, false},
+		{"a place on a board", "finding", "Metric climbs to 5th in volume", nil, []string{"trades of metric, who"}, true, nil, false},
 		{"a number over a month", "finding", "Metric's volume up 51 % in 30 days", nil, []string{"trades of metric, who"}, false, nil, false},
 		{"the number of another", "finding", "Rival's volume passes that of Metric in a week", nil, []string{"trades of metric, who"}, false, nil, false},
 		{"other news of it", "post", "Metric names a new auditor", nil, []string{"trades of metric, who"}, false, nil, true},
@@ -476,6 +477,9 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 			}
 			box.Tools = append(box.Tools, explains(trades, "who traded", gives), explains(fees, "who paid", data.Answer{Outcome: data.Nothing}))
 			it := store.Item{ID: "a", Kind: c.kind, URL: own, Title: c.title, Text: c.title + ".", At: day}
+			if strings.Contains(c.title, " to 5th ") {
+				it.Text = "Metric: $5.4 million in the last 7 days, 5th of 16 on the board."
+			}
 			m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` },
 				why: func(user string) string {
 					if !strings.Contains(user, reason) {
