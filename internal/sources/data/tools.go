@@ -120,7 +120,7 @@ func Tools(client *http.Client, names Names, now func() time.Time) []Tool {
 		number(llama, a.kind, a.name, a.answers, App)
 	}
 	out = append(out, chainTools(client, now)...)
-	return append(out,
+	out = append(out,
 		Tool{Name: "apps of a chain", Answers: "Which apps of a chain took the most fees and had the most trades this week.", Of: Chain,
 			Ask: func(ctx context.Context, q Question) Answer { return appsOf(ctx, client, q, now()) }},
 		Tool{Name: "value locked in an app", Answers: "How much money is locked in an app or a protocol, its TVL.", Of: App,
@@ -128,6 +128,24 @@ func Tools(client *http.Client, names Names, now func() time.Time) []Tool {
 		Tool{Name: "what an app is", Answers: "What an app or a protocol is, who is behind it and on which chains it runs.", Of: App,
 			Ask: func(ctx context.Context, q Question) Answer { return aboutApp(ctx, client, q, now()) }},
 	)
+	for i, t := range out {
+		out[i].Ask = func(ctx context.Context, q Question) Answer { return whose(t.Ask(ctx, q), q.About) }
+	}
+	return out
+}
+
+// whose names the chain or the app a was asked about in every sentence that does
+// not, since each is taken alone.
+func whose(a Answer, of Thing) Answer {
+	if of.Kind != Chain && of.Kind != App {
+		return a
+	}
+	for i, s := range a.Says {
+		if !strings.Contains(s.Text, of.Name) {
+			a.Says[i].Text = of.Name + ": " + s.Text
+		}
+	}
+	return a
 }
 
 // lastDay is the last whole day a question asks about.

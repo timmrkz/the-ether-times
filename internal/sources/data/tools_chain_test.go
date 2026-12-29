@@ -55,7 +55,7 @@ func TestAnyStoryCanAskWhoMovedAChain(t *testing.T) {
 	a := serveChain(t, c)
 	txcounts(t, a, "fraxtal", end, 43_200, 86_400)
 	got := toolNamed(t, a, "who moved a chain", end.Add(33*time.Hour)).Ask(t.Context(), q)
-	if got.Outcome != Said || !strings.HasPrefix(got.Says[0].Text, "On Fraxtal: ") || !strings.Contains(got.Says[0].Text, num.CutAddresses(bot)) || !got.Says[0].Day.Equal(end) {
+	if got.Outcome != Said || !strings.HasPrefix(got.Says[0].Text, "Fraxtal: ") || !strings.Contains(got.Says[0].Text, num.CutAddresses(bot)) || !got.Says[0].Day.Equal(end) {
 		t.Errorf("it said %+v", got)
 	}
 	a = serveChain(t, c)

@@ -148,14 +148,7 @@ func whoMoved(ctx context.Context, client *http.Client, q Question, now time.Tim
 	if how == sendersFewRead {
 		return notRead(errNoBlock)
 	}
-	lines := strings.Split(cmp.Or(says.who, says.nobody), "\n")
-	for i, l := range lines {
-		// Each has to stand without the others.
-		if l != "" && !strings.Contains(l, q.About.Name) {
-			lines[i] = "On " + q.About.Name + ": " + l
-		}
-	}
-	return ended(how, lines, says.page.URL, "the chain's own blocks", m.at)
+	return ended(how, strings.Split(cmp.Or(says.who, says.nobody), "\n"), says.page.URL, "the chain's own blocks", m.at)
 }
 
 func movedWith(ctx context.Context, client *http.Client, q Question, now time.Time) Answer {
