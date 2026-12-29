@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
@@ -110,8 +111,8 @@ func parseKept(s string) kept {
 }
 
 // Read gives the posts bookmarked since the last read, each marked
-// Bookmarked. Another account signed in is read as if for the first
-// time. The budget has to have room for a whole ask, or nothing is asked.
+// Bookmarked, and the post each of them answers, see answered. Another
+// account signed in is read as if for the first time. The budget has to have room for a whole ask, or nothing is asked.
 func (b Bookmarks) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	if req.Budget == nil {
 		return sources.Result{}, errors.New("X is read only with a budget")
@@ -148,11 +149,21 @@ func (b Bookmarks) Read(ctx context.Context, req sources.Request) (sources.Resul
 		picked[sources.ItemID("x", id)] = true
 	}
 	page.Items = slices.DeleteFunc(page.Items, func(it store.Item) bool { return !picked[it.ID] })
+	for i := range page.Items {
+		page.Items[i].Bookmarked = true
+	}
+	to, err := b.answered(ctx, req.Budget, owner, &page, &was)
+	if err != nil {
+		return sources.Result{}, err
+	}
 	if err := b.name(ctx, req.Budget, owner, page, &was); err != nil {
 		return sources.Result{}, err
 	}
 	for i := range page.Items {
-		page.Items[i].Source, page.Items[i].Bookmarked = req.Source.ID, true
+		page.Items[i].Source = req.Source.ID
+		if at := slices.IndexFunc(page.Items, func(it store.Item) bool { return it.ID == to[page.Items[i].ID] }); at >= 0 {
+			page.Items[i].Continues = page.Items[at].URL
+		}
 	}
 	next := was
 	next.Known = slices.Clone(page.IDs)
@@ -195,20 +206,65 @@ func unread(ids, known []string) []string {
 	return slices.DeleteFunc(slices.Clone(ids[:low]), was)
 }
 
-// ask asks X for the newest n bookmarks, and counts each post it
+// ask asks X for the newest n bookmarks.
+func (b Bookmarks) ask(ctx context.Context, budget sources.Budget, owner Owner, n int, was *kept) (Posts, error) {
+	return b.posts(ctx, budget, owner, "/2/users/"+url.PathEscape(owner.User)+"/bookmarks", url.Values{"max_results": {strconv.Itoa(n)}}, n, was)
+}
+
+// answered reads the posts that posts of page answer, those of a bookmark
+// alone, and adds them to page, each marked Answered. A reply often says
+// nothing without the post it answers: "that can lose you everything". It
+// gives which item answers which, by their IDs. X charges for each like for
+// any post, so one is read only for a bookmark, and only one step up. A
+// post X does not give, a deleted one or one the month has no room for,
+// leaves the reply by itself, since the bookmark was paid for and matters
+// more.
+func (b Bookmarks) answered(ctx context.Context, budget sources.Budget, owner Owner, page *Posts, was *kept) (map[string]string, error) {
+	to := map[string]string{}
+	var ask []string
+	for _, it := range page.Items {
+		id := answers(page.By[it.ID].refs)
+		if id == "" {
+			continue
+		}
+		to[it.ID] = sources.ItemID("x", id)
+		if at := slices.IndexFunc(page.Items, func(other store.Item) bool { return other.ID == to[it.ID] }); at >= 0 {
+			page.Items[at].Answered = true
+		} else if !slices.Contains(ask, id) {
+			ask = append(ask, id)
+		}
+	}
+	if len(ask) == 0 {
+		return to, nil
+	}
+	at, reading := trace.Start(ctx, "read the posts bookmarks answer", trace.Int("posts", len(ask)))
+	found, err := b.posts(at, budget, owner, "/2/tweets", url.Values{"ids": {strings.Join(ask, ",")}}, len(ask), was)
+	reading.End(err)
+	if err != nil {
+		return to, ctx.Err()
+	}
+	for _, it := range found.Items {
+		it.Answered = true
+		page.Items, page.By[it.ID] = append(page.Items, it), found.By[it.ID]
+	}
+	slices.SortStableFunc(page.Items, func(a, b store.Item) int { return a.At.Compare(b.At) })
+	return to, nil
+}
+
+// posts asks X for at most n posts at path, and counts each post it
 // returned but those it returned before on the same day, was.Paid. What
 // is held is the most it may cost: a bookmark costs a fifth of a post
 // when the account signed in owns the developer app, which X does not
 // say.
-func (b Bookmarks) ask(ctx context.Context, budget sources.Budget, owner Owner, n int, was *kept) (Posts, error) {
+func (b Bookmarks) posts(ctx context.Context, budget sources.Budget, owner Owner, path string, q url.Values, n int, was *kept) (Posts, error) {
 	want := int64(n) * PostCost
 	held := budget.Hold(want)
 	if held < want {
 		budget.Spend(held, 0)
 		return Posts{}, store.ErrOverBudget
 	}
-	doc, err := b.get(ctx, owner, "/2/users/"+url.PathEscape(owner.User)+"/bookmarks", url.Values{"max_results": {strconv.Itoa(n)},
-		"tweet.fields": {"created_at,entities,note_tweet,author_id,in_reply_to_user_id,referenced_tweets"}})
+	q.Set("tweet.fields", "created_at,entities,note_tweet,author_id,in_reply_to_user_id,referenced_tweets")
+	doc, err := b.get(ctx, owner, path, q)
 	if err != nil {
 		budget.Spend(held, 0)
 		return Posts{}, err
@@ -265,7 +321,8 @@ func (b Bookmarks) name(ctx context.Context, budget sources.Budget, owner Owner,
 	for i := range page.Items {
 		by := page.By[page.Items[i].ID]
 		by.sign(&page.Items[i], authors)
-		if number.MatchString(by.author) && !slices.Contains(was.Posts[by.author], by.post) {
+		// A post only answered is none he picked.
+		if page.Items[i].Bookmarked && number.MatchString(by.author) && !slices.Contains(was.Posts[by.author], by.post) {
 			posts := append(was.Posts[by.author], by.post)
 			was.Posts[by.author] = posts[max(0, len(posts)-postsMost):]
 		}

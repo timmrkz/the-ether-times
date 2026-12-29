@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 
@@ -19,6 +20,13 @@ func (s *shelf) Read(context.Context, sources.Request) (sources.Result, error) {
 	res := sources.Result{Items: s.posts, Cursor: "read"}
 	s.posts = nil
 	return res, nil
+}
+
+// answered is the post at id that a bookmarked one answers.
+func answered(id string) store.Item {
+	it := item(id, start.Add(-4*time.Hour))
+	it.Kind, it.Answered = "post", true
+	return it
 }
 
 func bookmarked(id string) store.Item {
@@ -77,6 +85,55 @@ func TestABookmarkOfAPostTheAppHasStillCounts(t *testing.T) {
 	}
 	if s := source(st, ids[0]); s.Cursor != "read" || s.Health[len(s.Health)-1].Found != 1 {
 		t.Errorf("the source is %+v", s)
+	}
+}
+
+// The post a bookmarked reply answers comes with it, one the brief has and
+// one the brief before told too, and neither becomes a bookmark. A reply the
+// brief before took in too late takes it along.
+func TestThePostABookmarkAnswersComesWithIt(t *testing.T) {
+	t.Parallel()
+	to := func(it store.Item, post string) store.Item {
+		it.Continues = item(post, start).URL
+		return it
+	}
+	st, c := open(t)
+	feed := &shelf{posts: []store.Item{item("ran", start)}}
+	marks := &shelf{posts: []store.Item{answered("first"), to(bookmarked("late"), "first")}}
+	add(t, st, store.KindFeed, "blog")
+	add(t, st, store.KindBookmarks, "https://x.com/i/bookmarks")
+	col := &Collector{Store: st, Parallel: 1, Kinds: Kinds{store.KindFeed: {Reader: feed}, store.KindBookmarks: {Reader: marks, Picked: true, Quiet: true}}}
+	first, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(first.Brief, func(b *store.Brief) error {
+		b.Step = store.StepSent
+		b.Stories = []store.Story{{ID: "s1", Items: []string{"ran"}, State: store.StateAccept}}
+		b.Order = []string{"s1"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c.move(24 * time.Hour)
+	feed.posts = []store.Item{item("here", c.now())}
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	marks.posts = []store.Item{answered("here"), to(bookmarked("one"), "here"), answered("ran"), to(bookmarked("two"), "ran")}
+	c.move(time.Hour)
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type mark struct{ bookmarked, answered bool }
+	got := map[string]mark{}
+	for _, it := range items(t, st, res.Brief) {
+		got[it.ID] = mark{it.Bookmarked, it.Answered}
+	}
+	picked, reply := mark{false, true}, mark{true, false}
+	if want := map[string]mark{"late": reply, "first": picked, "one": reply, "here": picked, "two": reply, "ran": picked}; !maps.Equal(got, want) {
+		t.Errorf("the brief has %v, want %v", got, want)
 	}
 }
 

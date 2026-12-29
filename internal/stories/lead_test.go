@@ -387,6 +387,30 @@ func TestABookmarkedPostsEventIsTheLead(t *testing.T) {
 	}
 }
 
+// Where Tim bookmarked a reply, the event is that of the post it answers,
+// and the two stay one story though they link two pages between them. The
+// post is no bookmark by itself.
+func TestThePostABookmarkAnswersIsTheLead(t *testing.T) {
+	t.Parallel()
+	post := item("post", "https://x.com/dev/status/1", "", "Signing with frame transactions can lose you every token you own.", "https://a.example/frames")
+	post.Answered = true
+	reply := continued(item("reply", "https://x.com/other/status/2", "", "That is why wallets should show it.", "https://b.example/wallets"), post.URL)
+	reply.Bookmarked, reply.At = true, day.Add(time.Hour)
+	b := &store.Brief{Items: []store.Item{post, reply}}
+	Apply(b, Plan(b, nil, nil).Joinings)
+	if len(b.Stories) != 1 || b.Stories[0].Headline != Headline(post) {
+		t.Fatalf("the stories are %+v, want one headed by the post answered", b.Stories)
+	}
+	items := map[string]store.Item{"post": post, "reply": reply}
+	if got := pickedIn(store.Story{Items: []string{"reply", "post"}}, items); got != "post" {
+		t.Errorf("the item the event is taken from is %q, want the post answered", got)
+	}
+	marks := func(int64) bool { return true }
+	if one, both := KindOf(&b.Stories[0], []*store.Item{&post}, marks), KindOf(&b.Stories[0], []*store.Item{&post, &reply}, marks); one != KindNews || both != KindBookmark {
+		t.Errorf("the post alone is %s and with its reply %s, want news and a bookmark", one, both)
+	}
+}
+
 // What the model writes of a lead is never trusted: an item it made up
 // or named twice is left out, and a lead with none left leaves the story
 // whole.

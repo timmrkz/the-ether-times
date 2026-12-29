@@ -501,6 +501,11 @@ func (l byline) sign(it *store.Item, authors map[string]Author) {
 // author and is linked under x.com/i/status, which X opens under its
 // account, until its byline signs it.
 func parsePosts(doc []byte, name string, most int) (page Posts, err error) {
+	type meta struct {
+		NewestID  string `json:"newest_id"`
+		OldestID  string `json:"oldest_id"`
+		NextToken string `json:"next_token"`
+	}
 	var p struct {
 		Data []struct {
 			ID        string    `json:"id"`
@@ -521,16 +526,16 @@ func parsePosts(doc []byte, name string, most int) (page Posts, err error) {
 				} `json:"urls"`
 			} `json:"entities"`
 		} `json:"data"`
-		Meta *struct {
-			NewestID  string `json:"newest_id"`
-			OldestID  string `json:"oldest_id"`
-			NextToken string `json:"next_token"`
-		} `json:"meta"`
+		Meta *meta `json:"meta"`
 	}
-	if err := json.Unmarshal(doc, &p); err != nil || p.Meta == nil {
+	if err := json.Unmarshal(doc, &p); err != nil || p.Meta == nil && (name != "" || len(p.Data) == 0) {
 		return Posts{Returned: returned(doc)}, ErrNotX
 	}
 	page.Returned, page.By = len(p.Data), map[string]byline{}
+	if p.Meta == nil {
+		// Posts asked for by their numbers come with no page to go on from.
+		p.Meta = &meta{}
+	}
 	if number.MatchString(p.Meta.NewestID) && number.MatchString(p.Meta.OldestID) {
 		page.Newest, page.Oldest = p.Meta.NewestID, p.Meta.OldestID
 	}
@@ -608,9 +613,17 @@ func continues(name, author, replyTo string, refs []ref) string {
 	if author == "" || replyTo != author {
 		return ""
 	}
+	if id := answers(refs); id != "" {
+		return "https://x.com/" + name + "/status/" + id
+	}
+	return ""
+}
+
+// answers is the number of the post refs says a post answers, "" for none.
+func answers(refs []ref) string {
 	for _, r := range refs {
 		if r.Type == "replied_to" && number.MatchString(r.ID) {
-			return "https://x.com/" + name + "/status/" + r.ID
+			return r.ID
 		}
 	}
 	return ""

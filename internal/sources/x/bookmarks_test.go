@@ -39,21 +39,30 @@ type shelf struct {
 	asked   []string
 	// whole is a fixture answered in place of posts, when set.
 	whole []byte
+	// others is the author's user ID of each post X has that nobody
+	// bookmarked, by its number, and looked which posts were asked for.
+	others map[string]string
+	looked []string
 }
 
 type shelved struct {
 	id int
 	at time.Time
-	// by is its author's user ID, 7 when empty.
-	by string
+	// by is its author's user ID, 7 when empty, and to the number of the
+	// post it answers.
+	by, to string
 }
 
 func serveShelf(t *testing.T) *shelf {
 	t.Helper()
 	s := &shelf{}
 	s.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer user-token" || r.URL.Path != "/2/users/42/bookmarks" && r.URL.Path != "/2/users" {
+		if r.Header.Get("Authorization") != "Bearer user-token" || !slices.Contains([]string{"/2/users/42/bookmarks", "/2/users", "/2/tweets"}, r.URL.Path) {
 			http.Error(w, `{"title":"Forbidden"}`, http.StatusForbidden)
+			return
+		}
+		if r.URL.Path == "/2/tweets" {
+			s.tweets(w, r.URL.Query().Get("ids"))
 			return
 		}
 		if r.URL.Path == "/2/users" {
@@ -75,12 +84,35 @@ func serveShelf(t *testing.T) *shelf {
 			if p.id == s.hidden {
 				continue
 			}
-			data = append(data, map[string]any{"id": strconv.Itoa(p.id), "text": "post", "author_id": cmp.Or(p.by, "7"), "created_at": p.at})
+			post := map[string]any{"id": strconv.Itoa(p.id), "text": "post", "author_id": cmp.Or(p.by, "7"), "created_at": p.at}
+			if p.to != "" {
+				post["in_reply_to_user_id"], post["referenced_tweets"] = cmp.Or(s.others[p.to], "7"), []ref{{"replied_to", p.to}}
+			}
+			data = append(data, post)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "meta": meta})
 	}))
 	t.Cleanup(s.Close)
 	return s
+}
+
+// tweets answers a lookup of the posts ids, as X does with no meta, and
+// with errors for those it has not.
+func (s *shelf) tweets(w http.ResponseWriter, ids string) {
+	s.looked = append(s.looked, ids)
+	out := map[string]any{}
+	var data []map[string]any
+	for id := range strings.SplitSeq(ids, ",") {
+		if by := s.others[id]; by != "" {
+			data = append(data, map[string]any{"id": id, "text": "cut …", "note_tweet": map[string]string{"text": "the whole post"}, "author_id": by, "created_at": night.Add(-48 * time.Hour)})
+		} else {
+			out["errors"] = []map[string]string{{"title": "Not Found Error", "value": id}}
+		}
+	}
+	if data != nil {
+		out["data"] = data
+	}
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 // users answers a lookup of the accounts ids, 403 when it knows none.
@@ -101,7 +133,7 @@ func (s *shelf) users(w http.ResponseWriter, ids string) {
 
 func (s *shelf) read(t *testing.T, cursor string, b sources.Budget) (sources.Result, error) {
 	t.Helper()
-	s.sizes, s.asked = nil, nil
+	s.sizes, s.asked, s.looked = nil, nil, nil
 	c := sources.Client()
 	c.Transport = s.Client().Transport
 	r := Bookmarks{Client: c, API: s.URL, Now: func() time.Time { return s.now },
@@ -211,9 +243,9 @@ func TestOnlyWhatIsNewIsPaidFor(t *testing.T) {
 	step("the day after", PostCost, nil)
 	step("a second Collect the day after", 0, nil)
 	s.now = night.Add(48 * time.Hour)
-	s.posts = slices.Insert(s.posts, 0, shelved{901, night, "70"}, shelved{902, night, "7"})
+	s.posts = slices.Insert(s.posts, 0, shelved{id: 901, at: night, by: "70"}, shelved{id: 902, at: night})
 	step("two new of authors it knows", 3*PostCost, nil, "@a_source", "@someone")
-	s.posts = slices.Insert(s.posts, 0, shelved{903, night, "8"})
+	s.posts = slices.Insert(s.posts, 0, shelved{id: 903, at: night, by: "8"})
 	step("one more, of an author it does not know", PostCost+LookupCost, []string{"8"}, "@newcomer")
 }
 
@@ -369,6 +401,78 @@ func TestABookmarkWithNoAuthorIsGiven(t *testing.T) {
 		s.put(night.Add(-time.Hour), 901)
 		if res, err := s.read(t, "", b); err != nil || len(res.Items) != 1 || res.Items[0].URL != "https://x.com/i/status/901" {
 			t.Errorf("%s: it gave %+v, %v", name, res.Items, err)
+		}
+	}
+}
+
+// A bookmarked reply brings the post it answers, whole, which is no
+// bookmark and counts for nobody's posts bookmarked. Each is paid for once
+// a day, and a post that answers none costs nothing more.
+func TestABookmarkedReplyBringsThePostItAnswers(t *testing.T) {
+	t.Parallel()
+	const reply = 2 * PostCost // The reply, and the bookmark under it.
+	for _, c := range []struct {
+		name    string
+		new     []shelved
+		others  map[string]string
+		looked  []string
+		want    map[string]string // Each post given, and the one it carries on.
+		cost    int64
+		refused bool
+	}{
+		{"a post", []shelved{{id: 901}}, nil, nil, map[string]string{"901": ""}, reply, false},
+		{"a reply to another account", []shelved{{id: 901, to: "800"}}, map[string]string{"800": "70"}, []string{"800"},
+			map[string]string{"901": "800", "800": ""}, reply + PostCost, false},
+		{"a later post of a thread", []shelved{{id: 901, to: "800"}}, map[string]string{"800": "7"}, []string{"800"},
+			map[string]string{"901": "800", "800": ""}, reply + PostCost, false},
+		{"two replies to one post", []shelved{{id: 901, to: "800"}, {id: 902, to: "800"}}, map[string]string{"800": "70"}, []string{"800"},
+			map[string]string{"901": "800", "902": "800", "800": ""}, reply + 2*PostCost, false},
+		{"a reply to a post he bookmarked too", []shelved{{id: 901}, {id: 902, to: "901"}}, nil, nil,
+			map[string]string{"901": "", "902": "901"}, reply + PostCost, false},
+		{"a reply to a post that is gone", []shelved{{id: 901, by: "70", to: "800"}}, nil, []string{"800"}, map[string]string{"901": ""}, reply, false},
+		{"a reply with no money left for the post", []shelved{{id: 901, by: "70", to: "800"}}, map[string]string{"800": "7"}, nil, map[string]string{"901": ""}, reply, true},
+	} {
+		s := serveShelf(t)
+		s.authors = map[string]string{"7": "someone"}
+		s.others = c.others
+		s.put(night.Add(-time.Hour), 101, 102, 103, 104)
+		first, err := s.read(t, "", &budget{room: store.Micros})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.now = night.Add(24 * time.Hour)
+		for _, p := range c.new {
+			p.at = s.now
+			s.posts = slices.Insert(s.posts, 0, p)
+		}
+		b := &budget{room: store.Micros}
+		var paid sources.Budget = b
+		if c.refused {
+			spent := &spentAfter{budget: budget{room: store.Micros}, holds: 2}
+			b, paid = &spent.budget, spent
+		}
+		res, err := s.read(t, first.Cursor, paid)
+		if err != nil {
+			t.Fatal(c.name, err)
+		}
+		got := map[string]string{}
+		for _, it := range res.Items {
+			id, _, _ := Post(it.URL)
+			on, _, _ := Post(it.Continues)
+			got[id] = on
+			_, other := c.others[id]
+			if it.Bookmarked == other || it.Answered != slices.Contains(slices.Collect(maps.Values(c.want)), id) {
+				t.Errorf("%s: post %s is bookmarked %v and answered %v", c.name, id, it.Bookmarked, it.Answered)
+			}
+			if other && it.Text != "the whole post" {
+				t.Errorf("%s: the post it answers says %q, want all of it", c.name, it.Text)
+			}
+		}
+		if !maps.Equal(got, c.want) || !slices.Equal(s.looked, c.looked) || b.spent != c.cost {
+			t.Errorf("%s: gave %v, looked up %v and cost %d, want %v, %v and %d", c.name, got, s.looked, b.spent, c.want, c.looked, c.cost)
+		}
+		if n := Picks(store.Source{Cursor: res.Cursor}); len(n) != 1 || n["https://x.com/someone"] < 4 {
+			t.Errorf("%s: the posts bookmarked are counted as %v", c.name, n)
 		}
 	}
 }

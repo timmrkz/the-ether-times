@@ -537,7 +537,8 @@ const threadPages = 1
 // story it links into one, the way a roundup article would. A thread of
 // one piece of news, its first post and the reply with the link, stays
 // one, and a recap's posts stand apart as they did before threads were
-// tied. items itself is not changed.
+// tied. A post Tim bookmarked stays with the one it answers, whatever the
+// two link. items itself is not changed.
 func roundupThreads(items []store.Item) []store.Item {
 	byPost := map[string]int{}
 	for i, it := range items {
@@ -580,7 +581,9 @@ func roundupThreads(items []store.Item) []store.Item {
 			out, cloned = slices.Clone(items), true
 		}
 		for _, i := range posts {
-			out[i].Continues = ""
+			if j, ok := byPost[PageKey(items[i].Continues)]; !ok || !items[j].Answered {
+				out[i].Continues = ""
+			}
 		}
 	}
 	return out

@@ -219,17 +219,23 @@ func leads(b *store.Brief, s store.Story, items map[string]store.Item, named map
 	return s.State == store.StateBrief && pickedIn(s, items) != "" && s.Began == 0 && s.Note == "" && s.Main == "" && len(s.Apart) == 0 && len(s.Merged) == 0
 }
 
-// picked says Tim bookmarked it.
-func picked(it store.Item) bool { return it.Bookmarked || it.ByBookmark }
+// picked says Tim bookmarked it, or a reply to it.
+func picked(it store.Item) bool { return it.Bookmarked || it.ByBookmark || it.Answered }
 
-// pickedIn is the first item of s Tim bookmarked, "" for none.
+// pickedIn is the first item of s Tim bookmarked, "" for none. Where he
+// bookmarked a reply it is the post it answers, since what he asks about in
+// the reply is the news of that one.
 func pickedIn(s store.Story, items map[string]store.Item) string {
+	first := ""
 	for _, id := range s.Items {
-		if picked(items[id]) {
+		if items[id].Answered {
 			return id
 		}
+		if first == "" && picked(items[id]) {
+			first = id
+		}
 	}
-	return ""
+	return first
 }
 
 // tell makes s tell the lead l, whose places are among read: what is no
