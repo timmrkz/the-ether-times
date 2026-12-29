@@ -104,6 +104,10 @@ The user used the page for 13 presses on 29 December 2026 and sent a report.
   presses taught nothing: the window kept the cards it held from before, all of them
   of questions the plan had closed, in front of the new ones. Now only the card on
   the screen keeps its place.
+- **One card in ten is drawn by lot** from those that teach. The user asked if the
+  order matters. What is learned does not depend on it, since every press is learned
+  from together, but nobody gets through all cards, so the ones in most doubt come
+  first. With those alone a pick the app is sure of and wrong about never shows.
 - **It opens on a tab with something to do.** An emptied tab still stays, so nobody is
   sent to another kind of question.
 - **A tab says what it is for while the pointer rests on it,** and on the page while it

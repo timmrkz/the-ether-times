@@ -80,6 +80,9 @@ const (
 	// deckMost is how many cards of a kind the page is handed at once, so the next one is
 	// there the moment one was answered.
 	deckMost = 40
+	// oneIn is that one card in so many is drawn by lot, see mixIn. It is a rule of
+	// thumb.
+	oneIn = 10
 	// deckBriefs is how many briefs, the newest, the cards are of. Older ones
 	// have no words left of what was not sent, see store.Forget.
 	deckBriefs = 21
@@ -96,7 +99,7 @@ func NoCards() Deck {
 
 // Deck is the next cards of every kind: those of the brief being made first, where
 // a press still counts for what goes out, then those that teach, and of those the
-// ones the app was in most doubt of, which teach it most.
+// ones the app was in most doubt of, which teach it most. One in ten is drawn by lot.
 func (m *Memory) Deck() (Deck, error) {
 	d := NoCards()
 	graded, err := m.graded()
@@ -151,9 +154,30 @@ func (m *Memory) Deck() (Deck, error) {
 		slices.SortStableFunc(cards, func(a, b Card) int {
 			return cmp.Or(cmp.Compare(a.round, b.round), cmp.Compare(one(b.Open), one(a.Open)), cmp.Compare(one(b.Teaches), one(a.Teaches)), cmp.Compare(b.doubt, a.doubt))
 		})
+		mixIn(cards, d.Pressed[kind])
 		d.Cards[kind] = cards[:min(deckMost, len(cards))]
 	}
 	return d, nil
+}
+
+// mixIn puts at every tenth place of cards, counted on from the pressed ones before,
+// the one a lot draws of those that would come later. With the doubtful ones alone
+// the user would never meet a pick the app is sure of and wrong about, and what they
+// say would make it look worse than it is. A card keeps its lot, so it is drawn
+// again until it is answered, and one whose question was asked before is not drawn.
+func mixIn(cards []Card, pressed int) {
+	for at := oneIn - 1 - pressed%oneIn; at < min(deckMost, len(cards)); at += oneIn {
+		drawn := at
+		for i := at; i < len(cards); i++ {
+			c := cards[i]
+			if c.round == 0 && c.Teaches && (!cards[drawn].Teaches || cards[drawn].round > 0 || lotOf(c.About, c.Of) < lotOf(cards[drawn].About, cards[drawn].Of)) {
+				drawn = i
+			}
+		}
+		c := cards[drawn]
+		copy(cards[at+1:drawn+1], cards[at:drawn])
+		cards[at] = c
+	}
 }
 
 // graded is the presses that stand, by what they are of.

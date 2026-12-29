@@ -1,6 +1,9 @@
 package memory
 
 import (
+	"cmp"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -231,5 +234,47 @@ func TestEveryPairInDoubtIsACard(t *testing.T) {
 	w.press(c, store.GradeRight)
 	if c = w.next(store.ChoiceEvent); c != nil {
 		t.Errorf("a pair the weights are sure of is asked: %+v", c)
+	}
+}
+
+// With the doubtful cards alone the user would never meet one the app is sure of.
+func TestOneCardInTenIsDrawnByLot(t *testing.T) {
+	const all = 60
+	var cards []Card
+	for i := range all {
+		cards = append(cards, Card{About: fmt.Sprint("q", i), Of: "a", Teaches: i < 50, doubt: float64(all-i) / 200})
+	}
+	drawnAt := func(pressed int) (drawn []int) {
+		dealt := slices.Clone(cards)
+		mixIn(dealt, pressed)
+		if len(dealt) != all || len(slices.CompactFunc(slices.SortedFunc(slices.Values(dealt), func(a, b Card) int { return cmp.Compare(a.About, b.About) }), func(a, b Card) bool { return a.About == b.About })) != all {
+			t.Fatal("a card was lost or came twice")
+		}
+		rest := slices.DeleteFunc(slices.Clone(dealt), func(c Card) bool {
+			i := slices.IndexFunc(dealt, func(d Card) bool { return d.About == c.About })
+			return i < deckMost && i%oneIn == oneIn-1-pressed%oneIn
+		})
+		if !slices.IsSortedFunc(rest, func(a, b Card) int { return cmp.Compare(b.doubt, a.doubt) }) {
+			t.Error("the others lost their order")
+		}
+		for i := oneIn - 1 - pressed%oneIn; i < deckMost; i += oneIn {
+			if !dealt[i].Teaches {
+				t.Errorf("the one drawn at %d teaches nothing", i)
+			}
+			drawn = append(drawn, i)
+		}
+		return drawn
+	}
+	if got := drawnAt(0); !slices.Equal(got, []int{9, 19, 29, 39}) {
+		t.Errorf("drawn at %v", got)
+	}
+	// Counted on from the presses before, so one who answers a few a day meets them too.
+	if got := drawnAt(17); !slices.Equal(got, []int{2, 12, 22, 32}) {
+		t.Errorf("after 17 presses drawn at %v", got)
+	}
+	few := []Card{{About: "a"}, {About: "b"}}
+	mixIn(few, 9)
+	if few[0].About != "a" {
+		t.Error("with nothing to teach the order changed")
 	}
 }
