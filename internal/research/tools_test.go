@@ -441,14 +441,19 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 		asked             []string
 		why               bool
 		before            *store.Research
+		other             bool
 	}{
-		{"a post", "post", "Metric has more volume than ever", nil, []string{"trades of metric, who"}, true, nil},
-		{"a post, once a run lost the reason", "post", "Metric has more volume than ever", nil, []string{"trades of metric, who"}, true, lost()},
-		{"a number, once a run lost the reason", "finding", "Metric up 51 % in weekly volume", nil, []string{"trades of metric, who"}, true, lost()},
-		{"a number of a dashboard", "finding", "Metric up 51 % in weekly volume", nil, []string{"trades of metric, who"}, true, nil},
-		{"what was read already", "finding", "Metric up 51 % in weekly volume", map[string]data.Answer{"who traded | metric": said(reason, account)}, nil, true, nil},
-		{"a chain busier than usual", "post", "Arbitrum pays more fees than ever", nil, []string{"chain fees of arbitrum, who"}, false, nil},
-		{"something on a chain", "post", "A wallet opens on Arbitrum", nil, nil, false, nil},
+		{"a post", "post", "Metric rises to more volume than ever", nil, []string{"trades of metric, who"}, true, nil, false},
+		{"a post, once a run lost the reason", "post", "Metric rises to more volume than ever", nil, []string{"trades of metric, who"}, true, lost(), false},
+		{"a number, once a run lost the reason", "finding", "Metric's volume up 51 % in a week", nil, []string{"trades of metric, who"}, true, lost(), false},
+		{"a number of a dashboard", "finding", "Metric's volume up 51 % in a week", nil, []string{"trades of metric, who"}, true, nil, false},
+		{"what was read already", "finding", "Metric's volume up 51 % in a week", map[string]data.Answer{"who traded | metric": said(reason, account)}, nil, true, nil, false},
+		{"a chain busier than usual", "post", "Arbitrum pays more fees than ever", nil, []string{"chain fees of arbitrum, who"}, false, nil, false},
+		{"something on a chain", "post", "A wallet opens on Arbitrum", nil, nil, false, nil, false},
+		{"a number that went the other way", "finding", "Metric's volume down 12 % in a week", nil, []string{"trades of metric, who"}, false, nil, false},
+		{"a number over a month", "finding", "Metric's volume up 51 % in 30 days", nil, []string{"trades of metric, who"}, false, nil, false},
+		{"the number of another", "finding", "Rival's volume passes that of Metric in a week", nil, []string{"trades of metric, who"}, false, nil, false},
+		{"other news of it", "post", "Metric names a new auditor", nil, []string{"trades of metric, who"}, false, nil, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -478,7 +483,17 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 					}
 					return `{"why":[{"quote":"` + reason + `","kind":"reason"}]}`
 				},
-				tied: tiedBy(reason, "one account made 51 % of the rise", "Metric's volume rose because one account made 51 % of the rise.")}
+				tied: tiedBy(reason, "one account made 51 % of the rise", "Metric's volume rose because one account made 51 % of the rise."),
+				// The check doubts the model's own sentence, as it did of every
+				// fund tried. No draft is handed that one.
+				odds: "[[0.19,0.61,0.2,0],[0.19,0.61,0.2,0]]"}
+			if c.kind == "post" || strings.Contains(c.title, " down ") {
+				// Of a post it is what decides, and of a fall it was sure.
+				m.odds = ""
+			}
+			if c.other {
+				m.tied = func(string) string { return `{"fact":0,"cause":"","says":"","short":""}` }
+			}
 			run := Run{Model: m.ask, Embed: points, Tools: box, Now: func() time.Time { return day }, Read: pages{own: {Text: it.Text}}.read,
 				Numbers: func(context.Context, store.Item) data.Behind { return data.Behind{Gave: c.had} }}
 			res, _, err := run.Research(t.Context(), store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title, Research: c.before}, []store.Item{it})

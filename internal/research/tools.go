@@ -252,7 +252,8 @@ type lookedUp struct {
 // toolsAsked is what a run knows of the tools it asked: whom its story names, what
 // each gave, and each question they were asked, in their order. had is what they
 // would say that was read behind the story's own number, see data.Behind, and
-// spent how long the run waited for them.
+// spent how long the run waited for them. why is the facts of the file that a tool
+// that explains a change gave in this run as the reason, see tellsWhy.
 type toolsAsked struct {
 	had       map[string]data.Answer
 	ready     bool
@@ -262,6 +263,7 @@ type toolsAsked struct {
 	questions map[string]*lookedUp
 	order     []string
 	spent     time.Duration
+	why       map[int]bool
 }
 
 // askTools gives at most most sentences that may answer question, from the tools
@@ -655,6 +657,12 @@ func (r Run) tellsWhy(st *state, question int, says []data.Sentence) []int {
 		lead.Link = ""
 		st.drop(p.Link)
 		r.keep(st, store.Read{Link: p.Link, Print: fingerprint(p.Text), Facts: 1, Turn: st.res.Turns, Run: st.res.Runs, At: r.now(), Lead: &lead, Question: question})
+	}
+	if st.tools.why == nil {
+		st.tools.why = map[int]bool{}
+	}
+	for _, id := range why {
+		st.tools.why[id] = true
 	}
 	return why
 }

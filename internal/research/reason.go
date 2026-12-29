@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -76,6 +77,9 @@ const (
 	LostNoCause = "no_cause"
 	LostUnread  = "unread"
 	LostDoubted = "doubted"
+	// LostOtherWay is what made a number rise, of news that it fell, or the other
+	// way round.
+	LostOtherWay = "other_way"
 )
 
 // tied is the model's answer to tiedAsk.
@@ -225,6 +229,22 @@ func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, err
 		c.ReasonLost = LostNoCause
 		return nil, nil
 	}
+	if why := reasons[i]; st.tools.why[why.ID] {
+		// The app worked this one out itself, and Write is handed these words and
+		// none of the model's. So all there is to ask is whether the change it
+		// explains is the news. The model says so, and code that it is the same
+		// change, see explained. The check is no help there: it doubted that who
+		// bought a fund made its fees rise, which no source says in words, and was
+		// sure that they made them fall. Any other news is held to it like before.
+		way, its := wayOf(st.headline), wayOf(why.Words())
+		if way*its < 0 {
+			c.ReasonLost = LostOtherWay
+			return nil, nil
+		}
+		if way*its > 0 && st.explained(why) {
+			return []store.Bridge{{Words: why.Words(), Page: why.Page, Reason: true, Fact: why.ID}}, nil
+		}
+	}
 	tries := []string{got.Says, got.Short}
 	if !st.day.IsZero() {
 		// The short one leaves out the day, and that day's news would then
@@ -263,6 +283,73 @@ func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, err
 		return nil, nil
 	}
 	return []store.Bridge{{Words: says[held], Page: reasons[i].Page, Reason: true, Fact: reasons[i].ID}}, nil
+}
+
+// moves is the words that say a number went up, or in the second group down.
+var moves = regexp.MustCompile(`(?i)\b(?:(up|ris(?:e|es|ing)|rose|grows?|grew|growing|climb(?:s|ed)?|enters?|entered|jump(?:s|ed)?|gain(?:s|ed)?|surge[sd]?|soar(?:s|ed)?|double[sd]?|pass(?:es|ed)|highest|record|larger)|(down|fall(?:s|ing)?|fell|drop(?:s|ped)?|shrinks?|shrank|declin(?:e|es|ed)|loses?|lost|leaves|lowest|smaller))\b`)
+
+// wayOf is 1 where text first says that something went up, -1 where down, and 0
+// where it says neither.
+func wayOf(text string) int {
+	switch m := moves.FindStringSubmatch(text); {
+	case m == nil:
+		return 0
+	case m[1] != "":
+		return 1
+	}
+	return -1
+}
+
+// explained says the news of a dashboard's number is the very change why, what a
+// tool said, explains: a number of the same thing, of the same kind and over as
+// many days. False where one of them is not said.
+func (st *state) explained(why store.Fact) bool {
+	if st.core == "" || !st.day.IsZero() {
+		return false
+	}
+	said := why.Before + " " + why.Words()
+	days := daysOf(st.headline)
+	if days == 0 {
+		days = daysOf(st.core)
+	}
+	of, _, _ := strings.Cut(why.Words(), ": ")
+	return leads(st.headline, of) && sameNumber(st.headline, said) && days > 0 && days == daysOf(said)
+}
+
+// leads says it is the number of name that headline says moved, and not that of
+// one that passed it, "Ondo passes BlackRock BUIDL".
+func leads(headline, name string) bool {
+	way := moves.FindStringIndex(headline)
+	return name != "" && way != nil && regexp.MustCompile(`(?i)(?:^|\W)`+regexp.QuoteMeta(name)+`(?:\W|$)`).MatchString(headline[:way[0]])
+}
+
+// counted is the words for what a number counts. A share is one of its own: it
+// shrinks as others grow.
+var counted = regexp.MustCompile(`(?i)\b(?:share|fees?|revenue|gas|transactions?|operations?|volume|value|size|supply|users?|address(?:es)?|holders?|yield|price)\b`)
+
+// sameNumber says said speaks of what headline counts first: who bought a fund
+// explains its fees and not how many hold it. False where headline counts
+// nothing.
+func sameNumber(headline, said string) bool {
+	one := func(w string) string { return strings.TrimSuffix(strings.ToLower(w), "s") }
+	of := one(counted.FindString(headline))
+	return of != "" && slices.ContainsFunc(counted.FindAllString(said, -1), func(w string) bool { return one(w) == of })
+}
+
+// span is over how long a number moved: "in a week", "in the last 30 days".
+var span = regexp.MustCompile(`(?i)\bin (?:(?:a|the)(?: last)? )?(?:(\d{1,3}) )?(day|week|month)s?\b`)
+
+// daysOf is over how many days text first says a number moved, 0 where it does not.
+func daysOf(text string) int {
+	m := span.FindStringSubmatch(text)
+	if m == nil {
+		return 0
+	}
+	n := 1
+	if m[1] != "" {
+		n, _ = strconv.Atoi(m[1])
+	}
+	return n * map[string]int{"day": 1, "week": 7, "month": 30}[strings.ToLower(m[2])]
 }
 
 // reasonsKept are the facts of the file whose pages give them as why the

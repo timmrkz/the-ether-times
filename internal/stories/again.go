@@ -94,7 +94,8 @@ type earlier struct {
 }
 
 // toldThere is what the brief told of s as an item, its headline and its blurb,
-// none without a draft. It is an event where the story is of one, so another hack
+// none without a draft, and of a story rejected there what its draft would have
+// told. It is an event where the story is of one, so another hack
 // written like it is no old news, see retold.
 func toldThere(brief string, s *store.Story, items []store.Item) (store.Item, bool) {
 	d, ok := s.Chosen()

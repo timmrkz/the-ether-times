@@ -178,20 +178,23 @@ func (r namedReader) fund(most func(string, int64) ([]byte, error), token string
 		if !ok {
 			return fundSaid{}, sendersNoAnswer
 		}
-		line := num.CutAddresses(a)
+		// Said to be an account, and twice: by "0x1fcc…03a7 made more than the
+		// whole rise of the fund's coin, what it held of it went from none to $95.1
+		// million" the model took it that the fund had held none.
+		line := "The account " + num.CutAddresses(a)
 		if names[a] != "" {
-			line = names[a] + " (" + line + ")"
+			line = names[a] + " (" + num.CutAddresses(a) + ")"
 		}
 		had := "none"
 		if was := held - much; was*c.Price >= toldLeast {
 			had = amount(was*c.Price, USD)
 		}
-		line += fmt.Sprintf(" made %s of the fund's coin %s on Ethereum: %s what it held of it went from %s to %s",
+		line += fmt.Sprintf(" made %s of %s, the fund's coin, on Ethereum: %s what this account held of the coin went from %s to %s",
 			madeOf(much/net, moved), c.Symbol, daysSaid(in[0].at, in[1].at), had, amount(max(held, 0)*c.Price, USD))
 		said = append(said, line+".")
 	}
 	return fundSaid{
-		size: fmt.Sprintf("The fees DefiLlama counts for a fund go with its size. On Ethereum its coin %s went from %s to %s in the %d days to %s, what was sold taken off. What the fund has on other chains is not counted.",
+		size: fmt.Sprintf("DefiLlama counts a fund's size as its value locked, and its fees are a rate on that, so both rise and fall with it. On Ethereum its coin %s went from %s to %s in the %d days to %s, what was sold taken off. What the fund has on other chains is not counted.",
 			c.Symbol, amount(before*c.Price, USD), amount(now*c.Price, USD), fundDays, longDay(at, 0)),
 		who:  strings.Join(said, "\n"),
 		coin: token,

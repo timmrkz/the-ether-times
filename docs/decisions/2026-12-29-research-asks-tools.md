@@ -139,7 +139,9 @@ Design 1, with the learning of 2.
   and by nearness they came first: the fund tool was not asked why BlackRock BUIDL
   climbed among the fees. What a tool says first, who made the most of the change, is
   the reason as it stands, with the sentence that ties the change to the news before
-  it, `Sentence.Ties`, and is held to the same checks as any reason. About a chain they are asked only when the headline comes
+  it, `Sentence.Ties`. The model says whether that change is why the news happened,
+  and code that it is the very change the news is of, see [below](#later-30-december-2026-what-a-tool-worked-out-is-held-to-code).
+  About a chain they are asked only when the headline comes
   near to them, which 9 of 9 headlines of transactions or users did, and 6 of 36 of news.
 
 ```
@@ -161,8 +163,8 @@ own.
 A question asks eleven tools on average, side by side. It costs a second or
 two, and who bought into a fund 3 to 23 s, from a cloud session. That one reads about 100 MB, 20 of them over the
 line, which is why it is held for an hour. The longest a run can wait for all tools
-is 60 s. A reason found in what a tool says costs the language model the checks of a
-reason alone. None of it was timed on the user's Mac.
+is 60 s. A reason found in what a tool says costs the language model one ask, and the
+check of a reason where code cannot say that it is the very change. None of it was timed on the user's Mac.
 
 Until 30 December 2026 it was read as a page, and the model picked the line that says
 why. A story reads a page once. Research on Invesco USTB lost the reason in one run,
@@ -187,3 +189,33 @@ up to 45 s. That is gone.
 After ten briefs, the choices of the kind `asks` say how many questions were asked and
 how many answered. If fewer than one in twenty was, the tools answer what
 nobody asks, and the work belongs in the questions.
+
+## Later, 30 December 2026: what a tool worked out is held to code
+
+Invesco USTB climbed among the fees, the fund tool said which account had bought all of
+the rise, and no draft told it. The language model had picked that reason. Then its own
+sentence for it went through the fact check of a page's words, and was doubted: no
+source says in words that who bought a fund made its fees rise. On made up asks the
+check doubted three of four right reasons, and was 95 % sure of a wrong one, that fees
+fell because an account had bought.
+
+What a tool says is worked out by the app, and Write is handed the tool's own sentence,
+never the model's. So only one thing is left to ask, whether that change is the news.
+The model says so, and code, `explained` in `internal/research/reason.go`, that all of
+this holds:
+
+- The news is a dashboard's number, not a post.
+- It is the number of the very thing the tool speaks of. In "Ondo passes BlackRock
+  BUIDL" it is not BUIDL's.
+- It counts the same, fees and not holders, and is no share, which shrinks as others grow.
+- It went the same way.
+- It moved over as many days. Who bought in a month does not explain one week.
+
+Where one does not hold, or is not said, the reason goes through the check as before.
+Only where the two went opposite ways it is refused at once, `other_way` in the log.
+So nothing is told of a post, of another's number or of another span that was not told
+before this change.
+
+What it does not hold is the size: a fund's fees can rise by more than its coin did.
+The sentence told says how much of the coin's rise the account made, and nothing of
+the fees.

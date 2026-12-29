@@ -493,9 +493,9 @@ func TestWhoMadeAFundLarger(t *testing.T) {
 		{at: inDecember(12, 10), tx: ledgerTx(4), by: desk, coin: 1, from: desk, to: other, much: 560e6},
 		{at: inDecember(13, 10), tx: ledgerTx(5), by: small, coin: 1, from: noAccount, to: small, much: 5e6},
 	}
-	lines := "Big Fund: " + num.CutAddresses(other) + " made about 53 % of the rise of the fund's coin USDC on Ethereum: on 12 December 2026 what it held of it went from $42 million to $602 million.\n" +
-		"Big Fund: Grove Finance (" + num.CutAddresses(grove) + ") made about 47 % of the rise of the fund's coin USDC on Ethereum: between 4 and 26 December 2026 what it held of it went from none to $500 million."
-	size := "Big Fund: The fees DefiLlama counts for a fund go with its size. On Ethereum its coin USDC went from $240 million to $1.3 billion in the 30 days to 28 December 2026, what was sold taken off. What the fund has on other chains is not counted."
+	lines := "Big Fund: The account " + num.CutAddresses(other) + " made about 53 % of the rise of USDC, the fund's coin, on Ethereum: on 12 December 2026 what this account held of the coin went from $42 million to $602 million.\n" +
+		"Big Fund: Grove Finance (" + num.CutAddresses(grove) + ") made about 47 % of the rise of USDC, the fund's coin, on Ethereum: between 4 and 26 December 2026 what this account held of the coin went from none to $500 million."
+	size := "Big Fund: DefiLlama counts a fund's size as its value locked, and its fees are a rate on that, so both rise and fall with it. On Ethereum its coin USDC went from $240 million to $1.3 billion in the 30 days to 28 December 2026, what was sold taken off. What the fund has on other chains is not counted."
 	for _, tc := range []struct {
 		name, summary string
 		moves         []ledgerMove
