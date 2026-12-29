@@ -3,6 +3,7 @@ package memory
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -108,7 +109,7 @@ func (m *Memory) around(ctx context.Context, embed stories.Embed, now store.Told
 // line is the storyline of the first story of sp, and from the ones it is linked
 // to itself, the newest first.
 func (m *Memory) line(sp *space) (from, line []store.Told) {
-	l := sp.linked("", m.judged(), true).goOn("")
+	l := sp.linked(m.judged()).goOn()
 	of := slices.Clone(l.of[l.in[0]])
 	slices.Sort(of)
 	for _, i := range of {
@@ -156,16 +157,21 @@ func one(is bool) float64 {
 	return 0
 }
 
-// readings is every link the model made: those Grow kept, and those made as the
-// stories were researched, which are choices of their briefs.
+// readings is every link the model made, each a choice of the brief it was made
+// for, and those the Laboratory made on 29 December 2026, before links were
+// choices, which its file still has.
 func (m *Memory) readings() ([]Reading, error) {
-	m.mu.Lock()
-	h, err := m.read()
-	m.mu.Unlock()
+	body, err := m.Store.Memory()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("what the app linked cannot be read: %w", err)
 	}
-	out := h.Read
+	var held struct {
+		Read []Reading `json:"read"`
+	}
+	if len(body) > 0 && json.Unmarshal(body, &held) != nil {
+		held.Read = nil // Damaged, and never written again.
+	}
+	out := held.Read
 	ids, err := m.Store.Briefs()
 	if err != nil {
 		return nil, err
@@ -195,7 +201,9 @@ func (m *Memory) readings() ([]Reading, error) {
 func (m *Memory) known(ctx context.Context, embed stories.Embed, model stories.Model, now store.Told, line []store.Told, at func() time.Time) (*store.Known, int, error) {
 	var facts []store.Known
 	texts := []string{research.Compared(now.Headline, now.Blurb)}
-	pages := m.Store.PagesOf(now.Story)
+	// What the drafts get anyway. What research read of an earlier brief is none of
+	// that, see stories.Nearest.
+	pages := slices.DeleteFunc(m.Store.PagesOf(now.Story), func(p store.ResearchPage) bool { return !strings.HasPrefix(p.Link, "https://") })
 	for _, t := range line[:min(lineRead, len(line))] {
 		b, err := m.Store.Brief(t.Brief)
 		if errors.Is(err, store.ErrDamaged) {

@@ -88,8 +88,12 @@ func TestAStoryIsHandedWhatWasKnownBefore(t *testing.T) {
 	if err := w.Store.AddPages(first, "vote", []store.ResearchPage{{Link: pageOf("vote"), Text: "The vote", Day: published}}); err != nil {
 		t.Fatal(err)
 	}
-	// The new story's own page says the last of them already.
-	if err := w.Store.AddPages(second, "end", []store.ResearchPage{{Link: pageOf("end"), Text: "Holders vote on the bridge until the first of March. It closed."}}); err != nil {
+	// The new story's own page says the last of them already. Research read the
+	// earlier story itself too, which its drafts are never given.
+	if err := w.Store.AddPages(second, "end", []store.ResearchPage{
+		{Link: pageOf("end"), Text: "Holders vote on the bridge until the first of March. It closed."},
+		{Link: "brief:" + first + "/vote", Text: "The vote was opened after the bridge lost its keys."},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	k := &knower{reader: reader{on: map[string]string{end.words: vote.words}}, needs: "lost its keys"}

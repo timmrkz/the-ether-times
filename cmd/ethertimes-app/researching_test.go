@@ -2202,12 +2202,80 @@ func TestResearchAsksTheEmbeddingModelAboutEarlierStoriesOnce(t *testing.T) {
 	}
 }
 
+// A story researched is linked by the language model to an earlier one that
+// shares no name with it, and its drafts are written with the sentence of that
+// story's page its reader needs, which the log names by its number alone.
+func TestResearchHandsTheDraftsWhatWasKnownBefore(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	_, log := testLog(t)
+	s.memory = &memory.Memory{Store: s.store.data}
+	const known = "The teams put the date off twice after a bug in the clients."
+	told, err := s.store.data.NewBrief(testNow.Add(-72*time.Hour), testNow.Add(-96*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.UpdateBrief(told.ID, func(b *istore.Brief) error {
+		b.Stories = []istore.Story{{ID: "plan", Drafts: []istore.Draft{{Headline: "Clients fail a rehearsal"}}, Research: &istore.Research{Facts: []istore.Fact{{ID: 7, Quote: known, Page: "https://news.example/rehearsal"}}}}}
+		for i := range 20 {
+			b.Stories = append(b.Stories, istore.Story{ID: fmt.Sprint("o", i), Drafts: []istore.Draft{{Headline: "Rollup cuts fees"}}})
+		}
+		for _, st := range b.Stories {
+			b.Order = append(b.Order, st.ID)
+		}
+		b.Step = istore.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var drafted []string
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		switch {
+		case a.Name == "the earlier story one goes on from" || a.Name == "what was known before":
+			return "[[0,1" + strings.Repeat(",0", len(a.Choices)-2) + "]]", nil
+		case strings.Contains(a.Schema, `"drafts"`):
+			mu.Lock()
+			drafted = append(drafted, a.User)
+			mu.Unlock()
+		}
+		return standInModel(ctx, a)
+	}
+	s.embed = func(_ context.Context, texts []string) ([][]float32, error) {
+		var out [][]float32
+		for _, text := range texts {
+			p := []float32{1, 0}
+			if strings.Contains(text, "evnet") || strings.Contains(text, "rehearsal") {
+				p = []float32{1, 1}
+			}
+			out = append(out, p)
+		}
+		return out, nil
+	}
+	collected(t, s, idle)
+	today, err := s.Today()
+	if err != nil || len(today.InBrief) != 1 {
+		t.Fatalf("Brief holds %+v, %v", today.InBrief, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(drafted) == 0 || !strings.Contains(drafted[0], known) || !strings.Contains(drafted[0], "news.example") {
+		t.Errorf("the drafts were asked for with %q, want the sentence and its page", drafted)
+	}
+	got, err := s.Story(today.InBrief[0].ID)
+	if err != nil || len(got.Earlier) != 1 || got.Earlier[0].Story != "plan" {
+		t.Errorf("the pane shows the earlier days %+v, %v", got.Earlier, err)
+	}
+	if text := fmt.Sprint(log()); !strings.Contains(text, "known:plan/7") || strings.Contains(text, known) {
+		t.Errorf("the log has to name the sentence by its number, and never in its words: %s", text)
+	}
+}
+
 // A story researched says which story of an earlier brief it goes on from, by
 // the draft research wrote, and the log says which by their IDs alone.
 func TestResearchSaysWhatAStoryGoesOnFrom(t *testing.T) {
 	s, idle, _ := todayWith(t)
 	_, log := testLog(t)
-	s.remembering.memory = &memory.Memory{Store: s.store.data}
+	s.memory = &memory.Memory{Store: s.store.data}
 	told, err := s.store.data.NewBrief(testNow.Add(-72*time.Hour), testNow.Add(-96*time.Hour))
 	if err != nil {
 		t.Fatal(err)
