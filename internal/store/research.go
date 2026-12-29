@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"ethertimes/internal/grammar"
 )
 
 // Research is what research found on a story and where it stands, kept
@@ -428,6 +430,13 @@ func (f Fact) Words() string {
 type Question struct {
 	ID   int    `json:"id"`
 	Text string `json:"text"`
+	// Whole is the question as the language model wrote it, where Text is a
+	// shorter one made of it, see grammar.Short.
+	Whole string `json:"whole,omitempty"`
+	// Parts is Text taken apart, what it asks for, of what, who does it and to
+	// whom, and which of these are in doubt. Made as a run ends, nil
+	// for a question kept from before 30 December 2026.
+	Parts *grammar.Parts `json:"parts,omitempty"`
 	// Serves is the research question of Settings it hangs under,
 	// counted from 1, 0 for one of Settings itself or Tim's note.
 	Serves int `json:"serves,omitempty"`
