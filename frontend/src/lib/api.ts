@@ -1296,6 +1296,8 @@ export interface TimedRunRow {
   behind: string;
   // The first start of a build, on a run of opening the app.
   updated: boolean;
+  // Research done to its end, of a story researched before, of which there is often less left to read.
+  before: boolean;
   far: boolean;
   why: TimedCause[];
   // It failed and none of its kind went through since.

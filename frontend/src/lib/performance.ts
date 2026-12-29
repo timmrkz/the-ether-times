@@ -51,9 +51,9 @@ export const at = (ms: number): string => moment.format(ms).replace(",", "");
 export const dayOf = (ms: number): string => date.format(ms);
 
 // The name of a run, a part of one or an ask, which the app writes in small letters. An
-// ask is of the language model, which the lines above it say in the log, and
-// Find is what its button is called.
-const called: Record<string, string> = { ask: "Ask the language model", "find sources": "Find" };
+// ask is of the language model, which the lines above it say in the log, Find is
+// what its button is called, and the user is called you on the screen.
+const called: Record<string, string> = { ask: "Ask the language model", "find sources": "Find", "check the user's words": "Check your words" };
 export const named = (name: string): string => called[name] ?? name.charAt(0).toUpperCase() + name.slice(1);
 
 // What a source is called, or that it is gone.
