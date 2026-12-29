@@ -281,11 +281,18 @@ func TestMergeAndSplitAreUndoneAfterARestart(t *testing.T) {
 	if err := r.Merge(brief, "open", "dropped"); err != nil {
 		t.Fatal(err)
 	}
+	merged, _ := r.Store.Brief(brief)
+	if o, _ := story(&merged, "open"); !slices.Equal(o.Came, []string{"c"}) {
+		t.Errorf("the merge says it brought %q", o.Came)
+	}
 	r = &Review{Store: r.Store}
 	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo the merge: %v %v", ok, err)
 	}
 	got, _ := r.Store.Brief(brief)
+	if o, _ := story(&got, "open"); len(o.Came) != 0 {
+		t.Errorf("the merge is undone, and %q still came with it", o.Came)
+	}
 	if _, err := story(&got, "dropped"); err != nil {
 		t.Errorf("the merge was not undone: %+v", got.Stories)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -46,7 +47,7 @@ func pairs(day string, n int, clear bool) (out []stories.Pair) {
 		}
 		hints := []float64{0.77, 0.3, 0.3, 0.3}
 		if clear {
-			hints = []float64{0.72, 0.1, 0, 0}
+			hints = []float64{0.70, 0, 0, 0}
 			if one {
 				hints = []float64{0.83, 0.6, 0.6, 0.7}
 			}
@@ -70,7 +71,7 @@ func (w *world) same(j *judge, brief string, ps []stories.Pair) (map[[2]string]b
 func TestThePostsInDoubtAreAskedOnce(t *testing.T) {
 	w, j := newWorld(t), &judge{}
 	id := w.day()
-	ps := pairs("one", 6, true)
+	ps := pairs("one", 6, false)
 	said, did := w.same(j, id, ps)
 	for i, p := range ps {
 		if one, there := said[p.Key()]; !there || one != (i%2 == 0) {
@@ -85,67 +86,128 @@ func TestThePostsInDoubtAreAskedOnce(t *testing.T) {
 	}
 }
 
-func TestTheMoreItWasToldTheLessItAsks(t *testing.T) {
+// A Collect asks no more than a few, those in most doubt, the weights settle the
+// rest, and the next Collect goes on with those nobody was asked about.
+func TestACollectAsksOfThePairsInMostDoubt(t *testing.T) {
 	w, j := newWorld(t), &judge{}
-	for d := range 4 {
-		w.same(j, w.day(), pairs(fmt.Sprint("d", d), 50, true))
+	id := w.day()
+	unclear, clear := pairs("unclear", askedMost, false), pairs("clear", 20, true)
+	all := slices.Concat(clear, unclear)
+	said, did := w.same(j, id, all)
+	if len(said) != len(all) || did.Asked != askedMost || did.Settled != len(all)-askedMost {
+		t.Errorf("of %d pairs %d are settled: %+v", len(all), len(said), did)
 	}
-	// A brief is judged by what the others taught, so it takes three.
-	if j.asked < 150 {
-		t.Fatalf("it settled pairs after %d answers", j.asked)
+	if did.Checked != askedMost/checkOne || did.CheckedOff != 0 {
+		t.Errorf("the weights are held to %d of the pairs they are sure of: %+v", askedMost/checkOne, did)
 	}
-	before := j.asked
-	said, did := w.same(j, w.day(), pairs("now", 50, true))
-	if did.Settled < 40 || j.asked-before != did.Asked || did.Asked != did.Checked || did.Off != 0 {
-		t.Errorf("after four briefs: %+v", did)
-	}
-	for i, p := range pairs("now", 50, true) {
+	for i, p := range clear {
 		if said[p.Key()] != (i%2 == 0) {
-			t.Errorf("it settled pair %d wrong", i)
+			t.Errorf("the clear pair %d is settled wrong", i)
 		}
 	}
-	// What it settled itself is no lesson.
-	e, err := w.Events()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if e.Answers != j.asked {
-		t.Errorf("it learned from %d answers, though it was told %d", e.Answers, j.asked)
+	if _, did := w.same(j, id, all); did.Known != askedMost || did.Asked != 4+1 {
+		t.Errorf("the next Collect: %+v, want the 4 in doubt left over and one to be held to", did)
 	}
 }
 
-func TestHintsThatSayNothingSettleNothing(t *testing.T) {
-	w, j := newWorld(t), &judge{}
-	for d := range 4 {
-		w.same(j, w.day(), pairs(fmt.Sprint("d", d), 50, false))
+// With no language model every pair is settled all the same.
+func TestPairsAreSettledWithNoModel(t *testing.T) {
+	w := newWorld(t)
+	ps := pairs("d", 6, true)
+	said, did, err := w.SameEvent(t.Context(), nil, 1, w.day(), ps, func() time.Time { return noon })
+	if err != nil || len(said) != 6 || did.Settled != 6 {
+		t.Fatalf("%d settled, %+v, %v", len(said), did, err)
 	}
-	if _, did := w.same(j, w.day(), pairs("now", 50, false)); did.Settled != 0 || did.Asked != 50 {
-		t.Errorf("with hints that say nothing: %+v", did)
+	for i, p := range ps {
+		if said[p.Key()] != (i%2 == 0) {
+			t.Errorf("pair %d is settled wrong", i)
+		}
 	}
 }
 
-func TestWhatTheUserPutsRightTeaches(t *testing.T) {
-	for name, stands := range map[string]struct {
-		pair    int
-		stories []store.Story
+// What is learned is used once it does better on briefs it never saw, and what
+// the weights settled themselves is no lesson.
+func TestWhatIsLearnedHasToDoBetter(t *testing.T) {
+	// turned has the hints of one event say two, which the start gets wrong.
+	turned := func(day string) (ps []stories.Pair) {
+		for i, p := range pairs(day, 40, false) {
+			p.Hints = []float64{0.72, 0.1, 0, 0}
+			if i%2 == 0 {
+				p.Hints = []float64{0.72, 0.1, 0.9, 0}
+			}
+			ps = append(ps, p)
+		}
+		return ps
+	}
+	for name, of := range map[string]struct {
+		pairs   func(day string) []stories.Pair
+		learned bool
 	}{
-		"two stories of one brief sent": {0, []store.Story{{ID: "s", Items: []string{"d-a0"}, State: store.StateBrief}, {ID: "t", Items: []string{"d-b0"}, State: store.StateBrief}}},
-		"a split":                       {0, []store.Story{{ID: "s", Items: []string{"d-a0"}, Apart: []string{"t"}}, {ID: "t", Items: []string{"d-b0"}, Apart: []string{"s"}}}},
-		"a merge":                       {1, []store.Story{{ID: "s", Items: []string{"d-a1", "d-b1"}, Merged: []string{"t"}}}},
+		"hints that say something new": {turned, true},
+		"hints that say nothing":       {func(day string) []stories.Pair { return pairs(day, 40, false) }, false},
 	} {
-		w, j := newWorld(t), &judge{}
-		id := w.day()
-		w.same(j, id, pairs("d", 2, false))
-		chosen, err := w.Store.Choices(id)
-		if err != nil || len(chosen) != 2 {
-			t.Fatal(chosen, err)
+		w := newWorld(t)
+		for d := range 4 {
+			id, day := w.day(), fmt.Sprint("d", d)
+			var chosen []store.Choice
+			for i, p := range of.pairs(day) {
+				c := store.Choice{Kind: store.ChoiceEvent, About: p.B.ID, Of: []string{p.A.ID}, Hints: [][]float64{p.Hints}, Way: eventWay, By: store.ChosenByModel}
+				if i%2 == 0 {
+					c.Best = 1
+				}
+				own := c
+				own.About, own.By = "own"+c.About, store.ChosenByWeights
+				chosen = append(chosen, c, own)
+			}
+			if err := w.Store.AddChoices(id, chosen); err != nil {
+				t.Fatal(err)
+			}
 		}
-		// Settled by the weights alone it would teach nothing.
-		for i := range chosen {
-			chosen[i].By = store.ChosenByWeights
+		e, err := w.Events()
+		if err != nil {
+			t.Fatal(err)
 		}
-		got := eventLessons(store.Brief{Step: store.StepSent, Stories: stands.stories}, chosen)
-		if len(got) != 1 || got[0].Right != (stands.pair == 1) || got[0].Counts != asMuchAs {
+		if e.Learned != of.learned || e.Answers != 160 || e.Tried != 160 {
+			t.Errorf("%s: %+v", name, e)
+		}
+		if of.learned {
+			for i, p := range turned("now") {
+				if one, _ := e.Says(p.Hints); one != (i%2 == 0) {
+					t.Errorf("pair %d is said wrong", i)
+				}
+			}
+		}
+	}
+}
+
+func TestOnlyAnActTeachesMore(t *testing.T) {
+	split := []store.Story{{ID: "s", Items: []string{"d-a0"}, Apart: []string{"t"}}, {ID: "t", Items: []string{"d-b0"}, Apart: []string{"s"}}}
+	for name, c := range map[string]struct {
+		pair    int
+		by      string
+		stories []store.Story
+		// counts is what the lesson counts for, -1 for none.
+		counts float64
+	}{
+		"a split":                              {0, store.ChosenByWeights, split, asMuchAs},
+		"a merge that brought one of them":     {1, store.ChosenByWeights, []store.Story{{ID: "s", Items: []string{"d-a1", "d-b1"}, Merged: []string{"t"}, Came: []string{"d-b1"}}}, asMuchAs},
+		"a merge that brought another post":    {1, store.ChosenByWeights, []store.Story{{ID: "s", Items: []string{"d-a1", "d-b1", "x"}, Merged: []string{"t"}, Came: []string{"x"}}}, -1},
+		"a merge that brought both":            {1, store.ChosenByWeights, []store.Story{{ID: "s", Items: []string{"d-a1", "d-b1", "x"}, Merged: []string{"t"}, Came: []string{"d-a1", "d-b1"}}}, -1},
+		"two stories left as the app had them": {0, store.ChosenByWeights, []store.Story{{ID: "s", Items: []string{"d-a0"}, State: store.StateBrief}, {ID: "t", Items: []string{"d-b0"}, State: store.StateBrief}}, -1},
+		"the model":                            {0, store.ChosenByModel, nil, 0},
+		"an answer the user pressed":           {0, store.ChosenByUser, nil, asMuchAs},
+	} {
+		p := pairs("d", 2, false)[c.pair]
+		chosen := store.Choice{Kind: store.ChoiceEvent, About: p.B.ID, Of: []string{p.A.ID}, Hints: [][]float64{p.Hints}, Way: eventWay, By: c.by, Best: 1 - c.pair}
+		got := eventLessons(standingOf(store.Brief{Step: store.StepSent, Stories: c.stories}), []store.Choice{chosen})
+		if c.counts < 0 {
+			if len(got) != 0 {
+				t.Errorf("%s taught %+v", name, got)
+			}
+			continue
+		}
+		right := c.pair == 1 || c.stories == nil
+		if len(got) != 1 || got[0].Right != right || got[0].Counts != c.counts {
 			t.Errorf("%s taught %+v", name, got)
 		}
 	}
@@ -154,11 +216,12 @@ func TestWhatTheUserPutsRightTeaches(t *testing.T) {
 func TestAnswersAreKeptWhenTheModelGoes(t *testing.T) {
 	w, j := newWorld(t), &judge{fails: 4}
 	id := w.day()
-	said, did, err := w.SameEvent(context.Background(), j.model, 2, id, pairs("d", 6, true), func() time.Time { return noon })
-	if err == nil || len(said) != did.Asked || did.Asked == 0 || did.Asked+did.Left != 6 {
+	said, did, err := w.SameEvent(context.Background(), j.model, 2, id, pairs("d", 6, false), func() time.Time { return noon })
+	if err == nil || len(said) != 6 || did.Asked == 0 || did.Asked+did.Settled != 6 {
 		t.Errorf("%d settled, %+v, %v", len(said), did, err)
 	}
-	if chosen, _ := w.Store.Choices(id); len(chosen) != did.Asked {
-		t.Errorf("%d answers are kept of %d", len(chosen), did.Asked)
+	j.fails = 0
+	if _, again := w.same(j, id, pairs("d", 6, false)); again.Known != did.Asked || again.Asked != 6-did.Asked {
+		t.Errorf("the next time %+v, after %+v", again, did)
 	}
 }

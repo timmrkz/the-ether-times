@@ -55,6 +55,10 @@ func LentOf(items []store.Item, found *store.Research, note string, linked []sto
 	for _, p := range linked {
 		addStems(l.own, p.Title+"\n"+p.Text)
 	}
+	// Its page names whom the story is about, see memory.Before.
+	if k := found.Known; k != nil {
+		addStems(l.own, k.Before+"\n"+k.Quote)
+	}
 	for _, f := range found.Facts {
 		words := map[string]bool{}
 		addStems(words, f.Before+"\n"+f.Quote+"\n"+f.Says)

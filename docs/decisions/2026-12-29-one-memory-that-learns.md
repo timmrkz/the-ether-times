@@ -74,14 +74,16 @@ weigher the app had for pages as the judge of every kind.
   each, the best or none, how sure, and who said so. IDs and numbers only, in the
   brief's folder. What the user says stays in `decisions.jsonl` and stands over it.
 - **The weigher**, `internal/weigh`, taken out of `internal/research`: a few
-  weights over the hints, held to where they start, and used only once they do as
-  well as the language model on briefs they never saw.
+  weights over the hints, held to where they start. What they learned is used only
+  once it does better than that start on briefs it never saw. The first kind below
+  learns so. Of the other two the choices are kept, and nothing learns from them
+  yet.
 - **The number space stays as it is.** A lens may join as one more hint, and is
   used once it finds more on questions marked by hand.
 - **Links only grow**, and a storyline is worked out from them.
 - **What the weights settle themselves teaches nothing**, or the app would learn
-  from its own guesses. One in ten of those is asked all the same, so they go on
-  being held to the answers.
+  from its own guesses. One in ten of the pairs asked is one they are sure of, so
+  they go on being held to the answers.
 
 ### The first kind: do two posts tell one event
 
@@ -89,14 +91,47 @@ Closeness and shared names decided it. Of 68 pairs marked by hand it found 16 of
 31 that belong together and joined 16 of 37 that do not. The language model, one
 plain question a pair, found 24 and joined 4.
 
-So the pairs in doubt, between 0.70 and 0.85 in closeness, are asked in every
-Collect, 150 at most and each once. Weights over four hints learn from the
-answers: how close the two lie, the words, the numbers and the names of the
-headlines they share. Taught by the model's answers alone they found 20 of those
-31 and joined 2 of the 37, with no model asked. So the more the app is used, the
-less it asks.
+So weights over four hints settle every pair in doubt, between 0.70 and 0.85 in
+closeness, in place of the line: how close the two lie, and the words, the numbers
+and the names of the headlines they share. The model is asked about the 40 pairs
+of a Collect the weights are least sure of, two at a time, each once, and its
+answers teach the weights. The next Collect goes on with 40 more.
 
-The user's own merge or split of two posts counts for five of the model's answers.
+What there is to say for it, one run each, of 104 answers of the model, 61 of them
+of pairs marked by a session. Each day was judged by what the other days taught:
+
+| Who settles the 61 | Right |
+| --- | ---: |
+| the rules of ties | 32 |
+| weights with no start, taught by the other days | 45 |
+| those weights, the model asked about a third, the ones in most doubt | 50 |
+| the model alone | 51 |
+
+- **That it gets better with use is not shown.** Over the start, learning from 104
+  answers changed nothing: 69 of 104 as the model said, where the start had 72. So
+  the start stands until what was learned does better, and the log says of every
+  Collect how both did.
+- **Nor that it asks less.** The weights were sure of 24 of the 104.
+- More hints were tried on the same answers, the rarest name both hold, the hours
+  between them, one author, their lengths. None did clearly better: 66 to 70 of 104
+  with them, 67 without.
+
+Three days were grouped again from the start, by the weights and the few answers
+there were. 588 stories became 635, mostly stories of two or three matters taken
+apart: a hack's from a price report, stablecoin trends from a story on narratives.
+Read by a session, about 6 of the 35 splits looked at were wrong, like two posts on
+one burn of tokens. The model is asked about such pairs first.
+
+The user's own merge or split counts for five of the model's answers, and of a
+merge only the pairs with one post on each side of it. Two stories left as they
+were in a brief that went out teach nothing. That was built and taken out again:
+nobody may have looked.
+
+**A pair that is two does not keep two stories apart** where a third post ties them.
+The model calls 7 of 27 pairs two that are one, so in a story of ten posts some
+pair is always called two, and holding stories to that would tear the long ones.
+And no pair inside a story that stands is asked about, so what was joined wrongly
+stays joined until the user splits it.
 
 ### The second kind: what a story goes on from
 
@@ -106,7 +141,16 @@ were right on 27. So each story researched is asked of once, right before it is
 written: which of the six closest earlier stories does it go on from, or none.
 Nobody presses anything. A new story is held against every story of a storyline,
 so each link lets the next one be placed where likeness to the last chapter
-would not. What the user connected or took out stands over both.
+would not. What the user connected or took out stands over both, one home for both,
+`Data.Connected`.
+
+- **Only an answer the model is 90 % sure of counts,** of a story and of none alike.
+  Any other leaves the word to likeness and the shared name, and the story is asked
+  of again.
+- **Today does not show these links.** Four of the seven pairs that do not go on
+  were let in, where likeness let in none, and the user wants what Today shows to be
+  "right before it is complete". They serve the sentence below. The line of research
+  shows what likeness or a page ties, as before.
 
 ### The third kind: what a reader needs from before
 
@@ -122,8 +166,13 @@ give way. On ten linked stories of 25 to 28 December five got a sentence, read a
 helpful by a session, five got none, and none got a wrong one. The line for how
 sure the model has to be, 0.6, was set after looking at those ten.
 
-Facts whose page never names whom they are about, and what the story's own pages
-say already, are never offered.
+The stories read for it are those the new one is linked to, then the closest of the
+storyline, five in all. Never offered is what the story's own pages say already, and
+a sentence of a page that does not name whom its own story is about and whom the new
+one is about. The second half came from the review: "The team had to outbid the
+attacker twice" says of nobody who that was, and Write gave it to the wrong one.
+
+Once the user takes the earlier story out, the next Write goes without its sentence.
 
 ### What may teach and what may not
 
@@ -143,9 +192,10 @@ stays out until it has better lessons.
 
 ## What it costs
 
-A Collect asks for its pairs in doubt, 97 to 336 a day in the briefs looked at
-and 150 at most, until the weights settle them. Each story researched costs two
-short questions more. Neither was timed on the user's Mac.
+A Collect asks 40 short questions at most. The same kind took 0.75 s each on the
+user's Mac, one run of 74, so 15 s with two at a time, beside the usual 77 s. Each
+story researched costs two short questions more, about 2 s of the usual 337 s. Both
+are reckoned, neither was timed on the user's Mac.
 
 ## What is not proven
 

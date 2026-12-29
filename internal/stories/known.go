@@ -41,7 +41,7 @@ func KnownAsk(news string, sentences []string) Ask {
 }
 
 // NeededOf has the model say which of sentences a reader of news needs most, -1
-// for none, and how sure it is of that.
+// for none, or Unsure, and how sure it is of that.
 func NeededOf(ctx context.Context, m Model, news string, sentences []string) (int, float64, error) {
 	var sure float64
 	at, err := askFor(ctx, m, KnownAsk(news, sentences), func(answer string) (int, error) {
@@ -52,9 +52,13 @@ func NeededOf(ctx context.Context, m Model, news string, sentences []string) (in
 	return at, sure, err
 }
 
+// Unsure is the pick of a model that leans to one thing or to none and is not
+// sure of it. It says nothing: a yes at 85 of a hundred is no no.
+const Unsure = -2
+
 // parsePick reads the answer to an ask that has none and n things to choose from:
-// the place of the one chosen with from at least, and -1 for none, and how sure
-// the model was of what it chose.
+// the place of the one chosen, -1 for none, or Unsure with less than from, and how
+// sure the model was.
 func parsePick(answer string, n int, from float64) (int, float64, error) {
 	odds, err := parseChoices(answer, 1, n+1)
 	if err != nil {
@@ -66,8 +70,8 @@ func parsePick(answer string, n int, from float64) (int, float64, error) {
 			best = i
 		}
 	}
-	if sure := odds[0][best]; best > 0 && sure >= from {
-		return best - 1, sure, nil
+	if odds[0][best] < from {
+		return Unsure, odds[0][best], nil
 	}
-	return -1, odds[0][0], nil
+	return best - 1, odds[0][best], nil
 }

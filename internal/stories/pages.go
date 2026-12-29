@@ -274,7 +274,11 @@ func knownText(s store.Story) string {
 	if !k.Day.IsZero() {
 		day = " on " + k.Day.UTC().Format("2 January 2006")
 	}
-	return fmt.Sprintf("\n"+knownHead+"\n%s%s: %q\n", cut(host, 80), day, k.Quote)
+	before := ""
+	if k.Before != "" {
+		before = fmt.Sprintf("  Right before it the page says: %q\n", k.Before)
+	}
+	return fmt.Sprintf("\n"+knownHead+"\n%s%s: %q\n%s", cut(host, 80), day, k.Quote, before)
 }
 
 // knownHead is what stands over it.

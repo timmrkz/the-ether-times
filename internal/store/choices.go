@@ -61,6 +61,9 @@ const (
 	// nothing, or the app would learn from its own guesses, but for one the user
 	// put right since: its hints are what their act is about.
 	ChosenByWeights = "weights"
+	// ChosenByUser is one the user pressed an answer to. No file holds it: it is
+	// a line of the decision log, read as a choice beside the others.
+	ChosenByUser = "user"
 )
 
 // choicesMostBytes is the most the file is read to: a day of 1,000 choices is

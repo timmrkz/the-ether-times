@@ -1,30 +1,33 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"hash/fnv"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"time"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 	"ethertimes/internal/weigh"
 )
 
-// Which posts tell one event, learned. The language model answers for the pairs
-// in doubt, see stories.Pair, and every answer teaches a handful of weights what
-// each hint is worth. Once those weights say on briefs they never saw what the
-// model said, they settle the clear pairs themselves in no time, and the model
-// is asked only about the rest. So a Collect asks less the more it has seen, and
-// what it learned can be held to the model's answers at any time.
+// Which posts tell one event, learned. A handful of weights say of every pair in
+// doubt, see stories.Pair, how likely it is one event, in place of a line drawn
+// through one number. In every Collect the language model is asked about those
+// they are least sure of, and what it answers, and what the user puts right,
+// teaches them what each hint is worth. What they learned is used only once it did
+// better on briefs it never saw than the weights they start with.
 //
 // The weights never teach themselves: a pair they settled is kept as theirs, and
-// no lesson. One in checkOne of those is asked all the same, so they go on being
-// held to it. What the user says stands over both: two posts they split into two
-// stories, or merged into one, are a lesson that counts for asMuchAs.
+// no lesson, and the model may be asked of it later. One in checkOne of those
+// asked is one they are sure of, so they go on being held to it. What the user
+// says stands over both: two posts they split into two stories, or merged into
+// one, are a lesson that counts for asMuchAs. That a story was left as it is
+// teaches nothing, since nobody may have looked.
 
 // eventWay is the way stories.PairHints are worked out, counted up whenever one
 // changes.
@@ -40,114 +43,123 @@ var eventStart = weigh.Start{
 }
 
 const (
-	// eventLeast is the fewest answers of other briefs the weights need before
-	// they settle anything, and eventAgree how many of a hundred they have to
-	// settle as the model did.
+	// eventLeast is the fewest answers of other briefs what was learned is tried
+	// with.
 	eventLeast = 100
-	eventAgree = 0.95
-	// checkOne is how many pairs settled by the weights there are to one asked.
+	// inDoubt is the chance of the less likely answer from which the model may be
+	// asked, and checkOne how many are asked to one the weights are sure of.
+	inDoubt  = 0.1
 	checkOne = 10
 	// asMuchAs is how many answers of the model one of the user's counts for.
 	asMuchAs = 5
 	// eventBriefs is how many briefs, the newest, they learn from.
 	eventBriefs = 60
+	// askedMost is how many pairs of one Collect the model is asked about. With a
+	// third of 61 asked, the ones in most doubt, and the weights settling the rest,
+	// as many came out right as with all of them asked.
+	askedMost = 40
 )
-
-// surest are the chances from which the weights may settle a pair, tried from
-// the widest: 0.8 settles one of 0.8 or more as one event, and of 0.2 or less as
-// two.
-var surest = []float64{0.8, 0.85, 0.9, 0.95, 0.98}
 
 // Events is what the choices taught of which posts tell one event.
 type Events struct {
+	// Weights is what the hints are worth: what was learned once Learned says it
+	// did better, and else the weights learning starts with.
 	Weights weigh.Weights
-	// From is the chance from which they settle a pair, 0 while they settle none.
-	From float64
-	// Answers is how many they learned from. Settled is how many of those they
-	// would have settled when taught by the other briefs alone, and Agreed how
-	// many as the model did.
-	Answers, Settled, Agreed int
+	Learned bool
+	// Answers is how many there were to learn from. Tried is how many of those
+	// what the other briefs taught was tried on, Right how many of them it said as
+	// they were answered, and Start how many the starting weights did. One of the
+	// user's counts for asMuchAs.
+	Answers             int
+	Tried, Right, Start float64
 }
 
-// Settles says whether a pair with these hints is one event, and false where the
-// weights are not sure enough to say.
-func (e Events) Settles(hints []float64) (same, sure bool) {
-	if e.From == 0 {
-		return false, false
-	}
+// Says is whether a pair with these hints is one event, and the chance of the one
+// it is not.
+func (e Events) Says(hints []float64) (one bool, doubt float64) {
 	chance := e.Weights.Chance(hints)
-	return chance >= e.From, chance >= e.From || chance <= 1-e.From
+	return chance >= 0.5, min(chance, 1-chance)
 }
 
-// eventLessons is what the choices made for b teach, by what became of them.
-func eventLessons(b store.Brief, chosen []store.Choice) []weigh.Case {
-	in := map[string]*store.Story{}
-	for i := range b.Stories {
-		for _, id := range b.Stories[i].Items {
-			in[id] = &b.Stories[i]
-		}
-	}
-	var out []weigh.Case
-	for _, c := range chosen {
-		if c.Kind != store.ChoiceEvent || c.Way != eventWay || len(c.Of) != 1 || len(c.Hints) != 1 || len(c.Hints[0]) != len(eventStart.Spread) {
-			continue
-		}
-		one := c.Best == 1
-		s, t := in[c.About], in[c.Of[0]]
-		switch {
-		case one && s != nil && t != nil && s != t && (slices.Contains(s.Apart, t.ID) || slices.Contains(t.Apart, s.ID)),
-			!one && s != nil && s == t && len(s.Merged) > 0:
-			out = append(out, weigh.Case{Hints: c.Hints[0], Right: !one, Counts: asMuchAs})
-		case b.Step == store.StepSent && s != nil && t != nil && s != t && s.State == store.StateBrief && t.State == store.StateBrief:
-			// The user sent both, so they are two whatever the app chose.
-			out = append(out, weigh.Case{Hints: c.Hints[0], Counts: asMuchAs})
-		case c.By != store.ChosenByWeights:
-			out = append(out, weigh.Case{Hints: c.Hints[0], Right: one})
+// standing is where an item of a brief stands: its story, the ones that was split
+// from, and whether a merge by hand brought it.
+type standing struct {
+	story string
+	apart []string
+	came  bool
+}
+
+// standingOf is where each item of b stands.
+func standingOf(b store.Brief) map[string]standing {
+	out := map[string]standing{}
+	for _, s := range b.Stories {
+		for _, id := range s.Items {
+			out[id] = standing{story: s.ID, apart: s.Apart, came: slices.Contains(s.Came, id)}
 		}
 	}
 	return out
 }
 
-// eventsFrom is what the lessons of each brief teach.
+// eventLessons is what the choices made for a brief teach, by what the user made of
+// its stories since. A merge says something of a post on either side of it alone.
+func eventLessons(in map[string]standing, chosen []store.Choice) []weigh.Case {
+	var out []weigh.Case
+	at := map[[2]string]int{}
+	for _, c := range chosen {
+		if c.Kind != store.ChoiceEvent || c.Way != eventWay || len(c.Of) != 1 || len(c.Hints) != 1 || len(c.Hints[0]) != len(eventStart.Spread) {
+			continue
+		}
+		one := c.Best == 1
+		s, there := in[c.About]
+		t, there2 := in[c.Of[0]]
+		lesson := weigh.Case{Hints: c.Hints[0], Right: one}
+		switch {
+		case there && there2 && s.story != t.story && (slices.Contains(s.apart, t.story) || slices.Contains(t.apart, s.story)):
+			lesson.Right, lesson.Counts = false, asMuchAs
+		case there && there2 && s.story == t.story && s.came != t.came:
+			lesson.Right, lesson.Counts = true, asMuchAs
+		case c.By == store.ChosenByUser:
+			lesson.Counts = asMuchAs
+		case c.By == store.ChosenByWeights:
+			continue
+		}
+		// A pair the weights settled first and the model answered since is one
+		// lesson, the last.
+		pair := [2]string{c.About, c.Of[0]}
+		if i, there := at[pair]; there {
+			out[i] = lesson
+			continue
+		}
+		at[pair] = len(out)
+		out = append(out, lesson)
+	}
+	return out
+}
+
+// eventsFrom is what the lessons of each brief teach. Each brief is tried on what
+// the others taught, so nothing is tried on what it learned from.
 func eventsFrom(cases [][]weigh.Case) Events {
 	all := slices.Concat(cases...)
-	e := Events{Weights: eventStart.Learn(all), Answers: len(all)}
-	type told struct {
-		chance float64
-		right  bool
-	}
-	// Each brief is judged by what the others taught, so nothing is tried on what
-	// it learned from.
-	var unseen []told
+	e := Events{Weights: eventStart.Weights, Answers: len(all)}
 	for i, held := range cases {
-		others := []weigh.Case{}
-		for j, c := range cases {
-			if j != i {
-				others = append(others, c...)
-			}
-		}
+		others := slices.Concat(slices.Concat(cases[:i]...), slices.Concat(cases[i+1:]...))
 		if len(held) == 0 || len(others) < eventLeast {
 			continue
 		}
 		w := eventStart.Learn(others)
 		for _, c := range held {
-			unseen = append(unseen, told{w.Chance(c.Hints), c.Right})
-		}
-	}
-	for _, from := range surest {
-		settled, agreed := 0, 0
-		for _, t := range unseen {
-			if t.chance >= from || t.chance <= 1-from {
-				settled++
-				if (t.chance >= from) == t.right {
-					agreed++
-				}
+			counts := max(c.Counts, 1)
+			e.Tried += counts
+			if (w.Chance(c.Hints) >= 0.5) == c.Right {
+				e.Right += counts
+			}
+			if (eventStart.Weights.Chance(c.Hints) >= 0.5) == c.Right {
+				e.Start += counts
 			}
 		}
-		if settled > 0 && float64(agreed) >= eventAgree*float64(settled) {
-			e.From, e.Settled, e.Agreed = from, settled, agreed
-			break
-		}
+	}
+	if e.Right > e.Start {
+		e.Weights, e.Learned = eventStart.Learn(all), true
 	}
 	return e
 }
@@ -158,8 +170,9 @@ func (m *Memory) Events() (Events, error) {
 	if err != nil {
 		return Events{}, err
 	}
+	ids = ids[max(0, len(ids)-eventBriefs):]
 	var cases [][]weigh.Case
-	for _, id := range ids[max(0, len(ids)-eventBriefs):] {
+	for _, id := range ids {
 		chosen, err := m.Store.Choices(id)
 		if err != nil {
 			return Events{}, err
@@ -167,43 +180,54 @@ func (m *Memory) Events() (Events, error) {
 		if len(chosen) == 0 {
 			continue
 		}
-		b, err := m.Store.Brief(id)
+		in, err := m.stood.Of(m.Store, id, standingOf)
 		if errors.Is(err, store.ErrDamaged) {
 			continue
 		}
 		if err != nil {
 			return Events{}, err
 		}
-		cases = append(cases, eventLessons(b, chosen))
+		cases = append(cases, eventLessons(in, chosen))
 	}
+	m.stood.Keep(ids)
 	return eventsFrom(cases), nil
 }
 
 // Paired is what became of the pairs of one Collect, for the log: how many there
-// were, how many an earlier Collect had answered, how many the weights settled
-// and the model, and how many of what the weights would have settled it was asked
-// all the same and said otherwise.
+// were, of how many the model or the user had said before, how many the weights
+// settled, how many of those they were in doubt of, and how many the model was
+// asked about. Off is how many of those it said other than they did, Checked how
+// many of those asked they were sure of, and CheckedOff how many of them it said
+// otherwise. The rest is of Events: whether what was learned is used, and how it
+// did beside the start on briefs it never saw.
 type Paired struct {
-	Pairs   int     `json:"pairs"`
-	Known   int     `json:"known"`
-	Settled int     `json:"settled"`
-	Asked   int     `json:"asked"`
-	Checked int     `json:"checked"`
-	Off     int     `json:"off"`
-	Left    int     `json:"left"`
-	From    float64 `json:"from"`
-	Answers int     `json:"answers"`
-	MS      int64   `json:"ms"`
+	Pairs      int     `json:"pairs"`
+	Known      int     `json:"known"`
+	Settled    int     `json:"settled"`
+	InDoubt    int     `json:"in_doubt"`
+	Asked      int     `json:"asked"`
+	Off        int     `json:"off"`
+	Checked    int     `json:"checked"`
+	CheckedOff int     `json:"checked_off"`
+	Learned    bool    `json:"learned"`
+	Answers    int     `json:"answers"`
+	Tried      float64 `json:"tried"`
+	Right      float64 `json:"right"`
+	Start      float64 `json:"start"`
+	MS         int64   `json:"ms"`
 }
 
-// askedMost is how many pairs of one Collect the model is asked about, the ones
-// in most doubt first. The rest wait for the rules of ties, and for the weights
-// of a later Collect.
-const askedMost = 150
+// inHand is a pair nobody but the weights has said anything of.
+type inHand struct {
+	pair  stories.Pair
+	one   bool
+	doubt float64
+}
 
-// SameEvent settles the pairs of brief, see stories.Same. An answer that does not
-// fit leaves its pair to the rules of ties. What the model said is kept also when
-// it is stopped or fails halfway. It is asked slots at once.
+// SameEvent settles every pair of brief, see stories.Same: by what the model or
+// the user said of it before, by the model where the weights are least sure, and
+// else by the weights. So it settles them all with no model too, or with one that
+// stopped halfway, and what that had said is kept. It is asked slots at once.
 func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, brief string, pairs []stories.Pair, now func() time.Time) (map[[2]string]bool, Paired, error) {
 	did := Paired{Pairs: len(pairs)}
 	if len(pairs) == 0 {
@@ -217,66 +241,97 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 	if err != nil {
 		return nil, did, err
 	}
-	did.From, did.Answers = learned.From, learned.Answers
-	said := map[[2]string]bool{}
+	did.Learned, did.Answers, did.Tried, did.Right, did.Start = learned.Learned, learned.Answers, learned.Tried, learned.Right, learned.Start
+	said := map[[2]string]store.Choice{}
 	for _, c := range chosen {
 		if c.Kind == store.ChoiceEvent && len(c.Of) == 1 {
-			said[[2]string{c.Of[0], c.About}] = c.Best == 1
+			said[[2]string{c.Of[0], c.About}] = c
 		}
 	}
 	out := map[[2]string]bool{}
-	var fresh []store.Choice
-	// keep keeps what by made of p.
-	keep := func(p stories.Pair, one bool, sure float64, by string) {
-		c := store.Choice{Kind: store.ChoiceEvent, About: p.B.ID, Of: []string{p.A.ID}, Hints: [][]float64{p.Hints}, Way: eventWay, Sure: max(sure, 1-sure), By: by, At: now()}
-		if one {
-			c.Best = 1
-		}
-		out[p.Key()], fresh = one, append(fresh, c)
-	}
-	type waiting struct {
-		pair       stories.Pair
-		same, sure bool
-		doubt      float64
-	}
-	var ask []waiting
+	var open []inHand
 	for _, p := range pairs {
-		if one, there := said[p.Key()]; there {
-			out[p.Key()] = one
+		if c, there := said[p.Key()]; there && c.By != store.ChosenByWeights {
+			out[p.Key()] = c.Best == 1
 			did.Known++
 			continue
 		}
-		same, sure := learned.Settles(p.Hints)
-		chance := learned.Weights.Chance(p.Hints)
-		if sure && !checks(p) {
-			keep(p, same, chance, store.ChosenByWeights)
-			did.Settled++
-			continue
+		one, doubt := learned.Says(p.Hints)
+		if doubt >= inDoubt {
+			did.InDoubt++
 		}
-		ask = append(ask, waiting{p, same, sure, min(chance, 1-chance)})
+		open = append(open, inHand{p, one, doubt})
 	}
-	slices.SortStableFunc(ask, func(a, b waiting) int {
-		switch {
-		case a.doubt > b.doubt:
-			return -1
-		case a.doubt < b.doubt:
-			return 1
-		}
-		return 0
-	})
-	if model == nil {
-		did.Left = len(ask)
-		return out, did, m.Store.AddChoices(brief, fresh)
-	}
-	if len(ask) > askedMost {
-		did.Left = len(ask) - askedMost
-		ask = ask[:askedMost]
+	slices.SortStableFunc(open, func(a, b inHand) int { return cmp.Compare(b.doubt, a.doubt) })
+	var ask []inHand
+	if model != nil {
+		ask = toAsk(open)
 	}
 	began := now()
+	sures, failed := asked(ctx, model, slots, ask)
+	did.MS = now().Sub(began).Milliseconds()
+	var fresh []store.Choice
+	for _, o := range open {
+		one, doubt, by := o.one, o.doubt, store.ChosenByWeights
+		if sure, there := sures[o.pair.Key()]; there {
+			one, doubt, by = sure >= 0.5, min(sure, 1-sure), store.ChosenByModel
+			did.Asked++
+			if one != o.one {
+				did.Off++
+			}
+			if o.doubt < inDoubt {
+				did.Checked++
+				if one != o.one {
+					did.CheckedOff++
+				}
+			}
+		} else {
+			did.Settled++
+		}
+		out[o.pair.Key()] = one
+		if before, there := said[o.pair.Key()]; there && by == store.ChosenByWeights && (before.Best == 1) == one {
+			continue
+		}
+		c := store.Choice{Kind: store.ChoiceEvent, About: o.pair.B.ID, Of: []string{o.pair.A.ID}, Hints: [][]float64{o.pair.Hints}, Way: eventWay, Sure: 1 - doubt, By: by, At: now()}
+		if one {
+			c.Best = 1
+		}
+		fresh = append(fresh, c)
+	}
+	return out, did, errors.Join(failed, m.Store.AddChoices(brief, fresh))
+}
+
+// toAsk is the pairs of open, those in most doubt first, the model is asked
+// about: askedMost at most, of which one in checkOne is one the weights are sure
+// of, where there are any.
+func toAsk(open []inHand) []inHand {
+	n := slices.IndexFunc(open, func(o inHand) bool { return o.doubt < inDoubt })
+	if n < 0 {
+		return open[:min(askedMost, len(open))]
+	}
+	// The same ones at every Collect, by their names, so none is picked for what
+	// anybody hopes it says.
+	sure := slices.Clone(open[n:])
+	slices.SortStableFunc(sure, func(a, b inHand) int { return cmp.Compare(lot(a.pair), lot(b.pair)) })
+	checks := min(len(sure), max(1, min(n, askedMost)/checkOne))
+	return slices.Concat(open[:min(n, askedMost-checks)], sure[:checks])
+}
+
+// lot is a number drawn from the names of p alone.
+func lot(p stories.Pair) uint32 {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(p.A.ID + " " + p.B.ID))
+	return h.Sum32()
+}
+
+// asked is how sure the model is that each of ask is one event, by its key, slots
+// asked at once. One whose answer does not fit is left out, and so is every one
+// after the model failed, which failed says.
+func asked(ctx context.Context, model stories.Model, slots int, ask []inHand) (_ map[[2]string]float64, failed error) {
 	sures, errs := make([]float64, len(ask)), make([]error, len(ask))
 	var next atomic.Int64
 	var gone atomic.Bool
-	var askers sync.WaitGroup
+	var askers sources.Group
 	for range max(1, slots) {
 		askers.Go(func() {
 			for i := int(next.Add(1)) - 1; i < len(ask); i = int(next.Add(1)) - 1 {
@@ -292,36 +347,17 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 		})
 	}
 	askers.Wait()
-	var failed error
-	for i, w := range ask {
-		if err := errs[i]; err != nil {
-			did.Left++
-			if failed == nil && !errors.Is(err, stories.ErrNoFit) && !errors.Is(err, errPassedOver) {
-				failed = err
-			}
-			continue
-		}
-		one := sures[i] >= 0.5
-		keep(w.pair, one, sures[i], store.ChosenByModel)
-		did.Asked++
-		if w.sure {
-			did.Checked++
-			if w.same != one {
-				did.Off++
-			}
+	out := map[[2]string]float64{}
+	for i, o := range ask {
+		switch err := errs[i]; {
+		case err == nil:
+			out[o.pair.Key()] = sures[i]
+		case failed == nil && !errors.Is(err, stories.ErrNoFit) && !errors.Is(err, errPassedOver):
+			failed = err
 		}
 	}
-	did.MS = now().Sub(began).Milliseconds()
-	return out, did, errors.Join(failed, m.Store.AddChoices(brief, fresh))
+	return out, failed
 }
 
 // errPassedOver is a pair nobody was asked about once the model failed.
 var errPassedOver = errors.New("the model failed on an earlier pair")
-
-// checks says p is one of those the model is asked about though the weights are
-// sure, one in checkOne, the same ones at every Collect.
-func checks(p stories.Pair) bool {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(p.A.ID + " " + p.B.ID))
-	return h.Sum32()%checkOne == 0
-}

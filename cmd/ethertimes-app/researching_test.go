@@ -2215,7 +2215,7 @@ func TestResearchHandsTheDraftsWhatWasKnownBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := s.store.data.UpdateBrief(told.ID, func(b *istore.Brief) error {
-		b.Stories = []istore.Story{{ID: "plan", Drafts: []istore.Draft{{Headline: "Clients fail a rehearsal"}}, Research: &istore.Research{Facts: []istore.Fact{{ID: 7, Quote: known, Page: "https://news.example/rehearsal"}}}}}
+		b.Stories = []istore.Story{{ID: "plan", Drafts: []istore.Draft{{Headline: "Devnet fails a rehearsal"}}, Research: &istore.Research{Facts: []istore.Fact{{ID: 7, Quote: known, Page: "https://news.example/rehearsal"}}}}}
 		for i := range 20 {
 			b.Stories = append(b.Stories, istore.Story{ID: fmt.Sprint("o", i), Drafts: []istore.Draft{{Headline: "Rollup cuts fees"}}})
 		}
@@ -2225,6 +2225,9 @@ func TestResearchHandsTheDraftsWhatWasKnownBefore(t *testing.T) {
 		b.Step = istore.StepSent
 		return nil
 	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.AddPages(told.ID, "plan", []istore.ResearchPage{{Link: "https://news.example/rehearsal", Text: "The Devnet is late. " + known}}); err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
@@ -2256,17 +2259,41 @@ func TestResearchHandsTheDraftsWhatWasKnownBefore(t *testing.T) {
 	if err != nil || len(today.InBrief) != 1 {
 		t.Fatalf("Brief holds %+v, %v", today.InBrief, err)
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(drafted) == 0 || !strings.Contains(drafted[0], known) || !strings.Contains(drafted[0], "news.example") {
-		t.Errorf("the drafts were asked for with %q, want the sentence and its page", drafted)
+	// last is the first ask for drafts since the one before.
+	last := func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(drafted) == 0 {
+			t.Fatal("no drafts were asked for")
+		}
+		ask := drafted[0]
+		drafted = nil
+		return ask
+	}
+	if ask := last(); !strings.Contains(ask, known) || !strings.Contains(ask, "news.example") {
+		t.Errorf("the drafts were asked for with %q, want the sentence and its page", ask)
 	}
 	got, err := s.Story(today.InBrief[0].ID)
-	if err != nil || len(got.Earlier) != 1 || got.Earlier[0].Story != "plan" {
-		t.Errorf("the pane shows the earlier days %+v, %v", got.Earlier, err)
+	if err != nil || len(got.Earlier) != 0 {
+		t.Errorf("the pane shows the earlier days %+v, %v, which the language model alone linked", got.Earlier, err)
 	}
 	if text := fmt.Sprint(log()); !strings.Contains(text, "known:plan/7") || strings.Contains(text, known) {
 		t.Errorf("the log has to name the sentence by its number, and never in its words: %s", text)
+	}
+	// Once the user takes the earlier story out, Write is handed it no more, with
+	// no research in between.
+	id := today.InBrief[0].ID
+	if _, err := s.Connect(id, told.ID, "plan"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Disconnect(id, told.ID, "plan"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Redraft(id, ""); err != nil {
+		t.Fatal(err)
+	}
+	if ask := last(); strings.Contains(ask, known) {
+		t.Errorf("the story was taken out, and its sentence is handed on: %q", ask)
 	}
 }
 

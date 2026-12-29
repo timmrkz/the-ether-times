@@ -133,6 +133,9 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (_ review.Today, err e
 			s.placed(s.review.Halted(brief, id))
 		}
 	}()
+	if err := s.stillKnown(brief, id); err != nil {
+		return review.Today{}, err
+	}
 	// Write's rule fills as the model answers, see draftShare.
 	e := asksTold(s.editor(), func(f float64) { draftingEvent.to(s.tell, Drafting{Brief: brief, Story: id, Fraction: f}) })
 	if polish {
