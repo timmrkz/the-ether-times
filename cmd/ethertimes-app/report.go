@@ -204,6 +204,18 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 			if err := add("briefs/"+id+".json", data); err != nil {
 				return "", err
 			}
+			// What the app chose for the brief, so a way of learning from it can be
+			// tried again on all there is. IDs and numbers alone.
+			chosen, err := f.store.data.Choices(id)
+			if err != nil {
+				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("brief", id).Msg("the report goes without what the app chose for a brief")
+			}
+			if len(chosen) > 0 {
+				body, _ := json.Marshal(chosen)
+				if err := add("choices/"+id+".json", body); err != nil {
+					return "", err
+				}
+			}
 			// The pages research read for the stories of the last
 			// reportPagesBriefs briefs, so a way of asking can be tried
 			// again on what the runs really read.
