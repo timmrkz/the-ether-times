@@ -277,9 +277,6 @@ try {
   await until(() => document.querySelector(".pane .mail .copy")?.getAttribute("aria-label") === "Copied");
   expect((await called("CopyEmail")) === 1, "Copy the email was not asked once");
 
-  say("The failing check (one story where Settings asks for 8 to 12) is counted beside Publish, and nothing is said of two lists with Ghost off");
-  await page.locator(".pane .head .status button", { hasText: "1 to check" }).waitFor();
-
   say("Publish marks the brief sent once its five seconds are over, and Undo in them marks nothing");
   const publish = page.locator(".pane .head .split > button");
   const wordIs = (want) => until((want) => document.querySelector(".pane .head .split > button")?.textContent.trim() === want, want);

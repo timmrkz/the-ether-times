@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
 // The cases Go's internal/review reads too, so both count and name alike.
 import shared from "../../../internal/review/testdata/typed.json";
-import { cardNames, cashtagsHold, checking, joined, numberedCard, place, spans, without, sentences, slots, taken, failedStories, failing, live, meter, out, paneChecks, places, publishWords, seconds, sendWords, shareOut, socialWords, stepWords, testWords, threadState, toCheck, wentWords } from "./brief";
+import { cardNames, cashtagsHold, joined, numberedCard, place, spans, without, sentences, slots, taken, live, meter, out, paneChecks, places, publishWords, seconds, sendWords, shareOut, socialWords, stepWords, testWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "", unstated: [], was: null });
 
@@ -106,45 +106,10 @@ describe("the brief", () => {
     expect(testWords({ ...test, status: "unheard" })).toBe("Test of 21:50 went out, nothing heard from editor@example.org");
   });
 
-  test("tells the checks that failed from those still running", () => {
-    const p = {
-      findings: [
-        { kind: "links", says: "a link answers 404" },
-        { kind: "links", says: "", waiting: true },
-      ],
-    } as Preview;
-    const f = failing(p);
-    expect(f.failed.map((x) => x.says)).toEqual(["a link answers 404"]);
-    expect(f.waiting.map((x) => x.kind)).toEqual(["links"]);
-    expect(failing(null)).toEqual({ failed: [], waiting: [] });
-  });
-
-  test("lists the checks that failed one line for each story, the brief's own first", () => {
-    const failed = [
-      { kind: "links", story: "a", headline: "Fork date set", says: "@client: it answers 404 Not Found" },
-      { kind: "length", story: "a", headline: "Fork date set", says: "52 words" },
-      { kind: "links", story: "a", headline: "Fork date set", says: "https://a.example/y answers 500" },
-      { kind: "drafts", story: "b", headline: "Rollups cut fees", says: "" },
-      { kind: "length", says: "9 stories, Settings asks for 4 to 8" },
-      { kind: "length", says: "130 seconds to read, Settings allows 90" },
-    ] as Finding[];
-    expect(failedStories(failed)).toEqual([
-      { headline: "The brief", wrong: "9 stories, Settings asks for 4 to 8" },
-      { headline: "The brief", wrong: "130 seconds to read, Settings allows 90" },
-      {
-        headline: "Fork date set",
-        wrong: "A link does not work, Length",
-      },
-      { headline: "Rollups cut fees", wrong: "No wording yet" },
-    ]);
-    expect(failedStories([])).toEqual([]);
-  });
-
   // A story of Tim's own is told only what can go wrong with it, a link
-  // that does not work, not that it has no wording or source yet.
-  test("a story of your own is not told it has no wording or source yet", () => {
+  // that does not work, not that it has no source yet.
+  test("a story of your own is not told it has no source yet", () => {
     const checks: Finding[] = [
-      { kind: "drafts", story: "own-1", says: "" },
       { kind: "credits", story: "own-1", says: "" },
       { kind: "links", story: "own-1", says: "https://example.org: 404" },
     ];
@@ -159,34 +124,18 @@ describe("the brief", () => {
     expect(paneChecks([over], false)).toEqual([]);
     expect(cashtagsHold({ step: "", findings: [over] as Finding[] } as Preview)).toBe(true);
     expect(cashtagsHold({ step: "email copied", findings: [over] as Finding[] } as Preview)).toBe(false);
-    expect(cashtagsHold({ step: "", findings: [{ kind: "length", says: "" }] as Finding[] } as Preview)).toBe(false);
+    expect(cashtagsHold({ step: "", findings: [{ kind: "words", says: "" }] as Finding[] } as Preview)).toBe(false);
     expect(cashtagsHold(null)).toBe(false);
   });
 
-  // No story's pane says it has no wording yet, the cards waiting for
-  // its drafts do, nor that a check is still running, which flashed
+  // No story's pane says that a check is still running, which flashed
   // under the cards as the main source changed.
   test("a pane is told only what was found wrong", () => {
     const checks: Finding[] = [
-      { kind: "drafts", story: "a", says: "" },
       { kind: "links", story: "a", says: "Not checked yet", waiting: true },
       { kind: "links", story: "a", says: "example.org: 404" },
     ];
-    expect(paneChecks(checks, false)).toEqual([checks[2]]);
-  });
-
-  // Each story that fails says what is wrong with it on one line, its
-  // checks together.
-  test("says each story's failed checks on one line", () => {
-    const failed = [
-      { kind: "credits", story: "a", headline: "Aztec releases app building skill", says: "" },
-      { kind: "drafts", story: "a", headline: "Aztec releases app building skill", says: "" },
-      { kind: "drafts", story: "b", headline: "Fork date set", says: "" },
-    ] as Finding[];
-    expect(failedStories(failed)).toEqual([
-      { headline: "Aztec releases app building skill", wrong: "No source to link, No wording yet" },
-      { headline: "Fork date set", wrong: "No wording yet" },
-    ]);
+    expect(paneChecks(checks, false)).toEqual([checks[1]]);
   });
 });
 
@@ -249,20 +198,6 @@ describe("the brief's thread", () => {
     expect(on("sending", [thread(9, 9)])).toBe(0.9);
     expect(on("sent", [thread(9, 9), { ...thread(4, 5), network: "Farcaster" }])).toBeCloseTo(14 / 15);
     expect(on("sent", [thread(4, 8)], true)).toBe(0.5);
-  });
-
-  // What the box before a send warned of is counted beside Publish, so it
-  // is seen before the press, and is no news once the brief went out.
-  test("what there is to look at before the brief goes out", () => {
-    const at = (step: Preview["step"], substack: boolean, findings: unknown[]) => ({ step, link: "", places: { ghost: true, substack, x: true, farcaster: false }, findings }) as unknown as Preview;
-    const length = { kind: "length", story: "", says: "6 stories, and Settings asks for 8 to 12", waiting: false };
-    const runs = { kind: "links", story: "a", headline: "One", says: "", waiting: true };
-    expect(toCheck(at("", false, [length, runs]))).toEqual([{ headline: "The brief", wrong: "6 stories, and Settings asks for 8 to 12" }]);
-    expect(toCheck(at("draft", true, []))).toEqual([{ headline: "Ghost and Substack", wrong: "Both email, so a reader on both lists gets it twice" }]);
-    expect(toCheck(at("sending", true, [length]))).toEqual([]);
-    expect(toCheck(null)).toEqual([]);
-    // A check still running is no finding yet, and is said as one running.
-    expect([at("", false, [length, runs]), at("", false, [length]), at("sending", false, [runs]), null].map(checking)).toEqual([true, false, false, false]);
   });
 
   // Once the brief is out, the panel under the time it went out lists

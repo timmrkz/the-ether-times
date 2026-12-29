@@ -646,9 +646,12 @@ took the email, and not the brief.
 - **A Mac that slept sends nothing as it wakes,** since the hour of a send is
   the user's to choose. More than 15 seconds late, the countdown ends in a
   toast.
-- **What the box said is on screen before the press:** the checks that fail,
-  counted beside Publish, and Checking while one still runs. Where the brief
-  goes is not said: the places are the user's own switches in Settings.
+- **What the box warned of is said nowhere beside Publish.** Shown on the
+  mockup as a count with its list, the user did not need it, 30 December 2026.
+  A story's pane still says that a link of it does not work, that words are
+  missing or that it has no source, and cashtags too many are red and hold
+  Publish. How long the brief is stands beside the button as its reading time,
+  and the breaks of Brief show the least and the most stories.
 - **The preview shows the email dated today,** `brief.GoesOut`. It showed the
   day of the send time in Settings, which past that hour is the next one,
   while Publish sent today's.

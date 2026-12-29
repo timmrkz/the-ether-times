@@ -799,18 +799,9 @@ try {
     expect(faces.publish === faces.icon && faces.icon === faces.plain, `in the ${scheme} theme the faces are ${JSON.stringify(faces)}`);
   }
 
-  say("What there is to look at before the brief goes out is counted beside Publish, before it is pressed, and a click on it lists it, as the box that asked first did until 29 December 2026");
+  say("Nothing beside Publish says what a check of the brief found, as Tim asked on 30 December 2026, though this brief has fewer stories than Settings asks for");
   const status = page.locator(".pane .head .status");
-  expect(/^\d+ to check( · |$)/.test((await status.textContent()).trim()), `beside Publish stands ${JSON.stringify(await status.textContent())}`);
-  await status.locator("button").click();
-  await until(() => document.querySelectorAll(".panel.thread .checks li").length > 0);
-  const checks = await page.evaluate(() => {
-    const box = document.querySelector(".panel.thread").getBoundingClientRect();
-    return { lines: [...document.querySelectorAll(".panel.thread .checks li")].map((l) => l.textContent), said: document.querySelector(".pane .head .status .check").textContent, inside: box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight };
-  });
-  expect(checks.said === `${checks.lines.length} to check` && checks.lines.some((l) => l.startsWith("The brief")) && checks.inside, `the panel lists ${JSON.stringify(checks)}`);
-  await page.keyboard.press("Escape");
-  await until(() => !document.querySelector(".panel.thread"));
+  expect(!/check/i.test(await status.textContent()) && (await status.locator("button").count()) === 0, `beside Publish stands ${JSON.stringify(await status.textContent())}`);
 
   // The countdown of Publish passes at once, as the page's clock is the
   // walk's own, see page.clock above.

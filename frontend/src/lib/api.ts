@@ -1920,9 +1920,8 @@ export interface Marked {
 
 // A check that failed, or has not run on the brief as it is yet.
 export interface Finding {
-  kind: "drafts" | "words" | "links" | "length" | "credits" | "cashtags";
+  kind: "words" | "links" | "credits" | "cashtags";
   story?: string;
-  headline?: string;
   says: string;
   waiting?: boolean;
 }

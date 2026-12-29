@@ -11,8 +11,8 @@
   // along its foot, and Z takes it back too. Nothing is sent before that
   // time is over, not to a social network either. Then it says Sending, its
   // rule running until the email and every post are out, and then Sent. The
-  // countdown is kept in lib/preview.svelte.ts. What the box warned of, the
-  // checks that fail, stands beside the button, see BriefPreview.svelte.
+  // countdown is kept in lib/preview.svelte.ts. What the box warned of is
+  // said nowhere here, as Tim asked on 30 December 2026.
   // A brief on its way is never offered again, see internal/publish, which
   // sends nothing twice.
   //

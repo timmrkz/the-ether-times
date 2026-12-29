@@ -822,9 +822,9 @@ messages, pull request text, code comments and chat replies.
   the app before they are over, nor when the app quits in them. Then it says
   Sending, its rule running until the email and every post are out, and then
   Sent, as they asked on 29 December 2026. Mark sent and Post the rest of a
-  thread never posted wait the same way. What there is to check stands
-  beside the button before it is pressed, counted, and a click lists it. It
-  goes to every
+  thread never posted wait the same way. Nothing beside the button says
+  what a check of the brief found, as they asked on 30 December 2026: a
+  link that does not work is said in its story's pane. It goes to every
   place switched on under Publish to in Settings, a tile each, as the
   user chose on 18 December 2026. A copy button shows
   on the subject and the email while the pointer is on them, whatever is

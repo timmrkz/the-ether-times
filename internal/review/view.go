@@ -945,10 +945,5 @@ func (r *Review) checked(b *store.Brief) (thebrief.Brief, thebrief.Issue, []theb
 		return thebrief.Brief{}, is, nil, err
 	}
 	out := thebrief.Of(b, is)
-	var bounds thebrief.Bounds
-	r.Store.Read(func(d *store.Data) {
-		bounds = thebrief.Bounds{Least: d.Int(stories.StoryCountMin), Most: d.Int(stories.StoryCountMax)}
-	})
-	bounds.Cashtags = r.cashtags()
-	return out, is, thebrief.Findings(b, out, bounds), nil
+	return out, is, thebrief.Findings(b, out, r.cashtags()), nil
 }

@@ -315,24 +315,21 @@ export function testWords(test: PreviewTest): string {
 // What a check that failed found, said as what is wrong, since a name of
 // the check read as a mystery in red, Tim said on 11 December 2026.
 const kinds: Record<Finding["kind"], string> = {
-  drafts: "No wording yet",
   words: "Words missing",
   links: "A link does not work",
-  length: "Length",
   credits: "No source to link",
   cashtags: "Too many cashtags",
 };
 
 // paneChecks are the checks a story's pane lists: only what was found
-// wrong. That a story has no wording yet is said by the cards waiting
-// for its drafts, and a check still running says nothing, since it
-// flashed under the cards for a moment each time the main source changed:
-// Tim found both of no use in red, 14 December 2026. A story of Tim's
-// own leaves out too that it has no source to link yet: he is writing
-// it, and the links of its note give it, 13 December 2026. Publish still
-// asks. Cashtags too many are red in the cards themselves.
+// wrong. A check still running says nothing, since it flashed under the
+// cards for a moment each time the main source changed: Tim found it of no
+// use in red, 14 December 2026. A story of Tim's own leaves out too that it
+// has no source to link yet: he is writing it, and the links of its note
+// give it, 13 December 2026. Nothing beside Publish lists them, as he asked
+// on 30 December 2026. Cashtags too many are red in the cards themselves.
 export function paneChecks(checks: Finding[], own: boolean): Finding[] {
-  return checks.filter((f) => !f.waiting && f.kind !== "drafts" && f.kind !== "cashtags" && !(own && f.kind === "credits"));
+  return checks.filter((f) => !f.waiting && f.kind !== "cashtags" && !(own && f.kind === "credits"));
 }
 
 export function kindWords(k: Finding["kind"]): string {
@@ -345,32 +342,6 @@ export function findingWords(f: Finding): string {
   return f.waiting ? `${kindWords(f.kind)}: checking` : f.says ? `${kindWords(f.kind)}: ${f.says}` : kindWords(f.kind);
 }
 
-// The checks that failed, one line for each story, as the panel in the head
-// of the preview lists them beside Publish: the story's headline and what is wrong with it,
-// in a few words. A check of the whole brief, its length, has a line of
-// its own named The brief, as internal/brief's Says names it, with what
-// it found, since that is short and is the point. What a check of a
-// story found in full, a link and its answer, is in the story's pane.
-// Listed in full, every check ran to a wall of red. There is
-// no check of a repeat: Tim had it taken out on 14 December 2026, as
-// wrong both ways.
-export function failedStories(failed: Finding[]): { headline: string; wrong: string }[] {
-  const lines: { headline: string; wrong: string }[] = [];
-  const by = new Map<string, Finding[]>();
-  for (const f of failed) {
-    if (!f.story) {
-      lines.push({ headline: "The brief", wrong: f.says || kindWords(f.kind) });
-      continue;
-    }
-    by.set(f.story, [...(by.get(f.story) ?? []), f]);
-  }
-  for (const fs of by.values()) {
-    const wrong = [...new Set(fs.map((f) => kindWords(f.kind)))].join(", ");
-    lines.push({ headline: fs[0].headline ?? "", wrong });
-  }
-  return lines;
-}
-
 // Whether a story of the brief holds more cashtags than X takes in a
 // post, so nothing is published until Tim took the $ off
 // those the preview shows in red, as he asked on 21 December 2026. A
@@ -378,12 +349,6 @@ export function failedStories(failed: Finding[]): { headline: string; wrong: str
 // none.
 export function cashtagsHold(p: Preview | null): boolean {
   return !!p && p.step !== "email copied" && p.findings.some((f) => f.kind === "cashtags");
-}
-
-// The checks that failed, and those still running, of a preview.
-export function failing(p: Preview | null): { failed: Finding[]; waiting: Finding[] } {
-  const all = p?.findings ?? [];
-  return { failed: all.filter((f) => !f.waiting), waiting: all.filter((f) => f.waiting) };
 }
 
 // How the brief's thread on a network stands, said after the time it
@@ -435,19 +400,6 @@ export function shareOut(p: Preview | null): number {
   const sent = p.step === "sent" ? email : 0;
   return (sent + posts.filter((post) => post.posted).length) / (email + posts.length);
 }
-
-// toCheck is what there is to look at before the brief goes out, a line
-// each: the checks that failed, see failedStories, and two places that both
-// email. The box Publish asked in listed them until 29 December 2026.
-export function toCheck(p: Preview | null): { headline: string; wrong: string }[] {
-  if (!p || out(p.step, p.link)) return [];
-  const twice = p.places.ghost && p.places.substack ? [{ headline: "Ghost and Substack", wrong: "Both email, so a reader on both lists gets it twice" }] : [];
-  return [...failedStories(failing(p).failed), ...twice];
-}
-
-// checking says a check of the brief still runs, a link still asked, so
-// what there is to check may grow yet. The box said so too.
-export const checking = (p: Preview | null): boolean => !!p && !out(p.step, p.link) && failing(p).waiting.length > 0;
 
 // threadOne is how one network's thread stands, t one with a post left.
 function threadOne(t: PreviewThread, pressed: boolean): ThreadOne {

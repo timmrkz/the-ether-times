@@ -867,25 +867,7 @@ function stubPreview() {
     stories: rows.length,
     seconds: t.seconds,
     cap: t.cap,
-    findings: location.search.includes("manyfailing")
-      ? [
-          // Shaped as internal/brief's Findings makes them: the brief's
-          // own length first, with no story, then each story's.
-          { kind: "length", says: "9 stories, Settings asks for 4 to 8" },
-          { kind: "length", says: "130 seconds to read, Settings allows 90" },
-          ...rows.flatMap((r, i) => [
-            {
-              kind: "links",
-              story: r.id,
-              headline: i === 0 ? "Execution clients ship the fork's date after weeks of calls between every team" : r.headline,
-              says: "x.com/ethereum: it answers 404 Not Found. ethresear.ch: it answers 500 Internal Server Error",
-            },
-            ...(i % 2 ? [{ kind: "drafts", story: r.id, headline: r.headline, says: "" }] : []),
-          ]),
-        ]
-      : location.search.includes("failing")
-        ? [{ kind: "links", story: rows[0]?.id, headline: rows[0]?.headline, says: "https://example.org/gone answers 404 Not Found" }]
-        : [],
+    findings: [],
     send_at: new Date(Date.now() + 3 * 3600_000).toISOString(),
     step: stubBrief.step,
     link: stubBrief.link,
@@ -1215,7 +1197,7 @@ const Answers = {
           polishes: st.mine && !!st.own,
           checks:
             location.search.includes("failing") && stubRow(st).group === "brief"
-              ? [{ kind: "links", story: st.id, headline: st.headline, says: "example.org: 404 Not Found" }]
+              ? [{ kind: "links", story: st.id, says: "example.org: 404 Not Found" }]
               : [],
           note: st.note,
           items: stubItems(st),
