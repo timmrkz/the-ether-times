@@ -188,6 +188,9 @@ The third was built, `internal/publish/ghost/test.go`:
   subscriber, so nothing hangs on Ghost keeping it.
 - The post is an email alone, never on the site. It stays until the next
   test, so the links of its email work, and the next test removes it.
+- Its subject begins with `(Test)`, since 29 December 2026. Under `[TEST]`
+  Gmail showed the brief as one more email of the test's conversation: it
+  leaves words in square brackets out when it groups emails by subject.
 - `Service` gains `Tested`. The app asks each minute for ten minutes, then
   less often, for over an hour, since Ghost hears of its emails about every
   five minutes. The preview says on its way, delivered, refused or
