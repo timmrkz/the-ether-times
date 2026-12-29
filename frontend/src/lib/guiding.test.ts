@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { MemoryCard } from "./api";
-import { cardKey, dealt, did, fromSaid, GRADES, GUIDED, keyDoes, stepped, tabWithCards, type Grade } from "./guiding";
+import { BAD, cardKey, dealt, did, fromSaid, GRADES, GUIDED, keyDoes, pressOf, stepped, tabWithCards, type Grade } from "./guiding";
 
 const card = (about: string, of: string): MemoryCard => {
   const side = { words: "w", more: "", brief: "", from: "", page: "" };
-  return { kind: "answers", about, of, brief: "2026-12-29", story: "", one: side, other: side, open: true, teaches: true };
+  return { kind: "answers", about, of, brief: "2026-12-29", story: "", grew: "", one: side, other: side, open: true, teaches: true };
 };
 
 describe("the five steps of a card", () => {
@@ -15,6 +15,7 @@ describe("the five steps of a card", () => {
     for (const key of ["l", "ArrowRight"]) g = stepped(g, keyDoes(key) as -1 | 1);
     expect(g).toBe(0);
     expect(keyDoes("Enter")).toBe("take");
+    expect(keyDoes("b")).toBe(BAD);
     expect(["1", "5", " ", "j"].map(keyDoes)).toEqual([null, null, null, null]);
   });
 
@@ -40,6 +41,13 @@ describe("the cards to come", () => {
     expect(tabWithCards("answers", { answers: 0 })).toBe("answers");
     expect(tabWithCards("progress", { answers: 2 })).toBe("progress");
   });
+});
+
+it("a bad question is a press on the question of its story, not on the answer shown", () => {
+  const c = card("s1?4.a1b2", "f00");
+  expect(pressOf(c, BAD)).toEqual({ kind: "worth asking", about: "s1", of: "s1?4.a1b2", grade: -2 });
+  expect(pressOf(c, -2)).toEqual({ kind: "answers", about: "s1?4.a1b2", of: "f00", grade: -2 });
+  expect(did(c, BAD)).toContain("Research looks for no answer to it any more");
 });
 
 it("where a side is from is its brief, or who wrote it and when", () => {

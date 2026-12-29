@@ -93,7 +93,7 @@ func (s *EtherTimes) takeBackStoryline(brief string, press istore.Press) error {
 func (s *EtherTimes) guided(brief string, press istore.Press) error {
 	story, _, _ := strings.Cut(press.About, "?")
 	switch press.Kind {
-	case istore.ChoiceAnswers:
+	case istore.ChoiceAnswers, istore.ChoiceWorth:
 		return s.review.Guided(brief, story)
 	case istore.ChoiceKnown:
 		known, err := s.memory.Needed(brief, story)

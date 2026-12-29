@@ -454,8 +454,12 @@ type Question struct {
 	// answer, both for one the story raised.
 	From  int    `json:"from,omitempty"`
 	Guess string `json:"guess,omitempty"`
+	// Grew is what From stated, kept with the question since the fact may leave the
+	// file: it is what says what the question was asked of.
+	Grew Sentence `json:"grew,omitzero"`
 	// State is open, answered, unfound when no page had a lead to it,
-	// or dead after DeadPages pages read for it gave nothing.
+	// dead after DeadPages pages read for it gave nothing, or aside for one
+	// nobody asks any more, by the user's word on Memory too.
 	State string `json:"state"`
 	// Answer is the facts that answer it, once it is answered, and until
 	// then those the notes on a page attached to it. For a question of the note,

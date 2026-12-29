@@ -49,7 +49,9 @@ func (r *Review) guided(id string, found *store.Research) {
 // answered has q of found go by grades, how near the user said each sentence comes
 // to answering it, by the sentence's ID. Right makes it the answer, Wrong takes it
 // out of the answers, so research looks on, and one beside the middle makes the
-// answer more or less sure. All else stays as the app had it, which is kept with
+// answer more or less sure. A question they said is a bad one, Wrong under no ID, is
+// set aside: research looks on for no answer, Write is handed none, and it is not
+// raised again. All else stays as the app had it, which is kept with
 // the question for a press taken back.
 func answered(found *store.Research, q *store.Question, grades map[string]int) {
 	was := asWas(found, q)
@@ -66,7 +68,9 @@ func answered(found *store.Research, q *store.Question, grades map[string]int) {
 		}
 		return store.GradeLeft
 	}
-	if to, there := rightOf(found, q, graded, of); there {
+	if grades[""] == store.GradeWrong {
+		q.State = store.QuestionAside
+	} else if to, there := rightOf(found, q, graded, of); there {
 		if to.ID == 0 {
 			to.ID = found.LastFact() + 1
 			found.Facts = append(found.Facts, to)

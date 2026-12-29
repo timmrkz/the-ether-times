@@ -4,7 +4,7 @@
 // one kind of question alone, since going from one kind to another is what
 // tires. The middle is where every card starts. See internal/memory/guide.go.
 
-import type { MemoryCard, MemoryKind, MemorySide } from "./api";
+import type { MemoryCard, MemoryKind, MemoryPress, MemorySide } from "./api";
 import { dayOfBrief } from "./research";
 
 export type Grade = -2 | -1 | 0 | 1 | 2;
@@ -86,10 +86,23 @@ export const PROGRESS = "progress";
 export type Tab = MemoryKind | typeof PROGRESS;
 export const progressAbout = "What came of your presses: how often the app had it right by itself, and how much it has learned from you so far. Nothing to do here.";
 
+// What the user says of a question rather than of its answer: "not all questions are
+// good questions", as they wrote on 29 December 2026, and no grade of an answer says
+// that. It ends every card of the question.
+export const BAD = "bad";
+export const saidOf = (g: Grade | typeof BAD): string => (g === BAD ? "Bad question" : gradeSaid(g));
+
+// The press answering card so is.
+export function pressOf(card: MemoryCard, grade: Grade | typeof BAD): MemoryPress {
+  if (grade === BAD) return { kind: "worth asking", about: card.about.split("?")[0], of: card.about, grade: -2 };
+  return { kind: card.kind, about: card.about, of: card.of, grade };
+}
+
 // What a press did, said beside the way to take it back: to the story, and to what
 // the app learns. "I'm just doing tasks, and now I don't know what comes of it",
 // as the user wrote.
-export function did(card: MemoryCard, grade: Grade): string {
+export function did(card: MemoryCard, grade: Grade | typeof BAD): string {
+  if (grade === BAD) return card.open ? "Research looks for no answer to it any more, and Write is handed none." : "Its brief went out and stays as it was.";
   if (grade === 0) return "Nothing changed.";
   const g = guidedOf(card.kind);
   const lesson = card.teaches ? "One more lesson." : "No lesson, since the app had kept nothing to learn from.";
@@ -107,9 +120,12 @@ export const stepped = (g: Grade, by: -1 | 1): Grade => Math.max(-2, Math.min(2,
 
 // What a key pressed does: H and the arrow left go a step to the left, L and the
 // arrow right one to the right, as the user asked, and Return takes the one
-// chosen and brings the next card.
-export function keyDoes(key: string): -1 | 1 | "take" | null {
+// chosen and brings the next card. B says the question is a bad one.
+export function keyDoes(key: string): -1 | 1 | "take" | typeof BAD | null {
   switch (key) {
+    case "b":
+    case "B":
+      return BAD;
     case "h":
     case "H":
     case "ArrowLeft":

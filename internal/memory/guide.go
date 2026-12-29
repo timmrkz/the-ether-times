@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +54,9 @@ type Card struct {
 	// About alone does not say what it is about.
 	Brief string `json:"brief"`
 	Story string `json:"story"`
+	// Grew is the sentence a question grew from: "in what context is that question
+	// asked?", as the user wrote on 29 December 2026.
+	Grew  string `json:"grew"`
 	One   Side   `json:"one"`
 	Other Side   `json:"other"`
 	// Open says its brief has not gone out, so a press reaches its story at once,
@@ -215,6 +220,10 @@ func cardsOf(w words, chosen []store.Choice, graded map[store.Press]int) ([]Card
 		all = append(all, closed(b.brief, chosen)...)
 	}
 	for _, c := range all {
+		// Nobody is asked what answers a question the user said is a bad one.
+		if c.Kind == store.ChoiceAnswers && graded[worthOf(c.About)] == store.GradeWrong {
+			continue
+		}
 		of, round := next(c, graded)
 		if of < 0 {
 			continue
@@ -248,6 +257,13 @@ func (m *Memory) linkedBefore(earlier map[string]store.Told) (map[string][]store
 		out[earlier[r.Story].Brief] = append(out[earlier[r.Story].Brief], c)
 	}
 	return out, nil
+}
+
+// worthOf is what the user pressed on where they said of the question about, see
+// store.AskedOf, whether it is worth asking.
+func worthOf(about string) store.Press {
+	story, _, _ := strings.Cut(about, "?")
+	return store.Press{Kind: store.ChoiceWorth, About: story, Of: about}
 }
 
 // next is which of the few of c the user is asked of next, and how many they were
@@ -406,8 +422,8 @@ func (w words) fill(c *Card) (bool, error) {
 		if !ok {
 			return false, nil
 		}
-		c.Story, c.One = w.told(s).Words, Side{Words: q.Text}
-		c.Other = onPage(Side{Words: of.Words, More: of.Title, Day: of.Day}, of.Page)
+		c.Story, c.Grew, c.One = w.told(s).Words, bare(grewFrom(s, q)), Side{Words: q.Text}
+		c.Other = onPage(Side{Words: bare(of.Words), More: of.Title, Day: of.Day}, of.Page)
 	case store.ChoiceGoesOn:
 		if s == nil {
 			return false, nil
@@ -423,6 +439,33 @@ func (w words) fill(c *Card) (bool, error) {
 		c.One, c.Other = post(r.items[c.About]), post(r.items[c.Of])
 	}
 	return c.One.Words != "" && c.Other.Words != "", nil
+}
+
+// grewFrom is the sentence q of s grew from, "" where nothing says so. A question of
+// before 29 December 2026 has the number of its fact alone.
+func grewFrom(s *store.Story, q store.Question) string {
+	if q.Grew.Words != "" {
+		return q.Grew.Words
+	}
+	facts := s.Found().Facts
+	if i := slices.IndexFunc(facts, func(f store.Fact) bool { return q.From > 0 && f.ID == q.From }); i >= 0 {
+		return facts[i].Quote
+	}
+	return ""
+}
+
+// kept is a sentence as the page of an earlier brief lists it: the kind of its
+// page, and its words in quotes.
+var kept = regexp.MustCompile(`^\((?:[a-z]+)\) ("(?:[^"\\]|\\.)*")$`)
+
+// bare is words without what the page of an earlier brief puts around them.
+func bare(words string) string {
+	if in := kept.FindStringSubmatch(words); in != nil {
+		if out, err := strconv.Unquote(in[1]); err == nil {
+			return out
+		}
+	}
+	return words
 }
 
 // tells is t as its brief tells it.
@@ -530,9 +573,16 @@ func (m *Memory) Press(p store.Press) error {
 	return err
 }
 
+// worthPressed is p as a press on whether a question is worth asking has to be.
+func worthPressed(p store.Press) store.Press {
+	on := worthOf(p.Of)
+	on.Grade = p.Grade
+	return on
+}
+
 // Pressable refuses a press that is of no card of the page.
 func Pressable(p store.Press) error {
-	if !slices.Contains(Kinds(), p.Kind) || p.About == "" || p.Of == "" || p.Grade < store.GradeWrong || p.Grade > store.GradeRight {
+	if !slices.Contains(Kinds(), p.Kind) && (p.Kind != store.ChoiceWorth || p != worthPressed(p)) || p.About == "" || p.Of == "" || p.Grade < store.GradeWrong || p.Grade > store.GradeRight {
 		return fmt.Errorf("a press of the kind %q and the grade %d is none of the page's", p.Kind, p.Grade)
 	}
 	return nil
@@ -633,13 +683,17 @@ func pressedOver(c store.Choice, graded map[store.Press]int) store.Choice {
 }
 
 // Grades is how near the user said each sentence comes to the question about, by
-// the sentence's ID, for research to go by, see research.Run.Graded.
+// the sentence's ID, for research to go by, see research.Run.Graded, and under no ID
+// what they said of the question itself.
 func (m *Memory) Grades(about string) (map[string]int, error) {
 	graded, err := m.graded()
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]int{}
+	if grade, is := graded[worthOf(about)]; is {
+		out[""] = grade
+	}
 	for p, grade := range graded {
 		if p.Kind == store.ChoiceAnswers && p.About == about {
 			out[p.Of] = grade

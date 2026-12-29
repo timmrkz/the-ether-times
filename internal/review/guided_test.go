@@ -77,6 +77,27 @@ func TestAQuestionGoesByWhatTheUserSaid(t *testing.T) {
 	}
 }
 
+// A question the user said is a bad one is asked no more, whatever they said of its
+// answers, and taken back it stands as it did.
+func TestABadQuestionIsSetAside(t *testing.T) {
+	t.Parallel()
+	for name, q := range map[string]store.Question{
+		"answered": {State: store.QuestionAnswered, Answer: []int{1}, Best: 1, Sure: 0.6},
+		"open":     {State: store.QuestionOpen},
+	} {
+		found, was := asked(q), asked(q)
+		got := &found.Questions[0]
+		answered(&found, got, map[string]int{"": store.GradeWrong, builtBy.ID(): store.GradeRight})
+		if got.State != store.QuestionAside {
+			t.Errorf("%s: it is %+v", name, got)
+		}
+		answered(&found, got, nil)
+		if !reflect.DeepEqual(found, was) {
+			t.Errorf("%s: taken back it is %+v", name, got)
+		}
+	}
+}
+
 // What research found for a question since the user said the app's answer is wrong is
 // the app's answer now, and stays once they take that back.
 func TestWhatResearchFoundSinceAPressStands(t *testing.T) {

@@ -69,6 +69,9 @@ const (
 	// ChoiceAnswers is which sentence answers a question a story left open, About
 	// the question, see AskedOf, and each of Of a sentence, see Sentence.ID.
 	ChoiceAnswers = "answers"
+	// ChoiceWorth is which questions of a story, About, are worth asking, each of Of
+	// a question, see AskedOf. Only the user has said so yet, see Press.
+	ChoiceWorth = "worth asking"
 )
 
 // AskedOf names the question q of story in a Choice, by its words too: research

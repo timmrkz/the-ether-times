@@ -108,6 +108,15 @@ The user used the page for 13 presses on 29 December 2026 and sent a report.
   order matters. What is learned does not depend on it, since every press is learned
   from together, but nobody gets through all cards, so the ones in most doubt come
   first. With those alone a pick the app is sure of and wrong about never shows.
+- **A question says what it was asked of,** its story and the sentence it grew from,
+  `Question.Grew`. The user could not grade an answer to "What are the specific
+  operational requirements for the standard smart contracts mentioned by HMRC?": "in
+  what context is that question asked?" The fact may leave the file, so the sentence
+  is kept with the question.
+- **Bad question, or B, is said of the question, not of its answer.** It is a press of
+  the kind `worth asking`, sets the question aside, and ends its cards. Of 120
+  questions read by one reader, a Claude, 49 were worth asking, so a grade of the
+  answer alone would teach from questions nobody should have asked.
 - **The tools have no tab.** The user asked to guide which tool answers a question. A
   tool's sentence is a card on Answers already, so a press there is of its tool too,
   by the sentence's name, `Choice.Said`, and Progress has a card for the tools. The

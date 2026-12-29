@@ -1031,7 +1031,8 @@ export interface SourceFindingEnd {
 export type MemoryKind = "answers" | "goes on" | "same event" | "known before";
 
 export interface MemoryPress {
-  kind: MemoryKind;
+  // "worth asking" is whether the story about should ask the question of at all.
+  kind: MemoryKind | "worth asking";
   about: string;
   of: string;
   grade: number;
@@ -1053,6 +1054,8 @@ export interface MemoryCard {
   brief: string;
   // The headline of the story, where one alone does not say what it is of.
   story: string;
+  // The sentence a question grew from, "" where nothing says so.
+  grew: string;
   one: MemorySide;
   other: MemorySide;
   // Its brief has not gone out, and whether a press on it teaches anything.

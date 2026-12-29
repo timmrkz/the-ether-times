@@ -846,11 +846,11 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	}
 	for _, o := range got.Own {
 		text := raised(oneLine(o.Text, 300))
-		if text == "" || o.Serves < 1 || o.Serves > fixed || st.ownOpen() >= ownOpen || st.asked(text) ||
-			!slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == o.From }) {
+		from := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == o.From })
+		if text == "" || o.Serves < 1 || o.Serves > fixed || st.ownOpen() >= ownOpen || st.asked(text) || from < 0 {
 			continue
 		}
-		q := store.Question{ID: st.nextQuestion(), Text: text, Serves: o.Serves, Own: true, From: o.From, Guess: oneLine(o.Guess, 300), State: store.QuestionOpen}
+		q := store.Question{ID: st.nextQuestion(), Text: text, Serves: o.Serves, Own: true, From: o.From, Grew: st.res.Facts[from].Sentence(), Guess: oneLine(o.Guess, 300), State: store.QuestionOpen}
 		st.res.Questions = append(st.res.Questions, q)
 		for _, n := range o.Links {
 			if to, ok := link(n); ok {
