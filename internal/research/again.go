@@ -28,6 +28,9 @@ type again struct {
 	at    int
 	page  string
 	words string
+	// pressed is how near the user said it comes to the question, 0 for nothing
+	// said, see store.Press.
+	pressed int
 }
 
 // mayAnswer says of a passage whether it is about what q asks, and of the same

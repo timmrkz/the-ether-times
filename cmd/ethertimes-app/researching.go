@@ -223,7 +223,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 				theLog.line(zerolog.WarnLevel, "research").Err(err).Int("pages", len(pages)).Msg("the pages research read could not be kept")
 			}
 		},
-		Chose: func(c istore.Choice) { chosen = append(chosen, c) },
+		Chose:  func(c istore.Choice) { chosen = append(chosen, c) },
+		Graded: s.graded,
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("lost", t.Lost).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("blank", t.Blank).Int("other", t.Other).Int("strayed", t.Strayed).Int("beside", t.Beside).
 				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Int("reasons", t.Reasons).Int("led", t.Led).Int("elsewhere", t.Elsewhere).Bool("explore", t.Explore).Bool("unsorted", t.Unsorted).Bool("unplanned", t.Unplanned).Float64("chance", t.Chance).Bool("always", t.Always).Msg("a turn of research ended")

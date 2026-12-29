@@ -3,10 +3,7 @@ package research
 import (
 	"cmp"
 	"context"
-	"encoding/binary"
-	"encoding/hex"
 	"errors"
-	"hash/fnv"
 	"math"
 	"regexp"
 	"slices"
@@ -123,9 +120,11 @@ func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Questio
 	r.doing(StepPlanning, "")
 	choice := store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(st.id, q.ID), Way: answersWay, By: store.ChosenByModel}
 	var said []string
+	var held []store.Sentence
 	for _, f := range of {
 		said = append(said, st.titled(f.page)+f.words)
-		choice.Of, choice.Hints = append(choice.Of, SentenceID(f.page, f.words)), append(choice.Hints, f.hints)
+		held = append(held, store.Sentence{Words: f.words, Page: f.page, Title: oneLine(st.titles[f.page], 160), Day: st.published(f.page)})
+		choice.Of, choice.Hints = append(choice.Of, held[len(held)-1].ID()), append(choice.Hints, f.hints)
 	}
 	at, looking := trace.Start(ctx, "hold a question against sentences", trace.Int("sentences", len(of)))
 	pick, sure, err := stories.AnswerOf(at, r.Model, st.headline, q.Text, said)
@@ -139,10 +138,11 @@ func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Questio
 		r.Chose(choice)
 	}
 	c.Held++
+	now := st.question(q.ID)
+	now.Held = held
 	if pick < 0 {
 		return false
 	}
-	now := st.question(q.ID)
 	if unsaid.MatchString(of[pick].words) {
 		now.Unsaid = true
 		c.Unsaid++
@@ -193,8 +193,19 @@ func (st *state) archived(a *Archive, q store.Question) []again {
 // closest is the passages of all that lie closest to q, the best first,
 // stories.AnswerMost at most and no words twice: of the answersRead that share the
 // rarest words with it, those that are closest by meaning and by those words
-// together. Without the embedding model the words decide.
+// together. Without the embedding model the words decide. One the user said is
+// wrong for q is out, and one they moved closer or farther counts that much more
+// or less.
 func (r Run) closest(ctx context.Context, st *state, q store.Question, all []again) []found {
+	if r.Graded != nil {
+		if graded := r.Graded(store.AskedOf(st.id, q.ID)); len(graded) > 0 {
+			pressed := func(p again) int { return graded[store.Sentence{Words: p.words, Page: p.page}.ID()] }
+			all = slices.DeleteFunc(slices.Clone(all), func(p again) bool { return pressed(p) == store.GradeWrong })
+			for i := range all {
+				all[i].pressed = pressed(all[i])
+			}
+		}
+	}
 	best := byWords(all, q.Text, answersRead)
 	texts := make([]string, 0, len(best)+1)
 	texts = append(texts, stories.PagesThatAnswer(oneLine(st.headline, 120)+". "+oneLine(q.Text, 300)))
@@ -207,7 +218,7 @@ func (r Run) closest(ctx context.Context, st *state, q store.Question, all []aga
 		}
 		near, words := spreadOf(best, 0), spreadOf(best, 1)
 		slices.SortStableFunc(best, func(a, b found) int {
-			return cmp.Compare(near(b)+words(b)/2, near(a)+words(a)/2)
+			return cmp.Compare(near(b)+words(b)/2+float64(b.pressed), near(a)+words(a)/2+float64(a.pressed))
 		})
 	}
 	for i := range best {
@@ -276,13 +287,4 @@ func byWords(all []again, question string, most int) []found {
 	}
 	slices.SortStableFunc(out, func(a, b found) int { return cmp.Compare(b.hints[1], a.hints[1]) })
 	return out[:min(most, len(out))]
-}
-
-// SentenceID names the sentence words of the page at link in a store.Choice,
-// which holds no word of anybody's. The sentence is found again among those of the
-// pages the app kept, see Sentences.
-func SentenceID(link, words string) string {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(link + "\n" + strings.Join(strings.Fields(words), " ")))
-	return hex.EncodeToString(binary.BigEndian.AppendUint64(nil, h.Sum64()))
 }

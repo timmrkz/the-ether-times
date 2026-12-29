@@ -55,7 +55,7 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 				t.Fatalf("the model was shown %q, want the question and the sentence under its page's title", shown)
 			}
 			q := res.Questions[0]
-			if len(chosen) == 0 || chosen[0].Kind != store.ChoiceAnswers || chosen[0].About != store.AskedOf(s.ID, 1) || !slices.Contains(chosen[0].Of, SentenceID(page, c.answer)) || len(chosen[0].Hints) != len(chosen[0].Of) {
+			if len(chosen) == 0 || chosen[0].Kind != store.ChoiceAnswers || chosen[0].About != store.AskedOf(s.ID, 1) || !slices.Contains(chosen[0].Of, store.Sentence{Page: page, Words: c.answer}.ID()) || len(chosen[0].Hints) != len(chosen[0].Of) {
 				t.Errorf("the choice kept is %+v", chosen)
 			}
 			if c.want == "" {

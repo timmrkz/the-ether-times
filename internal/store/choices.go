@@ -3,9 +3,11 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"hash/fnv"
 	"io/fs"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/afero"
@@ -54,17 +56,36 @@ const (
 	ChoiceGoesOn = "goes on"
 	ChoiceKnown  = "known before"
 	// ChoiceAnswers is which sentence answers a question a story left open, About
-	// the question, see AskedOf, and each of Of a sentence, see
-	// research.SentenceID.
+	// the question, see AskedOf, and each of Of a sentence, see Sentence.ID.
 	ChoiceAnswers = "answers"
 )
 
 // AskedOf names the question id of story in a Choice.
 func AskedOf(story string, id int) string { return story + "?" + strconv.Itoa(id) }
 
+// Sentence is what somebody wrote on a page, Title and Day the page's, empty
+// where it does not say.
+type Sentence struct {
+	Words string    `json:"words"`
+	Page  string    `json:"page"`
+	Title string    `json:"title,omitempty"`
+	Day   time.Time `json:"day,omitzero"`
+}
+
+// ID names the sentence in a Choice, which holds no word of anybody's.
+func (s Sentence) ID() string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(s.Page + "\n" + strings.Join(strings.Fields(s.Words), " ")))
+	return strconv.FormatUint(h.Sum64(), 16)
+}
+
 // Who made a Choice.
 const (
 	ChosenByModel = "model"
+	// ChosenByUser is one the user settled on Memory, see Press. No file holds
+	// it: their press is a line of the decision log, and memory.Memory puts it
+	// over what was chosen before.
+	ChosenByUser = "user"
 	// ChosenByWeights is one that what the app learned settled alone. It teaches
 	// nothing, or the app would learn from its own guesses, but for one the user
 	// put right since: its hints are what their act is about.

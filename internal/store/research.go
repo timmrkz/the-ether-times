@@ -473,6 +473,9 @@ type Question struct {
 	Best int       `json:"best,omitempty"`
 	Sure float64   `json:"sure,omitempty"`
 	Day  time.Time `json:"day,omitzero"`
+	// Held is the sentences it was held against last, the best first, for the
+	// user to say on Memory how near each comes to answering it.
+	Held []Sentence `json:"held,omitempty"`
 	// Unsaid says a page says that nobody knows it yet or that it was not told,
 	// so nobody else is asked in that run. It is no answer.
 	Unsaid bool `json:"unsaid,omitempty"`

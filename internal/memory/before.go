@@ -161,17 +161,10 @@ func one(is bool) float64 {
 // for, and those the Laboratory made on 29 December 2026, before links were
 // choices, which its file still has.
 func (m *Memory) readings() ([]Reading, error) {
-	body, err := m.Store.Memory()
+	out, err := m.laboratory()
 	if err != nil {
-		return nil, fmt.Errorf("what the app linked cannot be read: %w", err)
+		return nil, err
 	}
-	var held struct {
-		Read []Reading `json:"read"`
-	}
-	if len(body) > 0 && json.Unmarshal(body, &held) != nil {
-		held.Read = nil // Damaged, and never written again.
-	}
-	out := held.Read
 	ids, err := m.Store.Briefs()
 	if err != nil {
 		return nil, err
@@ -193,6 +186,21 @@ func (m *Memory) readings() ([]Reading, error) {
 		}
 	}
 	return out, nil
+}
+
+// laboratory is the links its file still has.
+func (m *Memory) laboratory() ([]Reading, error) {
+	body, err := m.Store.Memory()
+	if err != nil {
+		return nil, fmt.Errorf("what the app linked cannot be read: %w", err)
+	}
+	var held struct {
+		Read []Reading `json:"read"`
+	}
+	if len(body) > 0 && json.Unmarshal(body, &held) != nil {
+		return nil, nil //nolint:nilerr // Damaged, and never written again.
+	}
+	return held.Read, nil
 }
 
 // known is what the reader of now needs of what research found for the stories of

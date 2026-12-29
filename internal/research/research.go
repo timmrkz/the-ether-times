@@ -165,6 +165,9 @@ type Run struct {
 	// Chose is given each choice the language model made of which sentence
 	// answers a question, for the app to keep, see store.Choice. nil keeps none.
 	Chose func(store.Choice)
+	// Graded is how near the user said sentences come to the question about, by
+	// their IDs, see store.Press. nil for nothing said.
+	Graded func(about string) map[string]int
 	// Pages is what KeepPages was given in the story's earlier runs, see
 	// state.recall.
 	Pages func() []store.ResearchPage
