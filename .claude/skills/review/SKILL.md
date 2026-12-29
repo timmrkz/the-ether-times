@@ -1,6 +1,6 @@
 ---
 name: review
-description: How to review a pull request or other finished work, as an agent that did none of it. Beyond code mistakes, whether the work serves the people using the product, is the simplest way there, leaves the architecture better or worse, makes things faster or slower, opens a way in for someone who should not have one, what it costs to run and keep, and what its history says. Short reviews, findings proven at a fair price. Read it before reviewing, before briefing a review agent, and before answering a review. Where another review skill says otherwise, this one wins.
+description: How to review a pull request or other finished work, as an agent that did none of it. Beyond code mistakes, whether the work serves the people using the product, is the simplest way there, leaves the architecture better or worse, makes things faster or slower, opens a way in for someone who should not have one, what it costs to run and keep, and what its history says. Short reviews, findings proven at a fair price. Also how the setup of an experiment is checked by such an agent before a result is drawn from it. Read it before reviewing, before briefing a review agent, before answering a review, before building an experiment, and before saying what one showed. Where another review skill says otherwise, this one wins.
 ---
 
 # Review
@@ -38,6 +38,11 @@ goals are written, where a review goes and who may give instructions.
 - **A rewrite gets a fresh review.** The old one says nothing about it.
 - **A later round starts with the earlier findings** by number, fixed,
   partly or not. A fix often moves a problem instead of removing it.
+- **An experiment is reviewed too, before its result is drawn.** A trial
+  that keeps or drops an idea has its setup checked by an agent that did
+  none of it and does not know how it came out, see
+  [experiments.md](experiments.md). A pull request that tells an
+  unchecked result as more than a hint has a must fix finding.
 
 ## 2. The goal first
 
