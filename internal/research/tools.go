@@ -3,6 +3,8 @@ package research
 import (
 	"cmp"
 	"context"
+	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,8 +34,13 @@ import (
 type Toolbox struct {
 	Tools []data.Tool
 	Names data.Names
+	// Embed is the embedding model for the lines of the tools and the questions
+	// before, the same in every run, so what it gave is kept, see stories.Memo.
+	Embed stories.Embed
 	// Learned is what the choices before teach, see AsksOf.
 	Learned Asks
+	// Told hears how asking a tool ended and how long it took, for the log.
+	Told func(tool string, gave data.Answer, took time.Duration)
 }
 
 const (
@@ -41,9 +48,13 @@ const (
 	// up whenever one changes.
 	asksWay = 1
 	// asksMost is the most tools one question asks, and asksLeast the chance to
-	// answer one needs to be asked.
+	// answer one needs to be asked. Of the 34 of those questions that a tool
+	// could answer, 23 had one among those so asked, and one question in five
+	// asked none.
 	asksMost  = 3
-	asksLeast = 0.15
+	asksLeast = 0.01
+	// fewestUsual is the fewest questions that say what is usual, see usually.
+	fewestUsual = 20
 	// asksOf is how many chains and apps a story whose question names none is
 	// taken to be about, those its headline names.
 	asksOf = 2
@@ -54,10 +65,12 @@ const (
 	recordHeld = 4
 )
 
-// asksStart is where the weights of the hints begin, see asksHints.
+// asksStart is where the weights begin: of a tool's nearness to the question,
+// against what is usual for it, and of its record. The first is fitted to 280
+// questions of 20 briefs, marked by hand by which tool could answer them.
 var asksStart = weigh.Start{
-	Weights:   weigh.Weights{Of: []float64{20, 1, 4}, Usual: -13},
-	Spread:    []float64{0.08, 0.5, 0.15},
+	Weights:   weigh.Weights{Of: []float64{1.33, 4}, Usual: -5.4},
+	Spread:    []float64{1, 0.15},
 	Pull:      8,
 	HoldUsual: true,
 }
@@ -68,6 +81,33 @@ type Asks struct {
 	Weights       weigh.Weights
 	asked, taken  map[string]int
 	allAsked, all int
+}
+
+// asksBriefs is how many briefs, the newest, the app learns from which tool to
+// ask, as many as it learns the events from.
+const asksBriefs = 60
+
+// Choices is where what was chosen is kept: the store.
+type Choices interface {
+	Briefs() ([]string, error)
+	Choices(brief string) ([]store.Choice, error)
+}
+
+// AsksFrom is what the choices kept in st teach, see AsksOf.
+func AsksFrom(st Choices) (Asks, error) {
+	ids, err := st.Briefs()
+	if err != nil {
+		return Asks{}, err
+	}
+	var all []store.Choice
+	for _, id := range ids[max(0, len(ids)-asksBriefs):] {
+		chosen, err := st.Choices(id)
+		if err != nil {
+			return Asks{}, err
+		}
+		all = append(all, chosen...)
+	}
+	return AsksOf(all), nil
 }
 
 // AsksOf is what chosen teaches, the choices of every brief, the oldest first.
@@ -171,34 +211,23 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 	if a.choices[question] != nil {
 		return nil
 	}
-	named := a.names.In(question)
-	about := named
+	about := a.names.In(question)
 	if len(about) == 0 {
 		about = a.about[:min(len(a.about), asksOf)]
 	}
 	if len(about) == 0 {
 		return nil
 	}
-	texts := []string{stories.PagesThatAnswer(oneLine(question, 300))}
-	for _, t := range box.Tools {
-		texts = append(texts, t.Answers)
-	}
-	points, err := st.embedded(ctx, r.Embed, texts)
+	near, err := r.toolsNear(ctx, question)
 	if err != nil {
 		return nil
 	}
 	var picks []toolAsk
 	for i, t := range box.Tools {
-		near := float64(stories.Dot(points[0], points[i+1]))
 		for _, of := range about {
-			if of.Kind != t.Of {
-				continue
+			if of.Kind == t.Of {
+				picks = append(picks, toolAsk{t, of, []float64{near[i], box.Learned.record(t.Name)}})
 			}
-			byName := 0.0
-			if len(named) > 0 {
-				byName = 1
-			}
-			picks = append(picks, toolAsk{t, of, []float64{near, byName, box.Learned.record(t.Name)}})
 		}
 	}
 	slices.SortStableFunc(picks, func(x, y toolAsk) int {
@@ -233,7 +262,7 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 	}
 	a.choices[question], a.from[question] = c, from
 	a.order = append(a.order, question)
-	return r.closestTold(ctx, st, points[0], out, most)
+	return r.closestTold(ctx, question, out, most)
 }
 
 // askEach asks each of picks what the run did not ask it yet, side by side.
@@ -247,8 +276,12 @@ func (r Run) askEach(ctx context.Context, st *state, question string, picks []to
 			continue
 		}
 		wait.Go(func() {
+			began := time.Now()
 			got := p.tool.Ask(ctx, data.Question{Words: st.headline + "\n" + question, About: p.of})
 			gave[i] = &got
+			if r.Tools.Told != nil {
+				r.Tools.Told(p.tool.Name, got, time.Since(began))
+			}
 		})
 	}
 	wait.Wait()
@@ -259,17 +292,76 @@ func (r Run) askEach(ctx context.Context, st *state, question string, picks []to
 	}
 }
 
-// closestTold is the most of all closest to the point of a question, in the
-// order their tools gave them.
-func (r Run) closestTold(ctx context.Context, st *state, question []float32, all []told, most int) []told {
+// toolsNear is how near question lies to what each tool can answer, in how far the
+// questions before spread around their mean. The nearness alone chose badly: a
+// tool whose line says Ethereum lies near to every question that does, and of
+// those 34 only 19 had the right one among the three nearest, against 26.
+func (r Run) toolsNear(ctx context.Context, question string) ([]float64, error) {
+	var texts []string
+	for _, t := range r.Tools.Tools {
+		texts = append(texts, t.Answers)
+	}
+	if r.Learned != nil && len(r.Learned.Questions) >= fewestUsual {
+		for _, q := range r.Learned.Questions {
+			texts = append(texts, asAsked(q))
+		}
+	}
+	points, err := pointsOf(ctx, r.Tools.Embed, texts)
+	if err != nil {
+		return nil, err
+	}
+	asked, err := pointsOf(ctx, r.Embed, []string{asAsked(question)})
+	if err != nil {
+		return nil, err
+	}
+	n := len(r.Tools.Tools)
+	out := make([]float64, n)
+	for i, line := range points[:n] {
+		mean, spread := usually(line, points[n:])
+		out[i] = (float64(stories.Dot(asked[0], line)) - mean) / spread
+	}
+	return out, nil
+}
+
+// pointsOf is embed's point for each of texts, or why there is not one for each.
+func pointsOf(ctx context.Context, embed stories.Embed, texts []string) ([][]float32, error) {
+	points, err := embed(ctx, texts)
+	if err == nil && len(points) != len(texts) {
+		err = fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
+	}
+	return points, err
+}
+
+// usually is how near the questions before lie to line, their mean and their
+// spread. Without them it is what the 19 tools have on average.
+func usually(line []float32, before [][]float32) (mean, spread float64) {
+	mean, spread = 0.42, 0.065
+	if len(before) == 0 {
+		return mean, spread
+	}
+	var sum, squares float64
+	for _, q := range before {
+		d := float64(stories.Dot(q, line))
+		sum, squares = sum+d, squares+d*d
+	}
+	n := float64(len(before))
+	return sum / n, max(0.01, math.Sqrt(max(0, squares/n-sum*sum/n/n)))
+}
+
+// asAsked is question as the embedding model is asked about it.
+func asAsked(question string) string { return stories.PagesThatAnswer(oneLine(question, 300)) }
+
+// closestTold is the most of all closest to question, in the order their tools gave
+// them.
+func (r Run) closestTold(ctx context.Context, question string, all []told, most int) []told {
 	if len(all) <= most {
 		return all
 	}
-	texts := make([]string, len(all))
-	for i, t := range all {
-		texts[i] = t.Text
+	texts := []string{asAsked(question)}
+	for _, t := range all {
+		texts = append(texts, t.Text)
 	}
-	points, err := st.embedded(ctx, r.Embed, texts)
+	points, err := pointsOf(ctx, r.Embed, texts)
 	if err != nil {
 		return all[:most]
 	}
@@ -277,8 +369,8 @@ func (r Run) closestTold(ctx context.Context, st *state, question []float32, all
 	for i := range near {
 		near[i] = i
 	}
-	slices.SortStableFunc(near, func(a, b int) int {
-		return cmp.Compare(stories.Dot(question, points[b]), stories.Dot(question, points[a]))
+	slices.SortStableFunc(near, func(x, y int) int {
+		return cmp.Compare(stories.Dot(points[0], points[y+1]), stories.Dot(points[0], points[x+1]))
 	})
 	near = near[:most]
 	slices.Sort(near)

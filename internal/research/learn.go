@@ -35,7 +35,14 @@ type Learned struct {
 	Weights Weights
 	Usual   float64
 	Trial   Trial
+	// Questions are what stories asked, the newest first, no question twice:
+	// what a question usually lies near to, see Toolbox.
+	Questions []string
 }
+
+// usualQuestions is how many of them are kept. Twenty say what is usual about
+// as well as four hundred did.
+const usualQuestions = 60
 
 // Paid is how many of Pages pages research chose to read paid off: the
 // wording that ran tells a fact of theirs that neither the story's headline
@@ -93,6 +100,8 @@ type lesson struct {
 	asks  []siteAsk
 	// chosen are the pages research chose by meaning, by story.
 	chosen [][]example
+	// asked are the questions its stories raised.
+	asked []string
 }
 
 // lessonOf reads what b teaches: of the stories the user took in how the
@@ -108,6 +117,11 @@ func lessonOf(b store.Brief) lesson {
 		found := s.Found()
 		if found == nil {
 			continue
+		}
+		for _, q := range found.Questions {
+			if q.Own && q.Text != "" {
+				out.asked = append(out.asked, q.Text)
+			}
 		}
 		for _, r := range found.Trail {
 			if h := host(r.Link); h != "" && !r.At.IsZero() {
@@ -202,6 +216,11 @@ func learnedOf(lessons []lesson, open lesson, now time.Time) *Learned {
 			out.Briefs = append(out.Briefs, of)
 		}
 		asks = append(asks, l.asks...)
+		for _, q := range l.asked {
+			if len(out.Questions) < usualQuestions && !slices.Contains(out.Questions, q) {
+				out.Questions = append(out.Questions, q)
+			}
+		}
 	}
 	for _, p := range forms {
 		out.Forms = append(out.Forms, p)

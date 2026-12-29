@@ -18,8 +18,6 @@ const (
 )
 
 // lookups is a box of three tools for two names, and what was asked of them.
-// points stands in for the embedding model: a text is near another where both
-// speak of volume, or both of fees.
 func lookups(t *testing.T, volume data.Answer) (box *Toolbox, points func(context.Context, []string) ([][]float32, error), asked func() []string) {
 	t.Helper()
 	names, err := data.ReadNames([]byte(`{"chains":{"arbitrum":{"name":"Arbitrum One","name_short":"Arbitrum","deployment":"PROD"}}}`),
@@ -34,26 +32,12 @@ func lookups(t *testing.T, volume data.Answer) (box *Toolbox, points func(contex
 			return gives
 		}}
 	}
-	box = &Toolbox{Names: names, Tools: []data.Tool{
+	box = &Toolbox{Names: names, Embed: near, Tools: []data.Tool{
 		tool("trades", "How much volume an app had.", data.App, volume),
 		tool("fees", "How much an app took in fees.", data.App, data.Answer{Outcome: data.Nothing}),
 		tool("chain fees", "How much a chain took in fees.", data.Chain, data.Answer{Outcome: data.Nothing}),
 	}}
-	points = func(_ context.Context, texts []string) ([][]float32, error) {
-		var out [][]float32
-		for _, text := range texts {
-			p := []float32{0, 0, 1}
-			switch {
-			case strings.Contains(text, "volume"):
-				p = []float32{1, 0, 0}
-			case strings.Contains(text, "fees"):
-				p = []float32{0, 1, 0}
-			}
-			out = append(out, p)
-		}
-		return out, nil
-	}
-	return box, points, func() []string {
+	return box, near, func() []string {
 		var got []string
 		for {
 			select {
@@ -65,6 +49,23 @@ func lookups(t *testing.T, volume data.Answer) (box *Toolbox, points func(contex
 			}
 		}
 	}
+}
+
+// near stands in for the embedding model: a text lies near another where both
+// speak of volume, or both of fees.
+func near(_ context.Context, texts []string) ([][]float32, error) {
+	var out [][]float32
+	for _, text := range texts {
+		p := []float32{0, 0, 1}
+		switch {
+		case strings.Contains(text, "volume"):
+			p = []float32{1, 0, 0}
+		case strings.Contains(text, "fees"):
+			p = []float32{0, 1, 0}
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 func said(text, url string) data.Answer {
@@ -154,16 +155,63 @@ func TestTheAppLearnsWhichToolAnswers(t *testing.T) {
 	t.Parallel()
 	var chosen []store.Choice
 	for i := range 60 {
-		chosen = append(chosen, store.Choice{Kind: store.ChoiceAsks, Way: asksWay, Of: []string{"good | a", "bad | a"}, Hints: [][]float64{{0.62, 1, 0}, {0.62, 1, 0}}, Best: 1},
-			store.Choice{Kind: store.ChoiceAsks, Way: asksWay + 1, Of: []string{"bad | a"}, Hints: [][]float64{{0.62, 1, 0}}, Best: 1},
+		chosen = append(chosen, store.Choice{Kind: store.ChoiceAsks, Way: asksWay, Of: []string{"good | a", "bad | a"}, Hints: [][]float64{{1, 0}, {1, 0}}, Best: 1},
+			store.Choice{Kind: store.ChoiceAsks, Way: asksWay + 1, Of: []string{"bad | a"}, Hints: [][]float64{{1, 0}}, Best: 1},
 			store.Choice{Kind: store.ChoiceEvent, Way: asksWay, Of: []string{"x"}, Hints: [][]float64{{float64(i)}}})
 	}
 	a := AsksOf(chosen)
-	chance := func(tool string) float64 { return a.chance([]float64{0.62, 1, a.record(tool)}) }
+	chance := func(tool string) float64 { return a.chance([]float64{1, a.record(tool)}) }
 	if chance("good") <= chance("new") || chance("new") <= chance("bad") {
 		t.Errorf("the chances are good %.2f, new %.2f, bad %.2f", chance("good"), chance("new"), chance("bad"))
 	}
-	if none := AsksOf(nil); none.record("good") != 0 || none.chance([]float64{0.62, 1, 0}) != asksStart.Weights.Chance([]float64{0.62, 1, 0}) {
+	if none := AsksOf(nil); none.record("good") != 0 || none.chance([]float64{1, 0}) != asksStart.Weights.Chance([]float64{1, 0}) {
 		t.Error("with nothing learned it does not start where it was fitted")
+	}
+}
+
+// A tool that lies near to every question is no better for one of them: what
+// counts is how much nearer this question is than those before.
+func TestAToolNearToEveryQuestionIsNotTheAnswer(t *testing.T) {
+	t.Parallel()
+	box, _, asked := lookups(t, said(metricVolume, metricPage))
+	points := func(_ context.Context, texts []string) ([][]float32, error) {
+		var out [][]float32
+		for _, text := range texts {
+			switch {
+			case strings.Contains(text, "How much an app took in fees."):
+				out = append(out, []float32{1, 0, 0})
+			case strings.Contains(text, "How much volume an app had."):
+				out = append(out, []float32{0, 1, 0})
+			case strings.Contains(text, "volume"):
+				out = append(out, []float32{0.7, 0.5, 0})
+			case strings.Contains(text, "earlier"):
+				out = append(out, []float32{0.7, 0.1, 0})
+			default:
+				out = append(out, []float32{0, 0, 1})
+			}
+		}
+		return out, nil
+	}
+	box.Embed = points
+	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
+	learned := &Learned{}
+	for i := range fewestUsual {
+		learned.Questions = append(learned.Questions, fmt.Sprintf("An earlier question, %d?", i))
+	}
+	run := Run{Embed: points, Tools: box, Learned: learned}
+	if told := run.askTools(t.Context(), st, "How much volume did it have?", 4); len(told) != 1 || !slices.Equal(asked(), []string{"trades of metric"}) {
+		t.Errorf("told %+v", told)
+	}
+}
+
+// The questions a story raised are what the next briefs know a usual one by, not
+// what the user's note asks.
+func TestTheQuestionsOfBriefsAreKeptAsUsual(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{ID: "2026-12-10", Stories: []store.Story{{ID: "a", Research: &store.Research{Questions: []store.Question{
+		{ID: 1, Text: "Who runs it?", Own: true}, {ID: 2, Text: "Mine", Note: true}, {ID: 3, Text: "Who runs it?", Own: true},
+	}}}}}
+	if got := learnedOf([]lesson{lessonOf(b)}, lesson{}, day).Questions; !slices.Equal(got, []string{"Who runs it?"}) {
+		t.Errorf("the usual questions are %q", got)
 	}
 }

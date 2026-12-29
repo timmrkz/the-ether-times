@@ -99,7 +99,7 @@ func movers(fetch func(address string, most int64) ([]byte, error), kind, chain 
 	if !ok {
 		return nil, chainsRead{}
 	}
-	asks := []string{growthepieMaster, growthepieQuarter}
+	asks := []string{GrowthepieMaster, growthepieQuarter}
 	if m.apps != "" && on.days == week {
 		asks = append(asks, growthepieApps, growthepieProjects)
 	}

@@ -2,9 +2,7 @@ package research
 
 import (
 	"context"
-	"fmt"
 	"math"
-	"slices"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -203,8 +201,14 @@ func (st *state) compare(ctx context.Context, embed stories.Embed) (int, error) 
 			}
 		}
 	}
-	if _, err := st.embedded(ctx, embed, texts); err != nil {
-		return 0, err
+	if len(texts) > 0 {
+		points, err := pointsOf(ctx, embed, texts)
+		if err != nil {
+			return 0, err
+		}
+		for i, text := range texts {
+			st.points[text] = points[i]
+		}
 	}
 	for link, text := range said {
 		at := st.points[text]
@@ -218,33 +222,6 @@ func (st *state) compare(ctx context.Context, embed stories.Embed) (int, error) 
 		st.close[link] = c
 	}
 	return leads, nil
-}
-
-// embedded is the points of texts, asking only for those the run has not had.
-func (st *state) embedded(ctx context.Context, embed stories.Embed, texts []string) ([][]float32, error) {
-	var ask []string
-	for _, t := range texts {
-		if st.points[t] == nil && !slices.Contains(ask, t) {
-			ask = append(ask, t)
-		}
-	}
-	if len(ask) > 0 {
-		points, err := embed(ctx, ask)
-		if err != nil {
-			return nil, err
-		}
-		if len(points) != len(ask) {
-			return nil, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(ask))
-		}
-		for i, t := range ask {
-			st.points[t] = points[i]
-		}
-	}
-	out := make([][]float32, len(texts))
-	for i, t := range texts {
-		out[i] = st.points[t]
-	}
-	return out, nil
 }
 
 // example is one page research chose: what was known of it, and whether it

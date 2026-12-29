@@ -3,6 +3,7 @@ package events
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/data"
 )
 
 // Research asks for a list with the first story that needs it and keeps it
@@ -149,5 +151,37 @@ func TestAProjectsPraiseIsLeftOut(t *testing.T) {
 		if got := (Listing{Name: "A", Category: c.category, Text: c.text}).Is(func(s string) bool { return strings.Contains(s, "best") }); got != c.want {
 			t.Errorf("%q says %q, want %q", c.text, got, c.want)
 		}
+	}
+}
+
+// answers gives each address its text, and a busy site for any other.
+type answers map[string]string
+
+func (a answers) RoundTrip(r *http.Request) (*http.Response, error) {
+	text, ok := a[r.URL.String()]
+	code := http.StatusOK
+	if !ok {
+		code = http.StatusServiceUnavailable
+	}
+	return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(text)), Request: r}, nil
+}
+
+// The names a question is looked up by are of both lists. Without the chains
+// there are none, or a day would go by with the apps alone, and later both are
+// asked for again.
+func TestTheNamesAreOfBothLists(t *testing.T) {
+	t.Parallel()
+	now := recordedAt
+	client := sources.Client()
+	a := answers{lockedAPI: `{"protocols":[{"name":"Aave","category":"Lending","tvl":14000000000}]}`}
+	client.Transport = a
+	x := &Index{Client: client, Now: func() time.Time { return now }}
+	if names, err := x.Names(t.Context()); err == nil || len(names.In("Aave on Arbitrum")) != 0 {
+		t.Errorf("without the chains it names %+v, %v", names.In("Aave on Arbitrum"), err)
+	}
+	now = now.Add(listAgain)
+	a[data.GrowthepieMaster] = `{"chains":{"arbitrum":{"name":"Arbitrum One","name_short":"Arbitrum","deployment":"PROD"}}}`
+	if names, err := x.Names(t.Context()); err != nil || len(names.In("Aave on Arbitrum")) != 2 {
+		t.Errorf("with both it names %+v, %v", names.In("Aave on Arbitrum"), err)
 	}
 }

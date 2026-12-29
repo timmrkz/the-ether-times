@@ -437,6 +437,9 @@ type EtherTimes struct {
 	// of earlier briefs, which research compares each story to, so the
 	// next research asks it only about its own story, see stories.Memo.
 	earlierPoints stories.Memo
+	// toolPoints keeps what it said of what each tool of research can answer and
+	// of the questions before, see research.Toolbox.
+	toolPoints stories.Memo
 	// shelf keeps the parts of research's archive of every brief but the
 	// one researched, so a run reads only its own, see research.Shelf.
 	shelf research.Shelf

@@ -9,11 +9,13 @@ import (
 	"time"
 
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/data"
 )
 
-// Index is DefiLlama's two lists as research looks a thing up in them:
-// every project it lists, for what a name of the news is, and every hack,
-// for the day of one told again as new. Each is asked for when the first
+// Index is DefiLlama's lists as research looks a thing up in them: every
+// project it lists, for what a name of the news is, every hack, for the day of
+// one told again as new, and with growthepie's list of the chains the names a
+// question may be looked up by. Each is asked for when the first
 // story needs it and kept in memory for Relist, in no file, so an app that
 // researches nothing reads neither. With no Client it knows nothing and asks
 // nobody. It is safe for runs at once.
@@ -24,6 +26,8 @@ type Index struct {
 
 	projects list[[]Listing]
 	hacks    list[[]Hack]
+	chains   list[[]byte]
+	names    list[data.Names]
 }
 
 // list is one list as it was last read.
@@ -110,6 +114,20 @@ func fetched[T any](ctx context.Context, client *http.Client, address string, pa
 // Hacks is every hack DefiLlama lists, the newest first.
 func (x *Index) Hacks(ctx context.Context) ([]Hack, error) {
 	return x.hacks.of(ctx, x, hacksAPI, ParseHacks)
+}
+
+// lockedAPI is DefiLlama's list of what is locked in every protocol, 7 MB and a
+// second or two.
+const lockedAPI = "https://api.llama.fi/lite/protocols2"
+
+// Names is the chains and the apps there are, by what a story may call them.
+// Without either list there are none, and the next one who asks tries again.
+func (x *Index) Names(ctx context.Context) (data.Names, error) {
+	chains, err := x.chains.of(ctx, x, data.GrowthepieMaster, func(doc []byte) ([]byte, error) { return doc, nil })
+	if chains == nil {
+		return data.Names{}, err
+	}
+	return x.names.of(ctx, x, lockedAPI, func(doc []byte) (data.Names, error) { return data.ReadNames(chains, doc) })
 }
 
 // Project is the one project DefiLlama lists by exactly name, its capitals
