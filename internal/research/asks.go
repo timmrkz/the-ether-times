@@ -858,9 +858,16 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 			continue
 		}
 		whole := raised(oneLine(o.Text, 300))
-		for _, text := range grammar.Short(whole, askWords) {
-			if text == "" || st.ownOpen() >= ownOpen || st.asked(text) {
-				continue
+		texts := grammar.Short(whole, askWords)
+		if st.ownOpen()+len(texts) > ownOpen {
+			texts = []string{whole} // no room for both, and half would be lost
+		}
+		// Held against what was asked before and not against each other: two halves
+		// built alike are two questions.
+		texts = slices.DeleteFunc(texts, func(text string) bool { return text == "" || st.asked(text) })
+		for _, text := range texts {
+			if st.ownOpen() >= ownOpen {
+				break
 			}
 			q := store.Question{ID: st.nextQuestion(), Text: text, Serves: o.Serves, Own: true, From: o.From, Grew: st.res.Facts[from].Sentence(), Guess: oneLine(o.Guess, 300), State: store.QuestionOpen}
 			if text != whole {

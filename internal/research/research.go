@@ -600,8 +600,8 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 }
 
 // takeApart puts beside every question its parts, all of them again, since the
-// words of some change from run to run. It asks no model and takes about a
-// millisecond a question.
+// words of some change from run to run. It asks no model and takes less
+// than a millisecond a question.
 func takeApart(res *store.Research) {
 	for i := range res.Questions {
 		p := grammar.Apart(res.Questions[i].Text)

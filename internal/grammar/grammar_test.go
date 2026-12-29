@@ -33,33 +33,37 @@ func TestAQuestionIsTakenApart(t *testing.T) {
 	}
 }
 
-// A wrong part taken for sure sends a search the wrong way, so what is in doubt
-// is left empty, named, and kept among the rest.
-func TestAPartInDoubtIsLeftEmptyAndNamed(t *testing.T) {
-	r := reading{Parts: Parts{Kind: "how", Verb: "drain", Doer: "attacker", Object: "bridge", Rest: []string{"Monday"}}, heads: [five]int{none, none, 4, 3, 6}}
-	got := r.leave([five]bool{2: true, 3: true})
-	if got.Verb != "" || got.Doer != "" || got.Object != "bridge" || !slices.Equal(got.Unsure, []string{"verb", "doer"}) || !slices.Equal(got.Rest, []string{"Monday", "attacker"}) {
-		t.Errorf("in doubt about the verb and the doer it says %+v", got)
+// Whoever reads the parts counts one in doubt for less, so it is named, and it
+// stays, since more of them are right than wrong.
+func TestAPartInDoubtStaysAndIsNamed(t *testing.T) {
+	got := Apart("What do staking withdrawals cost holders exiting now?")
+	if !slices.Contains(got.Unsure, "object") || got.Object == "" {
+		t.Errorf("it is sure about %+v", got)
 	}
 }
 
-func TestALongQuestionIsMadeShortAndNeverHalf(t *testing.T) {
+func TestALongQuestionIsMadeShortAndAsksTheSame(t *testing.T) {
+	same := func(question string) []string { return []string{question} }
 	for _, c := range []struct {
 		why, question string
 		want          []string
 	}{
-		{"short already", "Which specific banks joined the pilot?", []string{"Which specific banks joined the pilot?"}},
+		{"short already", "Which specific banks joined the pilot?", same("Which specific banks joined the pilot?")},
 		{"two questions", "Who audited the contract and when will the audit be published?", []string{"Who audited the contract?", "When will the audit be published?"}},
-		{"the second leans on the first", "Who audited the contract and when will it be published?", []string{"Who audited the contract?"}},
-		{"two question words", "How and when did the attacker drain the bridge?", []string{"How did the attacker drain the bridge?"}},
-		{"two things asked for", "What is the cost and timeline of the upgrade?", []string{"What is the cost of the upgrade?"}},
-		{"two names are one thing", "What did the SEC and the CFTC decide on staking?", []string{"What did the SEC and the CFTC decide on staking?"}},
-		{"what stands between two is one thing", "What changed in Prysm between v3.8 and v3.9?", []string{"What changed in Prysm between v3.8 and v3.9?"}},
+		{"two built alike", "How much did Aave lose and how much did Morpho lose?", []string{"How much did Aave lose?", "How much did Morpho lose?"}},
+		{"two question words", "How and when did the attacker drain the bridge?", []string{"How did the attacker drain the bridge?", "When did the attacker drain the bridge?"}},
+		{"how much is no two", "What and how much did the attacker drain?", same("What and how much did the attacker drain?")},
+		{"the second points back", "Who audited the contract and when will it be published?", same("Who audited the contract and when will it be published?")},
+		{"the second points back and has a name", "Which bank issued the bond and did JPMorgan buy all of it for $50 million?", same("Which bank issued the bond and did JPMorgan buy all of it for $50 million?")},
+		{"the second names nothing", "How much did Aave lose and when will the refund start?", same("How much did Aave lose and when will the refund start?")},
+		{"two names", "What did the SEC and the CFTC decide on staking?", same("What did the SEC and the CFTC decide on staking?")},
+		{"what it is about stands behind", "What did the SEC say regarding stablecoins that pay interest to holders who are not professional investors?", same("What did the SEC say regarding stablecoins that pay interest to holders who are not professional investors?")},
+		{"what it is held against", "How does the new Aave market on Base set the interest rates compared to older lending markets?", same("How does the new Aave market on Base set the interest rates compared to older lending markets?")},
 		{"words that say little", "What specific mechanism does the bridge currently use to hold the ETH of its users on Base?", []string{"What mechanism does the bridge use to hold the ETH of its users on Base?"}},
-		{"a side it is held against", "How does the new Aave market on Base set the interest rates compared to older lending markets?", []string{"How does the new Aave market on Base set the interest rates?"}},
-		{"names stay, however long", "How does the new Aave market on Base set the interest rates compared to Morpho and Spark?", []string{"How does the new Aave market on Base set the interest rates compared to Morpho and Spark?"}},
-		{"no question", "Devnet 3 has two engineers.", []string{"Devnet 3 has two engineers."}},
-		{"nothing", "", []string{""}},
+		{"a word with a hyphen", "Is the exact-match rule of the new Aave market on Base the same as the old one?", same("Is the exact-match rule of the new Aave market on Base the same as the old one?")},
+		{"what is asked itself", "How specific is the plan of the new Aave market on Base for the holders of the token?", same("How specific is the plan of the new Aave market on Base for the holders of the token?")},
+		{"no question", "Devnet 3 has two engineers.", same("Devnet 3 has two engineers.")},
+		{"nothing", "", same("")},
 	} {
 		if got := Short(c.question, 12); !slices.Equal(got, c.want) {
 			t.Errorf("%s\n got %q\nwant %q", c.why, got, c.want)

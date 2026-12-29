@@ -5,9 +5,9 @@
 // millisecond, so it can be asked of every question and every sentence the app
 // keeps.
 //
-// It is right about most questions and not about all, so it says less rather
-// than something wrong: a part it is in doubt about is left empty and named in
-// Parts.Unsure, and the whole question always stays beside its parts.
+// It is right about most questions and not about all, so it says which parts it is
+// in doubt about, in Parts.Unsure, and the whole question always stays beside its
+// parts.
 //
 // The parser is an arc-hybrid one with averaged perceptrons, after Matthew
 // Honnibal's "Parsing English in 500 lines of Python". How its weights are made,
@@ -20,7 +20,7 @@ const MostWords = 120
 
 // Parts is a question taken apart. Each part is a phrase of the question
 // itself, without the phrases that hang on it, and empty where the question
-// has none or where the parser is in doubt, see Unsure.
+// has none.
 type Parts struct {
 	// Kind is how it asks: what, which, who, whose, whom, when, where, why,
 	// how, how much, or yes for a question that yes or no answers.
@@ -35,11 +35,10 @@ type Parts struct {
 	// Doer does it and Object has it done to it, whichever comes first.
 	Doer   string `json:"doer,omitempty"`
 	Object string `json:"object,omitempty"`
-	// Rest is everything else the question names, with what stood in a part
-	// that was left empty.
+	// Rest is everything else the question names.
 	Rest []string `json:"rest,omitempty"`
-	// Unsure names the parts left empty because the parser was in doubt, by
-	// their names in JSON.
+	// Unsure names the parts the parser is in doubt about, by their names in
+	// JSON. Six of ten are right all the same, of the others nine.
 	Unsure []string `json:"unsure,omitempty"`
 }
 
@@ -53,7 +52,8 @@ func (m *Model) Apart(question string) Parts {
 	if len(all) == 0 || len(all) > MostWords {
 		return Parts{}
 	}
-	w := plainWords(m.halves(all)[0])
+	halves, _ := m.halves(all)
+	w := plainWords(halves[0])
 	k := &taker{}
 	return m.sure(w, k, m.read(w, k).apart())
 }

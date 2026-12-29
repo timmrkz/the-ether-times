@@ -430,7 +430,7 @@ type Question struct {
 	// shorter one made of it, see grammar.Short.
 	Whole string `json:"whole,omitempty"`
 	// Parts is Text taken apart, what it asks for, of what, who does it and to
-	// whom, a part empty where the parser is in doubt. Made as a run ends, nil
+	// whom, and which of these are in doubt. Made as a run ends, nil
 	// for a question kept from before 30 December 2026.
 	Parts *grammar.Parts `json:"parts,omitempty"`
 	// Serves is the research question of Settings it hangs under,

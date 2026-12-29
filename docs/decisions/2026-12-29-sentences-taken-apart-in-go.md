@@ -70,6 +70,14 @@ model to start and no knowledge of research. 1 and 2 agree that the asker keeps 
 own rules, like how long a question may be. Only 3 leaves the parts out of the
 files, and only 4 needs a second program.
 
+Three ways to make a question short were weighed too. Cutting by the tree, what a
+question is held against and the second of two things asked for, was built and
+taken out: it shortened 4 of 154 more, turned "What did the SEC say regarding
+stablecoins that pay interest" into "What did the SEC say", and changed the
+meaning of 4 of 614 real ones. Asking the language model again costs an ask a
+question. What stands is the third, the ask that says 12 words, and code that only
+takes away what no question needs.
+
 ## The decision
 
 Design 1, with the parts kept beside the question for the reason 3 names against
@@ -78,17 +86,17 @@ itself.
 - **`internal/grammar/`** cuts a text into words, finds the kind of each and hangs
   them on each other, an arc-hybrid parser with averaged perceptrons. Rules in
   `parts.go` read the parts off that tree.
-- **In doubt it says less.** Each choice that was nearly taken the other way is
-  turned once, and a part that then comes out another way is left empty and
-  named in `Parts.Unsure`. The whole question always stays beside them.
+- **It says where it is in doubt.** Each choice that was nearly taken the other way
+  is turned once, and a part that then comes out another way is named in
+  `Parts.Unsure`. It stays, so whoever reads the parts can count it for less. The
+  whole question always stays beside them.
 - **`store.Question.Parts`** is filled for every question as a run ends, always
   from the text as it stands then. The words the model wrote stay in `Whole` where the
   question was cut.
-- **`grammar.Short`** makes a question short: two joined ones come apart, of two
-  things asked for the first stays, and one over 12 words loses words that say
-  little and what it is only held against. It never leaves out a name, a number or a
-  part, so some stay longer. The first means is the ask itself, which now says 12
-  words and one thing.
+- **`grammar.Short`** cuts at one place and leaves out one kind of word. Two joined
+  questions come apart where each says by itself what it is about, and one over 12
+  words loses words like "specific". The first means is the ask itself, which now
+  says 12 words and one thing.
 - **The weights** are 3.2 MB in the program, a number for the hash of each hint.
   No text of what they were learned from is in them.
 

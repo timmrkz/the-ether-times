@@ -15,17 +15,17 @@ type reading struct {
 // taken the other way gives another. near is how close such a choice was, and
 // turns the most that are tried.
 //
-// near is where a part left empty was right about as often as wrong, 56 of 100,
+// near is where a part in doubt is right about as often as wrong, 56 of 100,
 // counted on 3,200 public questions the parser never learned from, against the
-// trees Stanza makes of them: 94 of 100 filled parts stay, and 92 of 100 of those
-// are right, 90 before.
+// trees Stanza makes of them. Of the 94 of 100 it is sure about, 92 are right.
 const (
 	near  = 3
 	turns = 12
 )
 
-// sure reads the question once more for each close choice, turned, and empties
-// the parts that come out another way.
+// sure reads the question once more for each close choice, turned, and names the
+// parts that come out another way. They stay, since more of them are right than
+// wrong, and whoever reads them can count them for less.
 func (m *Model) sure(w []string, k *taker, r reading) Parts {
 	var doubt [five]bool
 	for _, c := range k.close(near, turns) {
@@ -34,19 +34,10 @@ func (m *Model) sure(w []string, k *taker, r reading) Parts {
 			doubt[i] = doubt[i] || other.heads[i] != r.heads[i]
 		}
 	}
-	return r.leave(doubt)
-}
-
-// leave empties the parts in doubt. What stood in one is then among the Rest.
-func (r reading) leave(doubt [five]bool) Parts {
-	for i, p := range []*string{&r.Asked, &r.Of, &r.Verb, &r.Doer, &r.Object} {
-		if !doubt[i] {
-			continue
+	for i, d := range doubt {
+		if d {
+			r.Unsure = append(r.Unsure, names[i])
 		}
-		if *p != "" && names[i] != "verb" {
-			r.Rest = append(r.Rest, *p)
-		}
-		*p, r.Unsure = "", append(r.Unsure, names[i])
 	}
 	return r.Parts
 }

@@ -11,9 +11,9 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// A question that asks for two things was answered by half, and a long one found
-// nothing, so what the plan raises comes out short, each with its parts, and with
-// the words the model gave it where they were cut.
+// A question that asks for two things was answered by half, so what the plan raises
+// comes out as one for each, with its parts and the words the model gave it. Two
+// built alike share most of their words and are two questions all the same.
 func TestAQuestionTheStoryRaisesIsShortAndTakenApart(t *testing.T) {
 	t.Parallel()
 	s, items := story()
@@ -23,7 +23,7 @@ func TestAQuestionTheStoryRaisesIsShortAndTakenApart(t *testing.T) {
 		}
 		return `{"facts":[],"links":[],"note":"x"}`
 	}, plan: func(string) string {
-		return `{"open":[],"own":[{"text":"Who audited the contract and when will the audit be published?","serves":1,"from":1,"guess":"Trail of Bits in March","links":[]}]}`
+		return `{"open":[],"own":[{"text":"How much did Aave lose and how much did Morpho lose?","serves":1,"from":1,"guess":"about $2 million","links":[]}]}`
 	}}
 	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}}
 	res, _, err := run.Research(context.Background(), s, items)
@@ -42,15 +42,15 @@ func TestAQuestionTheStoryRaisesIsShortAndTakenApart(t *testing.T) {
 	var texts []string
 	for _, q := range own {
 		texts = append(texts, q.Text)
-		if q.Whole != "Who audited the contract and when will the audit be published?" || q.Guess != "Trail of Bits in March" {
+		if q.Whole != "How much did Aave lose and how much did Morpho lose?" || q.Guess != "about $2 million" {
 			t.Errorf("%q was made of %q with the guess %q", q.Text, q.Whole, q.Guess)
 		}
 	}
-	if !slices.Equal(texts, []string{"Who audited the contract?", "When will the audit be published?"}) {
+	if !slices.Equal(texts, []string{"How much did Aave lose?", "How much did Morpho lose?"}) {
 		t.Fatalf("the story asks %q", texts)
 	}
-	if p := own[0].Parts; p.Verb != "audited" || p.Object != "contract" {
-		t.Errorf("who audited the contract came apart as %+v", *p)
+	if p := own[0].Parts; p.Kind != "how much" || p.Verb != "lose" || p.Doer != "Aave" {
+		t.Errorf("what Aave lost came apart as %+v", *p)
 	}
 }
 

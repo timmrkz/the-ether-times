@@ -1,16 +1,5 @@
 [
   {
-    "name": "financial-qa-10K",
-    "version": "2026-12-29",
-    "licence": "Apache-2.0",
-    "url": "https://huggingface.co/datasets/virattt/financial-qa-10K",
-    "part": "The app",
-    "note": "The weights that take a question apart learned from 4,000 of its questions. By virattt on Hugging Face.",
-    "texts": [
-      "apache-2.0.txt"
-    ]
-  },
-  {
     "name": "Go",
     "version": "1.27",
     "licence": "BSD-3-Clause",
@@ -27,7 +16,7 @@
     "licence": "CC-BY-SA-4.0",
     "url": "https://rajpurkar.github.io/SQuAD-explorer/",
     "part": "The app",
-    "note": "The weights that take a question apart learned from 3,000 of its questions. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang.",
+    "note": "The weights that take a question apart learned from 7,000 of its questions. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang.",
     "texts": [
       "cc-by-sa-4.0.txt"
     ]
