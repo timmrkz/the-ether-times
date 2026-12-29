@@ -17,6 +17,7 @@ import (
 	"ethertimes/engine/trace"
 	"ethertimes/internal/lab"
 	"ethertimes/internal/lab/training"
+	"ethertimes/internal/stories"
 )
 
 // Laboratory is the page of the same name: the tests of this build, what came
@@ -179,6 +180,10 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	}
 	model := s.store.Settings().LLMModel
 	embed, stop := e.Asking()
+	folder, err := trainingFolder()
+	if err != nil {
+		return nil, err
+	}
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
 		Embed: embed, Close: stop,
@@ -186,15 +191,33 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},
 		Train: func(ctx context.Context, program string, args ...string) ([]byte, error) {
-			return s.train(ctx, program, model, args...)
+			return s.train(ctx, folder, program, model, args...)
+		},
+		Files: afero.NewOsFs(), Course: filepath.Join(folder, "course"), Editor: e,
+		Taught: func(file string) stories.Model {
+			opts := s.store.Settings().options()
+			eng := engine.NewEngine(engineLog("stories"), s.store.machine)
+			s.store.setUp(eng, &opts)
+			opts.LLMLearned = file
+			return asksOf(eng, opts)
 		},
 	}, nil
+}
+
+// trainingFolder is where a training of the Laboratory keeps its programs and what
+// it learned, which can all be made again.
+func trainingFolder() (string, error) {
+	caches, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(caches, "The Ether Times", "training"), nil
 }
 
 // train runs a program of internal/lab/training on model once every turn of
 // research is the test's, one of them its case's already, and the language
 // model is out of the memory, which holds no second one.
-func (s *EtherTimes) train(ctx context.Context, program, model string, args ...string) ([]byte, error) {
+func (s *EtherTimes) train(ctx context.Context, folder, program, model string, args ...string) ([]byte, error) {
 	for range s.researchTurn.size() - 1 {
 		give, err := s.researchTurn.takeBehind(ctx, func(int) {})
 		if err != nil {
@@ -202,12 +225,8 @@ func (s *EtherTimes) train(ctx context.Context, program, model string, args ...s
 		}
 		defer give()
 	}
-	caches, err := os.UserCacheDir()
-	if err != nil {
-		return nil, err
-	}
 	s.store.machine.StopModels()
-	t := training.Trainer{Fs: afero.NewOsFs(), Dir: filepath.Join(caches, "The Ether Times", "training"), Run: tool.Runner{Group: true}.Run}
+	t := training.Trainer{Fs: afero.NewOsFs(), Dir: folder, Run: tool.Runner{Group: true}.Run}
 	return t.Do(ctx, program, model, args...)
 }
 

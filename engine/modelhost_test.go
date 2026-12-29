@@ -167,6 +167,25 @@ func TestAnAskFindsTheModelLoaded(t *testing.T) {
 	}
 }
 
+// The model with what a training made over it takes the place of the one
+// without, and gives it back, so an ask is never answered by the other.
+func TestAModelWithALayerIsAnotherModel(t *testing.T) {
+	t.Parallel()
+	s := useStandIn(t)
+	e := s.engine()
+	taught := LocalModel{Model: "gemma", Learned: "/learned.gguf"}
+	for i, m := range []LocalModel{gemma, taught, taught, gemma} {
+		_, release, err := e.holdModel(t.Context(), m, 32768)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release(warmKeep)
+		if want := []int32{1, 2, 2, 3}[i]; s.started.Load() != want || s.running.Load() != 1 {
+			t.Errorf("after ask %d the model was started %d times and %d run, want %d and 1", i+1, s.started.Load(), s.running.Load(), want)
+		}
+	}
+}
+
 // An ask that needs more room than the model was loaded with starts it
 // again, and one model runs at a time.
 func TestABiggerAskStartsTheModelAgain(t *testing.T) {

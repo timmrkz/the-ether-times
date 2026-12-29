@@ -75,6 +75,8 @@ type hostedModel struct {
 	// host is the one that loaded it.
 	host  *modelHost
 	model string
+	// learned is the layer it was started with, see Options.LLMLearned.
+	learned string
 	// size is the context the server was started with. An ask that needs
 	// more starts it again.
 	size int
@@ -238,7 +240,7 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 			return "", nil, ErrCancelled
 		case h == nil:
 			return e.load(ctx, m, size)
-		case h.model == m.Model && h.size >= size && !h.ending:
+		case h.model == m.Model && h.learned == m.Learned && h.size >= size && !h.ending:
 			h.users++
 			host.news.WakeLocked()
 			if h.idle != nil {
@@ -308,7 +310,7 @@ func (e *Engine) hold(ctx context.Context, m LocalModel, size int,
 // the way in and let go of here.
 func (e *Engine) load(ctx context.Context, m LocalModel, size int) (string, func(keep time.Duration), error) {
 	host := &e.host
-	h := &hostedModel{host: host, model: m.Model, size: size, ready: make(chan struct{}), users: 1}
+	h := &hostedModel{host: host, model: m.Model, learned: m.Learned, size: size, ready: make(chan struct{}), users: 1}
 	host.model = h
 	down := host.downLocked()
 	host.mu.Unlock()

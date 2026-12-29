@@ -76,7 +76,13 @@ func (s *EtherTimes) editor() *stories.Editor {
 	if !s.hasModel(opts) {
 		return e
 	}
-	e.Model = asksTimed(func(ctx context.Context, a stories.Ask) (string, engine.Answer, error) {
+	e.Model = asksOf(eng, opts)
+	return e
+}
+
+// asksOf is the language model opts name as the stories ask it.
+func asksOf(eng *engine.Engine, opts engine.Options) stories.Model {
+	return asksTimed(func(ctx context.Context, a stories.Ask) (string, engine.Answer, error) {
 		answer, err := eng.Ask(ctx, opts, engine.Question{
 			Messages:  a.Messages(),
 			Schema:    []byte(a.Schema),
@@ -90,7 +96,6 @@ func (s *EtherTimes) editor() *stories.Editor {
 		}
 		return text, answer, err
 	})
-	return e
 }
 
 // askEnded is the log's line of one ask of the language model: which ask

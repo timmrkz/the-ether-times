@@ -32,18 +32,18 @@ func TestThePythonOfATrainingIsMadeOnce(t *testing.T) {
 		switch {
 		case strings.HasPrefix(line, "/opt/homebrew/bin/python3 -c"):
 			return tool.Result{Code: 1}
-		case strings.Contains(line, "fit.py"):
+		case strings.Contains(line, "learn.py"):
 			return tool.Result{Stdout: "{}"}
 		}
 		return tool.Result{}
 	}}
 	tr := Trainer{Fs: fs, Dir: "/t", Run: r.run}
 	for range 2 {
-		if out, err := tr.Do(t.Context(), "fit.py", "/m.gguf", "512"); err != nil || string(out) != "{}" {
+		if out, err := tr.Do(t.Context(), "learn.py", "/m.gguf", "/t/course"); err != nil || string(out) != "{}" {
 			t.Fatalf("the training gave %q, %v", out, err)
 		}
 	}
-	work := "/t/python/bin/python -s -E /t/fit.py /m.gguf 512"
+	work := "/t/python/bin/python -s -E /t/learn.py /m.gguf /t/course"
 	if len(r.said) != 6 || r.said[2] != "/usr/local/bin/python3 -m venv /t/python" || r.said[4] != work || r.said[5] != work {
 		t.Errorf("the programs run were %q", r.said)
 	}
@@ -54,7 +54,7 @@ func TestThePythonOfATrainingIsMadeOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.said = nil
-	if _, err := tr.Do(t.Context(), "fit.py", "/m.gguf", "512"); err != nil || !slices.Contains(r.said, "/usr/local/bin/python3 -m venv /t/python") {
+	if _, err := tr.Do(t.Context(), "learn.py", "/m.gguf", "/t/course"); err != nil || !slices.Contains(r.said, "/usr/local/bin/python3 -m venv /t/python") {
 		t.Errorf("for other packages the programs run were %q, %v", r.said, err)
 	}
 }
@@ -66,7 +66,7 @@ func TestATrainingThatGoesWrongSaysWhy(t *testing.T) {
 	for _, c := range []struct{ fails, says, want string }{
 		{"-c", "", "the training needs Python 3.12 to 3.14, which Homebrew brings"},
 		{"pip install", "Looking\nERROR: no network\n", "the training's Python could not be made: ERROR: no network"},
-		{"fit.py", "", "the training stopped: it did not say why"},
+		{"learn.py", "", "the training stopped: it did not say why"},
 	} {
 		fs := afero.NewMemMapFs()
 		r := &ran{answer: func(line string) tool.Result {
@@ -75,11 +75,11 @@ func TestATrainingThatGoesWrongSaysWhy(t *testing.T) {
 			}
 			return tool.Result{}
 		}}
-		_, err := Trainer{Fs: fs, Dir: "/t", Run: r.run}.Do(t.Context(), "fit.py", "/m.gguf")
+		_, err := Trainer{Fs: fs, Dir: "/t", Run: r.run}.Do(t.Context(), "learn.py", "/m.gguf")
 		if err == nil || err.Error() != c.want {
 			t.Errorf("with %q failing it says %v, want %s", c.fails, err, c.want)
 		}
-		if made, _ := afero.Exists(fs, "/t/built"); made != (c.fails == "fit.py") {
+		if made, _ := afero.Exists(fs, "/t/built"); made != (c.fails == "learn.py") {
 			t.Errorf("with %q failing the Python counts as made: %v", c.fails, made)
 		}
 	}

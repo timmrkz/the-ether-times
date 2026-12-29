@@ -20,6 +20,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/spf13/afero"
+
 	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -86,6 +88,22 @@ type Outcome struct {
 	Came string `json:"came"`
 	Why  string `json:"why,omitempty"`
 	Ms   int64  `json:"ms"`
+	// Ways are the drafts of a test that writes a story in more than one way. A
+	// report carries them, and the page leaves them out.
+	Ways []Way `json:"ways,omitempty"`
+}
+
+// Way is one way a story was written, and its drafts.
+type Way struct {
+	Name   string    `json:"name"`
+	Drafts []Written `json:"drafts"`
+}
+
+// Written is a draft as a report has it, with its numbers no source states.
+type Written struct {
+	Headline string `json:"headline"`
+	Blurb    string `json:"blurb"`
+	Unstated string `json:"unstated,omitempty"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
@@ -127,6 +145,13 @@ type Lab struct {
 	// Train runs a program of internal/lab/training on the language model's file
 	// with nothing else of the app on a model, and gives what it printed.
 	Train func(ctx context.Context, program string, args ...string) ([]byte, error)
+	// Course is the folder on Files of what a training learns from and what it
+	// learned, and Taught the language model with the layer it wrote into file.
+	Files  afero.Fs
+	Course string
+	Taught func(file string) stories.Model
+	// Editor is what writes the drafts of the app.
+	Editor *stories.Editor
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)

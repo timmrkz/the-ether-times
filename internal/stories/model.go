@@ -161,8 +161,10 @@ func (y yield) shorter(n int) string {
 // loads the model again with twice the room, or finds no memory for it,
 // issue 72. What has no yield never gives way: an ask still too big
 // once all of them have is asked as it is.
-func fit(a Ask) Ask {
-	room := engine.PromptRoom(a.MaxTokens, a.Think)
+func fit(a Ask) Ask { return fitTo(a, engine.PromptRoom(a.MaxTokens, a.Think)) }
+
+// fitTo is fit with room for that many letters.
+func fitTo(a Ask, room int) Ask {
 	a.yields = slices.Clone(a.yields)
 	for i, y := range a.yields {
 		over := runes.Len(a.System) + runes.Len(a.User) + runes.Len(a.Then) - room
