@@ -53,8 +53,6 @@ const (
 	// asMuchAs is how many answers of the model one of the user's counts for.
 	// nearAs is that for a press on Memory beside the middle, half of it.
 	asMuchAs, nearAs = 5, 2.5
-	// lessonBriefs is how many briefs, the newest, lessons are taken from.
-	lessonBriefs = 60
 	// askedMost is how many pairs of one Collect the model is asked about. With a
 	// third of 61 asked, the ones in most doubt, and the weights settling the rest,
 	// as many came out right as with all of them asked.
@@ -168,14 +166,14 @@ func (m *Memory) Events() (Events, error) {
 	if err != nil {
 		return Events{}, err
 	}
-	ids = ids[max(0, len(ids)-lessonBriefs):]
-	graded, err := m.graded()
+	ids = ids[max(0, len(ids)-store.LessonBriefs):]
+	over, err := m.Settled()
 	if err != nil {
 		return Events{}, err
 	}
 	var cases [][]weigh.Case
 	for _, id := range ids {
-		chosen, err := m.Choices(id)
+		chosen, err := over.Choices(id)
 		if err != nil {
 			return Events{}, err
 		}
@@ -189,7 +187,7 @@ func (m *Memory) Events() (Events, error) {
 		if err != nil {
 			return Events{}, err
 		}
-		cases = append(cases, eventLessons(in, chosen, graded))
+		cases = append(cases, eventLessons(in, chosen, over.graded))
 	}
 	m.stood.Keep(ids)
 	return eventsFrom(cases), nil
@@ -235,7 +233,11 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 	if len(pairs) == 0 {
 		return nil, did, nil
 	}
-	chosen, err := m.Choices(brief)
+	over, err := m.Settled()
+	if err != nil {
+		return nil, did, err
+	}
+	chosen, err := over.Choices(brief)
 	if err != nil {
 		return nil, did, err
 	}

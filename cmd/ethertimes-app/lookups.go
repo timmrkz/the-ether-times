@@ -22,7 +22,11 @@ func (s *EtherTimes) toolbox(ctx context.Context, embed stories.Embed) *research
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the names of the chains and the apps could not be read")
 	}
-	learned, lost := research.AsksFrom(&memory.Memory{Store: s.store.data})
+	var learned research.Asks
+	chosen, lost := (&memory.Memory{Store: s.store.data}).Settled()
+	if lost == nil {
+		learned, lost = research.AsksFrom(chosen)
+	}
 	if lost != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(lost).Msg("what was learned of the tools could not be read")
 	}

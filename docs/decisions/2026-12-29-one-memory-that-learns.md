@@ -224,6 +224,23 @@ user's Mac, one run of 74, so 15 s with two at a time, beside the usual 77 s. Ea
 story researched costs two short questions more, about 2 s of the usual 337 s. Both
 are reckoned, neither was timed on the user's Mac.
 
+**It costs no more after a year than after two months.** The app learns from the
+newest 60 briefs, `store.LessonBriefs`. A Collect takes the choices of any older one
+away but for its links, which a storyline of any age is worked out from, and the
+presses are read once a call, `memory.Settled`. `BenchmarkWhatWasChosen`, in a cloud
+session, the middle of five runs, on briefs with as many choices as the user's of 29
+December:
+
+| What is read | Briefs | Before (ms) | After (ms) | Change |
+| --- | ---: | ---: | ---: | --- |
+| for one story's research | 60 | 530 | 357 | 33 % faster, ± 6 % |
+| for one story's research | 365 | 1679 | 352 | 79 % faster, ± 7 % |
+| to settle one Collect's posts | 60 | 755 | 546 | 28 % faster, ± 5 % |
+| to settle one Collect's posts | 365 | 1621 | 544 | 66 % faster, ± 14 % |
+
+What goes is lost for good: a new way of learning is tried on the newest 60 briefs,
+and the tab Progress of Memory goes back as far, but for the links.
+
 ## What is not proven
 
 - The pairs were marked by a session, not by the user.

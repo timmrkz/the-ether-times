@@ -2,7 +2,9 @@ package store
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 )
@@ -46,5 +48,55 @@ func TestChoicesAreKeptBesideTheirBrief(t *testing.T) {
 	}
 	if err := st.AddChoices(filepath.Join("..", "out"), []Choice{first}); err == nil {
 		t.Error("choices went outside the briefs")
+	}
+}
+
+// Once a brief is older than the newest the app learns from, a Collect takes its
+// choices away but for the links between stories. The briefs
+// still learned from keep every one.
+func TestAnOldBriefKeepsOnlyItsLinks(t *testing.T) {
+	st, _, c := open(t)
+	var ids []string
+	for range LessonBriefs + 1 {
+		b, err := st.NewBrief(c.now(), c.now().Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, b.ID)
+		if err := st.AddChoices(b.ID, []Choice{{Kind: ChoiceEvent, About: "a", Best: 1}, {Kind: ChoiceGoesOn, About: "s", Best: 1}, {Kind: ChoiceAnswers, About: "q"}}); err != nil {
+			t.Fatal(err)
+		}
+		c.at = c.at.Add(24 * time.Hour)
+	}
+	kinds := func(id string) (out []string) {
+		chosen, err := st.Choices(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range chosen {
+			out = append(out, c.Kind)
+		}
+		return out
+	}
+	forget := func() {
+		t.Helper()
+		if _, err := st.Forget(c.now().Add(-1000 * 24 * time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	forget()
+	if got := kinds(ids[0]); !slices.Equal(got, []string{ChoiceGoesOn}) {
+		t.Errorf("the brief nothing learns from any more keeps %q, want its link alone", got)
+	}
+	if got := kinds(ids[1]); len(got) != 3 {
+		t.Errorf("the oldest brief the app learns from keeps %q, want all three", got)
+	}
+	// What is chosen for it later, a queued story's, goes with the next Collect.
+	if err := st.AddChoices(ids[0], []Choice{{Kind: ChoiceKnown, About: "s"}}); err != nil {
+		t.Fatal(err)
+	}
+	forget()
+	if got := kinds(ids[0]); !slices.Equal(got, []string{ChoiceGoesOn}) {
+		t.Errorf("after a choice made late it keeps %q, want its link alone", got)
 	}
 }

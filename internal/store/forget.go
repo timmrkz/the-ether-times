@@ -29,7 +29,8 @@ import (
 // on. A damaged brief loses all that is in its file. A brief whose items
 // have nothing left to forget is not read, its index says so, see briefIndex.Words, so a collection pays for this only once a brief
 // is old. What came of the tests of the Laboratory goes too, once it is as old,
-// see LabName. It gives how many items it emptied, for the app's log.
+// see LabName, and so do the choices of a brief the app learns from no more, see
+// LessonBriefs, whatever before is. It gives how many items it emptied, for the app's log.
 func (s *Store) Forget(before time.Time) (int, error) {
 	old, pages, damaged, err := s.toForget(before)
 	if err != nil {
@@ -54,8 +55,22 @@ func (s *Store) Forget(before time.Time) (int, error) {
 	for _, id := range damaged {
 		errs = append(errs, s.forgetDamaged(id))
 	}
-	errs = append(errs, s.forgetLab(before))
+	errs = append(errs, s.forgetLab(before), s.forgetOldChoices())
 	return n, errors.Join(errs...)
+}
+
+// forgetOldChoices takes the choices of every brief nothing is learned from any
+// more away, but for its links, see LessonBriefs.
+func (s *Store) forgetOldChoices() error {
+	ids, err := s.Briefs()
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, id := range ids[:max(0, len(ids)-LessonBriefs)] {
+		errs = append(errs, s.forgetChoices(id))
+	}
+	return errors.Join(errs...)
 }
 
 // forgetPages takes the pages research read for brief away.

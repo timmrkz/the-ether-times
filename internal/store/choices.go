@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,8 +26,8 @@ const ChoicesFile = "choices.json"
 // the choices of others it never saw, and a new way of learning can be tried on
 // all there are.
 //
-// It holds IDs and numbers and no word of anybody's, so nothing of it is
-// forgotten with the words. What the user chooses is a line of the decision log
+// It holds IDs and numbers and no word of anybody's, so none of it is forgotten
+// with the words, only once nothing learns from it, see LessonBriefs. What the user chooses is a line of the decision log
 // and never one of these, or there would be two records of what they did.
 type Choice struct {
 	// Kind is what was asked, one of the kinds below, About what it was asked of,
@@ -121,6 +122,11 @@ const (
 	ChosenByWeights = "weights"
 )
 
+// LessonBriefs is how many briefs, the newest, the app learns from. The choices of
+// any older one are read by nobody but for ChoiceGoesOn, the links a storyline is
+// worked out from, so Forget keeps those alone.
+const LessonBriefs = 60
+
 // choicesMostBytes is the most the file is read to: a day of 1,000 choices is
 // about 300 KB.
 const choicesMostBytes = 16 << 20
@@ -165,6 +171,39 @@ func (s *Store) readChoices(path string) ([]Choice, error) {
 	return out, nil
 }
 
+// forgetChoices leaves the brief id its links alone, see LessonBriefs. A brief
+// with nothing else is remembered as done, so each is read once a run of the app.
+func (s *Store) forgetChoices(id string) error {
+	path, err := s.choicesPath(id)
+	if err != nil {
+		return err
+	}
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	if s.linksOnly[id] {
+		return nil
+	}
+	all, err := s.readChoices(path)
+	if err != nil {
+		return err
+	}
+	links := slices.DeleteFunc(slices.Clone(all), func(c Choice) bool { return c.Kind != ChoiceGoesOn })
+	if len(links) < len(all) {
+		body, err := json.Marshal(links)
+		if err != nil {
+			return err
+		}
+		if err := fileio.WriteUnflushed(s.files, path, body); err != nil {
+			return err
+		}
+	}
+	if s.linksOnly == nil {
+		s.linksOnly = map[string]bool{}
+	}
+	s.linksOnly[id] = true
+	return nil
+}
+
 // AddChoices keeps what was chosen for the brief id, after what is kept.
 func (s *Store) AddChoices(id string, chosen []Choice) error {
 	if len(chosen) == 0 {
@@ -176,6 +215,7 @@ func (s *Store) AddChoices(id string, chosen []Choice) error {
 	}
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
+	delete(s.linksOnly, id)
 	all, err := s.readChoices(path)
 	if err != nil {
 		return err
