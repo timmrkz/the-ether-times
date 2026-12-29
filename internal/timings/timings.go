@@ -113,6 +113,8 @@ func (l *line) key() string {
 // crash leaves the last one, or names no step is passed over.
 func lines(r io.Reader, give func(line)) error {
 	in := bufio.NewReaderSize(r, 64<<10)
+	// One line, read into again and again, since each is handed on as a copy.
+	var l line
 	for {
 		// A line is read where it lies in the buffer, since weeks have a
 		// hundred thousand, and only one longer than that is put together.
@@ -124,7 +126,7 @@ func lines(r io.Reader, give func(line)) error {
 			b = append(b, rest...)
 		}
 		if len(b) > 0 {
-			var l line
+			l = line{}
 			if json.Unmarshal(b, &l) == nil && l.Name != "" && l.Span != "" && !l.Began.IsZero() && l.MS >= 0 {
 				give(l)
 			}
