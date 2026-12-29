@@ -5,6 +5,8 @@ import (
 	"errors"
 	"hash/fnv"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"ethertimes/internal/store"
@@ -96,6 +98,9 @@ func eventLessons(b store.Brief, chosen []store.Choice) []weigh.Case {
 		case one && s != nil && t != nil && s != t && (slices.Contains(s.Apart, t.ID) || slices.Contains(t.Apart, s.ID)),
 			!one && s != nil && s == t && len(s.Merged) > 0:
 			out = append(out, weigh.Case{Hints: c.Hints[0], Right: !one, Counts: asMuchAs})
+		case b.Step == store.StepSent && s != nil && t != nil && s != t && s.State == store.StateBrief && t.State == store.StateBrief:
+			// The user sent both, so they are two whatever the app chose.
+			out = append(out, weigh.Case{Hints: c.Hints[0], Counts: asMuchAs})
 		case c.By != store.ChosenByWeights:
 			out = append(out, weigh.Case{Hints: c.Hints[0], Right: one})
 		}
@@ -198,8 +203,8 @@ const askedMost = 150
 
 // SameEvent settles the pairs of brief, see stories.Same. An answer that does not
 // fit leaves its pair to the rules of ties. What the model said is kept also when
-// it is stopped or fails halfway.
-func (m *Memory) SameEvent(ctx context.Context, model stories.Model, brief string, pairs []stories.Pair, now func() time.Time) (map[[2]string]bool, Paired, error) {
+// it is stopped or fails halfway. It is asked slots at once.
+func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, brief string, pairs []stories.Pair, now func() time.Time) (map[[2]string]bool, Paired, error) {
 	did := Paired{Pairs: len(pairs)}
 	if len(pairs) == 0 {
 		return nil, did, nil
@@ -268,20 +273,36 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, brief strin
 		ask = ask[:askedMost]
 	}
 	began := now()
+	sures, errs := make([]float64, len(ask)), make([]error, len(ask))
+	var next atomic.Int64
+	var gone atomic.Bool
+	var askers sync.WaitGroup
+	for range max(1, slots) {
+		askers.Go(func() {
+			for i := int(next.Add(1)) - 1; i < len(ask); i = int(next.Add(1)) - 1 {
+				if gone.Load() {
+					errs[i] = errPassedOver
+					continue
+				}
+				sures[i], errs[i] = stories.TellsOneEvent(ctx, model, ask[i].pair)
+				if errs[i] != nil && !errors.Is(errs[i], stories.ErrNoFit) {
+					gone.Store(true)
+				}
+			}
+		})
+	}
+	askers.Wait()
 	var failed error
 	for i, w := range ask {
-		sure, err := stories.TellsOneEvent(ctx, model, w.pair)
-		if errors.Is(err, stories.ErrNoFit) {
+		if err := errs[i]; err != nil {
 			did.Left++
+			if failed == nil && !errors.Is(err, stories.ErrNoFit) && !errors.Is(err, errPassedOver) {
+				failed = err
+			}
 			continue
 		}
-		if err != nil {
-			failed = err
-			did.Left += len(ask) - i
-			break
-		}
-		one := sure >= 0.5
-		keep(w.pair, one, sure, store.ChosenByModel)
+		one := sures[i] >= 0.5
+		keep(w.pair, one, sures[i], store.ChosenByModel)
 		did.Asked++
 		if w.sure {
 			did.Checked++
@@ -293,6 +314,9 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, brief strin
 	did.MS = now().Sub(began).Milliseconds()
 	return out, did, errors.Join(failed, m.Store.AddChoices(brief, fresh))
 }
+
+// errPassedOver is a pair nobody was asked about once the model failed.
+var errPassedOver = errors.New("the model failed on an earlier pair")
 
 // checks says p is one of those the model is asked about though the weights are
 // sure, one in checkOne, the same ones at every Collect.
