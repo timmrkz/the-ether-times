@@ -273,6 +273,7 @@ func (m *Memory) known(ctx context.Context, embed stories.Embed, model stories.M
 		}
 		for _, f := range found.Facts {
 			if found.LeftOut(f) || !named(f) || len(f.Unnamed) > 0 || f.Beside != "" || !strings.HasPrefix(f.Page, "https://") || len(strings.Fields(f.Quote)) < knownWords ||
+				stories.TellsAgain(f.Quote, now.Headline+"\n"+now.Blurb) ||
 				slices.ContainsFunc(pages, func(p store.ResearchPage) bool { return strings.Contains(p.Text, f.Quote) }) ||
 				slices.ContainsFunc(facts, func(k store.Known) bool { return k.Quote == f.Quote }) {
 				continue

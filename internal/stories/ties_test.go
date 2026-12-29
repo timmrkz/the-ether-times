@@ -563,3 +563,49 @@ func TestAThemeTakesNoItemAChainReaches(t *testing.T) {
 		}
 	}
 }
+
+// One post like two events, a digest that names both, joins neither to the
+// other: two groups are one story only where enough of their posts are alike. A
+// post with no words of its own, an arrow and a link, counts for neither side.
+// 29 December 2026 made one story of 19 posts on three events that way.
+func TestOnePostLikeTwoEventsJoinsThemNot(t *testing.T) {
+	t.Parallel()
+	posts := []struct{ id, title string }{
+		{"pause1", "Slashing halts for attesters across every validator client in January"},
+		{"pause2", "Operators must update nodes before penalties stop working automatically"},
+		{"pause3", "Consensus software release suspends punishment of conflicting votes"},
+		{"digest", "Morning roundup covers governance forums, client teams and treasury votes"},
+		{"keys1", "Staking protocol drafts migration toward signatures quantum computers cannot forge"},
+		{"keys2", "Contributors outline two contracts registering replacement validator credentials"},
+		{"keys3", "Proposal schedules hash based credentials ahead of another hard fork"},
+		{"arrow", "👇"},
+	}
+	like := map[string]bool{"pause1 pause2": true, "pause2 pause3": true, "pause1 pause3": true, "pause3 digest": true, "pause2 digest": true,
+		"digest keys1": true, "keys1 keys2": true, "keys2 keys3": true, "keys1 keys3": true}
+	br := &store.Brief{}
+	for i, p := range posts {
+		it := item(p.id, "https://"+p.id+".example/post", "", p.title, "")
+		it.At = day.Add(time.Duration(i) * time.Minute)
+		if p.id == "arrow" {
+			it.Links = []string{"https://pause1.example/post"}
+		}
+		br.Items = append(br.Items, it)
+	}
+	meant := func(i, j int) float32 {
+		a, b := br.Items[i].ID, br.Items[j].ID
+		if like[a+" "+b] || like[b+" "+a] {
+			return sameNews
+		}
+		return 0
+	}
+	for range 2 {
+		g := Plan(br, nil, meant)
+		Apply(br, g.Joinings)
+		if len(g.Joins) > 0 {
+			t.Fatalf("joined %+v, want the two events kept apart", g.Joins)
+		}
+	}
+	if len(br.Stories) != 2 || len(br.Stories[0].Items) != 5 || len(br.Stories[1].Items) != 3 {
+		t.Errorf("stories %+v, want the pause with the digest and the arrow, and the keys alone", br.Stories)
+	}
+}

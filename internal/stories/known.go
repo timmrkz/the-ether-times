@@ -40,6 +40,13 @@ func KnownAsk(news string, sentences []string) Ask {
 		Schema: `{"type":"object","additionalProperties":false,"required":["sentence"],"properties":{"sentence":{"enum":["` + strings.Join(of, `","`) + `"]}}}`}
 }
 
+// TellsAgain says sentence counts something and news gives every amount of it, as
+// "will total up to 39,639 ETH" under a story of 39,639 ETH. The model picked that
+// one of the sentences it was told to leave out, so Go does.
+func TellsAgain(sentence, news string) bool {
+	return len(amounts(sentence)) > 0 && Stated(sentence, news)
+}
+
 // NeededOf has the model say which of sentences a reader of news needs most, -1
 // for none, or Unsure, and how sure it is of that.
 func NeededOf(ctx context.Context, m Model, news string, sentences []string) (int, float64, error) {
