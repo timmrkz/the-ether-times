@@ -129,6 +129,9 @@ type Run struct {
 	// open questions by, before its page is opened, see state.compare.
 	// Without it leads are weighed by the words they share.
 	Embed stories.Embed
+	// Tools is what the app can look up for a question left open, whatever
+	// story it is of, see askTools. nil looks nothing up.
+	Tools *Toolbox
 	// Apart marks the facts of found whose page is about something else, before
 	// what they come to is written, see the function Apart. nil marks none.
 	Apart func(ctx context.Context, found store.Research) (store.Research, error)
@@ -162,6 +165,16 @@ type Run struct {
 	// asking can be tried again on them, see store.ResearchPage. nil
 	// keeps none.
 	KeepPages func([]store.ResearchPage)
+	// Chose hears as the run ends which sentence was said to answer each question,
+	// and which tools were asked and whose sentence was the answer, for the app to
+	// keep, see store.Choice. nil keeps none.
+	Chose func([]store.Choice)
+	// Graded is how near the user said sentences come to the question about, by
+	// their IDs, see store.Press. nil for nothing said.
+	Graded func(about string) map[string]int
+	// Doubts says that what the user taught speaks against the pick of a choice, so
+	// nobody goes by it, see memory.Trust. nil for nothing taught.
+	Doubts func(store.Choice) bool
 	// Pages is what KeepPages was given in the story's earlier runs, see
 	// state.recall.
 	Pages func() []store.ResearchPage
@@ -175,7 +188,7 @@ type Run struct {
 	Now  func() time.Time
 	Told func(Turn)
 	// Numbers is what the dashboard's own API says behind a finding,
-	// data.Breakdown in the app: how its number moved, day by day, which
+	// data.Lookups in the app: how its number moved, day by day, which
 	// apps moved a chain's number, which other chains moved with it and
 	// which apps took its fees and trades, what a protocol is, or the
 	// hours of a spike of the base fee beside ETH's price, the DEXs'
@@ -238,10 +251,12 @@ type Counts struct {
 	// web would have been asked for next, see askArchive.
 	Kept int
 	// Again is how many questions were answered by what the run had read
-	// already, see lookAgain, AgainFailed that a look for them went wrong,
-	// and Placed how many pages Place gave.
-	Again, Placed int
-	AgainFailed   bool
+	// already or the app had kept, see lookAgain, Held how many questions were
+	// held against sentences in all, Unsaid how many a page says nobody knows
+	// yet, Doubted how many had an answer Doubts spoke against, AgainFailed that
+	// one of these went wrong, and Placed how many pages Place gave.
+	Again, Held, Unsaid, Doubted, Placed int
+	AgainFailed                          bool
 	// Course is the shape of the course of a data story's number, see
 	// data.Course, and DayNews how many pages of news of the day it broke
 	// were found, see state.dayNews.
@@ -253,9 +268,6 @@ type Counts struct {
 	// Compared is how many leads the embedding model compared with the
 	// story's news and its questions, and CompareFailed how often it failed.
 	Compared, CompareFailed int
-	// Undated is how many texts of the file lost a day no page gave to the
-	// one they gave it to, see state.undated.
-	Undated int
 	// Lent is how many reasons were left out since they gave the story's own
 	// what only a page that never names it says, see stories.Lent.
 	Lent int
@@ -355,6 +367,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		st.recall(r.Pages())
 	}
 	st.askReason()
+	if r.Chose != nil {
+		defer func() { r.Chose(st.chosen(s.ID)) }()
+	}
 	whole := clone(res)
 	// cut is what a run that is stopped or fails gives: its whole turns.
 	// Nobody checked the reason they may have found, so the question for it
@@ -375,9 +390,15 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	near := func() int {
 		if !looked {
 			looked = true
-			r.lookAgain(ctx, st, &c, againQuestions)
+			r.lookAgain(ctx, st, &c, againQuestions, true)
 		}
-		return r.askArchive(ctx, st, &c) + r.place(ctx, st, &c)
+		kept := r.askArchive(ctx, st, &c) + r.lookUpWhy(ctx, st)
+		// What the app kept is read first. The tools answer in a second or two,
+		// from the numbers themselves.
+		if kept == 0 && r.lookUpOpen(ctx, st) {
+			r.lookAgain(ctx, st, &c, againQuestions, false)
+		}
+		return kept + r.place(ctx, st, &c)
 	}
 	// seek searches the web once a run for one question left open, and
 	// says whether there are pages to read for it, which the run then may
@@ -396,7 +417,11 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		// The pages read since are looked through first, since the web is
 		// paid for: who got the $42 million of the brief of 26 December
 		// 2026 stood in an article read the turn before it was asked.
-		r.lookAgain(ctx, st, &c, againQuestions)
+		r.lookAgain(ctx, st, &c, againQuestions, false)
+		// The tools cost nothing, and near left them out where it had pages.
+		if r.lookUpOpen(ctx, st) {
+			r.lookAgain(ctx, st, &c, againQuestions, false)
+		}
 		n := r.seek(ctx, st)
 		c.Sought = n
 		if n > 0 {
@@ -535,7 +560,8 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
-	r.lookAgain(ctx, st, &c, againLast)
+	r.lookAgain(ctx, st, &c, againLast, false)
+	r.confirm(ctx, st, &c)
 	r.doing(StepSorting, "")
 	if err := r.apart(ctx, st, &c); err != nil {
 		return cut(c, err)
@@ -566,7 +592,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	ran := &res.Ran[len(res.Ran)-1]
 	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)
 	c.Answer = st.soughtAnswer()
-	c.Compared, c.CompareFailed, c.Undated = st.compared, st.compareFailed, st.noDays
+	c.Compared, c.CompareFailed = st.compared, st.compareFailed
 	return res, c, nil
 }
 

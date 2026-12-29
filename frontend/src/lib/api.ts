@@ -421,7 +421,14 @@ export const api = {
   editSuggested: (link: string, name: string, field: TagField, words: string) => call<void>("EditSuggested", link, name, field, words),
   removeTag: (id: number, never: boolean) => call<void>("RemoveTag", id, never),
   forgetTag: (id: number) => call<void>("ForgetTag", id),
-  // The Searches page, see searches.go: every search Find sources asks,
+  // The Memory page, see guiding.go: the next cards of a kind, how near the user
+  // says the two things of one are, that taken back, and the page of its second.
+  memory: () => call<MemoryDeck>("Memory"),
+  memoryLearnt: () => call<MemoryLearnt[]>("MemoryLearnt"),
+  pressMemory: (brief: string, press: MemoryPress) => call<void>("PressMemory", brief, press),
+  unpressMemory: (brief: string, press: MemoryPress) => call<void>("UnpressMemory", brief, press),
+  openMemory: (brief: string, press: MemoryPress) => call<void>("OpenMemory", brief, press),
+  // The Searches page, see searches.go: every search Find asks,
   // the user's own added, paused or resumed, removed and put back, and
   // the sites the searches leave out.
   searches: () => call<SearchesPage>("Searches"),
@@ -429,6 +436,8 @@ export const api = {
   pauseSearch: (key: string, paused: boolean) => call<void>("PauseSearch", key, paused),
   removeSearch: (key: string) => call<void>("RemoveSearch", key),
   putBackSearch: (key: string) => call<void>("PutBackSearch", key),
+  // What the app works on, see working.go.
+  working: () => call<Works>("Working"),
   // The Performance page, see performance.go: how the app did in the last
   // days days, and one of its runs step by step, by its key and when it
   // began.
@@ -676,6 +685,12 @@ export function onAppLog(fn: (st: LogStatus) => void): () => void {
 // A run that is timed began or ended, for Performance, see timings.go.
 export function onTimed(fn: () => void): () => void {
   return Events.On("timed", () => fn());
+}
+
+// Everything the app works on, told each time a run of it begins or
+// ends, whatever it is, see working.go.
+export function onWorking(fn: (works: Works) => void): () => void {
+  return Events.On("working", (ev) => fn(ev.data as Works));
 }
 
 // The report window opened or closed, for Bugs in the sidebar.
@@ -952,16 +967,18 @@ export function onCollecting(fn: (c: Collecting) => void): () => void {
   return Events.On("collecting", (ev) => fn(ev.data as Collecting));
 }
 
-// Find sources as Suggested shows it: whether a run goes, what it is
-// doing and how far, and how the last one ended. It runs only when
-// pressed, see finding.go.
+// Find as Suggested shows it: whether a run goes, what it is
+// doing and how far, and how the last one ended. It runs when
+// pressed and after a collection, see finding.go.
 export interface SourceFinding {
   running: boolean;
   // Asked to stop and not stopped yet.
   stopping: boolean;
-  // Started by the app after a collection, which Sources does not pulse
-  // for.
+  // Started by the app after a collection.
   after?: boolean;
+  // One after a collection waits its turn behind the research, while none
+  // runs.
+  waiting?: boolean;
   // What the run is doing, with done of total done in it, 0 of 0 while
   // that is not known yet.
   step: "" | "trail" | "exa" | "sites" | "read";
@@ -1007,6 +1024,64 @@ export interface SourceFindingEnd {
   left?: Record<string, number>;
   // Why it failed, empty when nothing went wrong.
   error: string;
+}
+
+// Memory: every choice the app made among a few, a card the user says of how near
+// its two things are, see internal/memory/guide.go. grade goes from -2 to 2.
+export type MemoryKind = "answers" | "goes on" | "same event" | "known before";
+
+export interface MemoryPress {
+  // "worth asking" is whether the story about should ask the question of at all.
+  kind: MemoryKind | "worth asking";
+  about: string;
+  of: string;
+  grade: number;
+}
+
+export interface MemorySide {
+  words: string;
+  more: string;
+  brief: string;
+  from: string;
+  page: string;
+  day?: string;
+}
+
+export interface MemoryCard {
+  kind: MemoryKind;
+  about: string;
+  of: string;
+  brief: string;
+  // The headline of the story, where one alone does not say what it is of.
+  story: string;
+  // The sentence a question grew from, "" where nothing says so.
+  grew: string;
+  one: MemorySide;
+  other: MemorySide;
+  // Its brief has not gone out, and whether a press on it teaches anything.
+  open: boolean;
+  teaches: boolean;
+}
+
+export interface MemoryDeck {
+  cards: Record<string, MemoryCard[]>;
+  // By kind, how many cards are left and how many presses stand.
+  waiting: Record<string, number>;
+  pressed: Record<string, number>;
+}
+
+// What became of the presses of a kind, see internal/memory/learnt.go.
+export interface MemoryLearnt {
+  // "asks" is of the tools, which have no cards of their own.
+  kind: MemoryKind | "asks";
+  pressed: number;
+  judged: { brief: string; of: number; same: number }[];
+  lessons: number;
+  needs: number;
+  tried: number;
+  right: number;
+  start: number;
+  used: boolean;
 }
 
 // The Laboratory: the tests of this build, what came of each and the run
@@ -1089,6 +1164,30 @@ export interface OpenQuestions {
   spent: number;
   budget: number;
   few: number;
+}
+
+// A run at work now, see working.go: its name is the one in the timings,
+// which lib/working.ts says in words, and story is "" for one of no story.
+export interface Working {
+  id: string;
+  name: string;
+  story: string;
+  // Who started the research of it, "" for any other run.
+  by: string;
+  began: string;
+}
+
+// A run that ended, and how long it took in milliseconds.
+export interface Worked extends Working {
+  took: number;
+  outcome: "done" | "failed" | "stopped";
+}
+
+// The runs at work now, the one begun first first, and those of this start
+// of the app that ended, the latest first.
+export interface Works {
+  now: Working[];
+  before: Worked[];
 }
 
 // The Performance page, see performance.go and internal/timings: the runs,
@@ -1475,7 +1574,7 @@ export interface SourceRow {
   life: string;
   // A paid source the app suggests removing, listed under Suggested.
   costly: boolean;
-  // The way Find sources found it, Briefs or Exa, "" for one
+  // The way Find found it, Briefs or Exa, "" for one
   // added by hand, and its newest item when it was found, null when it
   // was not read then.
   by: string;

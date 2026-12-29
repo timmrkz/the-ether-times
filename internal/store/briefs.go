@@ -453,7 +453,13 @@ type Story struct {
 	// An item that joins later is told until the judge reads it.
 	Beside   []string `json:"beside,omitempty"`
 	Headline string   `json:"headline,omitempty"`
-	Section  string   `json:"section,omitempty"`
+	// News is the line of its items that says what happened, as the model
+	// pointed at it, which its research and its drafts tell, see
+	// stories.Settle. Nothing shows it. Empty before the first of them. NewsOf is
+	// the items it was picked from, so one that joins later has it picked again.
+	News    string   `json:"news,omitempty"`
+	NewsOf  []string `json:"news_of,omitempty"`
+	Section string   `json:"section,omitempty"`
 	// Score is the judge's, from 1 to 5.
 	Score int `json:"score,omitempty"`
 	// Reach is how many people the news of a story scored 4 or 5
@@ -496,6 +502,9 @@ type Story struct {
 	// Merged is the stories Tim merged into this one by hand, see
 	// review.Merge. A story that took another in counts as touched.
 	Merged []string `json:"merged,omitempty"`
+	// Came is the items a merge by hand brought, so what the app learns of a
+	// merge is of posts that stood on either side of it, see internal/memory.
+	Came []string `json:"came,omitempty"`
 	// Default is what the simulations' votes decided of the story in a
 	// build before they were removed, only ever read: Brief.fill turns
 	// "picked" into the brief, so a past brief keeps the stories it ran.

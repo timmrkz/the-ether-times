@@ -58,12 +58,30 @@ type model struct {
 	// kept picks the pages of the archive that may answer a question, nil for
 	// a model that takes none.
 	kept func(user string) string
-	// again finds the answers in what was read already, nil for a model that
-	// finds none.
+	// again is the sentence that answers a question, of those the model is shown,
+	// "" for none of them, nil for a model that finds none.
 	again func(user string) string
 	asks  map[string]int
 	// schemas is the schema of each ask, by the ask.
 	schemas map[string]string
+}
+
+// picked is how sure a model is of none of the sentences of user and of each of
+// them that picks the one with says, or none where none has it.
+func picked(user, says string) string {
+	odds, at := []string{"0.9"}, 0
+	for l := range strings.Lines(user) {
+		if len(l) > 3 && l[1:3] == ". " && l[0] >= 'a' && l[0] <= 'd' {
+			if odds = append(odds, "0.02"); says != "" && at == 0 && strings.Contains(l, says) {
+				at = len(odds) - 1
+			}
+		}
+	}
+	odds[0], odds[at] = odds[at], "0.9"
+	if at == 0 {
+		odds[0] = "0.9"
+	}
+	return "[[" + strings.Join(odds, ",") + "]]"
 }
 
 // quoteOf is a fact as a test writes it, by the words of the page.
@@ -117,6 +135,13 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 		m.asks = map[string]int{}
 	}
 	switch {
+	case a.Name == "what answers a question":
+		m.asks["again"]++
+		says := ""
+		if m.again != nil {
+			says = m.again(a.User)
+		}
+		return picked(a.User, says), nil
 	case strings.Contains(a.Schema, `"why"`):
 		m.asks["why"]++
 		if m.why == nil {
@@ -157,12 +182,6 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 			return `{}`, nil
 		}
 		return m.kept(a.User), nil
-	case againSystem:
-		m.asks["again"]++
-		if m.again == nil {
-			return `{}`, nil
-		}
-		return m.again(a.User), nil
 	case shortSystem:
 		m.asks["short"]++
 		if m.short != nil {
@@ -205,7 +224,7 @@ func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
 // keepAll is a narrowing that keeps every fact it is shown, old and new,
 // as it was: it drops none.
 func keepAll(string) string {
-	return `{"core":"A devnet started","background":"","drop":[],"same":[],"sides":[]}`
+	return `{"background":"","drop":[],"same":[],"sides":[]}`
 }
 
 func noPlan(string) string { return `{"open":[],"own":[]}` }
@@ -1147,7 +1166,7 @@ func FuzzLinesOf(f *testing.F) {
 // it keeps is one its page states.
 func FuzzARunOnAnyAnswer(f *testing.F) {
 	f.Add(`{"facts":[{"line":1,"answers":[1]}],"links":[{"n":1,"for":[1,99]}],"note":"n"}`,
-		`{"core":"c","background":"b","drop":[1,1,-4],"same":[{"id":1,"as":1},{"id":2,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
+		`{"background":"b","drop":[1,1,-4],"same":[{"id":1,"as":1},{"id":2,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
 		`{"open":[{"question":1,"says":"yes","facts":[1,5],"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`,
 		`{"why":[{"line":1}],"fact":1,"says":"Client teams started devnet 3 on Monday, 40 days before the fork."}`)
 	f.Add("", "null", "[]", `{"why":null,"fact":-1}`)
@@ -1663,12 +1682,11 @@ func TestARunGoesOnWithoutAnAnswerThatFits(t *testing.T) {
 	const cutOff = `{"open":[{"question":1,"says":"on Mon`
 	for name, c := range map[string]struct {
 		narrow, plan, check string
-		core                string
 		unsorted, unplanned []bool
 	}{
-		"the plan":       {plan: cutOff, core: "A devnet started", unsorted: []bool{false, false, false}, unplanned: []bool{true, true, false}},
-		"the last check": {check: cutOff, core: "A devnet started", unsorted: []bool{false, false, false}, unplanned: []bool{false, false, true}},
-		"the sorting":    {narrow: cutOff, core: "Devnet 3 starts", unsorted: []bool{true, true, true}, unplanned: []bool{false, false, false}},
+		"the plan":       {plan: cutOff, unsorted: []bool{false, false, false}, unplanned: []bool{true, true, false}},
+		"the last check": {check: cutOff, unsorted: []bool{false, false, false}, unplanned: []bool{false, false, true}},
+		"the sorting":    {narrow: cutOff, unsorted: []bool{true, true, true}, unplanned: []bool{false, false, false}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1701,9 +1719,6 @@ func TestARunGoesOnWithoutAnAnswerThatFits(t *testing.T) {
 				if told.Unsorted != c.unsorted[i] || told.Unplanned != c.unplanned[i] {
 					t.Errorf("turn %d says unsorted %v, unplanned %v, want %v and %v", i+1, told.Unsorted, told.Unplanned, c.unsorted[i], c.unplanned[i])
 				}
-			}
-			if res.Core != c.core {
-				t.Errorf("the core is %q, want %q", res.Core, c.core)
 			}
 			if q := res.Questions[0]; c.check != "" && q.State != store.QuestionOpen {
 				t.Errorf("%q, which the last check never held beside the facts, is %s, want it open", q.Text, q.State)
@@ -1784,7 +1799,7 @@ func TestEveryListOfAnAnswerHasAnEnd(t *testing.T) {
 		}
 	}
 	st := &state{res: &store.Research{Questions: []store.Question{{ID: 1, Text: "Who?", State: store.QuestionOpen}}}}
-	for name, schema := range map[string]string{"note": noteSchema(12), "why": whySchema(12), "narrow": narrowSchema(true, 0, 32), "plan": st.askSchema(ownOpen, 8), "maker": makerSchema, "tied": tiedSchema, "split": splitSchema} {
+	for name, schema := range map[string]string{"note": noteSchema(12), "why": whySchema(12), "narrow": narrowSchema(0, 32), "plan": st.askSchema(ownOpen, 8), "maker": makerSchema, "tied": tiedSchema, "split": splitSchema} {
 		// Without its range the model wrote the id of a fact there.
 		if name == "plan" && !strings.Contains(schema, `"serves":{"type":"integer","minimum":1,"maximum":8}`) {
 			t.Error("the plan may name a research question there is not")
@@ -1951,68 +1966,13 @@ func valueOf(spec *ast.ValueSpec, i int) ast.Expr {
 	return nil
 }
 
-// The model writes the core by the numbers of the facts it was shown, in
-// square or round brackets, and a draft copied them as footnotes, report of 16
-// December 2026. It is kept without them.
-func TestTheCoreKeepsNoFactIDs(t *testing.T) {
-	t.Parallel()
-	s, items := story()
-	m := &model{plan: noPlan, narrow: func(user string) string {
-		return strings.Replace(keepAll(user), `"core":"A devnet started"`, `"core":"A devnet started (1, 2)"`, 1)
-	}, note: func(user string) string {
-		if strings.Contains(user, "Page: https://news.example/devnet") {
-			return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"a news post"}`
-		}
-		return `{"facts":[],"links":[],"note":"nothing"}`
-	}}
-	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
-	res, _, err := run.Research(context.Background(), s, items)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Core != "A devnet started" {
-		t.Errorf("core %q, want it without the fact ids", res.Core)
-	}
-	if len(res.Facts) != 1 || res.Facts[0].Words() != "Client teams started devnet 3 on Monday with every change of the fork." {
-		t.Errorf("facts %+v, want the page's own words, with no id", res.Facts)
-	}
-}
-
-// What the model writes of the file gives no day to one that no page gives it
-// to: the core of 26 December 2026 gave Asset Management One's to Hanwha, and
-// the draft that went out was written from it, issue 653.
-func TestTheFileGivesNoDayToAnother(t *testing.T) {
-	t.Parallel()
-	it := store.Item{ID: "a", URL: "https://news.example/ondo", Title: "Ondo works with Asset Management One",
-		Text: "On Dec. 23, Ondo Finance announced a memorandum with Asset Management One.", Links: []string{"https://ondo.example/hanwha"}}
-	const wrote, want = "Ondo signed with Asset Management One and Hanwha on December 23.", "Ondo signed with Asset Management One and Hanwha."
-	m := &model{plan: noPlan, narrow: func(user string) string {
-		return strings.Replace(keepAll(user), `"core":"A devnet started"`, `"core":"`+wrote+`"`, 1)
-	}, note: func(user string) string {
-		_, text, _ := strings.Cut(user, "Text, in numbered lines:\n1. ")
-		text, _, _ = strings.Cut(text, "\n")
-		return `{"facts":[{"quote":"` + text + `","answers":[]}],"links":[],"note":"a page"}`
-	}}
-	read := pages{"https://ondo.example/hanwha": {Text: "Ondo Finance has signed an MOU with Hanwha Asset Management."}}
-	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
-	res, c, err := run.Research(context.Background(), store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Core != want {
-		t.Errorf("core %q, want %q", res.Core, want)
-	}
-	if c.Undated != 1 {
-		t.Errorf("%d texts counted, want the core", c.Undated)
-	}
-}
-
 // A data story's core is its finding, as its headline names it, all
-// through a run, whatever a sorting writes. Left to write it, research
+// through a run. Left to write it, research
 // made Weighted Pool AMM's rise of 235 % the whole chain's fall of 48 %,
 // and 3 of its 4 drafts told other numbers, report of 18 December 2026,
-// issue 264. Another story keeps the core the sorting wrote.
-func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
+// issue 264. News keeps what its source says: a sorting wrote that core too, and
+// joined other news to it.
+func TestTheCoreIsTheNewsAsItsSourceSaysIt(t *testing.T) {
 	t.Parallel()
 	const told = "Weighted Pool AMM up 235 % in a week in DEX volume on Ethereum"
 	items := []store.Item{
@@ -2024,7 +1984,7 @@ func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
 	m := &model{plan: noPlan, narrow: func(user string) string {
 		core, _, _ := strings.Cut(strings.TrimPrefix(user, "Core: "), "\n")
 		cores = append(cores, core)
-		return `{"core":"Ethereum DEX volume fell 48 % in a week","background":"","drop":[],"same":[],"sides":[],"maker":""}`
+		return `{"background":"","drop":[],"same":[],"sides":[],"maker":""}`
 	}, note: func(user string) string {
 		return `{"facts":[{"quote":"Weekly Change -48.26%","answers":[1]}],"links":[],"note":"a dashboard"}`
 	}}
@@ -2044,21 +2004,21 @@ func TestADataStoryKeepsItsFindingAsItsCore(t *testing.T) {
 	}
 
 	news, newsItems := story()
+	const says = "Client teams started devnet 3."
+	newsItems[0].Title, newsItems[0].Text = "", says
 	m = &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
 		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"a news post"}`
 	}}
 	run.Model, run.Read = m.ask, pages{}.read
-	if res, _, err := run.Research(context.Background(), news, newsItems); err != nil || res.Core != "A devnet started" {
-		t.Errorf("a story of news has the core %q, %v, want the sorting's", res.Core, err)
+	if res, _, err := run.Research(context.Background(), news, newsItems); err != nil || res.Core != says {
+		t.Errorf("a story of news has the core %q, %v, want what its post says, %q", res.Core, err, says)
 	}
 }
 
-// The sorting reads what the story's own items tell before the facts, so
-// the core is the story's news and not the other news of a page it read:
-// Securitize's story of 23 December 2026 went out saying it moved the
-// whole market's $16.6 billion. A data story needs none, its core is its
+// The sorting reads what the story's own items tell before the facts, so it
+// knows the story's news from the other news of a page. A data story needs none, its core is its
 // finding, and a story of Tim's own is told by his note.
-func TestTheCoreIsWrittenFromTheStorysItems(t *testing.T) {
+func TestTheSortingReadsTheStorysItems(t *testing.T) {
 	t.Parallel()
 	const says = "Tokenized assets across the market added a record $16.6 billion in 2026, Securitize said."
 	long := strings.Repeat("More of the market. ", 60)
@@ -2121,7 +2081,7 @@ func TestSortingAnswersOnlyWhatChanges(t *testing.T) {
 	var asked string
 	m := &model{narrow: func(user string) string {
 		asked = user
-		return `{"core":"A devnet started","background":"","drop":[2,5],"same":[{"id":3,"as":1},{"id":6,"as":4},{"id":7,"as":2},{"id":8,"as":1}],"sides":[],"maker":""}`
+		return `{"background":"","drop":[2,5],"same":[{"id":3,"as":1},{"id":6,"as":4},{"id":7,"as":2},{"id":8,"as":1}],"sides":[],"maker":""}`
 	}}
 	answers := map[int][]int{1: {3}}
 	got, err := Run{Model: m.ask}.narrow(context.Background(), st, pool, answers)
@@ -2164,7 +2124,7 @@ func TestASecondRunKeepsTheFactsItsDraftsAndQuestionsNeed(t *testing.T) {
 	st := newState(&res, s, items, []string{"What exactly happened?"}, nil)
 	res.Questions[0].Answer = []int{26}
 	m := &model{narrow: func(string) string {
-		return `{"core":"Fraxtal's transactions rose","background":"","drop":[24,25,26,27],"same":[],"sides":[],"maker":""}`
+		return `{"background":"","drop":[24,25,26,27],"same":[],"sides":[],"maker":""}`
 	}}
 	got, err := Run{Model: m.ask}.narrow(context.Background(), st, nil, map[int][]int{})
 	if err != nil {
@@ -2194,7 +2154,7 @@ func TestAFullFileKeepsTheFactBehindADraftsNumber(t *testing.T) {
 	full.Facts[0].Says = "DEX volume on Fraxtal was $18.1 million in a week"
 	st := newState(&full, s, items, []string{"What exactly happened?"}, nil)
 	m := &model{narrow: func(string) string {
-		return `{"core":"c","background":"","drop":[1],"same":[],"sides":[],"maker":""}`
+		return `{"background":"","drop":[1],"same":[],"sides":[],"maker":""}`
 	}}
 	got, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{{ID: maxFacts + 1, Says: "a new fact", Page: "https://b.example"}}, map[int][]int{})
 	if err != nil {
@@ -2246,7 +2206,7 @@ func TestAFullFileTakesWhatAnswersTheNote(t *testing.T) {
 	}
 	full.Facts[maxFacts-1].Joins = store.JoinsReason
 	st := &state{res: full, told: func(string) bool { return false }, titles: map[string]string{}}
-	m := &model{narrow: func(string) string { return `{"core":"c","drop":[],"same":[]}` }}
+	m := &model{narrow: func(string) string { return `{"drop":[],"same":[]}` }}
 	pool := []store.Fact{
 		{ID: maxFacts + 1, Quote: "Nethermind now fits on an ordinary server.", Page: "https://b.example"},
 		{ID: maxFacts + 2, Quote: "Nethermind takes 2.3 TB on disk.", Page: "https://b.example"},
@@ -2347,7 +2307,7 @@ func TestAFullFileTakesTheBetterFact(t *testing.T) {
 			if c.set != nil {
 				c.set(st, answers)
 			}
-			m := &model{narrow: func(string) string { return `{"core":"c","drop":` + c.drop + `,"same":[]}` }}
+			m := &model{narrow: func(string) string { return `{"drop":` + c.drop + `,"same":[]}` }}
 			got, err := Run{Model: m.ask}.narrow(context.Background(), st, []store.Fact{
 				{ID: better, Quote: "a new fact", Page: "https://b.example"},
 				{ID: worse, Quote: "another new fact", Page: "https://b.example"},
@@ -2387,7 +2347,7 @@ func TestANumberOfAFactIsNeverGivenTwice(t *testing.T) {
 func TestThePlanReadsEachFactOnce(t *testing.T) {
 	t.Parallel()
 	s, items := story()
-	res := store.Research{Core: "A devnet started", Facts: []store.Fact{
+	res := store.Research{Core: "What a model once wrote", Facts: []store.Fact{
 		{ID: 1, Says: "Devnet 3 started on Monday", Quote: "started devnet 3 on Monday", Page: "https://a.example", Kind: "news"},
 	}}
 	st := newState(&res, s, items, []string{"What exactly happened?"}, nil)
@@ -2400,7 +2360,7 @@ func TestThePlanReadsEachFactOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := strings.Count(asked, "Devnet 3 started on Monday"); n != 1 || strings.Contains(asked, "started devnet 3 on Monday") ||
-		!strings.Contains(asked, "Core: A devnet started") {
+		!strings.Contains(asked, "Core: Devnet 3 starts\n") {
 		t.Errorf("the plan read the fact %d times, or its quote, or not the core: %q", n, asked)
 	}
 }

@@ -36,6 +36,7 @@
   import Ban from "@lucide/svelte/icons/ban";
   import CornerDownLeft from "@lucide/svelte/icons/corner-down-left";
   import Pause from "@lucide/svelte/icons/pause";
+  import Square from "@lucide/svelte/icons/square";
   import Play from "@lucide/svelte/icons/play";
   import Clock from "@lucide/svelte/icons/clock";
   import Eject from "@lucide/svelte/icons/eject";
@@ -47,6 +48,7 @@
   import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
   import LaptopMinimal from "@lucide/svelte/icons/laptop-minimal";
   import AtSign from "@lucide/svelte/icons/at-sign";
+  import Waypoints from "@lucide/svelte/icons/waypoints";
   import Quote from "@lucide/svelte/icons/quote";
   import ChartNoAxesColumn from "@lucide/svelte/icons/chart-no-axes-column";
   import Bookmark from "@lucide/svelte/icons/bookmark";
@@ -69,6 +71,8 @@
     searches: Search,
     // Tags, the @ every handle on X and Farcaster starts with.
     tags: AtSign,
+    // Memory, points and the lines between them, which is what it is made of.
+    memory: Waypoints,
     // A page that opens in the browser, out of the app, the arrow up and
     // out that Safari and the App Store put on a link that leaves them.
     out: ArrowUpRight,
@@ -123,6 +127,9 @@
     sliders: SlidersHorizontal,
     // Dictate.
     mic: Mic,
+    // Ends work at work, the square an app coming from the App Store is
+    // stopped with, as the mark of a story shows it, see Mark.svelte.
+    stop: Square,
     // Bugs in the sidebar, the mark issue trackers draw for a bug report,
     // and the paperclip that attaches pictures to it, as in Mail.
     report: Bug,

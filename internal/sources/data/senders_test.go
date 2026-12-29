@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/engine/num"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
@@ -187,7 +188,7 @@ func usual(n int64) madeTx {
 func readChain(t *testing.T, c madeUp, place, title string) (store.Linked, string) {
 	t.Helper()
 	it := store.Item{Kind: "finding", Place: place + "/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: title, At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
-	b := Breakdown(context.Background(), breakdownClient(serveChain(t, c)), it)
+	b := breakdownOf(context.Background(), breakdownClient(serveChain(t, c)), it)
 	if len(b.Pages) == 0 {
 		return store.Linked{}, b.Senders
 	}
@@ -388,8 +389,8 @@ func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
 				}
 				return says(address)
 			}
-			b := Breakdown(context.Background(), breakdownClient(a), it)
-			if (b.Nobody != "") != tc.nobody || (b.Who != "") != (len(tc.want) > 0 && !tc.nobody) || wholeAddress.MatchString(b.Who+b.Nobody) {
+			b := breakdownOf(context.Background(), breakdownClient(a), it)
+			if (b.Nobody != "") != tc.nobody || (b.Who != "") != (len(tc.want) > 0 && !tc.nobody) || num.CutAddresses(b.Who+b.Nobody) != b.Who+b.Nobody {
 				t.Errorf("it ended %q, nobody %q, and says %q", b.Senders, b.Nobody, b.Who)
 			}
 			for _, want := range tc.want {
@@ -527,7 +528,7 @@ func TestReceiptsComeFromANodeThatKeepsThem(t *testing.T) {
 		return append(txs, slices.Repeat([]madeTx{{from: account("a", 1), to: account("b", 1), input: "0x7ccc3ebc", failed: true}}, 10)...)
 	}}
 	it := store.Item{Kind: "finding", Place: "txcount/ethereum", URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: "Weekly transactions on Ethereum Mainnet up 100 % in a week", At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
-	b := Breakdown(context.Background(), breakdownClient(serveChain(t, c)), it)
+	b := breakdownOf(context.Background(), breakdownClient(serveChain(t, c)), it)
 	if len(b.Pages) == 0 || !strings.Contains(b.Pages[0].Text, " more failed, against none of the earlier ones read") {
 		t.Errorf("it ended %q with %+v", b.Senders, b.Pages)
 	}
@@ -560,7 +561,7 @@ func TestAPageCutShortSaysSoInTheLog(t *testing.T) {
 		return answers(address)
 	}
 	it := store.Item{Title: "Weekly transactions on Fraxtal up 100 % in a week", At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
-	if page, how := senders(ctx, breakdownClient(a), noHours, "growthepie.com", "txcount", "fraxtal", it, Course{}); how != "read in part" || !strings.Contains(page.page.Text, account("b", 1)) || page.nobody != "" {
+	if page, how := senders(ctx, breakdownClient(a), noHours, "growthepie.com", "txcount", "fraxtal", askedOf(it), Course{}); how != "read in part" || !strings.Contains(page.page.Text, account("b", 1)) || page.nobody != "" {
 		t.Errorf("it ended %q, nobody %q\n%s", how, page.nobody, page.page.Text)
 	}
 }
@@ -833,8 +834,8 @@ func TestAOneDayMoveIsHeldAgainstThatDay(t *testing.T) {
 		change float64
 		want   string
 	}{{1, "read"}, {9, "moved otherwise"}} {
-		w := windowsOf(store.Item{}, Course{Shape: CourseDay, Day: day, change: tc.change})
-		page, how := chainReader{get: none, ask: ask, receipts: ask, c: chainNodes["mantle"]}.sendersPage("Mantle", w, sample(2), sample(4), false, store.Item{Title: "Weekly operations on Mantle up 6 % in a week"})
+		w := windowsOf(asked{}, Course{Shape: CourseDay, Day: day, change: tc.change})
+		page, how := chainReader{get: none, ask: ask, receipts: ask, c: chainNodes["mantle"]}.sendersPage("Mantle", w, sample(2), sample(4), false, true)
 		if how != tc.want || how == "read" && !strings.HasPrefix(page.page.Text, "This is about one day, 5 December 2026, which made most of the rise, and not about the whole week. ") {
 			t.Errorf("a day the dashboard has up %v: it ended %q\n%s", tc.change, how, page.page.Text)
 		}
@@ -856,7 +857,7 @@ func TestTheDaysReadAreThoseTheNumberCompares(t *testing.T) {
 		{"Weekly transactions on Ink down 30 % in a week", Course{Shape: CourseSpread, end: day(12, 14)}, windows{now: day(12, 8), before: day(12, 1), long: 7 * 24 * time.Hour, change: -0.3}},
 		{"Weekly transactions on Ink up 30 % in a week", Course{Shape: CourseDay, Day: day(12, 12), end: day(12, 14), change: 3}, windows{now: day(12, 12), before: day(12, 5), long: 24 * time.Hour, change: 3}},
 	} {
-		if got := windowsOf(store.Item{Title: tc.title, At: day(12, 15)}, tc.course); got != tc.want {
+		if got := windowsOf(askedOf(store.Item{Title: tc.title, At: day(12, 15)}), tc.course); got != tc.want {
 			t.Errorf("%s, %q: reads %v, want %v", tc.title, tc.course.Shape, got, tc.want)
 		}
 	}
@@ -998,14 +999,14 @@ func FuzzNodeAnswers(f *testing.F) {
 		// Whatever the hours are, the time from a jump is held against one as long
 		// that is over by then.
 		if days, hours, err := countsOf(get, "ink"); err == nil {
-			d := windowsOf(store.Item{At: time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)}, Course{})
+			d := windowsOf(asked{at: time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC), days: week}, Course{})
 			d.change, w.by = 1, movedBy(days, d)
 			if cut, ok := jumpIn(hours, d, true); ok && (cut.before.Add(cut.long).After(cut.now) || !cut.now.Add(cut.long).Equal(d.now.Add(d.long)) || !(cut.by > 0)) {
 				t.Errorf("a jump is read as %+v", cut)
 			}
 		}
 		// The change a sample shows against nothing, whatever is in it.
-		_, _ = chainReader{get, ask, ask, c, mined{9, madeNewest}}.sendersPage("X", w, sampled{blocks: 1, each: 1}, repeated(s), false, store.Item{Title: "up 1 % in a week"})
+		_, _ = chainReader{get, ask, ask, c, mined{9, madeNewest}}.sendersPage("X", w, sampled{blocks: 1, each: 1}, repeated(s), false, true)
 		if s.blocks > 0 && len(s.txs) != len(s.block) {
 			t.Errorf("%d transactions are of %d blocks", len(s.txs), len(s.block))
 		}

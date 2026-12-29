@@ -1,4 +1,4 @@
-// How Find sources says itself on Suggested: its button, the line beside
+// How Find says itself on Suggested: its button, the line beside
 // it and what is behind the info mark at the line's end, from the one
 // state the Go side tells, see finding.go.
 // It runs when pressed, and a smaller batch by itself after each
@@ -51,13 +51,16 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   if (f?.running) {
     return { button: "Finding", press: "stop", busy: true, fraction: fraction(f), status: doing(f), info: "" };
   }
+  // The run after a collection begins once the research of the stories is
+  // done. A press starts one now, which covers it.
+  if (f?.waiting) return { button: "Find", press: "find", busy: false, fraction: -1, status: "Finds more once the research is done", info: "" };
   const last = f?.last;
-  if (!last) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: "", info: "" };
+  if (!last) return { button: "Find", press: "find", busy: false, fraction: -1, status: "", info: "" };
   // The last run is kept over a restart, so one from another day says
   // its day rather than a time that reads as today.
   const at = new Date(last.at);
   // A run the app started after a collection says so, since nobody
-  // pressed Find sources for it.
+  // pressed Find for it.
   const when =
     (last.after ? "after Collect " : "") +
     (at.toDateString() === now.toDateString() ? `at ${clock(at)}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`);
@@ -81,15 +84,15 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   // is read by the model before it is suggested, and says why.
   if (last.unjudged) {
     return {
-      button: "Find sources",
+      button: "Find",
       press: "find",
       busy: false,
       fraction: -1,
       status: `No language model ${when}`,
-      info: "Find sources has the language model read every site before it suggests one, so with none it asks nothing. Settings fetches the model.",
+      info: "Find has the language model read every site before it suggests one, so with none it asks nothing. Settings fetches the model.",
     };
   }
-  if (last.error) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `Failed ${when}`, info: `${last.error}.` };
+  if (last.error) return { button: "Find", press: "find", busy: false, fraction: -1, status: `Failed ${when}`, info: `${last.error}.` };
   // How many searches the money bought is said with what was found, so
   // a run that cost something and found nothing says what it paid for,
   // as Tim asked on 13 December 2026.
@@ -102,7 +105,7 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   // December 2026.
   if (last.nothing) {
     return {
-      button: "Find sources",
+      button: "Find",
       press: "find",
       busy: false,
       fraction: -1,
@@ -114,19 +117,18 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   // Tim did not find it clear on 13 December 2026. The count stays in
   // the run's end, FindEnd.Traced and FindEnd.Yours, for the engine's
   // measures.
-  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)}${bought} ${when}${cost}`, info: why.trim() };
+  return { button: "Find", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)}${bought} ${when}${cost}`, info: why.trim() };
 }
 
 function fraction(f: SourceFinding): number {
   return wholeRun(steps, f.step, f.done, f.total, f.last?.took);
 }
 
-// What the window shows the moment Find sources or Finding is pressed,
+// What the window shows the moment Find or Finding is pressed,
 // before the Go side answers, so the press shows in the frame it lands in.
 export function pressed(f: SourceFinding | null, press: FindView["press"]): SourceFinding | null {
   if (press === "stop" && f?.running) return { ...f, stopping: true };
-  // Continue after a batch stopped by hand carries on the batch, so the
-  // press shows as one, see findShows.
+  // Continue after a batch stopped by hand carries on the batch.
   if (press === "find" && !f?.running) return { running: true, stopping: false, after: !!(f?.last?.stopped && f.last.after), step: "", done: 0, total: 0, last: f?.last ?? null };
   return f;
 }
@@ -136,13 +138,4 @@ export function pressed(f: SourceFinding | null, press: FindView["press"]): Sour
 export function ended(before: SourceFinding | null, after: SourceFinding): string {
   if (!before?.running || after.running || !after.last?.error) return "";
   return after.last.error;
-}
-
-// Whether Find sources shows on Sources as its own work: the sidebar's
-// pulse and the line under the bar. A batch the app started after a
-// Collect is the Collect's work, so Sources neither pulses for it nor
-// hides how the collection went behind it, as Tim asked on 17 December
-// 2026 that only Today pulses for a Collect.
-export function findShows(f: SourceFinding | null): boolean {
-  return !!f?.running && !f.after;
 }

@@ -904,7 +904,7 @@ func TestTheLastCollectionIsKept(t *testing.T) {
 	}
 }
 
-// Find sources and a collection running at once hold one month of a
+// Find and a collection running at once hold one month of a
 // paid API between them, Budgets, so the two never both spend its last.
 // The search for where a story started holds 60 cents of a dollar, and
 // while it holds them a collection's reader asks for 60 more: it is

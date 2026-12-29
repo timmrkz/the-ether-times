@@ -1,7 +1,8 @@
 // Package num rounds and writes numbers: a float kept to n decimals,
 // halves to even, the same on every platform, thousands with commas, and a
-// number in the hundreds of thousands in thousands, 334k, see InK. It
-// imports nothing of the engine, see docs/ARCHITECTURE.md.
+// number in the hundreds of thousands in thousands, 334k, see InK, and an
+// address cut short. It imports nothing of the engine, see
+// docs/ARCHITECTURE.md.
 package num
 
 import (

@@ -1,7 +1,6 @@
 package stories
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -134,21 +133,17 @@ const headlineEcho = 100
 
 // echoed says whether d echoes a draft of round, its blurb sharing
 // echoShare of its words or its headline headlineEcho, and gives the
-// longest run of words they share, to name in the ask again. The drafts
-// of a data story, told, echo only when they share as much from their
-// first number on: before it they all say what the thing is, in the same
-// words, as numbersRule asks, and one was left out for "Goliath AMM, a
-// market maker that". Those that were each given
-// something to tell, tied, echo only when they share as much without their last
-// sentences too: there two may tell the same answer or mover, see anglesList.
-func echoed(d store.Draft, round []store.Draft, told, tied bool) (bool, string) {
+// longest run of words they share, to name in the ask again. Both open on the
+// news, see newsFormat, so they echo only when they share as much past their
+// first sentence too: a data story's say there what the thing is, in the same
+// words, and one was left out for "Goliath AMM, a market maker that". Those that
+// were each given something to tell, tied, echo only when they share as much
+// without their last sentences as well: there two may tell the same answer or
+// mover, see anglesList.
+func echoed(d store.Draft, round []store.Draft, tied bool) (bool, string) {
 	for _, r := range round {
-		mine, theirs := d.Blurb, r.Blurb
-		same := alike(mine, theirs)
-		if told {
-			mine, theirs = introduced(mine), introduced(theirs)
-			same = min(same, alike(mine, theirs))
-		}
+		mine, theirs := pastNews(d.Blurb), pastNews(r.Blurb)
+		same := min(alike(d.Blurb, r.Blurb), alike(mine, theirs))
 		if tied {
 			mine, theirs = lead(mine), lead(theirs)
 			same = min(same, alike(mine, theirs))
@@ -163,24 +158,21 @@ func echoed(d store.Draft, round []store.Draft, told, tied bool) (bool, string) 
 	return false, ""
 }
 
+// pastNews is blurb without its first sentence, or the whole of one with a
+// single one.
+func pastNews(blurb string) string {
+	all := Sentences(blurb)
+	if len(all) < 2 {
+		return blurb
+	}
+	return strings.Join(all[1:], " ")
+}
+
 // lead is blurb without its last sentence, or the whole of one with a
 // single one.
 func lead(blurb string) string {
 	all := Sentences(blurb)
 	return strings.Join(all[:max(len(all)-1, min(len(all), 1))], " ")
-}
-
-// firstNumber is where a text's first number starts, a word of its own
-// like $519 or 7th and never the digit in a name like Aave V3.
-var firstNumber = regexp.MustCompile(`(?:^|\s)[$€]?\d`)
-
-// introduced is blurb from its first number on, after the words that say
-// what the thing is, or the whole of one with no number.
-func introduced(blurb string) string {
-	if at := firstNumber.FindStringIndex(blurb); at != nil {
-		return blurb[at[0]:]
-	}
-	return blurb
 }
 
 // sharedRun is the longest run of words a and b both have, as a wrote

@@ -528,6 +528,21 @@ messages, pull request text, code comments and chat replies.
   while it is drawn, or cannot be read, and a story that cannot be read,
   says so in its place, `Failed.svelte`, with Try again and Report, and
   the sidebar carries on. Nothing says it is empty before it was read.
+- **Nothing works unseen.** The app may work by itself, and whenever it
+  does, the interface says so: what it is doing, from its first moment to
+  its last, seen from every page. The user made this a hard rule on 29
+  December 2026, when the fan ran, Python showed in Activity Monitor and
+  the app said nothing, because it is about trust. It holds for a model
+  loading, a check of words, finding sources after a Collect, learning in a
+  quiet moment, and for a trial build too. A pull request that starts work
+  names where that shows, and work with no place on screen is not merged.
+  Every page shows its own, as the user chose the same day: the dot on its
+  icon pulses in the rail, and in the open sidebar a ring stands at the
+  right end of its row, which a click opens, `AtWork.svelte`, on what runs
+  there, why, for how long, how to stop it and what ran before. At rest that
+  ring stands still, faint, under the pointer alone. A model
+  loading shows on Settings, and finding sources on Sources.
+  Only what nobody could notice is left out, like one question to GitHub.
 - **What the app can do by itself, it does, once asked.** Collect on
   Today starts the chain: the collection, then grouping, judging and
   drafting in the background, and a few searches for new sources.
@@ -617,9 +632,9 @@ messages, pull request text, code comments and chat replies.
   waiting they run off before what is done slides in. Everything on the
   rule only ever moves forward, never past where the work stands and
   back. Nothing pulses, shimmers or bounces, but for three things the user
-  asked for. One is the dot in the sidebar on a page with work running
-  out of sight, Updates, Settings, Sources or Today, `.dot.busy` in
-  `app.css`,
+  asked for. One is the dot in the rail on a page with work running,
+  Updates, Settings, Sources, Today or the Laboratory, `.dot.busy` in
+  `app.css`, whose place the ring of the row takes in the open sidebar,
   whose ring widens and fades, and the same dot before the line on
   Updates while a build is looked for, downloading or being built, and
   on the step at work in the line of research at the foot of a story's
@@ -780,7 +795,9 @@ messages, pull request text, code comments and chat replies.
   grows over Collect and Preview to the end of the row, and they never
   move, as the user asked on 16 December 2026, when Collect moved from
   Sources to Today. How the last collection went stays on Sources,
-  under its bar, and Find sources is on every tab there. Brief's rows
+  under its bar, and Find is on every tab there. A run of it a Collect hands
+  over to looks there as one that was pressed, as the user asked on 29
+  December 2026. Brief's rows
   break into cards after the least and the most stories Settings asks
   for, each break a line with its number in the middle, as the user
   chose on 16 December 2026, so nobody counts rows. A brief that went
@@ -836,8 +853,12 @@ messages, pull request text, code comments and chat replies.
   about where research could say what that is, and a question of how much
   only by a number and one of which only by a name, keeps what it found on
   the story and drafts every story one way, as they asked on 28 December 2026,
-  from what it starts from, a post, a number or a note, and the closest pages,
-  whole, never from what the model wrote of them. Which page it opens next it weighs by
+  from what it starts from, a post, a number or a note, and the pages that tell its news,
+  whole, never from what the model wrote of them. The news is one line of its sources, which the
+  model points at once for research and drafts alike, the first draft opens on it, and every other
+  opens on a side of its own, as they asked on 29 December 2026: "it's not always 100% clear
+  what the main story even is". Only a draft of another story is not shown,
+  so a story may have fewer drafts than Settings asks. Which page it opens next it weighs by
   how close it is in meaning to the news and to the story's open questions, and by what such pages gave the last 20
   briefs. What each of these counts it learns again after every brief, and
   uses only once that chose better on pages it never saw. It leaves a site that refused it
@@ -848,7 +869,10 @@ messages, pull request text, code comments and chat replies.
   user asked on 25 December 2026. Before that it looks through the whole of
   the pages it read, and after it at the place that would know, a dashboard
   for a number or a maker's own release, as they asked that day: "there are
-  better and worse places to ask". Only then it asks the
+  better and worse places to ask". What a question asks of a chain, an app or an
+  address it looks up itself, with the same tools for every story, since the
+  kind of a story is a label and never another way of researching it, as they
+  said on 29 December 2026. Only then it asks the
   web for the first question still open that a page can answer, what the note
   asks before why the story happened and that before any other, one a story
   and one for its note until that is answered, however it is worded again, held to a share of Exa's budget and to a few a
@@ -932,8 +956,9 @@ messages, pull request text, code comments and chat replies.
   and the day gives each its place. Every day shows them all, the later ones on
   top with goes on 27 Dec on the closed line, on a brief that went out too,
   and Z works there for this alone. Being one says nothing of who did
-  what, so no fact goes from one story to the other. Research pressed while
-  it waits its turn leaves the line at once.
+  what, so no fact goes from one story to the other, but for the one sentence
+  from before Write is handed, off a page that names whom the later one is about
+  too. Research pressed while it waits its turn leaves the line at once.
   Research or Write pressed again while it runs, or R and W, asks in
   the box, and Stop ends the work at once, keeping what research found
   in its finished rounds, as the user asked on 16 December 2026.
@@ -1069,7 +1094,7 @@ messages, pull request text, code comments and chat replies.
   page too. One press does one thing: a bubble, a list, the sidebar or a field
   being typed in takes it alone.
 - The sidebar is a rail until the pointer reaches it: Today, Sources,
-  Searches and Tags at the top, Settings, Performance, Bugs and Updates at
+  Searches, Tags and Memory at the top, Settings, Performance, Bugs and Updates at
   the foot, with the Laboratory over Bugs in a build that has tests. Open, it
   lies over the screen rather than pushing it about. It stays open when
   it is pinned.
@@ -1090,8 +1115,28 @@ messages, pull request text, code comments and chat replies.
   stood empty for a second or two. The window comes into sight only once
   Today is drawn in it, five seconds after the start at the latest, and the
   models load only then.
+- **The app learns from its own choices, and shows them on Memory alone.** Which posts tell
+  one event, which earlier story one goes on from, and what a reader needs from
+  before are choices it keeps with the brief and learns from, `internal/memory/`,
+  as the user asked on 28 and 29 December 2026: "the app can actually get better
+  by being used by me". What they merge, split, connect or take out stands over
+  each. The earlier sentence is handed to Write in the words of its page, with
+  its day. A link the language model alone made is for that, and no pane shows it.
+- **Memory is where the user guides those choices,** as they asked on 29 December
+  2026. One thing, one other, and five points, Wrong, Farther, Leave it, Closer and
+  Right, the middle chosen on every new card. H and L or the arrows move, Return
+  takes it and goes on, one click does both, Z brings the last card back. A question
+  says what story and what sentence it came from, and Bad question, or B, ends it
+  whatever its answer, as they asked that evening: "not all questions are good
+  questions". A tab
+  holds one kind of link alone, never two in one flow: "this is just super hard for
+  my brain to like context switch". The page opens on a tab with something to do, a
+  tab says what it is for while the pointer rests on it, and with nothing on it too,
+  and each press says what came of it. The last tab, Progress, says how often the app
+  was right by itself and what it learned, as they asked the same day. Nothing waits
+  for the page or marks it in the sidebar.
 - **The product only serves making the brief.** No training screens and
-  no dataset export in the app. The Laboratory is the one exception, as the
+  no dataset export in the app, but for Memory. The Laboratory is an exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their
   Mac with its model, keys and connection, and sent back with Report a
   Problem. It is in the app only while a build has tests, `lab.Tests`, and a
@@ -1371,8 +1416,8 @@ request.
 - A story the user never opened counts as passed over, not as rejected.
 - What the app learns from the log it learns by itself, in the app, and
   uses only once it did better on stories it never saw, see
-  [docs/LEARNING.md](docs/LEARNING.md). There is no training screen, and
-  no export of the log beside the report.
+  [docs/LEARNING.md](docs/LEARNING.md). The one screen for
+  teaching it is Memory, and there is no export of the log beside the report.
 
 ## Cloud sessions
 

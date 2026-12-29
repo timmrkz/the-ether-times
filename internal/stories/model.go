@@ -56,15 +56,11 @@ type Ask struct {
 	// last is the end of User that stays its end, Tim's note in a
 	// redraft, see add.
 	last string
-	// core holds a drafting's core to its sources, see coreRule: what
-	// the core named misses, "" when nothing. unstated is the numbers of
-	// a draft no source states, see unstatedRule. Nil for every other
-	// ask.
-	core     func(core []string) string
+	// news is the news a drafting's drafts tell, see News, and unstated the
+	// numbers of a draft no source states, see unstatedRule. Empty for every
+	// other ask.
+	news     string
 	unstated func(d store.Draft) string
-	// told says the drafts tell a data story, which all say first what
-	// the thing is, see numbersRule and echoed.
-	told bool
 	// tied says each draft was given an answer or a mover to tell, see
 	// anglesList and echoed.
 	tied bool
@@ -191,6 +187,12 @@ type Model func(ctx context.Context, a Ask) (string, error)
 // tries is how often the model is asked for an answer that fits, as
 // Speaker Trail's judge asks.
 const tries = 2
+
+// choiceTokens is the room for an answer that is one of a few choices. It ends
+// by itself, and what it takes varies with the white space the model puts
+// around it: 15 to 20 tokens as a rule. With room for 20 one answer in twelve
+// was cut off before its end, and has no odds then.
+const choiceTokens = 80
 
 // ErrNoFit is an answer that did not fit as often as it was asked for:
 // twice for a judgement, draftAsks times for a round of drafts.

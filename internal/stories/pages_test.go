@@ -31,23 +31,39 @@ func TestThePagesThatTellTheNewsArePicked(t *testing.T) {
 		keptPage("brief:2026-12-20/x", "The storage network", "Told on Sunday."),
 		{Link: "https://stub.example", Title: "The storage network", Text: "Sign in."},
 	}
-	got, err := Nearest(t.Context(), swarmed, items, s, pages)
+	got, err := Nearest(t.Context(), oneEvent, items, s, pages)
 	if err != nil || !slices.Equal(got, []string{"https://second.example"}) {
 		t.Errorf("the pages read beside the story's own are %q, %v", got, err)
 	}
 	for i := range nearPages {
 		pages = append(pages, keptPage("https://more.example/"+string(rune('a'+i)), "More on the storage", "It moves."))
 	}
-	if got, _ := Nearest(t.Context(), swarmed, items, s, pages); len(got) != nearPages {
+	if got, _ := Nearest(t.Context(), oneEvent, items, s, pages); len(got) != nearPages {
 		t.Errorf("%d pages are read beside the story's own, want at most %d", len(got), nearPages)
 	}
-	for name, c := range map[string]struct {
-		embed Embed
-		items []store.Item
-	}{"no embedding model": {nil, items}, "a brief of too few items": {swarmed, items[len(items)-2:]}} {
-		if got, err := Nearest(t.Context(), c.embed, c.items, s, pages); !errors.Is(err, ErrUnmeasured) {
-			t.Errorf("with %s it gave %q, %v", name, got, err)
-		}
+	if got, err := Nearest(t.Context(), nil, items, s, pages); !errors.Is(err, ErrUnmeasured) {
+		t.Errorf("with no embedding model it gave %q, %v", got, err)
+	}
+}
+
+// A page written before the news was tells another event of the same project, or
+// a plan, however close its words are: Metis' new token was told as the one it
+// minted two weeks before, 28 December 2026. One of the days around it is read,
+// and so is one that says no day.
+func TestAPageOlderThanTheNewsIsNotPicked(t *testing.T) {
+	t.Parallel()
+	items, s := swarm()
+	items[len(items)-2].At = day
+	var pages []store.ResearchPage
+	for link, at := range map[string]time.Time{"https://plan.example": day.AddDate(0, 0, -store.ToldDays-1), "https://eve.example": day.AddDate(0, 0, -1), "https://dayless.example": {}} {
+		p := keptPage(link, "The storage network", "It moves.")
+		p.Day = at
+		pages = append(pages, p)
+	}
+	got, err := Nearest(t.Context(), oneEvent, items, s, pages)
+	slices.Sort(got)
+	if err != nil || !slices.Equal(got, []string{"https://dayless.example", "https://eve.example"}) {
+		t.Errorf("the pages picked are %q, %v, want none of before the news", got, err)
 	}
 }
 
@@ -249,7 +265,7 @@ func TestThePagesOfANumberAndOfTheUsersOwnStoryArePicked(t *testing.T) {
 		"a number":       {ID: "d", Items: []string{"f"}},
 		"the user's own": {ID: store.OwnPrefix + "1", Headline: "The storage network", Note: "Who pays for the storage?"},
 	} {
-		if got, err := Nearest(t.Context(), swarmed, items, s, pages); err != nil || !slices.Equal(got, []string{"https://second.example"}) {
+		if got, err := Nearest(t.Context(), oneEvent, items, s, pages); err != nil || !slices.Equal(got, []string{"https://second.example"}) {
 			t.Errorf("%s: the pages picked are %q, %v", name, got, err)
 		}
 	}
@@ -272,6 +288,9 @@ func TestWriteReadsThePagesKept(t *testing.T) {
 	e := &Editor{Store: st, Model: func(_ context.Context, a Ask) (string, error) {
 		if looks(a) {
 			return ruled(a, nil), nil
+		}
+		if picksNews(a) {
+			return `{"news":1}`, nil
 		}
 		asked = cmp.Or(asked, a.User)
 		return draftsOf(4, "A whale buys", aBlurb), nil
@@ -358,7 +377,7 @@ func TestTheArticleAPostLinksToIsItsOwn(t *testing.T) {
 	}
 	// Nearest measures none of them.
 	all, story := swarm()
-	got, err := Nearest(t.Context(), swarmed, all, story, []store.ResearchPage{keptPage(store.PageLink("https://linked.example/"), "Storage", "The storage.")})
+	got, err := Nearest(t.Context(), oneEvent, all, story, []store.ResearchPage{keptPage(store.PageLink("https://linked.example/"), "Storage", "The storage.")})
 	if err != nil || len(got) != 0 {
 		t.Errorf("a page of the story's own takes a place of the closest: %q, %v", got, err)
 	}

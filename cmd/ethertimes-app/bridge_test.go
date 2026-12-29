@@ -176,6 +176,7 @@ func (o *outside) answer(name string, args []json.RawMessage) (any, bool) {
 		"OpenReadPage":     func() any { return nil },
 		"OpenLink":         func() any { return nil },
 		"OpenProfile":      func() any { return nil },
+		"OpenMemory":       func() any { return nil },
 		"OpenSource":       func() any { return nil },
 		"OpenReport":       func() any { return nil },
 		"OpenCommit":       func() any { return nil },
@@ -348,6 +349,21 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 		_, blurb, _ := strings.Cut(a.User, "Tim's blurb:\n")
 		blurb, _, _ = strings.Cut(blurb, "\n")
 		return fmt.Sprintf(`{"blurb":%q}`, blurb+walkPolish), nil
+	// Who runs the devnet is answered by the page that says it, and no other
+	// question by anything.
+	case a.Name == "what answers a question":
+		odds := []string{"1"}
+		for l := range strings.Lines(a.User) {
+			if len(l) < 3 || l[1:3] != ". " {
+				continue
+			}
+			is := "0"
+			if strings.Contains(l, walkRuns) && strings.Contains(a.User, "The question: Who runs") {
+				is, odds[0] = "1", "0"
+			}
+			odds = append(odds, is)
+		}
+		return "[[" + strings.Join(odds, ",") + "]]", nil
 	// The sources say otherwise of every sentence with Sunday in it, and
 	// the same as the rest, and it can say what they say of one.
 	case a.Choices != nil, strings.Contains(a.Schema, `"mends"`):
@@ -426,7 +442,7 @@ func firstWords(title string, n int) string {
 func bridgeService(t *testing.T) *EtherTimes {
 	t.Helper()
 	s, _, _, _ := collectingWith(t, walkItems{})
-	s.review = &review.Review{Store: s.store.data, OnX: s.xOn}
+	s.review = &review.Review{Store: s.store.data, OnX: s.xOn, Said: s.graded}
 	s.askModel = walkModel
 	// The kinds name each source and give its page, as in the app. The
 	// walk adds no source, so nothing asks the internet.
@@ -701,6 +717,11 @@ func TestWalks(t *testing.T) {
 			// shows the page.
 			if name == "laboratory" {
 				aLaboratory(t, s, g.model(answersAnything))
+			}
+			// What the app chose of a story of an earlier day and one of this
+			// one, for Memory to have cards of.
+			if name == "memory" {
+				aMemory(t, s)
 			}
 			reads := &gate{}
 			feed := s.collecting.collector.Kinds[istore.KindFeed]

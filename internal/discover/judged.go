@@ -9,7 +9,7 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// What the local model does in a run of Find sources, see
+// What the local model does in a run of Find, see
 // docs/decisions/2026-12-13-the-model-in-find-sources.md. Each takes the
 // run's model by its address: when asking it fails, not an answer that
 // did not fit but the model itself, the run says so once, asks Exa

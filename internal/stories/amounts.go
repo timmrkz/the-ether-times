@@ -1,7 +1,6 @@
 package stories
 
 import (
-	"fmt"
 	"maps"
 	"math"
 	"regexp"
@@ -12,37 +11,10 @@ import (
 	"ethertimes/internal/store"
 )
 
-// The core of a round of drafts is the few facts the story stands on,
-// which every draft of the round carries, each in words of its own. The
-// model names them in its answer, after its aim and before the drafts,
-// see draftSchema, and Go holds it to them, see coreRule and carries.
-// Told that every draft carries "facts of its own", the drafts of 18 and
-// 19 December 2026 spread a story's key facts over the round: Aztec's
-// record of 32,820 was in draft 11 alone and Tim edited draft 9, GALA's
-// 23 % fall in drafts 0, 2 and 3 and he edited draft 1, so he copied the
-// facts over by hand. 12 of the 44 sentences he added in 48 edits told a
-// fact some draft or the sources already had. See the spec of 20
-// December 2026, which he chose. Past the core a draft tells only facts
-// about it: made to hold one no other draft has, a round took them from
-// other news its research had read.
-
-// coreFacts and coreMost are how many core facts a round names at most,
-// and how long one may be in letters: Aztec's "Daily transactions hit a
-// record 32,820 on 18 December, up 47 % in a week" is 76. coreAmounts is how many of the
-// core's amounts each draft has to carry, the first: a blurb of 50
-// words holds two to four numbers in Tim's own, not every one the core
-// could name.
-const (
-	coreFacts   = 3
-	coreMost    = 120
-	coreAmounts = 3
-)
-
-// coreFormat is what the format says of the core. What Tim added most
-// to the drafts he edited was what a number compares with, its record,
-// its peers or its share, so the core asks for it.
-const coreFormat = "Every draft carries the core, the one to three facts the story stands on, each in a few words with its numbers as the sources state them: what happened, and what a number compares with, its record, peers, share or what it was before. " +
-	"An answer the sources give to Tim's note is in the core. Beyond it, a draft tells only facts about the core, where there are enough one no other draft has. "
+// newsAmounts is how many of the amounts of a story's news each draft is counted
+// for, the first: a blurb of 50 words holds two to four numbers in the user's
+// own, see carries.
+const newsAmounts = 3
 
 // An amount is a number a text states that counts as a fact: one with a
 // unit, a per cent, a dollar sign or a word of size, or one of 32 or
@@ -200,87 +172,13 @@ func holds(pool []amount, x amount) bool {
 	return false
 }
 
-// coreRule is how a round's core is held to the sources the drafting
-// reads, from, and, for a data story, to its findings: it says what the
-// core misses, "" when it misses nothing. Every amount
-// of the core is one the sources state, and a data story's core holds
-// the change its findings state, a per cent, where they state one, and
-// a number of a finding it compares with, its value, what it was before
-// or its record, so no draft tells the move without what it moved from.
-// A record or a milestone states no per cent, so its core needs none.
-// An answer with no core misses nothing: a stand-in model writes none.
-func coreRule(from string, findings []string) func(core []string) string {
-	pool := amounts(from)
-	var changes, values []amount
-	for _, f := range findings {
-		for _, a := range amounts(f) {
-			if a.percent {
-				changes = append(changes, a)
-			} else {
-				values = append(values, a)
-			}
-		}
-	}
-	return func(core []string) string {
-		if len(core) == 0 {
-			return ""
-		}
-		var unstated []amount
-		var all []amount
-		for _, c := range core {
-			for _, a := range amounts(c) {
-				if !holds(pool, a) && !holds(unstated, a) {
-					unstated = append(unstated, a)
-				}
-				all = append(all, a)
-			}
-		}
-		var miss []string
-		if len(unstated) > 0 {
-			var told []string
-			for _, a := range unstated {
-				told = append(told, said(a))
-			}
-			miss = append(miss, "the sources state none of "+strings.Join(told, ", "))
-		}
-		changed, compared := len(changes) == 0, len(values) == 0
-		for _, a := range all {
-			changed = changed || (a.percent && holds(changes, a))
-			compared = compared || (!a.percent && holds(values, a))
-		}
-		switch {
-		case !changed && !compared:
-			miss = append(miss, "a data story's core holds the change its finding states, a per cent, and the number it compares with, its value, what it was before or its record, as the finding states them")
-		case !changed:
-			miss = append(miss, "a data story's core holds the change its finding states, a per cent, as the finding states it")
-		case !compared:
-			miss = append(miss, "a data story's core holds the number its change compares with, its value, what it was before or its record, as the finding states it")
-		}
-		if len(miss) == 0 {
-			return ""
-		}
-		return "\n\nThe core you named misses: " + strings.Join(miss, ", and ") + ". Name a core the sources state, and write every draft to carry it."
-	}
-}
-
-// said is an amount as the core missing it is told.
-func said(a amount) string {
-	s := strconv.FormatFloat(a.value, 'f', -1, 64)
-	if a.percent {
-		s += " %"
-	}
-	return s
-}
-
-// coreAmountsOf is the amounts every draft of a round with core carries,
-// the first coreAmounts of them.
-func coreAmountsOf(core []string) []amount {
+// amountsOf is the amounts of news every draft of a story tells, the first
+// newsAmounts of them.
+func amountsOf(news string) []amount {
 	var out []amount
-	for _, c := range core {
-		for _, a := range amounts(c) {
-			if len(out) < coreAmounts && !holds(out, a) {
-				out = append(out, a)
-			}
+	for _, a := range amounts(news) {
+		if len(out) < newsAmounts && !holds(out, a) {
+			out = append(out, a)
 		}
 	}
 	return out
@@ -363,7 +261,6 @@ func counts(before, n, after string, point bool) bool {
 // it, one a line, "" for none. A draft with a made-up number is kept
 // and the number marked on its card, never left out, since what is
 // next to it is often what Tim keeps, as he asked on 20 December 2026.
-// What is held to from is what the core is, see coreRule.
 func unstatedRule(from string) func(d store.Draft) string {
 	pool := amounts(from)
 	return func(d store.Draft) string {
@@ -495,27 +392,4 @@ func carries(d store.Draft, need []amount) bool {
 		}
 	}
 	return true
-}
-
-// coreSaid is what an ask again adds once a round has its core: the core
-// every draft carries.
-func coreSaid(core []string) string {
-	var b strings.Builder
-	b.WriteString("\n\nThe core, which every draft carries in words of its own, and which you name again as core:")
-	for _, c := range core {
-		fmt.Fprintf(&b, "\n- %s", c)
-	}
-	return b.String()
-}
-
-// findingsOf is the text of every finding of s, its title and what it
-// says, which a data story's core is held to, see coreRule.
-func findingsOf(s store.Story, items map[string]store.Item) []string {
-	var out []string
-	for _, id := range s.Told() {
-		if it, ok := items[id]; ok && it.Kind == "finding" {
-			out = append(out, it.Title+". "+it.Text)
-		}
-	}
-	return out
 }

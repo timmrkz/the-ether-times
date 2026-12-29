@@ -49,7 +49,11 @@ type Review struct {
 	// OnX says whether the brief is posted on X, switched on in Settings
 	// and connected, which the app knows. nil goes by the switch alone.
 	OnX func() bool
-	mu  sync.Mutex
+	// Said is how near the user said on Memory each sentence comes to the question
+	// about, by the sentence's ID, and under none the question itself to being worth
+	// asking, see store.AskedOf and Guided. nil says nothing.
+	Said func(about string) map[string]int
+	mu   sync.Mutex
 	// books is what Undo and Redo of each brief take from, read from the
 	// log once and then kept as this writes the log, so a key on Today
 	// does not read the whole log. Review is the one writer of the acts
@@ -520,19 +524,25 @@ func (r *Review) actHeld(update func(string, func(*store.Brief) error) error, br
 }
 
 func (r *Review) log(d store.Decision, prop proposed, before, after mark) error {
+	_, err := r.line(d, prop, before, after)
+	return err
+}
+
+// line is log, and gives the number of the line.
+func (r *Review) line(d store.Decision, prop proposed, before, after mark) (int64, error) {
 	var err error
 	if d.Proposed, err = json.Marshal(prop); err != nil {
-		return err
+		return 0, err
 	}
 	if d.Before, err = json.Marshal(before); err != nil {
-		return err
+		return 0, err
 	}
 	if d.After, err = json.Marshal(after); err != nil {
-		return err
+		return 0, err
 	}
 	bk, err := r.bookOf(d.Brief)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	logged, err := r.Store.Decisions().Append(d)
 	if err != nil {
@@ -540,14 +550,14 @@ func (r *Review) log(d store.Decision, prop proposed, before, after mark) error 
 		// act is in the brief: the book is read from the log again, so
 		// Z takes back the act Tim saw, not the one before it, issue 233.
 		delete(r.books, d.Brief)
-		return err
+		return 0, err
 	}
 	d = logged
 	bk.done = append(bk.done, d)
 	if forgetsUndone(d.Act) {
 		bk.undone = nil
 	}
-	return nil
+	return d.Seq, nil
 }
 
 // forgetsUndone says an act forgets what was undone, so Redo has nothing

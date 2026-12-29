@@ -17,6 +17,7 @@ import (
 
 	"ethertimes/engine"
 	"ethertimes/internal/discover"
+	"ethertimes/internal/memory"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -1577,12 +1578,12 @@ func besides(t *testing.T, s *EtherTimes, brief string) {
 func besidePoints(texts []string) [][]float32 {
 	points := make([][]float32, len(texts))
 	for i, text := range texts {
-		points[i] = []float32{1, 1, 0}
+		points[i] = []float32{0.7, 0.7, 0}
 		if strings.Contains(text, "Prices fell") {
 			points[i] = []float32{1, 0, 0}
 		}
 		if strings.Contains(text, "agents") {
-			points[i] = []float32{1, 0, 1}
+			points[i] = []float32{0.7, 0, 0.7}
 		}
 	}
 	return points
@@ -2192,11 +2193,107 @@ func TestResearchAsksTheEmbeddingModelAboutEarlierStoriesOnce(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := research(); !slices.Equal(got, []string{stories.SameEvent("A headline of its own")}) {
-		t.Errorf("research of the story with a new headline asked %q, want the headline alone", got)
+	own := stories.SameEvent("A headline of its own")
+	if got := research(); !slices.Contains(got, own) || slices.Contains(got, earlier) {
+		t.Errorf("research of the story with a new headline asked %q, want the headline and not the earlier story", got)
 	}
-	if got := research(); len(got) > 0 {
-		t.Errorf("Research again on the story as it was asked %q, want nothing", got)
+	if got := research(); slices.Contains(got, own) || slices.Contains(got, earlier) {
+		t.Errorf("Research again on the story as it was asked %q, want neither", got)
+	}
+}
+
+// A story researched is linked by the language model to an earlier one that
+// shares no name with it, and its drafts are written with the sentence of that
+// story's page its reader needs, which the log names by its number alone.
+func TestResearchHandsTheDraftsWhatWasKnownBefore(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	_, log := testLog(t)
+	s.memory = &memory.Memory{Store: s.store.data}
+	const known = "The teams put the date off twice after a bug in the clients."
+	told, err := s.store.data.NewBrief(testNow.Add(-72*time.Hour), testNow.Add(-96*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.UpdateBrief(told.ID, func(b *istore.Brief) error {
+		b.Stories = []istore.Story{{ID: "plan", Drafts: []istore.Draft{{Headline: "Devnet fails a rehearsal"}}, Research: &istore.Research{Facts: []istore.Fact{{ID: 7, Quote: known, Page: "https://news.example/rehearsal"}}}}}
+		for i := range 20 {
+			b.Stories = append(b.Stories, istore.Story{ID: fmt.Sprint("o", i), Drafts: []istore.Draft{{Headline: "Rollup cuts fees"}}})
+		}
+		for _, st := range b.Stories {
+			b.Order = append(b.Order, st.ID)
+		}
+		b.Step = istore.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.AddPages(told.ID, "plan", []istore.ResearchPage{{Link: "https://news.example/rehearsal", Text: "The Devnet is late. " + known}}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var drafted []string
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		switch {
+		case a.Name == "the earlier story one goes on from" || a.Name == "what was known before":
+			return "[[0,1" + strings.Repeat(",0", len(a.Choices)-2) + "]]", nil
+		case strings.Contains(a.Schema, `"drafts"`):
+			mu.Lock()
+			drafted = append(drafted, a.User)
+			mu.Unlock()
+		}
+		return standInModel(ctx, a)
+	}
+	s.embed = func(_ context.Context, texts []string) ([][]float32, error) {
+		var out [][]float32
+		for _, text := range texts {
+			p := []float32{1, 0}
+			if strings.Contains(text, "evnet") || strings.Contains(text, "rehearsal") {
+				p = []float32{1, 1}
+			}
+			out = append(out, p)
+		}
+		return out, nil
+	}
+	collected(t, s, idle)
+	today, err := s.Today()
+	if err != nil || len(today.InBrief) != 1 {
+		t.Fatalf("Brief holds %+v, %v", today.InBrief, err)
+	}
+	// last is the first ask for drafts since the one before.
+	last := func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(drafted) == 0 {
+			t.Fatal("no drafts were asked for")
+		}
+		ask := drafted[0]
+		drafted = nil
+		return ask
+	}
+	if ask := last(); !strings.Contains(ask, known) || !strings.Contains(ask, "news.example") {
+		t.Errorf("the drafts were asked for with %q, want the sentence and its page", ask)
+	}
+	got, err := s.Story(today.InBrief[0].ID)
+	if err != nil || len(got.Earlier) != 0 {
+		t.Errorf("the pane shows the earlier days %+v, %v, which the language model alone linked", got.Earlier, err)
+	}
+	if text := fmt.Sprint(log()); !strings.Contains(text, "known:plan/7") || strings.Contains(text, known) {
+		t.Errorf("the log has to name the sentence by its number, and never in its words: %s", text)
+	}
+	// Once the user takes the earlier story out, Write is handed it no more, with
+	// no research in between.
+	id := today.InBrief[0].ID
+	if _, err := s.Connect(id, told.ID, "plan"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Disconnect(id, told.ID, "plan"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Redraft(id, ""); err != nil {
+		t.Fatal(err)
+	}
+	if ask := last(); strings.Contains(ask, known) {
+		t.Errorf("the story was taken out, and its sentence is handed on: %q", ask)
 	}
 }
 
@@ -2205,6 +2302,7 @@ func TestResearchAsksTheEmbeddingModelAboutEarlierStoriesOnce(t *testing.T) {
 func TestResearchSaysWhatAStoryGoesOnFrom(t *testing.T) {
 	s, idle, _ := todayWith(t)
 	_, log := testLog(t)
+	s.memory = &memory.Memory{Store: s.store.data}
 	told, err := s.store.data.NewBrief(testNow.Add(-72*time.Hour), testNow.Add(-96*time.Hour))
 	if err != nil {
 		t.Fatal(err)

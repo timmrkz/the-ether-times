@@ -400,7 +400,7 @@ describe("readsWhen", () => {
     expect(readsWhen(told({ done: 9, stage: "draft", units: { read: 9, judge: 40 } }), null)).toBe(readsWhen(judging, null));
   });
 
-  test("a source read, a run started or ended and Find sources started or ended each read the list", () => {
+  test("a source read, a run started or ended and Find started or ended each read the list", () => {
     const at = readsWhen(told({}), finding(false));
     expect(readsWhen(told({ done: 4 }), finding(false))).not.toBe(at);
     expect(readsWhen(told({ running: false }), finding(false))).not.toBe(at);

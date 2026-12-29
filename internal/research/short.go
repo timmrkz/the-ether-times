@@ -79,7 +79,7 @@ func (r Run) shorten(ctx context.Context, st *state, c *Counts) error {
 	}
 	r.doing(StepSorting, "")
 	var w strings.Builder
-	fmt.Fprintf(&w, "The news: %s\n", oneLine(st.headline, 300))
+	fmt.Fprintf(&w, "The news: %s\n", st.news())
 	var sentences []int
 	for i, s := range all {
 		fmt.Fprintf(&w, "\nq%d: %s\n", i+1, s.question)

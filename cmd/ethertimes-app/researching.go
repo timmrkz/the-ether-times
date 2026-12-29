@@ -20,7 +20,6 @@ import (
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
-	"ethertimes/internal/sources/data"
 	"ethertimes/internal/sources/page"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -63,7 +62,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // a Research a Relaunch ended is his still, see relaunched.
 func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (_ review.Today, err error) {
 	pressed, behind := as.research && !as.taken, as.byApp
-	ctx, timing := startTimed(ctx, "research", pressed && !as.resumed, trace.Word("story", id), trace.Word("by", as.by()))
+	ctx, timing := startTimed(ctx, jobResearch, pressed && !as.resumed, trace.Word("story", id), trace.Word("by", as.by()))
 	defer timing.EndWith(&err)
 	// The story may be carried into the next brief while the run goes, or
 	// waits its turn, and the run goes with it: everything it reads and
@@ -148,9 +147,11 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	if err != nil {
 		return review.Today{}, err
 	}
+	// What the story is about is settled before anything is looked for, and the
+	// drafts at the end go by the same line.
+	story, settled := e.Settle(ctx, home(), story, stories.Items(&held))
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
-	numbers := sources.Client()
 	var sought discover.Sought
 	// Seek asks with what Place made of the open questions.
 	picked := new(discover.Picked)
@@ -163,11 +164,8 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// A data story reads what the dashboards say behind its finding
 		// first, how it moved day by day, what moved a chain's number on
 		// growthepie and DefiLlama, what a protocol is, or the hours of a
-		// spike of the base fee, on the client the collection reads the
-		// dashboards with.
-		Numbers: func(ctx context.Context, finding istore.Item) data.Behind {
-			return data.Breakdown(ctx, numbers, finding)
-		},
+		// spike of the base fee.
+		Numbers:   s.lookups.Breakdown,
 		Listed:    s.whatIs,
 		Hacks:     s.oldHacks,
 		Questions: research.Questions(questions),
@@ -220,6 +218,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 				theLog.line(zerolog.WarnLevel, "research").Err(err).Int("pages", len(pages)).Msg("the pages research read could not be kept")
 			}
 		},
+		Graded: s.graded,
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("lost", t.Lost).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("blank", t.Blank).Int("other", t.Other).Int("strayed", t.Strayed).Int("beside", t.Beside).
 				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Int("reasons", t.Reasons).Int("led", t.Led).Int("elsewhere", t.Elsewhere).Bool("explore", t.Explore).Bool("unsorted", t.Unsorted).Bool("unplanned", t.Unplanned).Float64("chance", t.Chance).Bool("always", t.Always).Msg("a turn of research ended")
@@ -241,13 +240,16 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	embed, done := e.Asking()
 	defer done()
 	run.Embed = embed
+	run.Tools = s.toolbox(at, s.toolPoints.Embed(embed, e.Embedder))
+	run.Doubts = s.trusted(istore.ChoiceAnswers).Doubts
+	run.Chose = func(c []istore.Choice) { s.chose(home(), c) }
 	run.Apart = research.Apart(embed, held.Items, story, run.Note)
 	run.Near = research.Near(embed, held.Items, story)
 	run.Earlier, best = research.Related(at, s.earlierPoints.Embed(embed, e.Embedder), story, items, earlier)
 	step.End(nil)
 	// The best scores say how near the line the closest earlier stories
 	// came, to set the line from a report.
-	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
+	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Bool("news_settled", settled).Int64("waited_ms", time.Since(waited).Milliseconds()).
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).
 		Int("archive_items", run.Archive.Len()).Int64("archive_ms", madeIn.Milliseconds()).Msg("research starts")
 	res, c, err := run.Research(ctx, story, items)
@@ -290,7 +292,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("blank", c.Blank).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
-		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("why_another", c.ReasonAnother).Bool("maker_failed", c.MakerFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("near", c.Near).Bool("near_failed", c.NearFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("undated", c.Undated).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
+		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("why_another", c.ReasonAnother).Bool("maker_failed", c.MakerFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("near", c.Near).Bool("near_failed", c.NearFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Int("questions_held", c.Held).Int("questions_unsaid", c.Unsaid).Int("answers_doubted", c.Doubted).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("why_lost", c.ReasonLost).Str("what_it_is", isFrom(res.Is)).
 		Str("stopped", c.Stopped).Float64("left_chance", c.Left).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).
@@ -325,11 +327,12 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	live.now(stepDrafting, "")
 	draft := func(f float64) { tell(researchShare + (1-researchShare)*f) }
 	draft(0)
+	s.before(ctx, brief, id, e)
 	drafting := asksTold(e, draft)
 	at, step = trace.Start(ctx, "draft")
 	round, _, took, err := drafting.Redraft(at, brief, id, "")
 	step.End(err)
-	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("paged", took.Paged).Int("explained", took.Explained).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("core_misses", took.CoreMisses).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
+	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("paged", took.Paged).Int("explained", took.Explained).Int("hyped", took.Hyped).Int("long_headlines", took.LongHeadlines).Int("torn", took.Torn).Int("short", took.Short).Int("off_news", took.OffNews).Int("news_unmeasured", took.NewsUnmeasured).Int("unsettled", took.Unsettled).Int("thin", took.Thin).Int("made", took.Made).EmbedObject(factCheckOf(took)).Msg("the drafts from the research file ended")
 	if err != nil && stopped(ctx) {
 		// Old news stays where it is, since the user who stopped it is on
 		// the story, and the line of research says the day.
@@ -377,16 +380,24 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 }
 
 // goesOn keeps which stories of earlier the story id of brief goes on from, by
-// the draft it has now, see research.Continues. Without the answer the drafts
-// stand all the same, and the research log says nothing of it.
+// the draft it has now, see memory.From, and the closest ones, for the user to
+// connect one the app missed. Without the answer the drafts stand all the same,
+// and the research log says nothing of it.
 func (s *EtherTimes) goesOn(ctx context.Context, brief, id string, e *stories.Editor, earlier []research.Earlier) {
 	ctx, step := trace.Start(ctx, "find what the story goes on from")
-	story, _, err := s.storyOf(brief, id)
+	story, items, err := s.storyOf(brief, id)
 	var from []istore.Continued
 	var near []istore.Near
 	if d, ok := story.Chosen(); err == nil && ok {
 		embed, done := e.Asking()
-		from, near, err = research.Continues(ctx, s.earlierPoints.Embed(embed, e.Embedder), d, earlier)
+		near, err = research.Closest(ctx, s.earlierPoints.Embed(embed, e.Embedder), d, earlier)
+		var told []istore.Told
+		if m := s.memory; err == nil && m != nil {
+			told, err = m.From(ctx, s.earlierPoints.Embed(embed, e.Embedder), toldAs(s.store.data.Home(brief, id), &story, items))
+		}
+		for _, t := range told {
+			from = append(from, istore.Continued{Brief: t.Brief, Story: t.Story, Headline: t.Headline, Sent: t.Sent})
+		}
 		done()
 	}
 	step.End(err)
@@ -767,7 +778,8 @@ func (s *EtherTimes) catchUp(t review.Today, rows []review.Row) {
 		}
 	}
 	if len(grown) > 0 {
-		s.takenIn(t.Brief, grown, true)
+		as := workAs{research: true, taken: true, byApp: true, grown: true}
+		s.researchAll(t.Brief, grown, func(string) workAs { return as })
 	}
 }
 

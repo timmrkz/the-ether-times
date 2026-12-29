@@ -1,4 +1,4 @@
-// The amounts a text states, read as internal/stories/core.go reads them
+// The amounts a text states, read as internal/stories/amounts.go reads them
 // for the numbers no source states, held to it by the cases both read,
 // internal/stories/testdata/amounts.json. An amount is a number that
 // counts as a fact: one with a unit, a per cent, a dollar sign or a word

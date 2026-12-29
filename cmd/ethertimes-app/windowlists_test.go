@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/memory"
 	"ethertimes/internal/quality"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -27,7 +28,7 @@ import (
 func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	s := &EtherTimes{store: memoryStore(), keeping: newKeeping()}
-	sent := []any{s.Models(), s.ReportDraft(), Dictation{Said: copySaid(nil)}}
+	sent := []any{s.Models(), s.ReportDraft(), Dictation{Said: copySaid(nil)}, Works{}.copied()}
 	licences, err := s.Licences()
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +42,19 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	tags, err := s.Tags()
+	if err != nil {
+		t.Fatal(err)
+	}
+	deck, err := s.Memory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.memory = &memory.Memory{Store: s.store.data}
+	dealt, err := s.Memory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	learnt, err := s.MemoryLearnt()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +88,7 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	s.StartLaboratory()
 	s.laboratory.runs.Wait()
 	sent = append(sent, s.Laboratory())
-	sent = append(sent, licences, page, searches, tags, pasted, performance, timed, counted)
+	sent = append(sent, licences, page, searches, tags, deck, dealt, learnt, pasted, performance, timed, counted)
 	// A dashboard's row, with its map before the first walk.
 	s.kinds = collect.Readers(http.DefaultClient)
 	if err := s.store.data.Update(func(d *istore.Data) error {

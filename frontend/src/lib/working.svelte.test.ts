@@ -1,0 +1,52 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { Work } from "./working";
+
+// What each part hears of a Stop in the panel of the sidebar.
+const pressed = vi.hoisted(() => [] as string[]);
+const part = vi.hoisted(() => (name: string) => ({ now: null, view: null, press: () => pressed.push(name) }));
+vi.mock("./api", () => ({ api: {}, onKeys: vi.fn(), onWorking: vi.fn() }));
+vi.mock("./collecting.svelte", () => ({ collecting: part("collect") }));
+vi.mock("./finding.svelte", () => ({ finding: part("find") }));
+vi.mock("./laboratory.svelte", () => ({ laboratory: part("laboratory") }));
+vi.mock("./downloads.svelte", () => ({ models: { state: null } }));
+vi.mock("./updates.svelte", () => ({ updates: { shown: null }, standing: () => ({ mark: "" }) }));
+vi.mock("./today.svelte", () => ({
+  today: {
+    tab: "brief",
+    now: { in_brief: [], queued: [{ id: "s1", group: "queued" }], left_out: [] },
+    askStop: (id: string, work: string) => pressed.push(`ask ${work} ${id}`),
+    show: (id: string) => pressed.push(`show ${id}`),
+  },
+}));
+
+import { nav } from "./state.svelte";
+import { today } from "./today.svelte";
+import { working } from "./working.svelte";
+
+const work = (more: Partial<Work>): Work => ({ key: "k", page: "today", says: "", why: "", story: "", began: 0, fraction: -1, waits: 0, stop: "", ...more });
+
+afterEach(() => void pressed.splice(0));
+
+describe("a row of the panel", () => {
+  test("stops its work the way the work's own button does, and a story's asks first", () => {
+    working.stop(work({ stop: "collect" }));
+    working.stop(work({ stop: "find" }));
+    working.stop(work({ stop: "laboratory" }));
+    working.stop(work({ stop: "research", story: "s1" }));
+    working.stop(work({ stop: "draft", story: "s2" }));
+    working.stop(work({}));
+    expect(pressed).toEqual(["collect", "find", "laboratory", "ask research s1", "ask draft s2"]);
+  });
+
+  test("goes to its page, and to its story in the list the story is in", () => {
+    working.go(work({ page: "sources" }));
+    expect([nav.view.name, ...pressed]).toEqual(["sources"]);
+    working.go(work({ story: "s1" }));
+    expect([nav.view.name, today.tab, ...pressed]).toEqual(["today", "queued", "show s1"]);
+  });
+
+  test("of a story this brief does not hold goes to Today alone", () => {
+    working.go(work({ story: "gone" }));
+    expect([nav.view.name, ...pressed]).toEqual(["today"]);
+  });
+});

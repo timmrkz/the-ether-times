@@ -210,7 +210,7 @@ func shareRule(s store.Story) string {
 		return ""
 	}
 	return "\nThe readers follow Ethereum. Where the news is of " + subjectName(s.Share.Subject) + " as a whole, " +
-		"the core also holds where Ethereum stands in it as the sources state it: its share or its size, and which chain leads or comes next. Say it plainly when another chain leads or Ethereum's share falls. " +
+		"each draft also says where Ethereum stands in it as the sources state it: its share or its size, and which chain leads or comes next. Say it plainly when another chain leads or Ethereum's share falls. " +
 		"Leave it out where the news is of one project, and where the sources say nothing of Ethereum's part. Never guess it.\n"
 }
 

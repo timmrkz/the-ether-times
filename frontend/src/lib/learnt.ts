@@ -1,0 +1,68 @@
+// How the tab Progress of Memory says what came of the user's presses, as they
+// asked on 29 December 2026: "I don't see on the memory page how I'm doing or how
+// the app is doing". A card for each kind, with a bar for each brief. No number is
+// called good or bad. See internal/memory/learnt.go for the numbers.
+
+import type { MemoryLearnt } from "./api";
+import { guidedOf } from "./guiding";
+import { dayOfBrief } from "./research";
+
+export interface LearntCard {
+  kind: string;
+  label: string;
+  value: string;
+  sub: string;
+  corner: string;
+  bars: { share: number; says: string; label: string }[];
+  about: string;
+}
+
+// The briefs any kind has a bar for, the oldest first, the newest eight.
+export const briefsOf = (all: MemoryLearnt[]): string[] => [...new Set(all.flatMap((l) => l.judged.map((j) => j.brief)))].sort().slice(-8);
+
+const presses = (n: number): string => `${n} ${n === 1 ? "press" : "presses"}`;
+
+// How far the lessons are, in a word or two, and in a sentence.
+export function lessonsSaid(l: MemoryLearnt): string {
+  if (l.used) return "Lessons in use";
+  return l.lessons < l.needs ? `${l.lessons} of ${l.needs} lessons` : `${l.lessons} lessons`;
+}
+
+function lessonsTold(l: MemoryLearnt): string {
+  const beside = `On picks it had not seen it is right ${l.right} of ${l.tried} times with them, and ${l.start} without.`;
+  if (l.used) return `What it learned is in use. ${beside}`;
+  if (l.tried > 0) return `What it learned is not in use, since it has to win by more than luck. ${beside}`;
+  return l.lessons < l.needs ? `It needs ${l.needs} lessons before it tries what it learned.` : "It tries what it learned once the lessons are of more briefs.";
+}
+
+const intro = (l: MemoryLearnt): string =>
+  l.kind === "asks"
+    ? "To answer a question, research also looks a chain, an app or an address up itself, with tools. Your presses on what they said, on Answers, teach which tool to go by. Of those questions, how many the app had right by itself."
+    : "Of what you said something of, how much the app had right by itself. It asks you first what it doubts most, so of all its picks more are right.";
+
+const modelsToo: Partial<Record<MemoryLearnt["kind"], string>> = {
+  "same event": " Here the language model's answers are lessons too, and yours count for more.",
+  asks: " Here the language model's answers are lessons too, and yours stand over them.",
+};
+
+// The cards, all of them of the brief at, -1 for every brief together.
+export function learntCards(all: MemoryLearnt[], briefs: string[], at: number): LearntCard[] {
+  return all.map((l) => {
+    const of = at < 0 ? l.judged : l.judged.filter((j) => j.brief === briefs[at]);
+    const [n, same] = of.reduce(([n, same], j) => [n + j.of, same + j.same], [0, 0]);
+    const none = at >= 0 ? "none of that brief" : l.pressed ? `${presses(l.pressed)}, all from before it kept its picks` : "no press yet";
+    const tab = l.kind === "asks" ? "Tools" : guidedOf(l.kind).tab;
+    return {
+      kind: l.kind,
+      label: tab,
+      value: n ? `${same} of ${n}` : "None",
+      sub: n ? "right by itself" : none,
+      corner: lessonsSaid(l),
+      bars: briefs.map((brief) => {
+        const j = l.judged.find((j) => j.brief === brief);
+        return { share: j ? j.same / j.of : 0, says: j ? `${j.same}/${j.of}` : "", label: `${tab}, brief of ${dayOfBrief(brief)}: ${j ? `${j.same} of ${j.of} right` : "none"}` };
+      }),
+      about: `${intro(l)} ${lessonsTold(l)}${modelsToo[l.kind] ?? ""}`,
+    };
+  });
+}

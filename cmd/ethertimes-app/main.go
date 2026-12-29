@@ -27,12 +27,14 @@ import (
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/lab"
+	"ethertimes/internal/memory"
 	"ethertimes/internal/publish"
 	"ethertimes/internal/publish/ghost"
 	"ethertimes/internal/quality"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/data"
 	srcevents "ethertimes/internal/sources/events"
 	"ethertimes/internal/sources/page"
 	istore "ethertimes/internal/store"
@@ -194,6 +196,8 @@ func main() {
 	svc.collecting.find = svc.finding.after
 	// The tests of this build, for the Laboratory, see laboratory.go.
 	svc.laboratory.tests, svc.laboratory.make = lab.Tests, svc.newLab
+	// What the app learns from its own work, see remembering.go.
+	svc.memory = &memory.Memory{Store: st.data}
 	svc.searches = finder.Searches
 	svc.seeker = finder
 	svc.ghostAt = func(ctx context.Context, host string) (string, error) {
@@ -207,7 +211,7 @@ func main() {
 	svc.collecting.fielder = finder
 	// The stories after each collection, and Tim's acts on them, see
 	// today.go.
-	svc.review = &review.Review{Store: st.data, OnX: svc.xOn}
+	svc.review = &review.Review{Store: st.data, OnX: svc.xOn, Said: svc.graded}
 	svc.collecting.editor = svc.editor
 	svc.holdBehind = svc.store.machine.HoldBehind
 	svc.collecting.ahead = svc.holdBehind
@@ -331,6 +335,7 @@ func main() {
 	if st.machine.StopLeftoverServer() {
 		theLog.line(zerolog.InfoLevel, "model").Msg("stopped a llama-server the last run of the app left behind")
 	}
+	go behind("app", "clearing away what a training left", func() { clearTraining(st.files, st.dir, cachesDir()) })
 	// No recover: each ask is kept behind one, see keep.
 	go svc.keeping.run(st)
 	svc.modelsAtStart()
@@ -434,6 +439,12 @@ type EtherTimes struct {
 	// of earlier briefs, which research compares each story to, so the
 	// next research asks it only about its own story, see stories.Memo.
 	earlierPoints stories.Memo
+	// toolPoints keeps what it said of what each tool of research can answer and
+	// of the questions before, see research.Toolbox.
+	toolPoints stories.Memo
+	// lookups is what research looks numbers and the chain up with, one for the
+	// whole life of the app, see data.Lookups.
+	lookups data.Lookups
 	// shelf keeps the parts of research's archive of every brief but the
 	// one researched, so a run reads only its own, see research.Shelf.
 	shelf research.Shelf
@@ -479,6 +490,11 @@ type EtherTimes struct {
 	searches func() (discover.Listed, error)
 	// laboratory runs the tests this build has, see laboratory.go.
 	laboratory laboratory
+	// memory is what the app learns from its own work, nil in a test without
+	// one, see remembering.go.
+	memory *memory.Memory
+	// guiding is held while a press on Memory is kept and its story goes by it.
+	guiding sync.Mutex
 	// seeker searches the web for a question research left open and
 	// counts what that brought, the discover.Finder, nil to search for
 	// none, see seek.

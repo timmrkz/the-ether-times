@@ -199,6 +199,19 @@ with a linked list of every change for the user to check.
   its own where they differ a little, a type and a home of its own where
   they differ a lot. Folded together with nothing between them, each
   change to one runs through every place that handles the other.
+- **A tool, never a lane.** What the product can look up or work out is a
+  tool with one way in: a question, and whom and when it is about. Its
+  answer says where it comes from. Any case may ask it, and the question
+  decides which tool, never the label the case wears. A kind may decide
+  how a thing arrives, is shown and is kept, never how the work on it is
+  done. Signs of a lane: a function that refuses every kind but one, a
+  subject read out of a title, a field one kind fills, a line in a prompt
+  for one kind.
+- **Count the reach before building.** Of the last real cases, how many
+  could use it, counted by hand and not by a list of names? A reader that is
+  right and that one case in twenty needs comes after what all go through.
+- **A tool is done when a case it was not made for has used it.** "Not
+  read" is never told as "nothing there".
 - **One rule, one home.** A rule in two layers moves to one, and the
   other asks for or receives the answer. A shared table of cases between
   two copies lowers drift but keeps the copy.

@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -17,8 +18,9 @@ type Research struct {
 	// as research named it, which Find sources looks for the home of once
 	// two kept stories name it, see discover's homes.
 	Maker string `json:"maker,omitempty"`
-	// Core is the story in one sentence, the model's words over the facts, for
-	// research to know what it looks for. No draft is written from it.
+	// Core is the news of the story in the words of its source, see
+	// stories.News, for research to know what it looks for. Until 28 December
+	// 2026 the model wrote it.
 	Core string `json:"core,omitempty"`
 	// Course is how the number of a data story moved, day by day, worked
 	// out from the dashboard's own days, never by the model, see
@@ -46,6 +48,10 @@ type Research struct {
 	// first, whether it goes on from them or not: the user connects one the
 	// app missed from there, see Data.Connected.
 	Near []Near `json:"near,omitempty"`
+	// Known is what research found for an earlier part of the storyline and the
+	// reader needs, in the words of its page, nil for nothing, see
+	// memory.Before.
+	Known *Known `json:"known,omitempty"`
 	// Is says what the thing the story is about is, for one draft to tell,
 	// nil where nothing the app reads says so, see research's whatItIs.
 	Is *Is `json:"is,omitempty"`
@@ -346,6 +352,22 @@ type Fact struct {
 	Apart bool `json:"apart,omitempty"`
 }
 
+// Known is a fact of an earlier story, as its page says it. Day is when the page
+// was published, or else the day of the brief that told the story.
+type Known struct {
+	Brief string `json:"brief"`
+	Story string `json:"story"`
+	Fact  int    `json:"fact"`
+	Quote string `json:"quote"`
+	// Before is the sentence before it on the page, as Fact.Before.
+	Before string    `json:"before,omitempty"`
+	Page   string    `json:"page"`
+	Day    time.Time `json:"day,omitzero"`
+}
+
+// ID names the fact among all stories, in a Choice.
+func (k Known) ID() string { return fmt.Sprintf("%s/%d", k.Story, k.Fact) }
+
 // LeftOut says the drafts of the story do without f: its page is about
 // something else, and it is not why the story happened.
 func (r *Research) LeftOut(f Fact) bool {
@@ -432,8 +454,12 @@ type Question struct {
 	// answer, both for one the story raised.
 	From  int    `json:"from,omitempty"`
 	Guess string `json:"guess,omitempty"`
+	// Grew is what From stated, kept with the question since the fact may leave the
+	// file: it is what says what the question was asked of.
+	Grew Sentence `json:"grew,omitzero"`
 	// State is open, answered, unfound when no page had a lead to it,
-	// or dead after DeadPages pages read for it gave nothing.
+	// dead after DeadPages pages read for it gave nothing, or aside for one
+	// nobody asks any more, by the user's word on Memory too.
 	State string `json:"state"`
 	// Answer is the facts that answer it, once it is answered, and until
 	// then those the notes on a page attached to it. For a question of the note,
@@ -446,6 +472,23 @@ type Question struct {
 	// gave nothing.
 	Pages int `json:"pages,omitempty"`
 	Dead  int `json:"dead,omitempty"`
+	// Best is the fact the language model picked out of the sentences closest to
+	// it as what answers it best, and Sure how sure it was, see ChoiceAnswers. 0
+	// for one not held against them, or that none of them answers, whatever
+	// Answer has. It is what Write is handed.
+	// Day is when the page of it was published, zero where that is not known.
+	Best int       `json:"best,omitempty"`
+	Sure float64   `json:"sure,omitempty"`
+	Day  time.Time `json:"day,omitzero"`
+	// Held is the sentences it was held against last, the best first, for the
+	// user to say on Memory how near each comes to answering it.
+	Held []Sentence `json:"held,omitempty"`
+	// Unsaid says a page says that nobody knows it yet or that it was not told,
+	// so nobody else is asked in that run. It is no answer.
+	Unsaid bool `json:"unsaid,omitempty"`
+	// Was is how the app had it before what the user said on Memory changed it,
+	// nil where they changed nothing, see review.Guided.
+	Was *Guided `json:"was,omitempty"`
 }
 
 // OfSettings says q is one of the research questions of Settings.

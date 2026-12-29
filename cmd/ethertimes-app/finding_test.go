@@ -31,7 +31,7 @@ func findingWith(t *testing.T, f interface {
 
 // sayTo tells the test v without ever waiting on it: a channel that is
 // full is one the test does not read. A finder that waited to say its
-// 17th run began hung the tests that press Find sources from many
+// 17th run began hung the tests that press Find from many
 // goroutines, for good. The channel needs room, or what is said before the
 // test reads is lost.
 func sayTo[T any](to chan T, v T) {
@@ -86,14 +86,14 @@ func (w waiting) Find(ctx context.Context, told func(discover.Progress)) (discov
 	}
 }
 
-// Find sources shows at once that it runs, a second press while it runs
+// Find shows at once that it runs, a second press while it runs
 // starts nothing, and once it ends Suggested hears how many it found and
 // what it spent.
 func TestFindSourcesSaysAtOnceThatItRunsAndHowItEnded(t *testing.T) {
 	w := newWaiting()
 	s, idle := findingWith(t, w)
 	if st := s.FindSources(); !st.Running || st.Stopping {
-		t.Fatalf("pressed, Find sources says %+v, want running", st)
+		t.Fatalf("pressed, Find says %+v, want running", st)
 	}
 	<-w.began
 	if st := s.FindSources(); !st.Running || st.Step != discover.StepSites || st.Total != 2 {
@@ -165,7 +165,7 @@ func TestASearchThatPanicsEndsWithItsReason(t *testing.T) {
 	}
 }
 
-// Everything the window can do to Find sources, done at once from many
+// Everything the window can do to Find, done at once from many
 // goroutines while a search runs and reports: press, stop, ask.
 func TestFindingFromSeveralAtOnce(t *testing.T) {
 	w := newWaiting()
@@ -322,7 +322,7 @@ func (w writing) Find(ctx context.Context, _ func(discover.Progress)) (discover.
 	return discover.Result{}, err
 }
 
-// Quit in the middle of Find sources stops the run and waits for it to
+// Quit in the middle of Find stops the run and waits for it to
 // write what it found, before the models go, issue 304. It went on
 // against stopped models until the app was gone, and wrote nothing.
 func TestQuitDuringFindSourcesKeepsWhatItFound(t *testing.T) {
@@ -345,7 +345,7 @@ func TestQuitDuringFindSourcesKeepsWhatItFound(t *testing.T) {
 	}
 }
 
-// Quit closes Find sources while presses, stops and asks come from many
+// Quit closes Find while presses, stops and asks come from many
 // goroutines at once: its wait ends, since a press after it starts no
 // run, and no run goes after it. A run pressed for during the quit was
 // one Quit would wait on for good.
@@ -375,11 +375,11 @@ func TestQuitWhileFindSourcesIsPressedFromSeveralAtOnce(t *testing.T) {
 	s.finding.runs.Wait()
 	s.finding.after()
 	if st := s.FindSources(); st.Running {
-		t.Errorf("pressed after Quit, Find sources says %+v, want no run", st)
+		t.Errorf("pressed after Quit, Find says %+v, want no run", st)
 	}
 }
 
-// The batch a collection ends with runs as Find sources does, says it
+// The batch a collection ends with runs as Find does, says it
 // runs and how it ended, and starts nothing while a run the user pressed
 // goes, which carries on.
 func TestTheBatchAfterACollectionRunsAsFindSourcesDoes(t *testing.T) {
@@ -390,7 +390,7 @@ func TestTheBatchAfterACollectionRunsAsFindSourcesDoes(t *testing.T) {
 	s.finding.after()
 	<-batched.began
 	if st := s.finding.now(); !st.Running || st.Step != discover.StepSites {
-		t.Errorf("the batch runs as %+v, want Find sources told it runs", st)
+		t.Errorf("the batch runs as %+v, want Find told it runs", st)
 	}
 	close(batched.let)
 	if st := over(t, s, idle); st.Last.Suggested != 2 {
@@ -407,7 +407,7 @@ func TestTheBatchAfterACollectionRunsAsFindSourcesDoes(t *testing.T) {
 }
 
 // The batch begins once its turn behind the research comes, and until then
-// nothing runs: Sources says so, and Find sources pressed meanwhile is a run
+// nothing runs: Sources says so, and Find pressed meanwhile is a run
 // of its own, which the batch then leaves to it. A second collection has
 // no second batch wait.
 func TestTheBatchBeginsOnceItsTurnComes(t *testing.T) {
@@ -425,8 +425,8 @@ func TestTheBatchBeginsOnceItsTurnComes(t *testing.T) {
 		s.finding.after()
 		<-waits
 		s.finding.after()
-		if st := s.finding.now(); st.Running {
-			t.Fatalf("while the research runs, Find sources says %+v, want no run", st)
+		if st := s.finding.now(); st.Running || !st.Waiting {
+			t.Fatalf("while the research runs, Find says %+v, want no run and one waiting", st)
 		}
 		return s, press, batched, idle, give
 	}
@@ -434,14 +434,14 @@ func TestTheBatchBeginsOnceItsTurnComes(t *testing.T) {
 		s, _, batched, idle, give := queued(t)
 		close(batched.let)
 		give()
-		if st := over(t, s, idle); st.Last.Suggested != 2 || len(batched.began) != 1 {
+		if st := over(t, s, idle); st.Last.Suggested != 2 || st.Waiting || len(batched.began) != 1 {
 			t.Errorf("%d batches ran and the last ended as %+v, want one", len(batched.began), st.Last)
 		}
 	})
 	t.Run("a press covers it", func(t *testing.T) {
 		s, press, batched, idle, give := queued(t)
-		if st := s.FindSources(); !st.Running || st.After {
-			t.Errorf("pressed while the batch waits, Find sources says %+v, want a run of its own", st)
+		if st := s.FindSources(); !st.Running || st.After || st.Waiting {
+			t.Errorf("pressed while the batch waits, Find says %+v, want a run of its own", st)
 		}
 		<-press.began
 		close(press.let)
@@ -457,7 +457,7 @@ func TestTheBatchBeginsOnceItsTurnComes(t *testing.T) {
 		s.finding.line = func(context.Context) (func(), error) { panic("the line broke") }
 		s.finding.after()
 		s.finding.runs.Wait()
-		if s.finding.waiting != nil {
+		if s.finding.waiting != nil || s.finding.now().Waiting {
 			t.Error("a batch still waits, so none after a later collection would")
 		}
 	})

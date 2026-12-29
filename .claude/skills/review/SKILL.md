@@ -153,6 +153,11 @@ Read the history before the diff.
   worth it, named in the work: what got worse, by how much, what it buys.
   Worse and silent is a must fix. Slower the user has not accepted is a
   question for the user.
+- **Work nobody sees is a must fix.** For each piece of work the change
+  starts by itself, a program, a model asked, a loop, a load, name where
+  the user sees that it runs, and how they stop it. No place on screen is
+  the finding, however short or useful the work is, see Nothing works
+  unseen in the interface skill.
 - **Big work at once is a finding where the work runs again,** see Work
   that runs again in the maintenance skill: a first run far longer than
   the next, a whole history, list or index read or built in one go, or
@@ -209,6 +214,9 @@ wears away one green pull request at a time.
     wrong layer, copies a rule across a boundary without a check holding
     the copies together, gives state a second home, or lets a part know
     the one over it.
+- **Does it add a path for one kind of case?** Which other kinds have the
+  same question, and can they reach the answer? A path that shuts them out
+  makes it worse.
 - **Worse is a must fix** in the same pull request, never an issue for
   later. An older breach is not this change's unless it builds on it or
   adds to it.

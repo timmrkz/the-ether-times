@@ -23,7 +23,7 @@ import (
 // stories still come to Today, where the judge ranks them, and Find
 // sources follows its links. One that costs money to read is retired. A
 // wire stays one: whether its links lead anywhere is not known before
-// Find sources reads them, and its stories are the user's to judge.
+// Find reads them, and its stories are the user's to judge.
 const (
 	ProbationBriefs = 20
 	QuietBriefs     = 40
@@ -131,7 +131,7 @@ type LifeAct string
 // The acts on a source's life: Add takes a suggested source in, on
 // probation, Pause and Resume stop and start one, Bring back puts a
 // retired one or a wire on probation, Wire makes one the user reads, has
-// paused or retired a wire, whose links Find sources follows, and Keep removes
+// paused or retired a wire, whose links Find follows, and Keep removes
 // the app's suggestion to remove one for its cost, so it is not
 // suggested again for ProbationBriefs briefs.
 const (

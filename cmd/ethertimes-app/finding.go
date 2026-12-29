@@ -13,9 +13,9 @@ import (
 	istore "ethertimes/internal/store"
 )
 
-// SourceFinding is Find sources as Sources shows it on Suggested: whether a run
+// SourceFinding is Find as Sources shows it on Suggested: whether a run
 // goes, what it is doing and how far it came, and how the last one
-// ended. A run starts when Find sources is pressed, and a smaller one by
+// ended. A run starts when Find is pressed, and a smaller one by
 // itself after each collection, as Tim chose on 21 December 2026, never
 // as the app starts or on a timer, see
 // docs/decisions/2026-12-21-the-field-mapped.md.
@@ -23,9 +23,12 @@ type SourceFinding struct {
 	Running bool `json:"running"`
 	// Stopping is a run asked to stop that has not yet.
 	Stopping bool `json:"stopping"`
-	// After is a run the app started after a collection, a batch, which
-	// Sources does not pulse for, since only Today pulses for a Collect.
+	// After is a run the app started after a collection, a batch. Sources
+	// shows it as one the user pressed, as they asked on 29 December 2026.
 	After bool `json:"after,omitempty"`
+	// Waiting is a batch that waits for its turn behind the research of the
+	// stories, while no run goes, see after.
+	Waiting bool `json:"waiting,omitempty"`
 	// Step is what the run is doing, see discover.Step, with Done of
 	// Total done in it, 0 of 0 while it is not known yet.
 	Step  discover.Step `json:"step"`
@@ -35,7 +38,7 @@ type SourceFinding struct {
 	Last *SourceFindingEnd `json:"last"`
 }
 
-// SourceFindingEnd is how one run of Find sources ended: what the store keeps
+// SourceFindingEnd is how one run of Find ended: what the store keeps
 // of it, and why it failed, which only this run of the app knows.
 type SourceFindingEnd struct {
 	istore.FindEnd
@@ -62,7 +65,7 @@ type finding struct {
 	// line gives the batch its turn behind the research of the stories,
 	// see turn.takeBehind, before it begins at all: begun before, it said
 	// Finding for the 21 minutes six stories took, on 26 December 2026,
-	// and a press of Find sources only stopped it. Nil begins at once.
+	// and a press of Find only stopped it. Nil begins at once.
 	line func(context.Context) (func(), error)
 	// waiting ends the wait of a batch for its turn, nil when none waits,
 	// under mu.
@@ -106,7 +109,7 @@ func (f SourceFinding) stopping() SourceFinding {
 }
 
 // start begins a run unless one goes, and says the state at once, so
-// Find sources shows it in the frame it was pressed in.
+// Find shows it in the frame it was pressed in.
 func (f *finding) start() SourceFinding {
 	if f.finder == nil {
 		return f.now()
@@ -132,13 +135,15 @@ func (f *finding) after() {
 		return
 	}
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	if f.state.Running || f.closed || f.waiting != nil {
+		f.mu.Unlock()
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	f.waiting = cancel
+	f.state.Waiting = true
 	f.runs.Add(1)
+	f.unlockTell()
 	theLog.line(zerolog.InfoLevel, "sources").Msg("finding sources after a collection waits for its turn behind the research")
 	go func() {
 		defer f.runs.Done()
@@ -146,11 +151,11 @@ func (f *finding) after() {
 			if v := recover(); v != nil {
 				theLog.line(zerolog.ErrorLevel, "sources").Str("stack", string(debug.Stack())).Msgf("the wait of finding sources stopped unexpectedly: %v", v)
 				f.mu.Lock()
-				defer f.mu.Unlock()
 				// Its own wait, never that of a collection since.
 				if ctx.Err() == nil {
 					f.waitNoMore()
 				}
+				f.unlockTell()
 			}
 		}()
 		give, err := f.line(ctx)
@@ -164,9 +169,14 @@ func (f *finding) after() {
 		if !off {
 			f.waitNoMore()
 		}
-		f.mu.Unlock()
+		if err != nil {
+			f.unlockTell()
+		} else {
+			// The run says itself next, with no moment at rest between.
+			f.mu.Unlock()
+		}
 		if off || err != nil {
-			theLog.line(zerolog.InfoLevel, "sources").Msg("finding sources after a collection waits no more: Find sources was pressed, or the app quits")
+			theLog.line(zerolog.InfoLevel, "sources").Msg("finding sources after a collection waits no more: Find was pressed, or the app quits")
 			return
 		}
 		f.begin(f.batch, true, false)
@@ -179,6 +189,7 @@ func (f *finding) waitNoMore() {
 	if f.waiting != nil {
 		f.waiting()
 		f.waiting = nil
+		f.state.Waiting = false
 	}
 }
 
@@ -203,7 +214,7 @@ func (f *finding) begin(find func(context.Context, func(discover.Progress)) (dis
 func (f *finding) run(ctx context.Context, cancel context.CancelFunc, find func(context.Context, func(discover.Progress)) (discover.Result, error), after, pressed bool) {
 	started := time.Now()
 	end := SourceFindingEnd{}
-	ctx, timing := startTimed(ctx, "find sources", pressed, trace.Yes("after", after))
+	ctx, timing := startTimed(ctx, jobFindSources, pressed, trace.Yes("after", after))
 	defer f.runs.Done()
 	defer func() {
 		if v := recover(); v != nil {

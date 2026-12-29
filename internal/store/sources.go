@@ -45,7 +45,7 @@ const (
 	Active    SourceState = "active"
 	Retired   SourceState = "retired"
 	// Wire is a news wire: read at every collection, its items make
-	// stories as any source's do, and Find sources follows their links
+	// stories as any source's do, and Find follows their links
 	// to where the news started too, see Data.Age and
 	// docs/decisions/2026-12-15-news-wires-read-for-their-links.md.
 	Wire   SourceState = "wire"
@@ -106,7 +106,7 @@ type Source struct {
 	// as active does not run while it is.
 	Resumes SourceState `json:"resumes,omitempty"`
 	Paused  time.Time   `json:"paused,omitzero"`
-	// By is the way Find sources found it, as Sources names it, Briefs or
+	// By is the way Find found it, as Sources names it, Briefs or
 	// Exa, empty for a source added by hand or found before 12
 	// December 2026, see internal/discover.
 	By string `json:"by,omitempty"`

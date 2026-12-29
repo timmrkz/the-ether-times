@@ -73,7 +73,7 @@ func (r Run) askArchive(ctx context.Context, st *state, c *Counts) int {
 	if len(all) > 0 {
 		r.doing(StepPlanning, "")
 		var w strings.Builder
-		fmt.Fprintf(&w, "The news: %s\n", oneLine(st.headline, 300))
+		fmt.Fprintf(&w, "The news: %s\n", st.news())
 		var passages []int
 		for i, l := range all {
 			fmt.Fprintf(&w, "\nq%d: %s\n", i+1, l.question.Text)

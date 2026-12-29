@@ -529,6 +529,10 @@ var filledWhereBuilt = map[string]bool{
 	"main.SearchesPage.excluded":    true,
 	"main.OpenQuestions.weeks":      true,
 	"main.TagsPage.tags":            true,
+	"memory.Deck.cards":             true,
+	"memory.Deck.waiting":           true,
+	"memory.Deck.pressed":           true,
+	"memory.Learnt.judged":          true,
 	"main.TagsPage.suggested":       true,
 	"main.SourcePlaces.failed":      true,
 	"main.SourcePlaces.unread":      true,
@@ -572,6 +576,8 @@ var filledWhereBuilt = map[string]bool{
 	"timings.Start.kept":            true,
 	"timings.Sum.parts":             true,
 	"timings.Measure.points":        true,
+	"main.Works.now":                true,
+	"main.Works.before":             true,
 }
 
 // canBeNull says whether encoding/json can write a value of g as null: a

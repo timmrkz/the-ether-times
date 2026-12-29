@@ -24,6 +24,8 @@ type state struct {
 	// read as it stands, see Run.Progress.
 	pages, most int
 	res         *store.Research
+	// id is the story's.
+	id string
 	// under are the pages of this turn opened so far, which are read
 	// though their line of the trail comes once their notes are made.
 	under []store.Read
@@ -36,15 +38,15 @@ type state struct {
 	// page of was read, see back.
 	shutAt map[string]int
 	openAt map[string]bool
-	// cored says the story's core is written for this run, and
 	// checked is what the last turn's check read, see tell.
-	cored   bool
 	checked string
 	// headline is the story's, which every search of the archive
 	// holds. own are the links of the story's own items, which the
 	// archive never gives, and searched the questions it was asked for
 	// in this run.
 	headline string
+	// newsLine is the news of the story, see stories.News.
+	newsLine string
 	// share is Ethereum's share of what the judge said the news is of, see
 	// store.Story.Share.
 	share    *store.Share
@@ -57,20 +59,17 @@ type state struct {
 	// their page is read under, see itemPage.
 	findings map[string]bool
 	// lastFact is the last fact ID given, in this run or, as it starts, in
-	// one before, see lastNamed.
+	// one before, see store.Research.LastFact.
 	lastFact int
-	// core is a data story's finding, see stories.Finding, which stays
-	// its core whatever a sorting writes, empty for any other story.
+	// core is a data story's finding, see stories.Finding, empty for any
+	// other story.
 	core string
-	// from are the story's items and note its note, for what a text of the
-	// model joins together, see undated, and whom the story is of where it
-	// names nobody, see aboutStory. noDays is how many texts lost a day.
-	from   []store.Item
-	note   string
-	noDays int
-	// story is what the story's own items tell, which the core is
-	// written from, see storyOf, empty for a data story, whose core is
-	// its finding.
+	// from are the story's items and note its note, for whom the story is of
+	// where it names nobody, see aboutStory.
+	from []store.Item
+	note string
+	// story is what the story's own items tell, see storyOf,
+	// empty for a data story, whose core is its finding.
 	story string
 	// by is the account that posted the story's first item, see poster.
 	by string
@@ -96,9 +95,15 @@ type state struct {
 	// titles are the titles of the pages read in this run, by link, which
 	// a fact may name the subject of a note's question in, see about.
 	titles map[string]string
+	// days is when the pages of the archive a question was held against were
+	// published, by link.
+	days map[string]time.Time
 	// unnamed is who the story is about that each of them never names, see
 	// store.Fact.Unnamed.
 	unnamed map[string][]string
+	// lists are the names of the dashboard's lists its findings stand on, see
+	// subject.beyond.
+	lists string
 	// said is the headline and the items as they are, whole, which says whom
 	// the story is about most, see subject.missing.
 	said string
@@ -145,6 +150,10 @@ type state struct {
 	points                  map[string][]float32
 	close                   map[string]nearness
 	compared, compareFailed int
+	// tools is what the run asked the tools, see Run.askTools, and chose which
+	// sentences were said to answer its questions, see Run.answered.
+	tools toolsAsked
+	chose []store.Choice
 }
 
 // Why a lead is on the frontier, beside FromArchive and FromTheDay. The one
@@ -173,9 +182,12 @@ func (st *state) leftAlone(l store.Lead) bool {
 	return l.Step > 0 && !held && st.learned.leaves(l.Link)
 }
 
-// news is the story in a line, which a lead is held against: its headline,
-// or for one with none what its items or its note tell.
-func (st *state) news() string { return cmp.Or(oneLine(st.headline, 300), oneLine(st.story, 300)) }
+// news is the story in a line, which a lead is held against and every ask that
+// tells the news holds: stories.News, or for a story that says none its headline
+// or its note.
+func (st *state) news() string {
+	return cmp.Or(st.newsLine, oneLine(st.headline, 300), oneLine(st.story, 300))
+}
 
 // maxFrontier is the most links kept to read: past it the ones pick
 // would read last go, so a lead for an open question stays.
@@ -189,9 +201,14 @@ const maxFrontier = 100
 // or closed by pages that gave nothing open again, which nobody could ask
 // again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, unnamed: map[string][]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
-	st.lastFact = lastNamed(res)
+	byID := make(map[string]store.Item, len(items))
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	st.newsLine = stories.News(s, byID)
+	st.lastFact = res.LastFact()
 	for _, w := range stories.Terms(st.news()) {
 		st.newsWords[w] = true
 	}
@@ -209,9 +226,12 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	// Research kept before share buttons were left out may hold some.
 	res.Frontier = slices.DeleteFunc(res.Frontier, func(l store.Lead) bool { return shareLink(l.Link) })
 	for i := range res.Questions {
-		if q := &res.Questions[i]; q.State == store.QuestionUnfound || q.State == store.QuestionDead {
+		q := &res.Questions[i]
+		if q.State == store.QuestionUnfound || q.State == store.QuestionDead {
 			q.State, q.Dead = store.QuestionOpen, 0
 		}
+		// Somebody may know by now.
+		q.Unsaid = false
 	}
 	// The questions of Settings as they stand now: one taken out is set
 	// aside, one put back is asked again.
@@ -232,21 +252,17 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			res.Questions = append(res.Questions, store.Question{ID: st.nextQuestion(), Text: text, State: store.QuestionOpen})
 		}
 	}
-	// A data story is about its finding: left to write the core from
-	// what it read, research made Weighted Pool AMM's rise of 235 % the
-	// whole chain's fall of 48 %, and none of the 8 data stories
-	// researched by 18 December 2026 kept its finding's change as its
-	// core, issue 264.
-	byID := make(map[string]store.Item, len(items))
-	for _, it := range items {
-		byID[it.ID] = it
-	}
+	// The core is the news as its source says it, never the model's words:
+	// left to write it from what it read, research made Weighted Pool AMM's
+	// rise of 235 % the whole chain's fall of 48 %, issue 264, and what
+	// Securitize said of the market what Securitize moved.
 	if stories.DataStory(s, byID) {
-		st.core, st.cored = stories.Finding(s, byID).Title, true
+		st.core = st.newsLine
 		st.again = res.Core == st.core
 		res.Core = st.core
 	} else {
 		st.story = storyOf(s, items)
+		res.Core = st.news()
 	}
 	if len(items) > 0 {
 		st.by = poster(items[0])
@@ -275,6 +291,12 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			st.lead(store.Lead{Link: l, Why: whyLinked, From: clean(it.URL), Step: 1})
 		}
 	}
+	for _, it := range items {
+		// One whose title is the name of its list counts whom the list names.
+		if it.Kind == "finding" && !strings.HasPrefix(it.Title, it.Author) {
+			st.lists += it.Author + "\n"
+		}
+	}
 	st.said = s.Headline + "\n" + text.String()
 	st.subject = subjectIn(s.Headline, items, text.String(), st.core != "", written)
 	return st
@@ -289,8 +311,8 @@ const (
 	maxStoryTold = 1500
 )
 
-// storyOf is what the story s says happened, for the one who writes its
-// core: its headline, then the start of each of its items, the first
+// storyOf is what the story s says happened, for the one who sorts its
+// facts: its headline, then the start of each of its items, the first
 // first. A story of Tim's own with no items is told by his note.
 func storyOf(s store.Story, items []store.Item) string {
 	var w strings.Builder
@@ -367,6 +389,7 @@ func (st *state) numbers(ctx context.Context, numbers func(context.Context, stor
 	for _, l := range b.Pages {
 		st.behind(l)
 	}
+	st.tools.had = b.Gave
 	return b.Course.Shape, b.Senders, st.dayNews(archive, st.day, b.Project)
 }
 
@@ -444,7 +467,7 @@ func (st *state) behind(l store.Linked) {
 func (st *state) wanted() []store.Question {
 	var asked, on, first, all, bare []store.Question
 	for _, q := range st.res.Questions {
-		if !q.OfStory() || q.State == store.QuestionAnswered || q.State == store.QuestionAside || strings.TrimSpace(q.Text) == "" {
+		if !q.OfStory() || q.State == store.QuestionAnswered || q.State == store.QuestionAside || q.Unsaid || strings.TrimSpace(q.Text) == "" {
 			continue
 		}
 		if q.Note {
@@ -502,10 +525,10 @@ func (st *state) askReason() {
 }
 
 // happened is what the question for the story's reason is about: its
-// headline, and of a data story its finding with how it moved.
+// news, and of a data story its finding with how it moved.
 func (st *state) happened() string {
 	if st.core == "" {
-		return oneLine(st.headline, 300)
+		return st.news()
 	}
 	return oneLine(strings.TrimSpace(st.core+". "+st.res.Course), 700)
 }
@@ -677,17 +700,22 @@ func (st *state) query(q store.Question) string {
 // kept is the leads to the archive's best n pages for questions, and holds
 // what the app kept of each, which is what is read.
 func (st *state) kept(a *Archive, query string, n int, questions []int) []store.Lead {
-	skip := func(p Page) bool {
-		return st.own[p.Link] || st.read(p.Link) || !st.aboutStory(store.Lead{Link: p.Link, For: questions}, p)
-	}
 	var out []store.Lead
-	for _, p := range a.Search(query, n, skip) {
+	for _, p := range st.fromArchive(a, query, n, questions) {
 		if _, ok := st.items[p.Link]; !ok {
 			st.items[p.Link] = p
 		}
 		out = append(out, store.Lead{Link: p.Link, Why: FromArchive, Step: 1, For: questions})
 	}
 	return out
+}
+
+// fromArchive is the archive's best n pages for questions that are about the
+// story and no page of its own or one it read.
+func (st *state) fromArchive(a *Archive, query string, n int, questions []int) []Page {
+	return a.Search(query, n, func(p Page) bool {
+		return st.own[p.Link] || st.read(p.Link) || !st.aboutStory(store.Lead{Link: p.Link, For: questions}, p)
+	})
 }
 
 // hasLead says a lead not read yet is for question q, a list of
@@ -985,15 +1013,18 @@ func (st *state) factOf(link, quote string) store.Fact {
 
 // neverNamed is who the story is about that page, the one at link, never names,
 // in all of its text. A page named one of them and is read as about the story:
-// news of what the FBI said of another group than the story's was.
+// news of what the FBI said of another group than the story's was. What the app
+// itself put before its words, the numbers of a dashboard, stands in Text alone.
 func (st *state) neverNamed(link string, page Page) []string {
-	return st.subjectOn(link).missing(page.Title+"\n"+link+"\n"+cmp.Or(page.Whole, page.Text), st.said)
+	return st.subjectOn(link).beyond(st.lists).missing(page.Title+"\n"+link+"\n"+page.Whole+"\n"+page.Text, st.said)
 }
 
 // recall has every fact kept before store.Fact.Unnamed was, or whose page gave
 // none, say whom its page never names, by pages, what was kept of the pages the
 // story's runs read: no run reads a page again. They hold what the model was
-// shown of a page, so every sentence of it in the file is read with them.
+// shown of a page, so every sentence of it in the file is read with them. One
+// that says whom its page never names loses those the page does name: what the app
+// took for a name before may be none.
 func (st *state) recall(pages []store.ResearchPage) {
 	kept := map[string]Page{}
 	for _, p := range pages {
@@ -1007,10 +1038,19 @@ func (st *state) recall(pages []store.ResearchPage) {
 	}
 	for i := range st.res.Facts {
 		f := &st.res.Facts[i]
-		if p, ok := kept[f.Page]; ok && f.Unnamed == nil {
+		switch p, ok := kept[f.Page]; {
+		case !ok:
+		case f.Unnamed == nil:
 			f.Unnamed = st.neverNamed(f.Page, p)
+		case len(f.Unnamed) > 0:
+			all := st.subjectOn(f.Page)
+			about := all.beyond(st.lists)
+			f.Unnamed = slices.DeleteFunc(slices.Clone(f.Unnamed), func(name string) bool {
+				return all.has(name) && (!about.has(name) || about.writes(p.Text, st.said, name))
+			})
 		}
 	}
+	answerReason(st.res)
 }
 
 // neither is whom two pages that say one fact both leave out, nil where that is
@@ -1020,16 +1060,6 @@ func neither(a, b []string) []string {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(a), func(name string) bool { return !slices.Contains(b, name) })
-}
-
-// undated is text, which the model wrote of the file, without a day it gave to
-// one no page gives it to, see stories.Paged.
-func (st *state) undated(text string) string {
-	out := stories.PagedOf(st.from, st.res, st.note, nil).Undated(text)
-	if out != text {
-		st.noDays++
-	}
-	return out
 }
 
 // tells says a quote of the page of lead is about the story, as
@@ -1214,19 +1244,6 @@ func (st *state) nextID() int {
 		n = max(n, f.ID+1)
 	}
 	st.lastFact = n
-	return n
-}
-
-// lastNamed is the highest fact ID a question of res names. A fact cut from a
-// full file may be named by its question still, and one of the next run given
-// its number would answer that question.
-func lastNamed(res *store.Research) int {
-	n := 0
-	for _, q := range res.Questions {
-		for _, id := range slices.Concat(q.Answer, q.Beside, []int{q.From, q.Short.Fact}) {
-			n = max(n, id)
-		}
-	}
 	return n
 }
 

@@ -118,6 +118,7 @@ export const FIXED: { name: string; keys: string[] }[] = [
   { name: "New line in the blurb", keys: ["⇧ Return"] },
   { name: "Story wider, narrower", keys: ["←", "→"] },
   { name: "Between answers", keys: ["←", "→", "Tab"] },
+  { name: "Take the answer on Memory", keys: ["Return"] },
 ];
 
 // Keys that are no shortcut on their own.

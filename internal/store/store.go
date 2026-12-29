@@ -220,7 +220,11 @@ type Data struct {
 	// Connected is what the user said by hand of two stories of different
 	// days, see connected.go.
 	Connected []Connected `json:"connected,omitempty"`
-	Newer     Newer       `json:",embed"`
+	// Judged is what the user answered of two stories in the Laboratory on 29
+	// December 2026. It is only read, see internal/memory: what they say of two
+	// stories since stands in Connected alone.
+	Judged []Connected `json:"judged,omitempty"`
+	Newer  Newer       `json:",embed"`
 }
 
 // Where is one profile of one browser: the browser's app, and the folder

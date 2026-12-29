@@ -73,7 +73,7 @@ func TestAKindOfDEXIsReadWithTheDEXThatMovedIt(t *testing.T) {
 				body, ok := days[address]
 				return 0, body, ok
 			}
-			b := Breakdown(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: "dexs-kinds//RFQ", URL: "https://defillama.com/dexs/chain/ethereum", Title: tc.title, At: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)})
+			b := breakdownOf(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: "dexs-kinds//RFQ", URL: "https://defillama.com/dexs/chain/ethereum", Title: tc.title, At: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)})
 			if !tc.told {
 				if b.Who != "" || b.Nobody != "" || b.Course.Text != "" || len(b.Pages) != 0 {
 					t.Errorf("it says %+v", b)

@@ -1401,7 +1401,7 @@ func TestADoneStoryIsWrittenAsEveryBuildReadsIt(t *testing.T) {
 // the collections spent that day, over the days left with it, less what
 // they spent, and the day starts at midnight in Berlin. A month of $31
 // whose collections spent $10 on 19 December has $21 for the 12 days
-// from 20 December, $1.75 a day. Find sources spending $1 on 20 December
+// from 20 December, $1.75 a day. Find spending $1 on 20 December
 // takes it off the days to come, $20 over 12, and the collections'
 // $0.50 that day, in two calls, off the day: $1.17 left of it. On 21
 // December, $19.50 over 11 days.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceFinding, SourceFindingEnd } from "./api";
-import { ended, findShows, findView, pressed } from "./finding";
+import { ended, findView, pressed } from "./finding";
 
 const now = new Date(2026, 11, 12, 15, 0);
 const end = (e: Partial<SourceFindingEnd>): SourceFindingEnd => ({
@@ -12,13 +12,13 @@ const end = (e: Partial<SourceFindingEnd>): SourceFindingEnd => ({
 });
 const idle = (last: SourceFindingEnd | null): SourceFinding => ({ running: false, stopping: false, step: "", done: 0, total: 0, last });
 
-describe("Find sources", () => {
-  // Find sources pressed says Finding in the same frame, as Collect does,
+describe("Find", () => {
+  // Find pressed says Finding in the same frame, as Collect does,
   // pressed again says Stopping, and a run told as stopped offers
   // Continue, as CLAUDE.md's A click shows at once has it.
   test("shows each press at once, and Continue after a stop", () => {
     let f: SourceFinding | null = null;
-    expect(findView(f, now)).toMatchObject({ button: "Find sources", press: "find", busy: false, status: "" });
+    expect(findView(f, now)).toMatchObject({ button: "Find", press: "find", busy: false, status: "" });
     f = pressed(f, findView(f, now).press);
     expect(findView(f, now)).toMatchObject({ button: "Finding", press: "stop", busy: true, fraction: 0, status: "Following your wires' links, step 1 of 4" });
     // The rule fills once over the whole run, each of its four steps a
@@ -66,35 +66,31 @@ describe("Find sources", () => {
     // behind the mark.
     const unread = findView(idle(end({ suggested: 0, unjudged: true })), now);
     expect(unread.status).toBe("No language model at 14:02");
-    expect(unread.info).toMatch(/^Find sources has the language model read every site before it suggests one/);
+    expect(unread.info).toMatch(/^Find has the language model read every site before it suggests one/);
     const lost = findView(idle(end({ suggested: 0, failed: ["the language model"], why: "llama-server is not running" })), now);
     expect(lost.status).toBe("None found at 14:02, the language model failed");
     expect(lost.info).toBe("The language model failed: llama-server is not running. The next run asks again.");
     expect(findView(idle(end({ suggested: 1, at: new Date(2026, 11, 9, 9, 0).toISOString() })), now).status).toBe("1 found on 9 Dec");
     const failed = findView(idle(end({ error: "Exa answered 401" })), now);
-    expect(failed).toMatchObject({ button: "Find sources", press: "find", status: expect.stringMatching(/^Failed at /) });
+    expect(failed).toMatchObject({ button: "Find", press: "find", status: expect.stringMatching(/^Failed at /) });
     expect(failed.info).toBe("Exa answered 401.");
   });
 
   // A run the app started after a collection says so, since nobody
-  // pressed Find sources for it, as Tim chose on 21 December 2026.
+  // pressed Find for it, as Tim chose on 21 December 2026.
   test("says a run started after Collect was", () => {
     expect(findView(idle(end({ suggested: 2, spent: 21000, searched: 3, after: true })), now).status).toBe("2 found from 3 searches after Collect at 14:02, Exa $0.02");
     expect(findView(idle(end({ suggested: 0, nothing: true, after: true })), now).status).toBe("Nothing new to ask after Collect at 14:02");
-    expect(findView(idle(end({ suggested: 0, after: true })), now).button).toBe("Find sources");
+    expect(findView(idle(end({ suggested: 0, after: true })), now).button).toBe("Find");
   });
 
-  // A press shows on Sources, its pulse and its line, and a batch after
-  // a Collect does not, as only Today pulses for a Collect.
-  test("shows a press on Sources and not a batch after Collect", () => {
-    const run: SourceFinding = { running: true, stopping: false, step: "trail", done: 0, total: 2, last: null };
-    expect(findShows(run)).toBe(true);
-    expect(findShows({ ...run, after: true })).toBe(false);
-    expect(findShows(idle(null))).toBe(false);
-    expect(findShows(null)).toBe(false);
-    // Continue after a batch stopped by hand carries on the batch.
-    expect(findShows(pressed(idle(end({ stopped: true, after: true })), "find"))).toBe(false);
-    expect(findShows(pressed(idle(end({ stopped: true })), "find"))).toBe(true);
+  // Handed over from Collect or pressed, Find looks the same, as Tim asked
+  // on 29 December 2026, and until its turn comes the line says so, while
+  // Find still starts a run at once.
+  test("shows a run after Collect as a pressed one, and the wait for it", () => {
+    const run: SourceFinding = { running: true, stopping: false, step: "exa", done: 1, total: 2, last: null };
+    expect(findView({ ...run, after: true }, now)).toEqual(findView(run, now));
+    expect(findView({ ...idle(end({ suggested: 2 })), waiting: true }, now)).toMatchObject({ button: "Find", press: "find", busy: false, status: "Finds more once the research is done" });
   });
 
   // A run that fails says why once, as it ends, in a toast with Report,

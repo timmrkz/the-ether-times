@@ -82,7 +82,7 @@ const baseJump = "Daily active addresses on Base, weekly average up 51 % in a we
 // 2s, worked out from what they secured, their transactions and their
 // fees of 30 days, and nothing of a smaller one like Fraxtal.
 func TestTheCoreIsTheLargestLayer2s(t *testing.T) {
-	got, err := growthepieCoreMap(fixture(t, growthepieMaster), fixture(t, growthepieQuarter))
+	got, err := growthepieCoreMap(fixture(t, GrowthepieMaster), fixture(t, growthepieQuarter))
 	if err != nil {
 		t.Fatal(err)
 	}

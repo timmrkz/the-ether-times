@@ -280,8 +280,13 @@ type runningSeen struct {
 // another day's, are one running story, and so are all that are one with
 // either. Z takes it back.
 func (r *Review) Connect(brief, id, in, other string) error {
+	_, err := r.connect(brief, id, in, other)
+	return err
+}
+
+func (r *Review) connect(brief, id, in, other string) (int64, error) {
 	if in == brief {
-		return errors.New("a running story goes on over several days, and this one is of the same day")
+		return 0, errors.New("a running story goes on over several days, and this one is of the same day")
 	}
 	return r.said(store.ActConnect, brief, id, in, other, func(all *runs) []saidPair {
 		one, two := all.with(id), all.with(other)
@@ -299,22 +304,29 @@ func (r *Review) Connect(brief, id, in, other string) error {
 // a wrong tie is met on the page of the story that does not belong, where
 // taking the others out one by one would break what is right. Z takes it back.
 func (r *Review) Disconnect(brief, id, in, other string) error {
-	return r.said(store.ActDisconnect, brief, id, in, other, func(all *runs) []saidPair {
-		with, out := all.with(id), all.id(other)
-		if len(with) < 2 || !slices.Contains(with, out) {
-			return nil
-		}
-		rest := slices.DeleteFunc(slices.Clone(with), func(x string) bool { return x == out })
-		pairs := all.takenBack([]string{out}, rest, false)
-		for i, x := range rest {
-			pairs = append(pairs, saidPair{A: out, B: x, Said: store.SaidApart})
-			// They may have been one by way of the story taken out.
-			if i > 0 {
-				pairs = append(pairs, saidPair{A: rest[i-1], B: x, Said: store.SaidOne})
-			}
-		}
-		return pairs
+	_, err := r.said(store.ActDisconnect, brief, id, in, other, func(all *runs) []saidPair {
+		return all.takeOut(id, other)
 	})
+	return err
+}
+
+// takeOut has the story other out of the running story of id, and the others stay
+// one, nothing where the two are not one.
+func (r *runs) takeOut(id, other string) []saidPair {
+	with, out := r.with(id), r.id(other)
+	if len(with) < 2 || !slices.Contains(with, out) {
+		return nil
+	}
+	rest := slices.DeleteFunc(slices.Clone(with), func(x string) bool { return x == out })
+	pairs := r.takenBack([]string{out}, rest, false)
+	for i, x := range rest {
+		pairs = append(pairs, saidPair{A: out, B: x, Said: store.SaidApart})
+		// They may have been one by way of the story taken out.
+		if i > 0 {
+			pairs = append(pairs, saidPair{A: rest[i-1], B: x, Said: store.SaidOne})
+		}
+	}
+	return pairs
 }
 
 // takenBack is what the user said before of a story of one and a story of two,
@@ -333,49 +345,50 @@ func (r *runs) takenBack(one, two []string, apart bool) []saidPair {
 
 // said logs act on the stories id of brief and other of in with the pairs work
 // gives, and keeps them. No pairs is no act. The brief takes no change, so one
-// that went out, and an earlier one, take the act too.
-func (r *Review) said(act, brief, id, in, other string, work func(all *runs) []saidPair) error {
+// that went out, and an earlier one, take the act too. It gives the line of the log,
+// 0 for no act.
+func (r *Review) said(act, brief, id, in, other string, work func(all *runs) []saidPair) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	b, err := r.Store.Brief(brief)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	s, err := story(&b, id)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	all, err := r.runs(brief, s)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if !slices.ContainsFunc(all.told, func(t store.Told) bool { return t.Brief == in && t.Story == other }) {
-		return errors.New("that brief does not tell this story")
+		return 0, errors.New("that brief does not tell this story")
 	}
 	pairs := work(all)
 	if len(pairs) == 0 {
-		return nil
+		return 0, nil
 	}
 	seen, err := r.seen(all, &b, s, in, other)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	// What is typed and not logged yet goes in before the act, see actHeld.
 	// An earlier brief has nothing typed.
 	prop := proposalOf(&b, s)
 	if r.Store.Newest(brief) == nil && !b.Out() {
 		if err := r.noteDone(brief, *s, prop); err != nil {
-			return err
+			return 0, err
 		}
 		if err := r.typed(brief, id, prop); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	before, err := r.say(pairs)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	return r.log(store.Decision{Act: act, Brief: brief, Story: id}, prop, mark{Running: &runningMark{Pairs: before}}, mark{Running: &runningMark{Pairs: pairs, Seen: seen}})
+	return r.line(store.Decision{Act: act, Brief: brief, Story: id}, prop, mark{Running: &runningMark{Pairs: before}}, mark{Running: &runningMark{Pairs: pairs, Seen: seen}})
 }
 
 // say keeps pairs, and gives what was said of each before.

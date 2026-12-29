@@ -17,7 +17,7 @@
 import noticeList from "../../notices/notices.json";
 import timed from "./performance.json";
 import counted from "./briefs.json";
-import type { OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
+import type { MemorySide, OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
   query: "?raw",
@@ -304,7 +304,7 @@ const srcLife = (r: ReturnType<typeof srcRow>, state: string, life: string) => (
   life,
   moved: state === "retired" || state === "wire" ? new Date(Date.now() - 4 * 24 * 3600 * 1000).toISOString() : null,
 });
-// A source Find sources found, the way it found it and its newest item,
+// A source Find found, the way it found it and its newest item,
 // days ago.
 const srcFound = (r: ReturnType<typeof srcRow>, by: string, newest: string, days: number) => ({
   ...r,
@@ -380,7 +380,7 @@ function colStart() {
   return { ...col };
 }
 
-// Find sources, the way finding.go tells it: Exa asked where six stories
+// Find, the way finding.go tells it: Exa asked where six stories
 // started, the sites found asked
 // and what was found read, one after another, a quarter of a second
 // each, then how it ended, with what Exa cost.
@@ -405,6 +405,39 @@ function findStart() {
   }, 250);
   return { ...found };
 }
+
+// What the app works on, see working.go: with ?atwork the language model
+// loads, the words of a draft are checked and research runs on two stories
+// of the brief while one waits, and a run of Find waits behind them. With
+// ?afterfind the run of Find after a Collect goes. window.__working sets
+// what runs.
+const workListeners = new Set<(ev: unknown) => void>();
+const ago = (s: number) => new Date(Date.now() - s * 1000).toISOString();
+const atWork = location.search.includes("atwork");
+let works: any = {
+  now: atWork
+    ? [
+        { id: "1", name: "research", story: "s2", by: "press", began: ago(150) },
+        { id: "2", name: "research", story: "s3", by: "app", began: ago(40) },
+        { id: "3", name: "research", story: "s4", by: "taken in", began: ago(30) },
+        { id: "4", name: "check the user's words", story: "s1", by: "", began: ago(2) },
+        { id: "5", name: "load the language model", story: "", by: "", began: ago(3) },
+      ]
+    : [],
+  before: atWork || location.search.includes("afterfind")
+    ? [
+        { id: "a", name: "collect", story: "", by: "", began: ago(900), took: 184000, outcome: "done" },
+        { id: "b", name: "find sources", story: "", by: "", began: ago(4000), took: 241000, outcome: "stopped" },
+        { id: "c", name: "load the language model", story: "", by: "", began: ago(5000), took: 6000, outcome: "done" },
+      ]
+    : [],
+};
+if (atWork) found = { ...found, waiting: true };
+(window as any).__working = (w: any) => {
+  works = w;
+  workListeners.forEach((fn) => fn({ data: w }));
+};
+if (location.search.includes("afterfind")) setTimeout(() => (findStart(), (found.after = true)));
 
 // The Laboratory with ?laboratory, the way laboratory.go tells it: a test of
 // seven stories, one every quarter of a second, and none without it, so no page.
@@ -538,7 +571,7 @@ const stubSuggested: TagRow[] = [
   { id: 0, name: "Austin Griffith", x: "austingriffith", farcaster: "", handle: "austingriffith", link: "https://x.com/austingriffith", tagged: null, free: true, again: null, from: "A wallet adds passkeys for new accounts", met: "Posted" },
   { id: 0, name: "Lido", x: "LidoFinance", farcaster: "", handle: "LidoFinance", link: "https://x.com/LidoFinance", tagged: null, free: true, again: null, from: "DAO votes to hold part of its treasury in stablecoins", met: "Named" },
 ];
-// The searches of Find sources, see searches.go, in the order Go sends
+// The searches of Find, see searches.go, in the order Go sends
 // them: what the next run asks, those asked, the newest first, those
 // never asked, then the paused.
 const searchRow = (key: string, words: string, way: SearchRow["way"], from: string, r: Partial<SearchRow> = {}): SearchRow => ({
@@ -557,6 +590,27 @@ const stubTimedStories: Record<string, string> = {
   s2: "Base moves its sequencer to its own client",
   s3: "Tokenized treasuries pass $9 billion",
 };
+
+// The cards of Memory, by the kind of each tab.
+const guidedPresses = new Set<string>();
+const guidedCards: Record<string, [MemorySide, MemorySide][]> = {
+  answers: [
+    [side("Who paid the users back?"), side("Acme covered every loss from its own treasury within a day.", { more: "The bridge, a week on", from: "news.example" })],
+    [side("How many people use the wallet?"), side("Active addresses reached 40,000 on Monday.", { from: "defillama.com" })],
+  ],
+  "goes on": [[side("The bridge opens again", { more: "Two weeks after it was drained, users can withdraw." }), side("A bridge was drained", { more: "Somebody took $4 million.", brief: "2026-12-10" })]],
+  "same event": [[side("Bridge back online", { more: "Withdrawals work again.", from: "acme" }), side("Acme restarts its bridge", { more: "The bridge is live after two weeks.", from: "news.example" })]],
+  "known before": [],
+};
+function side(words: string, rest: Partial<MemorySide> = {}): MemorySide {
+  return { words, more: "", brief: "", from: "", page: rest.from ? `https://${rest.from}/a` : "", ...rest };
+}
+function guidedDeck() {
+  const left = (k: string) =>
+    guidedCards[k].map(([one, other], i) => ({ kind: k, about: `${k}${i}`, of: "a", brief: "2026-12-14", story: k === "answers" ? "Acme restarts its bridge" : "", grew: k === "answers" ? "The bridge was stopped for two weeks after a thief took $4 million from it, and opens again on Monday." : "", one, other, open: true, teaches: i === 0 })).filter((c) => !guidedPresses.has(JSON.stringify([c.kind, c.about])));
+  const kinds = Object.keys(guidedCards);
+  return { cards: Object.fromEntries(kinds.map((k) => [k, left(k)])), waiting: Object.fromEntries(kinds.map((k) => [k, left(k).length])), pressed: Object.fromEntries(kinds.map((k) => [k, guidedCards[k].length - left(k).length])) };
+}
 
 const searchRows: SearchRow[] = [
   searchRow("y1", "release notes of Ethereum consensus clients", "yours", "", { next: true }),
@@ -1148,6 +1202,8 @@ const Answers = {
         return { ...found };
       case "SourceFinding":
         return { ...found };
+      case "Working":
+        return works;
       case "Laboratory":
         return labNow();
       case "StartLaboratory":
@@ -1480,6 +1536,25 @@ const Answers = {
         const steps = timed.runs.find((r) => r.key === run?.key) ?? timed.runs.find((r) => r.name === run?.name);
         return { steps: steps?.steps ?? [], sources: stubTimedSources };
       }
+      // A few made up cards of each kind but one, and one fewer after each press.
+      case "Memory":
+        return guidedDeck();
+      case "MemoryLearnt":
+        return [
+          { kind: "answers", pressed: 41, judged: [{ brief: "2026-12-12", of: 12, same: 6 }, { brief: "2026-12-13", of: 14, same: 9 }, { brief: "2026-12-14", of: 11, same: 9 }], lessons: 37, needs: 30, tried: 26, right: 23, start: 17, used: true },
+          { kind: "goes on", pressed: 9, judged: [{ brief: "2026-12-13", of: 5, same: 3 }, { brief: "2026-12-14", of: 4, same: 3 }], lessons: 9, needs: 30, tried: 0, right: 0, start: 0, used: false },
+          { kind: "same event", pressed: 0, judged: [], lessons: 40, needs: 100, tried: 0, right: 0, start: 0, used: false },
+          { kind: "known before", pressed: 2, judged: [], lessons: 0, needs: 30, tried: 0, right: 0, start: 0, used: false },
+          { kind: "asks", pressed: 6, judged: [{ brief: "2026-12-14", of: 5, same: 4 }], lessons: 12, needs: 30, tried: 0, right: 0, start: 0, used: false },
+        ];
+      case "PressMemory":
+        guidedPresses.add(JSON.stringify([(args[1] as any).kind, (args[1] as any).about]));
+        return null;
+      case "UnpressMemory":
+        guidedPresses.delete(JSON.stringify([(args[1] as any).kind, (args[1] as any).about]));
+        return null;
+      case "OpenMemory":
+        return null;
       // Ten made up briefs counted by the Go side itself, written by
       // internal/quality/preview_test.go, the last seven or all of them.
       // ?unsent is an app that has sent no brief yet.
@@ -2055,6 +2130,11 @@ export const Events = {
     // see Researching in api.ts.
     if (name === "research") {
       (window as any).__research = (r: unknown) => fn({ data: r });
+      if (atWork) {
+        const brief = todayNow().brief;
+        [0.6, 0.15].forEach((fraction, i) => fn({ data: { brief, story: `s${i + 2}`, fraction, room: 2, usual: 230 } }));
+        fn({ data: { brief, story: "s4", fraction: -1, place: 1, room: 2, usual: 230 } });
+      }
       return () => delete (window as any).__research;
     }
     if (name === "dictation") {
@@ -2076,6 +2156,10 @@ export const Events = {
     if (name === "finding") {
       findListeners.add(fn);
       return () => findListeners.delete(fn);
+    }
+    if (name === "working") {
+      workListeners.add(fn);
+      return () => workListeners.delete(fn);
     }
     if (name === "laboratory") {
       labListeners.add(fn);

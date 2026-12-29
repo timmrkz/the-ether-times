@@ -35,7 +35,7 @@
 </script>
 
 {#if !open || !drawing}
-  <Empty head="The memory was not read yet" line="It is read as Collect, Research, Write, Polish, Find sources and Dictate begin and end, and shows here after the first one." />
+  <Empty head="The memory was not read yet" line="It is read as Collect, Research, Write, Polish, Find and Dictate begin and end, and shows here after the first one." />
 {:else}
   <div class="mac">
     <section class="card" aria-label="Memory over a day">

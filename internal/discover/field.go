@@ -335,7 +335,7 @@ func (f *Finder) Field(ctx context.Context) (FieldResult, error) {
 	wg.Wait()
 	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {
-		// What the app has is read again here, since Find sources or Tim
+		// What the app has is read again here, since Find or Tim
 		// may have added a source while the homes were asked.
 		all := make([]store.Source, 0, len(d.Sources))
 		for _, s := range d.Sources {

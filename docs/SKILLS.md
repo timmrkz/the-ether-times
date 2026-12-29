@@ -111,20 +111,20 @@ What the angles brought here, so the next round knows what to expect:
 | The angle | Asked here | What it brought |
 | --- | --- | --- |
 | Hunt the worst mistakes | twice, five days apart | first three faults fixed and 22 logged, then 21 more in the interface, the Go side and the builds, the 13 of the first two made to happen in a test |
-| Untangle what does not work | once, over Find sources, grouping and drafts | a cause in the code for each, an order, and that Reddit reportedly no longer lets a new app read it |
+| Untangle what does not work | once, over Find, grouping and drafts | a cause in the code for each, an order, and that Reddit reportedly no longer lets a new app read it |
 | Learn from my corrections | on the notes of stories, several times | five causes behind the weak drafts. The first was that research dropped the note before Write saw it |
 | The one question | how to represent the day in Ethereum reliably | of 24 big events 14 were in a brief, and only one had no item. Finding more sources was not the first need, telling the biggest event of a story was |
 | One part, dramatically better | judging, research, drafting | the first measure of the judge: its first 8 rows held 19 of the user's 76 picks. A new scale for its score followed, and then Collect taking the best news into the brief |
 | Let designs compete | research and drafting | five designs on 15 real stories. The favourite, showing the model the user's edits, lost |
 | Map what feeds what | the whole app | 20 parts and 52 links, 10 missing. The questions research left open were lost, and are searched now |
-| Compare with something stronger | an agent's own search for sources against Find sources | a rating of every source, and that news wires came in through three doors |
+| Compare with something stronger | an agent's own search for sources against Find | a rating of every source, and that news wires came in through three doors |
 | Better inputs | new sources, twice | 36 sources added, the feeds and forums among them tested. Letting the app find them by itself took three changes that brought little, and then a count of why |
 | Take my work away | picking posts from X at night | bookmarks on X go into the brief at the next Collect |
 | Dramatically faster | Collect, research and Write | the wait for the embeddings after reading went from 5 to 22 s to about 0.1 s, read from the user's logs |
 | From first principles | builds and updates | Build on this Mac, a second way beside GitHub's |
 | A fluke, or us | merge conflicts between pull requests | in 14 of 18 merges a row of a table that every pull request made longer had conflicted, so a line of the docs has a limit now |
 | Ambitious goals | on 24 December | five goals with a number for today. Too new to say what they bring |
-| Better by being used | the memory, research and drafts, from 26 December | that every block but a few stands still, a list of what fails, and a first memory of links being tried in the Laboratory. Nothing proven yet |
+| Better by being used | the memory, research and drafts, from 26 December | that every block but a few stands still, a list of what fails, and a memory of choices the app learns from, with a page to guide it. Nothing proven yet |
 | Close a loop | questions research could not answer | they drive searches now, with a budget and four cards that count what it brings. Too new to say how much |
 | Show me how it could look | about ten times, from the app's icon to the kinds of stories | looks the user could pick from by eye, and rules for a mockup: dark, one to a page, each one looking different |
 | The same everywhere | tables, narrow windows, live fields | Sources, Tags and Searches became one table |

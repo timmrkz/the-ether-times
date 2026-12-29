@@ -80,7 +80,7 @@ describe("the rule of work in hand", () => {
     expect(leaving(again, begun.lap, false)).toBe(false);
   });
 
-  // Collect and Find sources rest at -1 with their rule off, and start
+  // Collect and Find rest at -1 with their rule off, and start
   // with their share known. Taken for waiting, the rule waited for
   // strokes to leave that were never drawn, and showed strokes for the
   // whole run, found by Tim on 14 December 2026.

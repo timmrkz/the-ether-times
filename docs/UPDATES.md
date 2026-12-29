@@ -984,7 +984,7 @@ A build that Relaunch or quitting has begun to put in place is never
 removed, whatever arrives after it.
 
 **Relaunch carries research over.** Relaunch quits whatever runs. A
-Collect and Find sources stop the way any quit stops them, see
+Collect and Find stop the way any quit stops them, see
 `closeDown` in `cmd/ethertimes-app/quit.go`. Research, running or waiting its turn, is ended the way Stop ends it,
 keeping what its whole turns found, and its stories are marked on the
 brief, `Story.Resume`. As the window of the new build first asks for

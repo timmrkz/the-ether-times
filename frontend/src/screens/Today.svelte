@@ -27,7 +27,6 @@
   import Mark from "../components/Mark.svelte";
   import Kind from "../components/Kind.svelte";
   import SearchField from "../components/SearchField.svelte";
-  import StopWork from "../components/StopWork.svelte";
   import Story from "../components/Story.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { collecting } from "../lib/collecting.svelte";
@@ -710,8 +709,6 @@
       ><span class="lifted" {@attach cut}>{dragging.headline}</span></div
     >
   {/if}
-
-  <StopWork />
 
   {#if today.open || today.previewing}
     <!-- The whole pane of a story is where a row is let go of to merge
