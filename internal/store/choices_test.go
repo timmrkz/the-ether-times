@@ -1,7 +1,6 @@
 package store
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -52,63 +51,53 @@ func TestChoicesAreKeptBesideTheirBrief(t *testing.T) {
 	}
 }
 
-// Once a brief is older than the newest the app learns from, a Collect takes its
-// choices away but for the links between stories and what the user pressed on. The
-// briefs still learned from keep every one.
-func TestAnOldBriefKeepsItsLinksAndWhatWasPressedOn(t *testing.T) {
-	st, _, c := open(t)
-	var ids []string
-	for range LessonBriefs + 1 {
-		b, err := st.NewBrief(c.now(), c.now().Add(-24*time.Hour))
-		if err != nil {
-			t.Fatal(err)
-		}
-		ids = append(ids, b.ID)
-		if err := st.AddChoices(b.ID, []Choice{{Kind: ChoiceEvent, About: "a", Of: []string{"b"}, Best: 1}, {Kind: ChoiceGoesOn, About: "s", Best: 1}, {Kind: ChoiceAnswers, About: "q", Of: []string{"1"}},
-			{Kind: ChoiceEvent, About: "a", Of: []string{"pressed"}}, {Kind: ChoiceAsks, About: "q", Of: []string{"a tool"}, Said: []string{"pressed"}}}); err != nil {
-			t.Fatal(err)
-		}
-		c.at = c.at.Add(24 * time.Hour)
-	}
-	for _, kind := range []string{ChoiceEvent, ChoiceAnswers} {
-		after, err := json.Marshal(Press{Kind: kind, About: map[string]string{ChoiceEvent: "a", ChoiceAnswers: "q"}[kind], Of: "pressed", Grade: GradeRight})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := st.Decisions().Append(Decision{Act: ActGuide, After: after}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	kept := []string{ChoiceGoesOn, ChoiceEvent, ChoiceAsks}
-	kinds := func(id string) (out []string) {
-		chosen, err := st.Choices(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, c := range chosen {
-			out = append(out, c.Kind)
-		}
-		return out
-	}
-	forget := func() {
-		t.Helper()
-		if _, err := st.Forget(c.now().Add(-1000 * 24 * time.Hour)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	forget()
-	if got := kinds(ids[0]); !slices.Equal(got, kept) {
-		t.Errorf("the brief nothing learns from any more keeps %q, want %q", got, kept)
-	}
-	if got := kinds(ids[1]); len(got) != 5 {
-		t.Errorf("the oldest brief the app learns from keeps %q, want all five", got)
-	}
-	// What is chosen for it later, a queued story's, goes with the next Collect.
-	if err := st.AddChoices(ids[0], []Choice{{Kind: ChoiceKnown, About: "s"}}); err != nil {
+// The links between stories are asked of every brief there is, so each brief's are
+// read once, and one chosen since is among them. No other choice is, and every one
+// stays in the file, however old its brief is.
+func TestLinksAreReadOnceAndNothingIsLost(t *testing.T) {
+	st, files, c := open(t)
+	b, err := st.NewBrief(c.now(), c.now().Add(-24*time.Hour))
+	if err != nil {
 		t.Fatal(err)
 	}
-	forget()
-	if got := kinds(ids[0]); !slices.Equal(got, kept) {
-		t.Errorf("after a choice made late it keeps %q, want %q", got, kept)
+	links := func(want ...string) {
+		t.Helper()
+		got, err := st.Links(b.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var of []string
+		for _, c := range got {
+			of = append(of, c.About)
+		}
+		if !slices.Equal(of, want) {
+			t.Errorf("the links are of %q, want %q", of, want)
+		}
 	}
+	links()
+	add := func(chosen ...Choice) {
+		t.Helper()
+		if err := st.AddChoices(b.ID, chosen); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(Choice{Kind: ChoiceEvent, About: "a"}, Choice{Kind: ChoiceGoesOn, About: "s"})
+	links("s")
+	add(Choice{Kind: ChoiceGoesOn, About: "later"})
+	links("s", "later")
+	c.at = c.at.Add(1000 * 24 * time.Hour)
+	if _, err := st.Forget(c.now()); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := st.Choices(b.ID); err != nil || len(all) != 3 {
+		t.Errorf("years later %+v are kept, %v, want all three", all, err)
+	}
+	path, err := st.choicesPath(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := files.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	links("s", "later")
 }

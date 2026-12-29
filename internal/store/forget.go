@@ -29,8 +29,7 @@ import (
 // on. A damaged brief loses all that is in its file. A brief whose items
 // have nothing left to forget is not read, its index says so, see briefIndex.Words, so a collection pays for this only once a brief
 // is old. What came of the tests of the Laboratory goes too, once it is as old,
-// see LabName, and so do the choices of a brief the app learns from no more, see
-// LessonBriefs, whatever before is. It gives how many items it emptied, for the app's log.
+// see LabName. It gives how many items it emptied, for the app's log.
 func (s *Store) Forget(before time.Time) (int, error) {
 	old, pages, damaged, err := s.toForget(before)
 	if err != nil {
@@ -55,36 +54,8 @@ func (s *Store) Forget(before time.Time) (int, error) {
 	for _, id := range damaged {
 		errs = append(errs, s.forgetDamaged(id))
 	}
-	errs = append(errs, s.forgetLab(before), s.forgetOldChoices())
+	errs = append(errs, s.forgetLab(before))
 	return n, errors.Join(errs...)
-}
-
-// forgetOldChoices takes the choices of every brief nothing is learned from any
-// more away, but for its links and what the user pressed on, see LessonBriefs.
-func (s *Store) forgetOldChoices() error {
-	ids, err := s.Briefs()
-	if err != nil {
-		return err
-	}
-	s.briefs.Lock()
-	old := slices.DeleteFunc(ids[:max(0, len(ids)-LessonBriefs)], func(id string) bool { return s.forgotten[id] })
-	s.briefs.Unlock()
-	if len(old) == 0 {
-		return nil
-	}
-	standing, err := s.Decisions().Presses()
-	if err != nil {
-		return err // What they pressed on is not known, so nothing goes.
-	}
-	pressed := map[Press]bool{}
-	for _, p := range standing {
-		pressed[p.On()] = true
-	}
-	var errs []error
-	for _, id := range old {
-		errs = append(errs, s.forgetChoices(id, pressed))
-	}
-	return errors.Join(errs...)
 }
 
 // forgetPages takes the pages research read for brief away.

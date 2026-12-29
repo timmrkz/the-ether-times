@@ -297,22 +297,23 @@ shown to be worse either: 7 of them turned right, 4 wrong and 2 nobody could say
 Each story researched costs two short questions more, about 2 s of the usual 337 s,
 which is reckoned.
 
-**It costs no more after a year than after two months.** The app learns from the
-newest 60 briefs, `store.LessonBriefs`. A Collect takes the choices of any older one
-away but for its links, which a storyline of any age is worked out from, and what the
-user pressed on. The presses are read once a call, `memory.Settled`. `BenchmarkWhatWasChosen`, in a cloud
-session, the middle of five runs, on briefs with as many choices as the user's of 29
-December:
+**It costs little more after a year than after two months, and nothing is thrown
+away.** The app learns from the newest 60 briefs, `store.LessonBriefs`, and keeps the
+choices of every older one, as the user asked on 30 December 2026, for a way of learning
+nobody thought of yet. Only the links between stories are asked of all of them, and
+`Store.Links` reads each brief's once a run of the app. The presses are read once a call,
+`memory.Settled`. `BenchmarkWhatWasChosen`, in a cloud session, the middle of five runs,
+on briefs with as many choices as the user's of 29 December:
 
 | What is read | Briefs | Before (ms) | After (ms) | Change |
 | --- | ---: | ---: | ---: | --- |
-| for one story's research | 60 | 393 | 304 | 23 % faster, ± 5 % |
-| for one story's research | 365 | 1177 | 344 | 71 % faster, ± 5 % |
-| to settle one Collect's posts | 60 | 581 | 500 | 14 % faster, ± 5 % |
-| to settle one Collect's posts | 365 | 1124 | 482 | 57 % faster, ± 1 % |
+| for one story's research | 60 | 393 | 217 | 45 % faster, ± 5 % |
+| for one story's research | 365 | 1177 | 248 | 79 % faster, ± 5 % |
+| to settle one Collect's posts | 60 | 581 | 460 | 21 % faster, ± 5 % |
+| to settle one Collect's posts | 365 | 1124 | 456 | 59 % faster, ± 1 % |
 
-What goes is lost for good: a new way of learning is tried on the newest 60 briefs and
-on every press. The tab Progress of Memory counts presses, so it goes back all the way.
+The first of them after the app starts reads the links of every brief, 282 ms more with
+365 briefs, once.
 
 ## What is not proven
 

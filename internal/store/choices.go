@@ -26,10 +26,9 @@ const ChoicesFile = "choices.json"
 // the choices of others it never saw, and a new way of learning can be tried on
 // all there are.
 //
-// It holds IDs and numbers and no word of anybody's, so none of it is forgotten
-// with the words, only once nothing learns from it, see LessonBriefs. What the
-// user chooses is a line of the decision log and never one of these, or there
-// would be two records of what they did.
+// It holds IDs and numbers and no word of anybody's, so nothing of it is ever
+// forgotten. What the user chooses is a line of the decision log and never one of
+// these, or there would be two records of what they did.
 type Choice struct {
 	// Kind is what was asked, one of the kinds below, About what it was asked of,
 	// and Of what there was to choose from.
@@ -124,9 +123,7 @@ const (
 )
 
 // LessonBriefs is how many briefs, the newest, the app learns from. The choices of
-// any older one teach nobody. Forget keeps two of them: ChoiceGoesOn, the links a
-// storyline is worked out from, and what the user pressed on, the rarest lessons
-// there are, which nobody could work out again.
+// any older one are kept all the same, for a way of learning nobody thought of yet.
 const LessonBriefs = 60
 
 // choicesMostBytes is the most the file is read to: a day of 1,000 choices is
@@ -173,44 +170,29 @@ func (s *Store) readChoices(path string) ([]Choice, error) {
 	return out, nil
 }
 
-// forgetChoices leaves the brief id its links and what is in pressed, see
-// LessonBriefs, and remembers it as done, so each is read once a run of the app.
-func (s *Store) forgetChoices(id string, pressed map[Press]bool) error {
+// Links is the choices of the brief id between its stories and earlier ones, which
+// a storyline is worked out from. They are asked of every brief there is, several
+// times a research, so each brief's are read from its file once a run of the app.
+func (s *Store) Links(id string) ([]Choice, error) {
 	path, err := s.choicesPath(id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
-	all, err := s.readChoices(path)
-	if err != nil {
-		return err
-	}
-	left := slices.DeleteFunc(slices.Clone(all), func(c Choice) bool { return c.Kind != ChoiceGoesOn && !c.in(pressed) })
-	if len(left) < len(all) {
-		body, err := json.Marshal(left)
+	links, there := s.links[id]
+	if !there {
+		all, err := s.readChoices(path)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if err := fileio.WriteUnflushed(s.files, path, body); err != nil {
-			return err
+		links = slices.Clone(slices.DeleteFunc(all, func(c Choice) bool { return c.Kind != ChoiceGoesOn }))
+		if s.links == nil {
+			s.links = map[string][]Choice{}
 		}
+		s.links[id] = links
 	}
-	if s.forgotten == nil {
-		s.forgotten = map[string]bool{}
-	}
-	s.forgotten[id] = true
-	return nil
-}
-
-// in says one of pressed is about c. A sentence a tool gave is pressed on as the
-// answer it is, see Said.
-func (c Choice) in(pressed map[Press]bool) bool {
-	kind, of := c.Kind, c.Of
-	if kind == ChoiceAsks {
-		kind, of = ChoiceAnswers, c.Said
-	}
-	return slices.ContainsFunc(of, func(of string) bool { return pressed[Press{Kind: kind, About: c.About, Of: of}] })
+	return slices.Clone(links), nil
 }
 
 // AddChoices keeps what was chosen for the brief id, after what is kept.
@@ -224,7 +206,7 @@ func (s *Store) AddChoices(id string, chosen []Choice) error {
 	}
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
-	delete(s.forgotten, id)
+	delete(s.links, id)
 	all, err := s.readChoices(path)
 	if err != nil {
 		return err

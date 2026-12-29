@@ -14,12 +14,23 @@ import (
 
 // BenchmarkWhatWasChosen is what the memory costs with 20, 60 and 365 briefs
 // behind it, each with as many choices as the user's of 29 December 2026 and 20
-// presses among 140 acts: research, what one story's research reads of it, and
-// collect, what settling a Collect's posts does. Each year has been through a
-// Collect, which forgets what is old.
+// presses among 140 acts: started, the first reading of the links after the app
+// starts, research, what one story's research reads of it, and collect, what
+// settling a Collect's posts does.
 func BenchmarkWhatWasChosen(b *testing.B) {
 	for _, days := range []int{20, 60, 365} {
-		m, open := chosenFor(b, days)
+		m, open, files := chosenFor(b, days)
+		b.Run(fmt.Sprintf("started/%d", days), func(b *testing.B) {
+			for b.Loop() {
+				fresh, err := store.Open(files, "/app", func() time.Time { return noon })
+				if err != nil {
+					b.Fatal(err)
+				}
+				if _, err := (&Memory{Store: fresh}).readings(); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 		b.Run(fmt.Sprintf("research/%d", days), func(b *testing.B) {
 			for b.Loop() {
 				if _, err := m.readings(); err != nil {
@@ -56,10 +67,11 @@ func BenchmarkWhatWasChosen(b *testing.B) {
 	}
 }
 
-// chosenFor is a memory with days briefs, and the ID of the newest.
-func chosenFor(b *testing.B, days int) (m *Memory, open string) {
+// chosenFor is a memory with days briefs, the ID of the newest, and its files.
+func chosenFor(b *testing.B, days int) (m *Memory, open string, files afero.Fs) {
 	b.Helper()
-	files, at := afero.NewMemMapFs(), noon
+	files = afero.NewMemMapFs()
+	at := noon
 	st, err := store.Open(files, "/app", func() time.Time { return at })
 	if err != nil {
 		b.Fatal(err)
@@ -118,8 +130,5 @@ func chosenFor(b *testing.B, days int) (m *Memory, open string) {
 	if err := afero.WriteFile(files, "/app/"+store.DecisionsName, log, 0o600); err != nil {
 		b.Fatal(err)
 	}
-	if _, err := st.Forget(at.Add(-60 * 24 * time.Hour)); err != nil {
-		b.Fatal(err)
-	}
-	return &Memory{Store: st}, open
+	return &Memory{Store: st}, open, files
 }
