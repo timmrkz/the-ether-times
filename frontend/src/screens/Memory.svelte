@@ -8,22 +8,25 @@
   import Empty from "../components/Empty.svelte";
   import Failed from "../components/Failed.svelte";
   import Info from "../components/Info.svelte";
+  import Learnt from "../components/Learnt.svelte";
   import Tabs from "../components/Tabs.svelte";
   import type { MemorySide } from "../lib/api";
-  import { fromSaid, GRADES, GUIDED, guidedOf, gradeSaid, keyDoes } from "../lib/guiding";
+  import { did, fromSaid, GRADES, GUIDED, guidedOf, gradeSaid, keyDoes, PROGRESS, progressAbout, type Tab } from "../lib/guiding";
   import { guiding } from "../lib/guiding.svelte";
   import { asleep, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { onePress } from "../lib/press";
   import { actOf } from "../lib/shortcuts";
   import { shows } from "../lib/shows";
+  import { onMount } from "svelte";
 
   let here = $state<HTMLElement>();
-  const now = $derived(guidedOf(guiding.kind));
+  const now = $derived(guiding.kind && guidedOf(guiding.kind));
+  const tabs: { value: Tab; label: string; about: string }[] = [...GUIDED.map((g) => ({ value: g.kind, label: g.tab, about: g.about })), { value: PROGRESS, label: "Progress", about: progressAbout }];
   const card = $derived(guiding.card);
 
-  $effect(() => void guiding.load());
-  $effect(() => shows("memory tab", now.tab));
+  onMount(() => void guiding.open());
+  $effect(() => shows("memory tab", now?.tab ?? "Progress"));
 
   function key(e: KeyboardEvent) {
     if (e.defaultPrevented || keysElsewhere() || asleep(here)) return;
@@ -48,7 +51,7 @@
     <p class="from muted">
       <span>{name}</span>
       {#if s.page && s === card?.other}
-        <button class="link" data-log="Open the page" onclick={() => guiding.open()}>{fromSaid(s)}</button>
+        <button class="link" data-log="Open the page" onclick={() => guiding.read()}>{fromSaid(s)}</button>
       {:else}
         <span class="num">{fromSaid(s)}</span>
       {/if}
@@ -61,14 +64,14 @@
 <section class="page listing" aria-label="Memory" bind:this={here}>
   <div class="bar">
     <span class="tabs">
-      <Tabs tabs={GUIDED.map((g) => ({ value: g.kind, label: g.tab, count: guiding.waiting(g.kind) }))} value={guiding.kind} onpick={(k) => guiding.show(k)} />
+      <Tabs tabs={tabs.map((t) => ({ ...t, count: t.value === PROGRESS ? undefined : guiding.waiting(t.value) }))} value={guiding.tab} onpick={(t) => guiding.show(t)} />
     </span>
   </div>
-  {#if card}
+  {#if now && card}
     <div class="asks">
       <h1>{now.asks}</h1>
       <Info label="What this does" side="left"
-        >Nothing here is about what is true. You say how near the two are. Wrong and Right settle the pair until you undo it, Farther and Closer move it a step, and Leave it moves nothing. H and L or the arrow keys choose, Return takes it and brings the next card, and {keymap.now.undo.toUpperCase() || "Undo"} brings the last one back.</Info
+        >{now.about} Wrong and Right settle the pair until you undo it, Farther and Closer move it a step, and Leave it moves nothing. H and L or the arrow keys choose, Return takes it and brings the next card, and {keymap.now.undo.toUpperCase() || "Undo"} brings the last one back.</Info
       >
     </div>
     <div class="cards" data-private>
@@ -82,12 +85,14 @@
     </div>
   {:else if guiding.problem}
     <Failed head="Could not read what the app linked" why={guiding.problem} again={guiding.load} report="Memory could not be read" />
-  {:else if guiding.cards}
-    <Empty head="Nothing to guide here" line={now.none} />
+  {:else if now && guiding.cards}
+    <Empty head="Nothing to do on {now.tab} right now" line={now.about} />
+  {:else if !now && guiding.learnt}
+    <Learnt learnt={guiding.learnt} />
   {/if}
   <div class="last muted">
     {#if guiding.last}
-      <span>Last card: {gradeSaid(guiding.last.grade)}</span>
+      <span><strong>Last card: {gradeSaid(guiding.last.grade)}.</strong> {did(guiding.last.card, guiding.last.grade)}</span>
       <button class="quiet" onclick={onePress(() => guiding.undo())}>Undo</button>
     {/if}
   </div>

@@ -127,11 +127,30 @@ merge only the pairs with one post on each side of it. Two stories left as they
 were in a brief that went out teach nothing. That was built and taken out again:
 nobody may have looked.
 
-**A pair that is two does not keep two stories apart** where a third post ties them.
-The model calls 7 of 27 pairs two that are one, so in a story of ten posts some
-pair is always called two, and holding stories to that would tear the long ones.
-And no pair inside a story that stands is asked about, so what was joined wrongly
-stays joined until the user splits it.
+**Two groups of posts become one story where a third of their pairs are tied.**
+At first any chain of ties joined them, as it had before the weights, and a pair
+settled as two did not keep them apart. The first Collect on the user's Mac, the
+same day, showed what that does: a digest of the day, like two of the events it
+named, made one story of 19 posts on three, and the user rejected it with the
+Ethereum upgrade of 7 January in it. 13 of the pairs in that story had been settled
+as two events. With no pair settled, the largest story of those posts has 8.
+
+Now the surest ties join first, a key before any likeness, and each time two groups
+meet, their pairs are counted. One pair called two that is one tears nothing, since
+the others outvote it: the model calls 7 of 27 so. A post with no words of its own
+counts for neither side, and a key always joins. Grouped again from the start, over
+eight days, by a session that read every story that came apart:
+
+| The day's largest stories, in posts | Any chain | A third of the pairs |
+| --- | ---: | ---: |
+| 29 December, three events of Ethereum's | 19 | 9, 4, 2, 2 and 2 |
+| 27 December, the Treasury's rule and a review by the OCC | 16 | 11, 4 and 1 |
+| 26 December, the theft at Coinbase and a freeze at Bybit | 14 | 8, 5 and 1 |
+
+A half split the posts on the 7 January upgrade in two, and a quarter joined two
+events of post-quantum keys again. Of what a third takes apart, a lone alert on the
+theft at Coinbase is wrong. No pair inside a story that stands is asked about, so
+what was joined wrongly stays joined until the user splits it.
 
 ### The second kind: what a story goes on from
 

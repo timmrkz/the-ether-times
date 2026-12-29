@@ -1092,8 +1092,11 @@ messages, pull request text, code comments and chat replies.
   Right, the middle chosen on every new card. H and L or the arrows move, Return
   takes it and goes on, one click does both, Z brings the last card back. A tab
   holds one kind of link alone, never two in one flow: "this is just super hard for
-  my brain to like context switch". Nothing waits for the page, marks it in the
-  sidebar or counts how much of it was done.
+  my brain to like context switch". The page opens on a tab with something to do, a
+  tab says what it is for while the pointer rests on it, and with nothing on it too,
+  and each press says what came of it. The last tab, Progress, says how often the app
+  was right by itself and what it learned, as they asked the same day. Nothing waits
+  for the page or marks it in the sidebar.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app, but for Memory. The Laboratory is an exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their

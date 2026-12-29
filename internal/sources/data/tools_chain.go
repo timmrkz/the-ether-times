@@ -37,18 +37,19 @@ var (
 )
 
 // chainTools is the tools of this file, asked through client.
-func chainTools(client *http.Client, now func() time.Time) []Tool {
+func chainTools(client *http.Client, names Names, now func() time.Time) []Tool {
 	onChain := func(ctx context.Context, q Question) Answer { return handleSays(ctx, client, q, now()) }
+	moves := func(t Thing) bool { return names.counts(t.Key, "txcount") }
 	return []Tool{
 		{Name: "a transaction", Answers: "What a transaction did, who sent what to whom and what it was worth.", Of: Transaction, Ask: onChain},
 		{Name: "an address", Answers: "What an address or a wallet received and sent, when, from whom and what it was worth.", Of: Address, Ask: onChain},
-		{Name: whoMovedTool, Answers: "Who made the transactions of a chain rise or fall, which accounts and contracts.", Of: Chain, Explains: true,
+		{Name: whoMovedTool, Answers: "Who made the transactions of a chain rise or fall, which accounts and contracts.", Of: Chain, Explains: true, Has: moves,
 			Ask: func(ctx context.Context, q Question) Answer { return whoMoved(ctx, client, q, now()) }},
-		{Name: movedWithTool, Answers: "Which apps made a chain busier or quieter this week, and which other chains moved the same way.", Of: Chain, Explains: true,
+		{Name: movedWithTool, Answers: "Which apps made a chain busier or quieter this week, and which other chains moved the same way.", Of: Chain, Explains: true, Has: moves,
 			Ask: func(ctx context.Context, q Question) Answer { return movedWith(ctx, client, q, now()) }},
-		{Name: "what filled the blocks", Answers: "Why gas on Ethereum was expensive on a day, what filled its blocks.", Of: Chain, Explains: true,
+		{Name: "what filled the blocks", Answers: "Why gas on Ethereum was expensive on a day, what filled its blocks.", Of: Chain, Explains: true, Has: func(t Thing) bool { return t.Key == "ethereum" },
 			Ask: func(ctx context.Context, q Question) Answer { return filledBlocks(ctx, client, q, now()) }},
-		{Name: "who bought into a fund", Answers: "Who bought into a fund of tokenized assets or sold out of it in the last month.", Of: App, Explains: true,
+		{Name: "who bought into a fund", Answers: "Who bought into a fund of tokenized assets or sold out of it in the last month.", Of: App, Explains: true, Has: func(t Thing) bool { return names.funds[t.Key] },
 			Ask: func(ctx context.Context, q Question) Answer { return whoBought(ctx, client, q, now()) }},
 	}
 }

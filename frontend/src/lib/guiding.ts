@@ -19,15 +19,20 @@ export const GRADES: { grade: Grade; label: string }[] = [
 
 export const gradeSaid = (g: Grade): string => GRADES.find((x) => x.grade === g)!.label;
 
-// A tab: what every card on it asks, what its two sides are, and what the page
-// says once it has none.
+// A tab: what every card on it asks, what its two sides are, and what the tab is
+// for, which the page says whether or not it has a card. "I don't know what
+// background means and the explanation there is sparse", as the user wrote of an
+// empty tab the same day.
 export interface Guided {
   kind: MemoryKind;
   tab: string;
   asks: string;
   one: string;
   other: string;
-  none: string;
+  about: string;
+  // What Right and Wrong make of the story, as long as its brief can still change.
+  right: string;
+  wrong: string;
 }
 
 export const GUIDED: Guided[] = [
@@ -37,15 +42,21 @@ export const GUIDED: Guided[] = [
     asks: "Does this answer the question?",
     one: "Question",
     other: "Possible answer",
-    none: "Every question research asks and answers comes here.",
+    about:
+      "Research asks questions about a story and picks the sentence that answers each. You say how near the sentence comes. The surest answers are handed to Write, so a right one can reach the draft. New cards come with every story that is researched.",
+    right: "It is the answer now, and Write is handed it.",
+    wrong: "It is no answer any more, and research looks on.",
   },
   {
     kind: "goes on",
     tab: "Storylines",
-    asks: "Does the later story go on from the earlier one?",
-    one: "Later",
-    other: "Earlier",
-    none: "Every story researched is held against the earlier ones it may go on from, and comes here.",
+    asks: "Do these two belong to one storyline?",
+    one: "One story",
+    other: "Another story",
+    about:
+      "A storyline is the stories of different days that tell one thing as it moves on. You say if these two belong to one. Which came first does not matter, since the app knows the day of each. New cards come with every story that is researched.",
+    right: "The two are one storyline now.",
+    wrong: "The two are kept apart.",
   },
   {
     kind: "same event",
@@ -53,17 +64,41 @@ export const GUIDED: Guided[] = [
     asks: "Do these two posts tell the same news?",
     one: "One post",
     other: "Another post",
-    none: "Every two posts a Collect was in doubt of come here.",
+    about: "A Collect puts the posts about the same news into one story. Here are the pairs it was in doubt of, and you say if the two tell the same news. New cards come with every Collect.",
+    right: "The app takes the two for the same news now.",
+    wrong: "The app takes the two for different news now.",
   },
   {
     kind: "known before",
     tab: "Background",
-    asks: "Does a reader of the story need to know this first?",
+    asks: "Does the reader need this sentence to follow the story?",
     one: "Story",
-    other: "From an earlier story",
-    none: "What research found for an earlier part of a storyline comes here, once a story goes on from one.",
+    other: "Sentence from an earlier brief",
+    about:
+      "Some news is only clear to a reader who knows what happened before it. For such a story the app picks one sentence from an earlier brief and hands it to Write. You say if the reader needs it. Few stories have one, so this tab is often empty. New cards come as such a story is researched.",
+    right: "Write is handed this sentence.",
+    wrong: "Write is not handed this sentence.",
   },
 ];
+
+// The tab that asks nothing and says what came of the presses.
+export const PROGRESS = "progress";
+export type Tab = MemoryKind | typeof PROGRESS;
+export const progressAbout = "What came of your presses: how often the app had it right by itself, and how much it has learned from you so far. Nothing to do here.";
+
+// What a press did, said beside the way to take it back: to the story, and to what
+// the app learns. "I'm just doing tasks, and now I don't know what comes of it",
+// as the user wrote.
+export function did(card: MemoryCard, grade: Grade): string {
+  if (grade === 0) return "Nothing changed.";
+  const g = guidedOf(card.kind);
+  const lesson = card.teaches ? "One more lesson." : "No lesson, since the app had kept nothing to learn from.";
+  // A storyline goes over the briefs, and the rest is over once its brief is out.
+  if (!card.open && card.kind !== "goes on") return `Its brief went out and stays as it was. ${lesson}`;
+  if (grade === 2) return `${g.right} ${lesson}`;
+  if (grade === -2) return `${g.wrong} ${lesson}`;
+  return `${grade > 0 ? "A step closer." : "A step farther."} ${lesson}`;
+}
 
 export const guidedOf = (kind: MemoryKind): Guided => GUIDED.find((g) => g.kind === kind)!;
 
@@ -98,9 +133,16 @@ export function fromSaid(s: MemorySide): string {
 
 export const cardKey = (c: MemoryCard): string => `${c.kind}\n${c.about}\n${c.of}`;
 
-// The cards to come once the Go side gave more: those here stay in their place,
-// and what was answered since it was asked, or is here, is not added again.
-export function dealt(here: MemoryCard[], more: MemoryCard[], answered: Set<string>): MemoryCard[] {
-  const have = new Set(here.map(cardKey));
-  return [...here, ...more.filter((c) => !have.has(cardKey(c)) && !answered.has(cardKey(c)))];
+// The cards to come once the Go side gave more, in its order, since that puts first
+// what teaches most. Only the one on the screen stays where it is, and what was
+// answered since it was asked is left out.
+export function dealt(shown: MemoryCard | undefined, more: MemoryCard[], answered: Set<string>): MemoryCard[] {
+  const next = more.filter((c) => !answered.has(cardKey(c)));
+  return shown ? [shown, ...next.filter((c) => cardKey(c) !== cardKey(shown))] : next;
+}
+
+// The first tab with something to do, the one shown before every other.
+export function tabWithCards(shown: Tab, waiting: Partial<Record<MemoryKind, number>>): Tab {
+  if (shown === PROGRESS || waiting[shown]) return shown;
+  return GUIDED.find((g) => waiting[g.kind])?.kind ?? shown;
 }

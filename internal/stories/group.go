@@ -17,9 +17,10 @@ import (
 // tied when they point to the same page, post, forum thread, EIP or
 // repository, when one links the other, when one carries the other on
 // as its author's own reply, or when their words are close, see
-// ties.go. A story is every item a chain of ties reaches from its first,
-// so grouping errs toward too much, and Tim splits an item off by hand.
-// Meaning alone does not chain: it ties the items near a story's first
+// ties.go. A story is every item a chain of keys reaches from its first,
+// and those enough of its posts are like, so one post like two events joins
+// neither to the other, and Tim splits an item off by hand.
+// A theme joins no groups: it ties the items near a story's first
 // item, see Plan.
 //
 // A story keeps its ID and its items: an item joins a story or starts

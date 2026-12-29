@@ -159,6 +159,20 @@ func TestAToolIsAskedOnlyWhatItMayKnow(t *testing.T) {
 	}
 }
 
+// A tool that has nothing of whom a question is about leaves its place to the next.
+func TestAToolThatCannotHaveItIsNotAsked(t *testing.T) {
+	t.Parallel()
+	box, points, asked := lookups(t, said(metricVolume, metricPage))
+	box.Tools[0].Has = func(data.Thing) bool { return false }
+	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
+	st.askReason()
+	box.Tools[0].Explains = true
+	run := Run{Embed: points, Tools: box}
+	if told := run.askTools(t.Context(), st, "How much volume did it have?", 4); len(told)+run.lookUpWhy(t.Context(), st) > 0 || len(asked()) > 0 {
+		t.Errorf("told %+v", told)
+	}
+}
+
 // Without the embedding model nobody is asked, and research goes on.
 func TestWithoutTheEmbeddingModelNoToolIsAsked(t *testing.T) {
 	t.Parallel()

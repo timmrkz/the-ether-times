@@ -40,17 +40,17 @@ func (w *world) update(brief string, fn func(s *store.Story)) {
 
 func (w *world) next(kind string) *Card {
 	w.t.Helper()
-	d, err := w.Deck(kind)
+	d, err := w.Deck()
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	if d.Waiting[kind] != len(d.Cards) {
-		w.t.Errorf("%d cards wait and %d are there", d.Waiting[kind], len(d.Cards))
+	if d.Waiting[kind] != len(d.Cards[kind]) {
+		w.t.Errorf("%d cards wait and %d are there", d.Waiting[kind], len(d.Cards[kind]))
 	}
-	if len(d.Cards) == 0 {
+	if len(d.Cards[kind]) == 0 {
 		return nil
 	}
-	return &d.Cards[0]
+	return &d.Cards[kind][0]
 }
 
 func (w *world) press(c *Card, grade int) {

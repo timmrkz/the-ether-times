@@ -66,7 +66,7 @@ try {
   await page.keyboard.press("Enter");
   await card("When does it open again?");
   await button("Answers 2").waitFor();
-  await here.getByText("Last card: Wrong").waitFor();
+  await here.getByText("Last card: Wrong. It is no answer any more, and research looks on.").waitFor();
   expect((await chosen()) === "Leave it", `the next card starts on ${await chosen()}`);
   expect(JSON.stringify(await at()) === JSON.stringify(stood), "the five buttons moved from one card to the next");
 
@@ -79,12 +79,12 @@ try {
   await page.keyboard.press("ArrowRight");
   expect((await chosen()) === "Closer", `the arrow right chose ${await chosen()}`);
   await button("Right").click();
-  await here.getByText("Last card: Right").waitFor();
+  await here.getByText("Last card: Right.").waitFor();
 
   say("A card of an earlier brief takes a press as well, and its brief stays as it was sent");
   await card("Who drained the bridge?");
   await button("Wrong").click();
-  await here.getByText("Last card: Wrong").waitFor();
+  await here.getByText("Last card: Wrong.").waitFor();
 
   say("The question whose answer was wrong comes back with the next sentence, still in the same tab");
   await goTo("Sources");
@@ -92,15 +92,36 @@ try {
   await card("Who paid the users back?");
   await card("Acme paid the users back.");
   await button("Right").click();
-  await here.getByText("Nothing to guide here").waitFor();
+  await here.getByText("Nothing to do on Answers right now").waitFor();
+  await here.getByText("Research asks questions about a story").waitFor();
   expect((await button("Answers 0").getAttribute("aria-pressed")) === "true", "an empty tab went to another");
 
   say("Another tab asks another kind of question, and only a click goes there");
   await button("Storylines 1").click();
-  await here.getByRole("heading", { name: "Does the later story go on from the earlier one?" }).waitFor();
+  await here.getByRole("heading", { name: "Do these two belong to one storyline?" }).waitFor();
   await card("A bridge was drained");
   await button("Right").click();
-  await here.getByText("Last card: Right").waitFor();
+  await here.getByText("Last card: Right.").waitFor();
+
+  say("The pointer resting on a tab says what it is for, with nothing on it too, and a press on the tab closes that, as the user asked on 29 December 2026");
+  await button("Background 0").hover();
+  const about = page.locator(".bubble.placed");
+  await about.getByText("the app picks one sentence from an earlier brief").waitFor();
+  await button("Background 0").click();
+  await about.waitFor({ state: "detached" });
+  await here.getByText("Nothing to do on Background right now").waitFor();
+
+  say("Progress says how often the app had it right by itself, by kind");
+  await button("Progress").click();
+  const answers = here.locator(".stat").filter({ hasText: "Answers" });
+  await answers.getByText("right by itself").waitFor();
+  await answers.getByText("1 of 3", { exact: true }).waitFor();
+
+  say("Opened again, the page goes to a tab with something to do, and with none left it stays");
+  await button("Background 0").click();
+  await goTo("Sources");
+  await goTo("Memory");
+  await here.getByText("Nothing to do on Background right now").waitFor();
 
   say("What was said is still said once the app is opened again");
   await page.reload();
