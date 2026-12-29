@@ -69,7 +69,7 @@ var GeneralNames = func() map[string]bool {
 		jan feb mar apr jun jul aug sep sept oct nov dec utc
 		monday tuesday wednesday thursday friday saturday sunday today day week month daily weekly monthly fully value cve api christmas eve
 		the this that and for with from now new why
-		update updated breaking alert exclusive`) {
+		update updated breaking alert exclusive news`) {
 		out[w] = true
 	}
 	return out

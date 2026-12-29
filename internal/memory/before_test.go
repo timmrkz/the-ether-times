@@ -85,6 +85,7 @@ func TestAStoryIsHandedWhatWasKnownBefore(t *testing.T) {
 		store.Fact{ID: 4, Quote: "Holders vote on the bridge until the first of March.", Page: pageOf("vote")},
 		store.Fact{ID: 5, Quote: "The team had to outbid the attacker twice first.", Page: pageOf("zeta")},
 		store.Fact{ID: 6, Quote: "Nobody kept the page this one was read on.", Page: pageOf("gone")},
+		store.Fact{ID: 7, Quote: "Here Acme is named by the words themselves.", Page: pageOf("gone")},
 	)
 	published := noon.Add(-time.Hour)
 	if err := w.Store.AddPages(first, "vote", []store.ResearchPage{{Link: pageOf("vote"), Text: "Holders of Acme vote.", Day: published}, {Link: pageOf("zeta"), Text: "Zeta votes."}}); err != nil {
@@ -104,8 +105,8 @@ func TestAStoryIsHandedWhatWasKnownBefore(t *testing.T) {
 	if !got.Asked || ids(got.From) != "vote" || ids(got.Line) != "vote" || got.Known == nil || *got.Known != want {
 		t.Fatalf("what came before is %+v, known %+v, want %+v", got, got.Known, want)
 	}
-	if len(k.read) != 1 {
-		t.Errorf("the model picked from %q, want the one sentence that stands alone and is new", k.read)
+	if len(k.read) != 2 {
+		t.Errorf("the model picked from %q, want the two sentences that stand alone and are new", k.read)
 	}
 	k.asked, k.needs = nil, ""
 	if got := w.before(k, second, end); got.Asked || len(k.asked) != 0 || ids(got.From) != "vote" || got.Known != nil {
