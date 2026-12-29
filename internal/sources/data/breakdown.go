@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"ethertimes/internal/sources"
@@ -88,6 +89,9 @@ type Behind struct {
 	// Senders is how reading the chain's own blocks ended, for the log, see
 	// senders, empty when there was no chain to read.
 	Senders string
+	// Gave is what of it a tool would say too, by AskedAs, so research does not
+	// read it twice.
+	Gave map[string]Answer
 }
 
 // Breakdown is what the dashboards say behind the number of the finding
@@ -134,8 +138,7 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 	var course Course
 	var got looked
 	var sent sendersSaid
-	var how, fundHow string
-	var fund fundSaid
+	var how string
 	// The days are asked for beside the pages, so research waits for the
 	// slowest answer and not for one more.
 	atOnce(func() {
@@ -154,15 +157,11 @@ func Breakdown(ctx context.Context, client *http.Client, it store.Item) Behind {
 		if subject != "" {
 			got = behindOf(ctx, client, fetch, most, host, kind, subject, m)
 		}
-		if host == "defillama.com" {
-			fund, fundHow = fundOf(ctx, client, fetch, most, kind, subject, m)
-		}
 	})
 	if too := sameDay(got.chains, got.chain, course); too != "" {
 		course.Text = strings.TrimSpace(course.Text + " " + too)
 	}
-	course.Text = strings.TrimSpace(course.Text + " " + fund.size)
-	return Behind{Course: course, Project: got.project, Pages: append(page(sent.page, sent.page.Text != ""), got.pages...), Senders: cmp.Or(how, fundHow), Who: cmp.Or(sent.who, fund.who), Nobody: sent.nobody}
+	return Behind{Course: course, Project: got.project, Pages: append(page(sent.page, sent.page.Text != ""), got.pages...), Senders: how, Who: sent.who, Nobody: sent.nobody, Gave: got.gave(sent, how, day(m.at))}
 }
 
 // protocolOfRow is the finding of one row of a list of DefiLlama as one
@@ -236,6 +235,27 @@ type looked struct {
 	pages          []store.Linked
 	project, chain string
 	chains         chainsRead
+	// moved and apps are those of pages two tools of a chain give.
+	moved, apps []store.Linked
+}
+
+// gave is what the tools of a chain would say, for those that were read: sent,
+// how and at are of its blocks, see senders.
+func (l looked) gave(sent sendersSaid, how string, at time.Time) map[string]Answer {
+	if l.chain == "" {
+		return nil
+	}
+	out := map[string]Answer{}
+	of := Thing{Chain, l.chain, chainCalled(l.chain)}
+	put := func(tool string, a Answer) {
+		if a.Outcome == Said {
+			out[AskedAs(tool, of)] = whose(a, of)
+		}
+	}
+	put(whoMovedTool, sent.answer(how, at))
+	put(movedWithTool, pagesSaid(l.moved, growthepie.Name, at))
+	put(appsTool, pagesSaid(l.apps, llama.Name, at))
+	return out
 }
 
 // behindOf is the pages of Breakdown for a finding of that kind and
@@ -254,12 +274,11 @@ func behindOf(ctx context.Context, client *http.Client, fetch func(string) ([]by
 		// growthepie and DefiLlama are asked at once, so research waits
 		// for the slower.
 		out := looked{chain: key}
-		var apps []store.Linked
-		atOnce(func() { out.pages, out.chains = movers(most, kind, key, m) }, func() {
+		atOnce(func() { out.moved, out.chains = movers(most, kind, key, m) }, func() {
 			l, project, ok := chainBreakdown(fetch, chain)
-			apps, out.project = page(l, ok), project
+			out.apps, out.project = page(l, ok), project
 		})
-		out.pages = append(out.pages, apps...)
+		out.pages = slices.Concat(out.moved, out.apps)
 		return out
 	case host == "ultrasound.money" && kind == "base_fee":
 		return looked{pages: page(spikeBreakdown(fetch, tracing(ctx, client), m.at))}

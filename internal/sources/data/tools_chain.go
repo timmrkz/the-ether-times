@@ -42,9 +42,9 @@ func chainTools(client *http.Client, now func() time.Time) []Tool {
 	return []Tool{
 		{Name: "a transaction", Answers: "What a transaction did, who sent what to whom and what it was worth.", Of: Transaction, Ask: onChain},
 		{Name: "an address", Answers: "What an address or a wallet received and sent, when, from whom and what it was worth.", Of: Address, Ask: onChain},
-		{Name: "who moved a chain", Answers: "Who made the transactions of a chain rise or fall, which accounts and contracts.", Of: Chain,
+		{Name: whoMovedTool, Answers: "Who made the transactions of a chain rise or fall, which accounts and contracts.", Of: Chain,
 			Ask: func(ctx context.Context, q Question) Answer { return whoMoved(ctx, client, q, now()) }},
-		{Name: "what moved with a chain", Answers: "Which apps made a chain busier or quieter this week, and which other chains moved the same way.", Of: Chain,
+		{Name: movedWithTool, Answers: "Which apps made a chain busier or quieter this week, and which other chains moved the same way.", Of: Chain,
 			Ask: func(ctx context.Context, q Question) Answer { return movedWith(ctx, client, q, now()) }},
 		{Name: "what filled the blocks", Answers: "Why gas on Ethereum was expensive on a day, what filled its blocks.", Of: Chain,
 			Ask: func(ctx context.Context, q Question) Answer { return filledBlocks(ctx, client, q, now()) }},
@@ -148,7 +148,12 @@ func whoMoved(ctx context.Context, client *http.Client, q Question, now time.Tim
 	if how == sendersFewRead {
 		return notRead(errNoBlock)
 	}
-	return ended(how, strings.Split(cmp.Or(says.who, says.nobody), "\n"), says.page.URL, "the chain's own blocks", m.at)
+	return says.answer(how, m.at)
+}
+
+// answer is what the blocks say, a sentence each, of the change up to at.
+func (s sendersSaid) answer(how string, at time.Time) Answer {
+	return ended(how, strings.Split(cmp.Or(s.who, s.nobody), "\n"), s.page.URL, "the chain's own blocks", at)
 }
 
 func movedWith(ctx context.Context, client *http.Client, q Question, now time.Time) Answer {
@@ -182,8 +187,9 @@ func filledBlocks(ctx context.Context, client *http.Client, q Question, now time
 
 func whoBought(ctx context.Context, client *http.Client, q Question, now time.Time) Answer {
 	get, _ := askers(ctx, client)
-	says, how := fundOf(ctx, client, once(get), anyMost(ctx, client), "protocol-fees", q.About.Key, asked{at: q.lastDay(now), days: monthDays, up: true})
-	return ended(how, append(strings.Split(says.who, "\n"), says.size), llamaProtocolPage(q.About.Key), "the chain", q.lastDay(now))
+	at := q.lastDay(now)
+	says, how := fundOf(ctx, client, once(get), anyMost(ctx, client), q.About.Key, at)
+	return ended(how, append(strings.Split(says.who, "\n"), says.size), chainNodes["ethereum"].explorer+"/token/"+says.coin, "the chain", at)
 }
 
 // pagesSaid is what pages say, a paragraph each.

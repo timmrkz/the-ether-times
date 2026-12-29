@@ -215,3 +215,59 @@ func TestTheQuestionsOfBriefsAreKeptAsUsual(t *testing.T) {
 		t.Errorf("the usual questions are %q", got)
 	}
 }
+
+// Why a story happened is asked of the tools like any other question, of news of a
+// post as of a number a dashboard gave: what a tool says is read like a page, and
+// is the reason only once the checks of a reason hold it. What was read behind the
+// story's own number is not asked for again. Who bought half a billion dollars of
+// a fund was looked up only for a finding until 29 December 2026.
+func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
+	t.Parallel()
+	const reason = "Metric: one account made 51 % of the rise of its volume in the week to 14 December 2026."
+	const own, account = "https://news.example/metric", "https://etherscan.io/token/0x1"
+	for _, c := range []struct {
+		name, kind string
+		had        map[string]data.Answer
+		asked      []string
+	}{
+		{"a post", "post", nil, []string{"trades of metric"}},
+		{"a number of a dashboard", "finding", nil, []string{"trades of metric"}},
+		{"what was read already", "finding", map[string]data.Answer{"trades | metric": said(reason, account)}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			gives := said(reason, account)
+			if c.had != nil {
+				gives = data.Answer{Outcome: data.Nothing}
+			}
+			box, points, asked := lookups(t, gives)
+			it := store.Item{ID: "a", Kind: c.kind, URL: own, Title: "Metric up 51 % in weekly volume", Text: "Metric had more volume than ever.", At: day}
+			m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` },
+				why: func(user string) string {
+					if !strings.Contains(user, reason) {
+						return `{"why":[]}`
+					}
+					return `{"why":[{"quote":"` + reason + `","kind":"reason"}]}`
+				},
+				tied: tiedBy(reason, "one account made 51 % of the rise", "Metric's volume rose because one account made 51 % of the rise.")}
+			var chose []store.Choice
+			run := Run{Model: m.ask, Embed: points, Tools: box, Now: func() time.Time { return day }, Read: pages{own: {Text: it.Text}}.read,
+				Numbers: func(context.Context, store.Item) data.Behind { return data.Behind{Gave: c.had} },
+				Chose:   func(c []store.Choice) { chose = c }}
+			res, _, err := run.Research(t.Context(), store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := asked(); !slices.Equal(got, c.asked) {
+				t.Errorf("the tools asked are %q, want %q", got, c.asked)
+			}
+			why, ok := res.Why()
+			if !ok || why.Quote != reason || why.Page != account {
+				t.Errorf("the reason is %+v of the facts %+v", why, res.Facts)
+			}
+			if len(chose) != 1 || chose[0].Best != 1 {
+				t.Errorf("the choice kept is %+v", chose)
+			}
+		})
+	}
+}

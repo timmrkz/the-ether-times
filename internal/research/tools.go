@@ -124,7 +124,7 @@ func AsksOf(chosen []store.Choice) Asks {
 			}
 			right := c.Best == i+1
 			cases = append(cases, weigh.Case{Hints: c.Hints[i], Right: right})
-			tool, _, _ := strings.Cut(of, asksOn)
+			tool, _ := data.ToolAsked(of)
 			a.asked[tool]++
 			a.allAsked++
 			if right {
@@ -136,9 +136,6 @@ func AsksOf(chosen []store.Choice) Asks {
 	a.Weights = asksStart.Learn(cases)
 	return a
 }
-
-// asksOn stands between a tool and whom it was asked about in a choice.
-const asksOn = " | "
 
 // record is how much more often than any the sentences of tool were taken, held
 // to the usual while it was hardly asked.
@@ -171,11 +168,13 @@ type toolAsk struct {
 	hints []float64
 }
 
-func (a toolAsk) name() string { return a.tool.Name + asksOn + a.of.Key }
+func (a toolAsk) name() string { return data.AskedAs(a.tool.Name, a.of) }
 
 // toolsAsked is what a run knows of the tools it asked: whom its story names, what
-// each gave, and the choice each question was.
+// each gave, and the choice each question was. had is what they would say that
+// was read behind the story's own number, see data.Behind.
 type toolsAsked struct {
+	had     map[string]data.Answer
 	ready   bool
 	names   data.Names
 	about   []data.Thing
@@ -199,7 +198,7 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 			n := r.Archive.usage(word)
 			return int(n.small), int(n.capital)
 		})
-		*a = toolsAsked{ready: true, names: names, about: names.In(st.headline), gave: map[string]data.Answer{}, choices: map[string]*store.Choice{}, from: map[string]map[string]string{}}
+		*a = toolsAsked{ready: true, had: a.had, names: names, about: names.In(st.headline), gave: map[string]data.Answer{}, choices: map[string]*store.Choice{}, from: map[string]map[string]string{}}
 		// An address and a transaction are told by their digits, which a
 		// headline hardly has.
 		for _, t := range names.In(st.said) {
@@ -218,7 +217,12 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 	if len(about) == 0 {
 		return nil
 	}
-	near, err := r.toolsNear(ctx, question)
+	words := question
+	if q := st.reason(); q != nil && q.Text == question {
+		// Why it happened says nothing of what did.
+		words += " " + st.headline
+	}
+	near, err := r.toolsNear(ctx, words)
 	if err != nil {
 		return nil
 	}
@@ -273,6 +277,10 @@ func (r Run) askEach(ctx context.Context, st *state, question string, picks []to
 	var wait sync.WaitGroup
 	for i, p := range picks {
 		if _, had := st.tools.gave[p.name()]; had {
+			continue
+		}
+		if had, ok := st.tools.had[p.name()]; ok {
+			gave[i] = &had
 			continue
 		}
 		wait.Go(func() {
@@ -398,6 +406,11 @@ func (st *state) toolAnswered(question, sentence string) {
 // chosen is the choice of tools for each question the run asked them, by the
 // story and the number of the question, so no word of either is kept.
 func (st *state) chosen(story string) []store.Choice {
+	if q := st.reason(); q != nil {
+		if why, ok := stories.ReasonToTell(st.res); ok {
+			st.toolAnswered(q.Text, why.Quote)
+		}
+	}
 	var out []store.Choice
 	for _, q := range st.tools.order {
 		c := *st.tools.choices[q]
@@ -415,6 +428,36 @@ const FromTool = "looked up for a question left open"
 
 // toolsMost is how many sentences of the tools one question is held against.
 const toolsMost = 4
+
+// lookUpWhy asks the tools why the story happened, of any story, and puts what
+// they say on the frontier, a page for each place that says it, as the pages
+// before the last turn are read: what a page gives as the reason is held to its
+// words, see findReason. It says how many pages there are.
+func (r Run) lookUpWhy(ctx context.Context, st *state) int {
+	q := st.reason()
+	if q == nil || q.State == store.QuestionAnswered || st.settled(q.Answer) {
+		return 0
+	}
+	n := 0
+	for _, t := range r.askTools(ctx, st, q.Text, toolsMost) {
+		link := clean(t.URL)
+		if link == "" || st.read(link) {
+			continue
+		}
+		if p, there := st.items[link]; there {
+			if st.given[link] && !strings.Contains(p.Text, t.Text) {
+				p.Text += "\n" + t.Text
+				st.items[link] = p
+			}
+			continue
+		}
+		st.items[link] = Page{Link: link, Title: t.By, Text: t.Text}
+		st.given[link] = true
+		st.lead(store.Lead{Link: link, Why: FromTool, Step: 0, For: []int{q.ID}})
+		n++
+	}
+	return n
+}
 
 // lookUpOpen asks the tools for the questions still wanted that lookAgain goes
 // through next, and has what they say read like a page. It says whether there is
@@ -435,7 +478,7 @@ func (r Run) lookUpOpen(ctx context.Context, st *state) bool {
 			st.titles[link] = t.By
 			st.had = append(st.had, Page{Link: link, Title: t.By, Text: t.Text})
 		}
-		if len(st.tools.order) >= againQuestions {
+		if len(st.tools.order) > againQuestions {
 			break
 		}
 	}

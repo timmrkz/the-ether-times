@@ -33,11 +33,11 @@ const (
 	fundWait     = 40 * time.Second
 )
 
-// A fund's size moved when it is fundMoved larger or smaller, and by half of
-// what the finding says its fees moved at least, sampleShare. fundTold is how
-// many of those who made it do are told.
+// A fund's size moved when it is fundMoved larger or smaller in the
+// fundDays before. fundTold is how many of those who made it do are told.
 const (
 	fundMoved = 0.1
+	fundDays  = monthDays
 	fundTold  = 3
 	// fundMoves is the most transfers of its coin read.
 	fundMoves = 20_000
@@ -66,18 +66,18 @@ const (
 )
 
 // fundSaid is what the chain says of who made the size of a fund move: size
-// says how far it did, for the course of its number, and who has a line for
-// each, see Behind.Who.
-type fundSaid struct{ size, who string }
+// says how far it did, who has a line for each, and coin is the contract of its
+// coin, whose page has them all.
+type fundSaid struct{ size, who, coin string }
 
-// fundOf is who made the fund behind the change m larger or smaller, how
-// says how reading that ended, for the log, empty for a finding of no fund.
+// fundOf is who made the fund of that slug larger or smaller in the month to
+// at, how says how reading that ended, for the log, empty for no fund.
 // Nothing is said where the size did not move, or not everything was read.
-func fundOf(ctx context.Context, client *http.Client, fetch func(string) ([]byte, error), most func(string, int64) ([]byte, error), kind, subject string, m asked) (says fundSaid, how string) {
-	if kind != "protocol-fees" || !slug.MatchString(subject) {
+func fundOf(ctx context.Context, client *http.Client, fetch func(string) ([]byte, error), most func(string, int64) ([]byte, error), subject string, at time.Time) (says fundSaid, how string) {
+	if !slug.MatchString(subject) {
 		return fundSaid{}, ""
 	}
-	body, err := fetch(summaryOf(kind, subject))
+	body, err := fetch(summaryOf("protocol-fees", subject))
 	var s llamaSummary
 	if err != nil || json.Unmarshal(body, &s) != nil || s.Category != fundCategory || !slices.Contains(s.Chains, "Ethereum") {
 		return fundSaid{}, ""
@@ -93,7 +93,7 @@ func fundOf(ctx context.Context, client *http.Client, fetch func(string) ([]byte
 	within, stop := context.WithTimeout(ctx, fundWait)
 	defer stop()
 	r := newNamedReader(within, client)
-	says, how = r.fund(most, token, m)
+	says, how = r.fund(most, token, at)
 	return says, how + r.heard.said()
 }
 
@@ -124,15 +124,10 @@ func fundCoin(doc []byte, project string) string {
 }
 
 // fund is fundOf for the fund whose coin is token.
-func (r namedReader) fund(most func(string, int64) ([]byte, error), token string, m asked) (says fundSaid, how string) {
+func (r namedReader) fund(most func(string, int64) ([]byte, error), token string, at time.Time) (says fundSaid, how string) {
 	ask := r.asks["ethereum"]
-	over, change := m.days, m.share
-	if change == 0 {
-		// A place in a list says nothing of when: a month is looked at.
-		over = monthDays
-	}
-	to := day(m.at).Add(24 * time.Hour)
-	from := to.AddDate(0, 0, -over)
+	to := day(at).Add(24 * time.Hour)
+	from := to.AddDate(0, 0, -fundDays)
 	_, newest, ok := readMined(ask("eth_getBlockByNumber", []string{`["latest",false]`})[0])
 	if !ok {
 		return fundSaid{}, sendersNoAnswer
@@ -154,7 +149,7 @@ func (r namedReader) fund(most func(string, int64) ([]byte, error), token string
 	}
 	net := more / math.Pow10(c.Decimals)
 	before := now - net
-	if before <= 0 || math.Abs(net)/before < max(fundMoved, sampleShare*math.Abs(change)) || change*net < 0 {
+	if before <= 0 || math.Abs(net)/before < fundMoved {
 		return fundSaid{}, sendersOtherwise
 	}
 	moved := "rise"
@@ -173,9 +168,9 @@ func (r namedReader) fund(most func(string, int64) ([]byte, error), token string
 	for _, a := range who {
 		b := made[a]
 		much := b.much / math.Pow10(c.Decimals)
-		var at [2]mined
+		var in [2]mined
 		for i, raw := range ask("eth_getBlockByNumber", []string{blockParams(b.first, false), blockParams(b.last, false)}) {
-			if _, at[i], ok = readMined(raw); !ok {
+			if _, in[i], ok = readMined(raw); !ok {
 				return fundSaid{}, sendersNoAnswer
 			}
 		}
@@ -192,13 +187,14 @@ func (r namedReader) fund(most func(string, int64) ([]byte, error), token string
 			had = amount(was*c.Price, USD)
 		}
 		line += fmt.Sprintf(" made %s of the fund's coin %s on Ethereum: %s what it held of it went from %s to %s",
-			madeOf(much/net, moved), c.Symbol, daysSaid(at[0].at, at[1].at), had, amount(max(held, 0)*c.Price, USD))
+			madeOf(much/net, moved), c.Symbol, daysSaid(in[0].at, in[1].at), had, amount(max(held, 0)*c.Price, USD))
 		said = append(said, line+".")
 	}
 	return fundSaid{
 		size: fmt.Sprintf("The fees DefiLlama counts for a fund go with its size. On Ethereum its coin %s went from %s to %s in the %d days to %s, what was sold taken off. What the fund has on other chains is not counted.",
-			c.Symbol, amount(before*c.Price, USD), amount(now*c.Price, USD), over, longDay(m.at, 0)),
-		who: strings.Join(said, "\n"),
+			c.Symbol, amount(before*c.Price, USD), amount(now*c.Price, USD), fundDays, longDay(at, 0)),
+		who:  strings.Join(said, "\n"),
+		coin: token,
 	}, sendersRead
 }
 

@@ -369,6 +369,7 @@ func (st *state) numbers(ctx context.Context, numbers func(context.Context, stor
 	for _, l := range b.Pages {
 		st.behind(l)
 	}
+	st.tools.had = b.Gave
 	return b.Course.Shape, b.Senders, st.dayNews(archive, st.day, b.Project)
 }
 

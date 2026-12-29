@@ -104,6 +104,25 @@ var (
 	}
 )
 
+// The tools of a chain whose answer Breakdown may have read already, see
+// Behind.Gave.
+const (
+	whoMovedTool  = "who moved a chain"
+	movedWithTool = "what moved with a chain"
+	appsTool      = "apps of a chain"
+)
+
+// AskedAs is a tool asked about a thing, in one name.
+func AskedAs(tool string, of Thing) string { return tool + askedOn + of.Key }
+
+// ToolAsked is the tool and the key of the thing in a name of AskedAs.
+func ToolAsked(name string) (tool, key string) {
+	tool, key, _ = strings.Cut(name, askedOn)
+	return tool, key
+}
+
+const askedOn = " | "
+
 // Tools is every tool, asked through client. names gives what is locked in an
 // app, and now is the clock.
 func Tools(client *http.Client, names Names, now func() time.Time) []Tool {
@@ -121,7 +140,7 @@ func Tools(client *http.Client, names Names, now func() time.Time) []Tool {
 	}
 	out = append(out, chainTools(client, now)...)
 	out = append(out,
-		Tool{Name: "apps of a chain", Answers: "Which apps of a chain took the most fees and had the most trades this week.", Of: Chain,
+		Tool{Name: appsTool, Answers: "Which apps of a chain took the most fees and had the most trades this week.", Of: Chain,
 			Ask: func(ctx context.Context, q Question) Answer { return appsOf(ctx, client, q, now()) }},
 		Tool{Name: "value locked in an app", Answers: "How much money is locked in an app or a protocol, its TVL.", Of: App,
 			Ask: func(_ context.Context, q Question) Answer { return names.lockedSaid(q, now()) }},

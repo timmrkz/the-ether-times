@@ -493,40 +493,29 @@ func TestWhoMadeAFundLarger(t *testing.T) {
 		{at: inDecember(12, 10), tx: ledgerTx(4), by: desk, coin: 1, from: desk, to: other, much: 560e6},
 		{at: inDecember(13, 10), tx: ledgerTx(5), by: small, coin: 1, from: noAccount, to: small, much: 5e6},
 	}
-	lines := num.CutAddresses(other) + " made about 53 % of the rise of the fund's coin USDC on Ethereum: on 12 December 2026 what it held of it went from $42 million to $602 million.\n" +
-		"Grove Finance (" + num.CutAddresses(grove) + ") made about 47 % of the rise of the fund's coin USDC on Ethereum: between 4 and 26 December 2026 what it held of it went from none to $500 million."
-	size := "The fees DefiLlama counts for a fund go with its size. On Ethereum its coin USDC went from $240 million to $1.3 billion in the 30 days to 28 December 2026, what was sold taken off. What the fund has on other chains is not counted."
+	lines := "Big Fund: " + num.CutAddresses(other) + " made about 53 % of the rise of the fund's coin USDC on Ethereum: on 12 December 2026 what it held of it went from $42 million to $602 million.\n" +
+		"Big Fund: Grove Finance (" + num.CutAddresses(grove) + ") made about 47 % of the rise of the fund's coin USDC on Ethereum: between 4 and 26 December 2026 what it held of it went from none to $500 million."
+	size := "Big Fund: The fees DefiLlama counts for a fund go with its size. On Ethereum its coin USDC went from $240 million to $1.3 billion in the 30 days to 28 December 2026, what was sold taken off. What the fund has on other chains is not counted."
 	for _, tc := range []struct {
-		name, title, summary string
-		moves                []ledgerMove
-		supply               float64
-		silent               string
-		size, who, how       string
+		name, summary string
+		moves         []ledgerMove
+		silent        string
+		size, who     string
 	}{
-		{"a place among the fees", "Big Fund enters the top 10 of fees paid on Ethereum in RWA, from 11th", summary, bought, 1305e6, "", size, lines, sendersRead},
-		{"it hardly grew", "Big Fund enters the top 10 of fees paid on Ethereum in RWA, from 11th", summary, bought[4:], 1305e6, "", "", "", sendersOtherwise},
-		{"it grew and the fees fell", "Big Fund down 40 % in 30 days in fees paid on Ethereum in RWA", summary, bought, 1305e6, "", "", "", sendersOtherwise},
-		{"it grew far less than the fees", "Big Fund up 2000 % in 30 days in fees paid on Ethereum in RWA", summary, bought, 1305e6, "", "", "", sendersOtherwise},
-		{"the node does not say", "Big Fund enters the top 10 of fees paid on Ethereum in RWA, from 11th", summary, bought, 1305e6, "busy", "", "", sendersNoAnswer + ", and nobody gave eth_getLogs"},
-		{"no fund", "Big Fund enters the top 10 of fees paid on Ethereum in Lending, from 11th", strings.Replace(summary, "RWA", "Lending", 1), bought, 1305e6, "", "", "", ""},
+		{"a fund that grew", summary, bought, "", size, lines},
+		{"it hardly grew", summary, bought[4:], "", "", ""},
+		{"the node does not say", summary, bought, "busy", "", ""},
+		{"no fund", strings.Replace(summary, "RWA", "Lending", 1), bought, "", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			l := ledger{moves: tc.moves, supply: tc.supply, silent: tc.silent, held: map[string]float64{grove: 500e6, other: 602e6}, investors: map[string]string{
+			l := ledger{moves: tc.moves, supply: 1305e6, silent: tc.silent, held: map[string]float64{grove: 500e6, other: 602e6}, investors: map[string]string{
 				summaryOf("protocol-fees", "big-fund"): tc.summary,
 				llamaPools:                             pools,
 				llamaAll:                               `[{"slug":"grove-finance","category":"Onchain Capital Allocator","chainTvls":{"Ethereum":7e8}},{"slug":"calm-fund","category":"RWA","chainTvls":{"Ethereum":8e8}},{"slug":"too-small","category":"RWA","chainTvls":{"Ethereum":1e6}},{"slug":"a-dex","category":"Dexs","chainTvls":{"Ethereum":9e9}}]`,
 				"https://api.llama.fi/protocol/grove-finance": days("Grove Finance", 0, 500e6),
 				"https://api.llama.fi/protocol/calm-fund":     days("Calm Fund", 100e6, 101e6),
 			}}
-			got := Breakdown(context.Background(), l.serve(t), store.Item{Kind: "finding", Place: "fees-category/RWA/Big Fund", URL: "https://defillama.com/fees/chain/ethereum", Title: tc.title, At: inDecember(28, 0)})
-			if got.Course.Text != tc.size || got.Who != tc.who || got.Senders != tc.how {
-				t.Errorf("%s\n%s\n%s\nwant\n%s\n%s\n%s", got.Senders, got.Course.Text, got.Who, tc.how, tc.size, tc.who)
-			}
-			// Asked with no finding, a month is looked at, as for a place in a list.
-			if strings.Contains(tc.title, " %") {
-				return
-			}
 			tools := Tools(l.serve(t), Names{}, func() time.Time { return inDecember(29, 12) })
 			i := slices.IndexFunc(tools, func(x Tool) bool { return x.Name == "who bought into a fund" })
 			says := tools[i].Ask(t.Context(), Question{About: Thing{App, "big-fund", "Big Fund"}})
@@ -625,7 +614,7 @@ func FuzzNamedAnswers(f *testing.F) {
 				}
 			}
 		}
-		says, _ := r.fund(func(string, int64) ([]byte, error) { return []byte(llama), nil }, ledgerCoin(1), askedOf(store.Item{At: inDecember(28, 0)}))
+		says, _ := r.fund(func(string, int64) ([]byte, error) { return []byte(llama), nil }, ledgerCoin(1), inDecember(28, 0))
 		if num.CutAddresses(says.who+says.size) != says.who+says.size {
 			t.Errorf("told %q", says.who)
 		}
