@@ -192,7 +192,7 @@ try {
   await style.fill(styleWas);
   await settled();
 
-  say("A search shows only the settings it found, with the letters it found marked, and Escape brings every setting back, from the field and from anywhere on the page. A press does one thing: a bubble open, a setting being typed in and the sidebar the pointer opened each take it first and keep the search");
+  say("A search shows only the settings it found, with the letters it found marked, and Escape brings every setting back, from the field and from anywhere on the page. A press does one thing: the question of Cmd+Q, the sidebar the pointer opened, a bubble open and a setting being typed in each take it first and keep the search");
   const search = page.getByRole("textbox", { name: "Search settings", exact: true });
   await search.fill("blurb");
   await until(() => document.querySelector(".settings mark")?.textContent.toLowerCase() === "blurb");
@@ -206,10 +206,30 @@ try {
   const about = page.getByRole("button", { name: "About Links open in", exact: true });
   await about.click();
   await page.locator(".bubble").waitFor();
-  await page.mouse.move(4, 400);
+  // The pointer stays on the mark, as it does after a click.
   await page.keyboard.press("Escape");
   await page.locator(".bubble").waitFor({ state: "detached" });
   expect((await search.inputValue()) === "chrome", "the Escape that closed the bubble emptied the search");
+  // Opened again, and then the sidebar by the pointer, which lies over it.
+  await about.click();
+  await page.locator(".bubble").waitFor();
+  await page.mouse.move(20, 300);
+  await until(() => document.querySelector("aside").classList.contains("open"));
+  // The question of Cmd+Q lies over both, and Go hears that it was taken away.
+  await page.evaluate(() => fetch("/quit", { method: "POST" }));
+  await page.locator(".leaving").waitFor();
+  await page.keyboard.press("Escape");
+  await until(() => window.__calls.filter((c) => c.name === "StayOpen").length === 1);
+  await page.locator(".leaving").waitFor({ state: "detached" });
+  expect(await page.evaluate(() => document.querySelector("aside").classList.contains("open")), "the Escape that took the question away closed the sidebar");
+  expect((await page.locator(".bubble").count()) === 1, "the Escape that took the question away closed the bubble");
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector("aside").classList.contains("open"));
+  expect((await page.locator(".bubble").count()) === 1, "one Escape closed the sidebar and the bubble together");
+  await page.mouse.move(700, 400);
+  await page.keyboard.press("Escape");
+  await page.locator(".bubble").waitFor({ state: "detached" });
+  expect((await search.inputValue()) === "chrome", "the Escape that closed the bubble after the sidebar emptied the search");
   await page.getByRole("textbox", { name: "Links open in", exact: true }).click();
   await page.keyboard.press("Escape");
   await until(() => document.activeElement === document.body);

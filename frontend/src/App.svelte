@@ -156,9 +156,10 @@
   // also the press that closes the sidebar. A field being typed in is a
   // layer too: the press lets go of it, see escapeLetsGo. A box is one too.
   // Nor does the page hear it, which would close the story or clear the
-  // search with the same press.
+  // search with the same press. The question of Cmd+Q lies over all of it, so
+  // while it asks the press is its own.
   function escape(e: KeyboardEvent) {
-    if (e.key !== "Escape" || holding || shell.pinned || !near || keysElsewhere()) return;
+    if (e.key !== "Escape" || leaving || holding || shell.pinned || !near || keysElsewhere()) return;
     e.preventDefault();
     reach(false);
     asking = false;
