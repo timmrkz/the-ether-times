@@ -282,7 +282,9 @@ after "nears 5 %" mostly, and the growth of stablecoin payments, counted by anot
 doubt. Scroll's plan is a wrong mark: the brief had told that its vote was open, and the
 new story that it had passed. The user did not want it, so it did no harm there, but the
 same mark can put down the next step of a story they do want. Of the stories they kept
-none is marked, and the nearest came to 0.73 in meaning. `as_told` in the log says that
+none is marked, and the nearest came to 0.73 in meaning. On the briefs of 10 to 23 December
+one of 154 stories they or the app kept is marked by what a brief told alone: Panoptic's
+halt, told the day before, which the app had taken in by itself. `as_told` in the log says that
 a mark came from what the brief told.
 
 It costs one short text more for each story told, about 40 for a new brief, 44 ms each
