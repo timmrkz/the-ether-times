@@ -15,9 +15,9 @@ type reading struct {
 // taken the other way gives another. near is how close such a choice was, and
 // turns the most that are tried.
 //
-// near is where a part in doubt is right about as often as wrong, 56 of 100,
+// near is where a part in doubt is right about as often as wrong, 52 of 100,
 // counted on 3,200 public questions the parser never learned from, against the
-// trees Stanza makes of them. Of the 94 of 100 it is sure about, 92 are right.
+// trees Stanza makes of them. Of the parts it is sure of, 93 of 100, 91 are right.
 const (
 	near  = 3
 	turns = 12

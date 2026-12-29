@@ -36,8 +36,8 @@ func TestAQuestionIsTakenApart(t *testing.T) {
 // Whoever reads the parts counts one in doubt for less, so it is named, and it
 // stays, since more of them are right than wrong.
 func TestAPartInDoubtStaysAndIsNamed(t *testing.T) {
-	got := Apart("What do staking withdrawals cost holders exiting now?")
-	if !slices.Contains(got.Unsure, "object") || got.Object == "" {
+	got := Apart("Does the audit cover smart contract change requests?")
+	if !slices.Contains(got.Unsure, "object") || got.Verb != "cover" || got.Object != "smart contract change requests" {
 		t.Errorf("it is sure about %+v", got)
 	}
 }
@@ -62,6 +62,7 @@ func TestALongQuestionIsMadeShortAndAsksTheSame(t *testing.T) {
 		{"words that say little", "What specific mechanism does the bridge currently use to hold the ETH of its users on Base?", []string{"What mechanism does the bridge use to hold the ETH of its users on Base?"}},
 		{"a word with a hyphen", "Is the exact-match rule of the new Aave market on Base the same as the old one?", same("Is the exact-match rule of the new Aave market on Base the same as the old one?")},
 		{"what is asked itself", "How specific is the plan of the new Aave market on Base for the holders of the token?", same("How specific is the plan of the new Aave market on Base for the holders of the token?")},
+		{"some of many", "Is the 225% rise of the volume of Uniswap V3 driven by a specific set of wallets?", same("Is the 225% rise of the volume of Uniswap V3 driven by a specific set of wallets?")},
 		{"no question", "Devnet 3 has two engineers.", same("Devnet 3 has two engineers.")},
 		{"nothing", "", same("")},
 	} {

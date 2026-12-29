@@ -109,35 +109,43 @@ itself.
 ### What it was taught on
 
 Every text may be used in a paid product. The treebank GUM, which the first try
-learned from, may not in part, and is out.
+learned from, may not in part, and financial-qa-10K, which the second did, names no
+licence on its page. Both are out.
 
 | Lessons | Trees | From | Licence |
 | --- | --- | --- | --- |
 | sentences and questions | 12,544 | the training part of Universal Dependencies English EWT | CC BY-SA 4.0 |
-| public questions | 7,000 | 4,000 of financial-qa-10K and 3,000 of SQuAD, trees made by Stanza | Apache 2.0 and CC BY-SA 4.0 |
-| questions made up from building blocks | 10,000 | a script, 4,000 of them short | our own |
+| public questions | 7,000 | SQuAD, trees made by Stanza | CC BY-SA 4.0 |
+| questions made up by a script, 4,000 of them short | 10,000 | phrases of pages the app read, trees made by Stanza | made here |
 | questions the app raised | 376, six times | the user's reports, trees made by Stanza | our own |
 
-Stanza is under the Apache licence. Its English model learned on both EWT and
-GUM, so what GUM taught came along by way of the trees Stanza made, never a text of
-it. The weights are given on under CC BY-SA 4.0, as the treebank asks, which
-binds the file and not the app around it. It stands on the page of licences.
+Stanza is under the Apache licence, and the models of it used here learned on EWT
+alone, so nothing of GUM came along. The weights are given on under CC BY-SA 4.0, as
+the treebank asks, which binds the file and not the app around it. It stands on the
+page of licences.
 
 ## What follows
 
-- **It costs** 3.2 MB of the app, 10 MB of memory and 8 ms once a run first asks,
+- **It costs** 3.1 MB of the app, 7 MB of memory and 6 ms once a run first asks,
   and a fifth of a millisecond a question, on a cloud machine.
 - **It buys** finer things for the weights of the memory to learn from: which parts
   of a question a sentence shares, in place of how close the two texts are.
-- **How right it is.** On questions nobody had used, read by two fresh Claude
-  readers, the setup checked before: all five parts on 57 of 99, below the 65 to 75
-  expected. Taught 4,000 short questions, on 67 of 100 others, all short ones. Of
-  the parts it fills 89 of 100 are right. The rule that a "does" needs a verb came
-  after that and was seen only on the same questions.
-- **The sign of doubt** left 35 of 220 filled parts empty, 10 wrong and 25 right.
-  That is more wrong ones than chance would find, and by the line set before, as many
-  wrong as right, it did not help. It stays because a wrong part sends a search the
-  wrong way and an empty one only says less.
+- **How right it is.** Counted three times, each on questions no count had used,
+  read by two fresh Claude readers who agree on 46 of the last 47, with the setup
+  checked by an agent before the first.
+
+| Count | Parser | Questions | All five parts right | Expected | Parts it is sure of, right |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | the first | 99 | 56 | 65 to 75 | 88 % |
+| 2 | taught short questions too | 100 | 67 | 60 to 70 | 89 % |
+| 3 | this one | 47 | 30 | 28 to 33 | 95 % |
+
+The numbers are by reader A. Reader B gives 56, 57 and 29. 47 questions tell 64 of
+100 from 50, not from 70.
+
+- **The sign of doubt** named 29 parts in the first count, 12 of them wrong, 35 in the
+  second, 10 wrong, and 6 in the third, 1 wrong. More of what it doubts is right than wrong, so a
+  part in doubt stays and is only named.
 - **It is wrong** when the parts bring no answer closer. The trial of matching part
   by part held narrowly on 96 answered questions and is to be counted again on new
   days, see [LEARNING.md](../LEARNING.md#open-ideas).

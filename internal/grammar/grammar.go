@@ -38,7 +38,7 @@ type Parts struct {
 	// Rest is everything else the question names.
 	Rest []string `json:"rest,omitempty"`
 	// Unsure names the parts the parser is in doubt about, by their names in
-	// JSON. Six of ten are right all the same, of the others nine.
+	// JSON. About half of these are right all the same, of the others 9 of 10.
 	Unsure []string `json:"unsure,omitempty"`
 }
 
