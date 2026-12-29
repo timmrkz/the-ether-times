@@ -27,7 +27,8 @@ func TestASumOverDaysIsNotToldAsOneDays(t *testing.T) {
 	t.Parallel()
 	page := store.Item{ID: "p", Kind: "article", At: time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC), Text: "Circle: $7.08 million in the last 30 days."}
 	level := store.Item{ID: "l", Kind: "finding", At: time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), Text: "USDT: $104 billion now, $100 billion a week before, +4 %."}
-	summed := SummedOf(append(fees(), page, level))
+	steady := store.Item{ID: "s", Kind: "finding", At: level.At, Text: "CoWSwap: $3.1 million in the last 30 days, 1st of 2 protocols on the board. In the 30 days before: $3.08 million, 1st."}
+	summed := SummedOf(append(fees(), page, level, steady))
 	for _, c := range []struct{ text, want string }{
 		// The three of 29 December 2026, and both ways to write a day.
 		{"It moved up. On 28 December 2026, the fund paid $1.73 million in fees on Ethereum. It is early.",
@@ -55,6 +56,9 @@ func TestASumOverDaysIsNotToldAsOneDays(t *testing.T) {
 		{"On 24 December 2026, the fund paid $599k.", ""},
 		// The sum of the days before those has no day here.
 		{"On 28 December 2026, the fund paid $1.39 million.", ""},
+		// Close to this one, it is still not this one.
+		{"On 28 December 2026, CoWSwap took $3.08 million.", ""},
+		{"On 28 December 2026, CoWSwap took $3.1 million.", "In the 30 days to 28 December 2026, CoWSwap took $3.1 million."},
 		// A level is of its day, and a page's words are not the app's.
 		{"On 28 December 2026, USDT stood at $104 billion.", ""},
 		{"On 28 December 2026, Circle took $7.08 million.", ""},
