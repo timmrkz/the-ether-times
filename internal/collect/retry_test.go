@@ -210,7 +210,8 @@ func TestAStopWhileWaitingKeepsWhatWasRead(t *testing.T) {
 
 // A source of a paid kind, whose read may have spent, or of a kind that
 // walks, whose failed places its map keeps, is never asked again, and
-// one that failed in a way that will not pass is not either.
+// one that failed in a way that will not pass is not either, nor one that
+// fails in every read its health keeps, since that is no moment.
 func TestOnlyAFreeReadThatMayPassIsAskedAgain(t *testing.T) {
 	col := &Collector{Kinds: Kinds{
 		store.KindFeed: {}, store.KindX: {Paid: "x"}, store.KindData: {Walks: true},
@@ -226,6 +227,7 @@ func TestOnlyAFreeReadThatMayPassIsAskedAgain(t *testing.T) {
 		{"a feed that could not be reached", feed, read{err: down}, 0, true},
 		{"a feed asked as often as there are waits", feed, read{err: down}, len(Waits), false},
 		{"a feed with no such page", feed, read{err: sources.ErrMissing}, 0, false},
+		{"a feed none of whose reads was whole", store.Source{ID: 4, Kind: store.KindFeed, Health: slices.Repeat([]store.Collection{{Error: "503"}}, store.KeptCollections)}, read{err: down}, 0, false},
 		{"a feed that answered", feed, read{}, 0, false},
 		{"a paid source", store.Source{ID: 2, Kind: store.KindX}, read{err: down}, 0, false},
 		{"a source that walks", store.Source{ID: 3, Kind: store.KindData}, read{err: down}, 0, false},

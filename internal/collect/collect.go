@@ -543,7 +543,7 @@ func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, 
 	// The waits for a source that hangs end with the round.
 	ctx, over := context.WithCancel(ctx)
 	defer over()
-	hang := newPatience(c, len(round), try)
+	hang := newPatience(c, round, try)
 	var wg sources.Group
 	turn := func(src store.Source) {
 		at, one := trace.Start(ctx, "read a source", trace.Int("source", src.ID), trace.Word("kind", string(src.Kind)), trace.Int("try", try+1))
@@ -644,13 +644,14 @@ const leastTimes = 3
 
 // usualTook is how long the source usually has to take, the lower median
 // of the times its health keeps, less what it filled its room with, see
-// sources.Room. A source with fewer than leastTimes kept says nothing
-// yet: its first read may be a long one, a history read the first time,
-// and would widen every other source's room to its length.
+// sources.Room. A failed read says how long nobody answered, not how long
+// there was to read, so it is no time. A source with fewer than leastTimes
+// kept says nothing yet: its first read may be a long one, a history read
+// the first time, and would widen every other source's room to its length.
 func usualTook(s store.Source) time.Duration {
 	var all []time.Duration
 	for _, c := range s.Health {
-		if c.Skipped == "" {
+		if c.Skipped == "" && c.Error == "" {
 			all = append(all, max(0, c.Took-c.Filled))
 		}
 	}
@@ -758,10 +759,11 @@ func hostOf(address string) string {
 // later in the collection: it failed in a way that may pass, a wait is
 // left, and MostRetried allows one more source asked again. Never a
 // source of a paid kind, whose read may have spent, nor one that walks,
-// whose failed places are kept for the next walk to go elsewhere.
+// whose failed places are kept for the next walk to go elsewhere, nor one
+// that is dead, since a moment is not what it lacks.
 func (c *Collector) again(ctx context.Context, p *pass, src store.Source, r read, try int) bool {
 	kind := c.Kinds[src.Kind]
-	if ctx.Err() != nil || r.err == nil || try >= len(Waits) || kind.Paid != "" || kind.Walks || !sources.Passing(r.err) {
+	if ctx.Err() != nil || r.err == nil || try >= len(Waits) || kind.Paid != "" || kind.Walks || dead(src) || !sources.Passing(r.err) {
 		return false
 	}
 	p.mu.Lock()
