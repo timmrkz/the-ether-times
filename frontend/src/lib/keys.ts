@@ -49,8 +49,11 @@ export function pressedAlone(
 // once lost to an Escape. Heard last, so a field or a layer
 // that takes Escape for itself, a word being corrected, a list, a pop-up,
 // the report while it listens, says so with preventDefault and keeps it.
+// It says so itself, since the page may hear the key after it, with nobody
+// typing any more, and would clear its search with the same press.
 export function escapeLetsGo(e: KeyboardEvent) {
   if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || !typing()) return;
+  e.preventDefault();
   const field = document.activeElement as HTMLElement;
   field.blur();
   said(`keys: Escape let go of ${field.getAttribute("aria-label") || field.id || field.tagName.toLowerCase()}`);

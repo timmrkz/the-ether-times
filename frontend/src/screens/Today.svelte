@@ -35,6 +35,7 @@
   import { asking, asleep, typing } from "../lib/keys";
   import { keepScroll } from "../lib/keepscroll.svelte";
   import { asked, withOnly } from "../lib/narrow";
+  import { escapeClears } from "../lib/pagekey";
   import { keymap } from "../lib/keymap.svelte";
   import { Drag, type Hand } from "../lib/drag.svelte";
   import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, markAct, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TAB_OF, tabOf, TABS, tabWork, takesDone, keyActName, todayKey, typedOver, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
@@ -395,17 +396,18 @@
         void today.step(k);
         break;
       case "close":
-        // While one kind is shown, Escape shows every kind again and
-        // keeps the words typed, as it does on Sources, and the next one
-        // puts away what is open, but no story whose note is still being
-        // written down: the first Escape ended the dictation, and its words
-        // are to be seen landing. On an earlier brief
-        // opened from what research did it goes back to the story left.
-        if (kind) today.query = withOnly(today.query, "kind", kind);
-        else if (today.previewing) today.preview(false);
+        // Escape puts away what is open, and only then the search that
+        // found it, as Tim asked on 29 December 2026: he looks for a story,
+        // opens one that is not it, and wants back to what was found. No
+        // story whose note is still being written down is put away: the
+        // first Escape ended the dictation, and its words are to be seen
+        // landing. On an earlier brief opened from what research did it
+        // goes back to the story left.
+        if (today.previewing) today.preview(false);
         else if (pane?.talking()) return;
         else if (today.left.length > 0) void today.back();
         else if (id) today.close();
+        else if (today.query) today.query = escapeClears(today.query, search);
         else return;
         break;
     }

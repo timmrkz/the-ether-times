@@ -13,10 +13,10 @@
   search field on the Mac does.
 
   While it holds words, a cross at its end clears it, as the cross in a
-  search field on the Mac does, so a search is cleared with one click
-  when the keyboard is elsewhere and Escape would not reach it, which
-  Tim asked for on 16 December 2026. The cross takes no focus: the keys
-  never reach it, Escape does its work from the field, and a click on
+  search field on the Mac does, so a search is cleared with one click,
+  which Tim asked for on 16 December 2026. The cross takes no focus: the
+  keys never reach it, Escape does its work from anywhere on the page, see
+  lib/pagekey.ts, and a click on
   it leaves the keyboard where it was, in the field or out of it. The
   app lets a press in a field's label keep the keyboard in the field,
   see handOverFocus in App.svelte.
