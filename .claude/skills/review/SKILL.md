@@ -36,7 +36,7 @@ goals are written, where a review goes and who may give instructions.
   through and the one chosen, a claim the reviewer works through itself,
   section 7. So is the work's description, checked like the code.
 - **A rewrite gets a fresh review.** The old one says nothing about it.
-- **Several pull requests put together into one are reviewed whole once
+- **Several pull requests folded into one are reviewed whole once
   more,** though each part was reviewed. One such review found seven things
   no review of a part had, like the same gate written twice.
 - **A later round starts with the earlier findings** by number, fixed,

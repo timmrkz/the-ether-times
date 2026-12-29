@@ -139,7 +139,7 @@ thing belongs. In short:
   of the user. Work that builds on an open pull request takes its branch as
   its base, so its diff shows only its own change, or it waits until the
   first is merged. The same commits are never pushed into two pull
-  requests, unless the user wants several to go in as one.
+  requests.
 - **Things asked for together are one pull request, always.** When the
   user asks for an agent to work on three things, that agent does all
   three in one pull request, a commit and a paragraph for each. This

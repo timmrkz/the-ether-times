@@ -43,13 +43,23 @@ a change in. See the review, testing and ci skills for those parts.
   the first merges.
 - **Separate work starts from the main branch,** never from another open
   pull request, or it is held up by work it has nothing to do with.
-- **Where the user wants several pull requests to go in as one,** the one
-  exception to never pushing the same commits twice, name early which one
-  carries the others, and let only its author merge them in. Its base is the main branch. Check that it holds each of the others
-  whole, `git merge-base --is-ancestor`, have it reviewed whole, and freeze
-  it at one commit while the user tries it: only what they find goes in,
-  and each new commit is named to them. The others are closed after the
-  merge.
+- **Several pull requests that go in as one are folded towards the main
+  branch,** from the far end of the chain. The last is merged into the
+  branch it was built on, its neighbour, whose pull request then holds both
+  changes. That one is merged into its own neighbour, and so on, until one
+  is left with everything in it, and it alone goes into the main branch.
+  - Each is merged, none is closed with its work inside another, so every
+    change can be found where it was reviewed. Never the other way, the far
+    end straight into the main branch and the ones between closed.
+  - Before each step the branch takes in what its neighbour got since, and
+    its tests pass. One that began on the main branch gets a place in the
+    chain first, a neighbour as its base.
+  - The description of the one left grows with each step, and takes over the
+    lines that close issues, which count only on a merge into the main branch.
+  - The one left is reviewed whole, then frozen at one commit while the user
+    tries it: only what they find goes in, and each new commit is named to
+    them. Their wish to have it as one covers the steps, the merge into the
+    main branch waits for a go of its own.
 - **Things asked for together are one pull request, always,** a commit
   and a paragraph each. "Work on three things" is one agent and one pull
   request. Do not split them, suggest it or ask, and neither does the
