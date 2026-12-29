@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { api, errorText, type StoryRow } from "../lib/api";
   import { findingWords, paneChecks, wentWords } from "../lib/brief";
   import { today } from "../lib/today.svelte";
   import { collecting } from "../lib/collecting.svelte";
-  import { busyIn, firstLine, inLine, rowOf, sourceNames, takesDone, unsent, workOn } from "../lib/today";
-  import { Drag, type Hand } from "../lib/drag.svelte";
+  import { busyIn, firstLine, inLine, rowOf, sourceNames, takesDone, unsent, workOn, type Group } from "../lib/today";
+  import { Drag, tabAt, type Hand } from "../lib/drag.svelte";
   import { onePress } from "../lib/press";
   import { toasts } from "../lib/toast.svelte";
   import Drafts from "./Drafts.svelte";
@@ -136,12 +136,17 @@
   // Home on a pill makes it the main one from the keyboard. A pill
   // dragged out of the line, as a tab is dragged out of a window on the
   // Mac, or Delete on it, takes that source out of the story into a story
-  // of its own, which waits in Rejected until the judge has read it, as
-  // Tim asked on 15 December 2026: grouping joins generously, and he
-  // splits what it joined wrong. Z puts it back. The copy that follows
-  // the hand says New story while letting go would split it. The main
-  // pill, a brief read only and a story of Tim's own, whose sources are
-  // the links of its note, take no drag.
+  // of its own, as Tim asked on 15 December 2026: grouping joins
+  // generously, and he splits what it joined wrong. Let go over a tab it
+  // goes to that list, as a story does, and over none to the top of
+  // Rejected. Z puts it back. The main pill goes the same way, and the next
+  // source leads. Over the tabs, beside the line, a source meant for
+  // Rejected became the main one, and the main one could not be dragged at
+  // all, which the user called a complete disaster on 29 December 2026. The
+  // copy that follows the hand says New story while letting go would split
+  // it, and its name alone over a tab, which lights up. A brief read only and
+  // a story of Tim's own, whose sources are the links of its note, take no
+  // drag.
   const sorts = $derived(items.length > 1 && !readOnly && !row?.own);
   // A story dragged from the list onto the pane merges into this one,
   // the counterpart of a source dragged out, see Today. Not on a brief
@@ -156,25 +161,35 @@
     if (body && today.returned?.story === id) body.scrollTop = today.returned.pane;
     today.returned = null;
   });
-  type Pill = { n: number; front: boolean; out: boolean };
+  type Pill = { n: number; front: boolean; out: boolean; over: Group | null };
   const pillDrag = new Drag<Pill>({
-    lifts: ({ n }) => n > 0 && sorts,
+    lifts: () => sorts,
     follow: pillMove,
-    drop: ({ n, front, out }) => (front ? makeMain(n) : out ? void splitOff(n) : undefined),
-    click: ({ n, el }, e) => el.contains(e.target as Node) && openItem(n),
+    drop: ({ n, front, out, over }) => (letGoOf(), front ? makeMain(n) : out ? void splitOff(n, over ?? "") : undefined),
+    off: letGoOf,
+    click: ({ n, el }, e) => el.contains(e.target as Node) && !(e.target as Element).closest(".tools") && openItem(n),
   });
   const held = $derived(pillDrag.held);
   let first = $state<HTMLElement>();
   function pillMove(held: Pill & Hand, e: PointerEvent) {
+    held.over = today.taking = tabAt(e.clientX, e.clientY);
     const main = first?.getBoundingClientRect();
-    held.front = !!main && e.clientX < main.right && e.clientY > main.top - main.height && e.clientY < main.bottom + main.height;
-    // Out of the line: further from it than two pills are high.
+    const beside = !!body && e.clientX < body.getBoundingClientRect().left;
+    held.front =
+      held.n > 0 && !held.over && !beside && !!main && e.clientX < main.right && e.clientY > main.top - main.height && e.clientY < main.bottom + main.height;
+    // Out of the line: beside the pane, or further from it than two pills
+    // are high.
     const room = line?.getBoundingClientRect();
-    held.out = !held.front && !!room && (e.clientY > room.bottom + 2 * held.height || e.clientY < room.top - 2 * held.height);
+    const far = !!room && (e.clientY > room.bottom + 2 * held.height || e.clientY < room.top - 2 * held.height);
+    held.out = !held.front && (!!held.over || beside || far);
   }
-  function splitOff(n: number) {
+  function letGoOf() {
+    today.taking = null;
+  }
+  onDestroy(letGoOf);
+  function splitOff(n: number, to: Group | "" = "") {
     const item = story?.items[n]?.id;
-    return item && n > 0 && sorts ? today.split(id, item) : Promise.resolve();
+    return item && sorts ? today.split(id, item, to) : Promise.resolve();
   }
   // Delete on a pill splits it off and leaves the keyboard on the pills:
   // on the one that takes its place, which is the same button, since the
@@ -447,14 +462,19 @@
         <!-- The main source, with its pencil and the mark that explains
              the row laid over the end of its name while the pointer is
              on it: nothing moves, and no room is kept for them. -->
-        <span class="lead asks">
+        <!-- Held anywhere, under the pencil and the info mark too, which lie
+             over most of a short name. -->
+        <span class="lead asks" role="presentation" onpointerdown={(e) => pillDrag.start(e, { n: 0, front: false, out: false, over: null })}>
           <button
             class="pill main"
             data-log="Source 1"
             data-item={story?.items[0]?.id}
             class:giving={held?.moved && held.front}
+            class:held={held?.moved && held.n === 0}
             bind:this={first}
-            onpointerdown={(e) => pillDrag.start(e, { n: 0, front: false, out: false })}
+            onkeydown={(e) => {
+              if (e.key === "Delete" || e.key === "Backspace") (e.preventDefault(), e.stopPropagation(), deletePill(0));
+            }}
             onclick={(e) => e.detail === 0 && openItem(0)}
             >{items[0].name}{#if items[0].nth}<span class="nth">{items[0].nth}</span>{/if}</button
           >
@@ -466,8 +486,9 @@
               <Info label="About the sources" side="left"
                 >The filled source is the one the headline links to, in the email too. The pencil, or Cmd+K, fixes its
                 link.{#if sorts}
-                  Drag another to the front, or press Home on it, to make it the main one. Drag one out of the line, or press
-                  Delete on it, to make it a story of its own.{/if} Drag a story from the list onto this one to merge it in.</Info
+                  Drag another to the front, or press Home on it, to make it the main one. Drag any of them onto Brief, Queued or
+                  Rejected to take it out of this story and into that list. Dropped elsewhere, or with Delete, it goes to the
+                  top of Rejected, and what was drafted from it goes with it.{/if} Drag a story from the list onto this one to merge it in.</Info
               >
             </span>
           {/if}
@@ -482,7 +503,7 @@
                 data-log="Source {it.n + 1}"
                 data-item={story?.items[it.n]?.id}
                 class:held={held?.moved && held.n === it.n}
-                onpointerdown={(e) => pillDrag.start(e, { n: it.n, front: false, out: false })}
+                onpointerdown={(e) => pillDrag.start(e, { n: it.n, front: false, out: false, over: null })}
                 onfocus={reveal}
                 onkeydown={(e) => {
                   if (e.key === "Home") (e.preventDefault(), makeMain(it.n));
@@ -499,7 +520,7 @@
     {#if held?.moved}
       <!-- The copy of the pill held, which follows the hand. -->
       <span class="pill lifted" class:out={held.out} aria-hidden="true" style:transform="translate({held.x - held.dx}px, {held.y - held.dy}px)"
-        >{held.out ? "New story: " : ""}{items[held.n]?.name}{#if items[held.n]?.nth}<span class="nth">{items[held.n].nth}</span>{/if}</span
+        >{held.out && !held.over ? "New story: " : ""}{items[held.n]?.name}{#if items[held.n]?.nth}<span class="nth">{items[held.n].nth}</span>{/if}</span
       >
     {/if}
   {/if}

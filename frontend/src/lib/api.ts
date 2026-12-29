@@ -471,8 +471,9 @@ export const api = {
   // fixLink gives the main source of a story the link Tim typed, or adds
   // it as the main source when it is on another site, see review.FixLink.
   fixLink: (id: string, link: string) => call<Today>("FixLink", id, link),
-  // A source taken out of a story into a story of its own, see review.Split.
-  split: (id: string, item: string) => call<Today>("Split", id, item),
+  // A source taken out of a story into a story of its own, in the list to, "" for
+  // none, see review.Split.
+  split: (id: string, item: string, to: string) => call<Today>("Split", id, item, to),
   // A story put into another, keep, which takes its sources and its
   // note, see review.Merge.
   merge: (keep: string, gone: string) => call<Today>("Merge", keep, gone),

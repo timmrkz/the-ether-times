@@ -36,7 +36,7 @@
   import { asked, withOnly } from "../lib/narrow";
   import { escapeClears } from "../lib/pagekey";
   import { keymap } from "../lib/keymap.svelte";
-  import { Drag, type Hand } from "../lib/drag.svelte";
+  import { Drag, tabAt, type Hand } from "../lib/drag.svelte";
   import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, markAct, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TAB_OF, tabOf, TABS, tabWork, takesDone, keyActName, todayKey, typedOver, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import { onePress } from "../lib/press";
@@ -48,6 +48,7 @@
 
   let page = $state<HTMLElement>();
   let pane = $state<ReturnType<typeof Story>>();
+  today.dictated = () => pane?.talking() ?? false;
   let search = $state<HTMLInputElement>();
 
   const t = $derived(today.now);
@@ -439,7 +440,7 @@
     // Which tab and which row the pointer is over, read from where they
     // are now. Only read, never turned into a size, see CLAUDE.md.
     const at = document.elementFromPoint(e.clientX, e.clientY);
-    const tab = (at?.closest<HTMLElement>("[data-tab]")?.dataset.tab as Group | undefined) ?? null;
+    const tab = tabAt(e.clientX, e.clientY);
     drag.over = tab && dropAct(drag.from, tab) && !(today.readOnly && tab === "brief") ? tab : null;
     // Over the pane of the story open, the story held merges into it. A
     // story of Tim's own has no sources to give or take, and on a brief
@@ -578,7 +579,7 @@
     {#if t?.brief}
       <div class="tabs" class:under>
         <div class="lane">
-          <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? null} of={t.brief} share />
+          <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? today.taking} of={t.brief} share />
         </div>
       </div>
     {/if}
