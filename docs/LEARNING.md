@@ -105,8 +105,11 @@ long the brief took them, and how often a draft they left alone was wrong.
 
 ## What failed
 
-Small trials, most of them read by one agent alone, so each is a hint. Do
-not try one again without something new.
+Small trials, most of them read by one agent alone, and none had its setup
+checked by another before its result was drawn, as every trial has to now,
+see [experiments.md](../.claude/skills/review/experiments.md) in the review
+skill. So each row is a hint. It closes the form that was tried and never
+the idea behind it, and a new try brings something new.
 
 | Tried | What came of it |
 | --- | --- |
@@ -143,7 +146,9 @@ cloud session too, far slower, and is enough for a few asks.
    the app only in a build that has one. Each pull request brings its own
    test and runs no other.
 3. The pull request says, before anything ran, what would show that it
-   works, what would show that it does not, and what is taken out then.
+   works, what would show that it does not, and what is taken out then. An
+   agent that did none of it checks the setup now, before the user presses
+   anything, since a run costs their time.
 4. The user updates to the pull request, opens the Laboratory and presses
    one button. The app does the work, about ten minutes of it, and says
    before how long it takes and what it costs. Then they send Report a

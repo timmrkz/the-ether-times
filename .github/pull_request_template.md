@@ -67,7 +67,9 @@ and whether CI passed on the last commit. When the user asked for a
 test of a prompt, the table of `make prompts` and its verdict. For a
 change to how stories are found, grouped, judged, researched, remembered or
 written: whether it is foundational, a guard, a fix or tuning, and what the
-app does better the more it is used, see docs/LEARNING.md. What could not be checked
+app does better the more it is used, see docs/LEARNING.md. For a result
+of an experiment it stands on: how many cases, who marked them, and what
+the check of its setup found, see experiments.md in the review skill. What could not be checked
 here, like WebKit on a Mac, is said. This section may be as long as the
 proof needs.
 -->

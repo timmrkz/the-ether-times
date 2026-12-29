@@ -325,6 +325,17 @@ thing belongs. In short:
   - Until then, every reply says whether the agent's review is back and
     how many findings are open, the way it says whether CI passed on
     the last commit.
+- **Every experiment's setup is checked by an agent, without being
+  asked.** As with a pull request, and for the same reason, as the user
+  asked on 29 December 2026: "some of the good ideas that we had were just
+  looked into once, and nobody saw how that was done". Before a trial, a
+  count or a replay keeps or drops an idea, a new agent that did none of it
+  reads the setup, the scripts and the raw cases the way
+  [experiments.md](.claude/skills/review/experiments.md) in the review
+  skill says, and is not told how it came out. Before that, the reply says
+  the result is not checked. Its file goes beside the pull requests'
+  reviews, and its findings are answered by number the same way. An idea is
+  dropped only when it failed a test that could have shown it to work.
 - **Ready means reviewed, mergeable and green.** Before a reply says a
   pull request is ready to try or to merge, the agent's review is back
   and every finding is handled, a change that makes anything slower has

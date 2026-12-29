@@ -20,7 +20,7 @@ or another project, is still the review's to catch.
 | Skill | What it is for | Where it meets this repository |
 | --- | --- | --- |
 | `testing` | how tests are written, fixed and reviewed, and how a bug is found before it is fixed | [The testing skill in this project](TESTING.md#the-testing-skill-in-this-project) |
-| `review` | how a pull request is reviewed by an agent that did none of the work, and how a review is answered | [The review skill in this project](WORKFLOW.md#the-review-skill-in-this-project) |
+| `review` | how a pull request is reviewed by an agent that did none of the work, how a review is answered, and how the setup of an experiment is checked the same way before its result is drawn | [The review skill in this project](WORKFLOW.md#the-review-skill-in-this-project) |
 | `ci` | how CI stays fast, trustworthy and cheap: which jobs a change starts, caches, scarce runners, nightly runs, measuring CI | [The ci skill in this project](#the-ci-skill-in-this-project) |
 | `pull-requests` | how a change travels from the first line to the merge: sizing, opening early, the description, watching it, ready, the go to merge | [The pull-requests skill in this project](#the-pull-requests-skill-in-this-project) |
 | `maintenance` | how a code base stays easy to change: evidence before work, root causes, problems that come back, issues and triage, keeping the architecture, big work a bit at each run, how a product is made better in rounds, with prompts to start one, and how it gets better by itself | [The maintenance skill in this project](#the-maintenance-skill-in-this-project) |
