@@ -1083,6 +1083,12 @@ messages, pull request text, code comments and chat replies.
   by being used by me". What they merge, split, connect or take out stands over
   each. The earlier sentence is handed to Write in the words of its page, with
   its day.
+- **The writer learns from what was sent.** As the last step of a Collect or a
+  Publish the language model is trained on the briefs that went out, once nobody
+  asked it for five minutes and only while the app is open, as the user chose on 29
+  December 2026. Any press ends that and waits 10 to 20 seconds longer. Only the
+  drafts are written with what it learned, and only while that comes closer to a
+  brief it never learned from. See [docs/LEARNING.md](docs/LEARNING.md).
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. The Laboratory is the one exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their
@@ -1108,7 +1114,9 @@ messages, pull request text, code comments and chat replies.
   this Mac on Updates, which runs make on a Mac that already has what
   make would ask Homebrew for, so the commit's npm and pip packages are
   fetched and Homebrew never is, as the user
-  chose on 17 December 2026. The models are the app's to fetch, from Settings, and `make
+  chose on 17 December 2026, and for the four Python packages the language
+  model is trained with, each held to its hash, into a folder of their own,
+  with a Python the Mac has already. The models are the app's to fetch, from Settings, and `make
   models` fetches them from a terminal.
 - **Build with make.** `make` must finish without any warning on macOS, see
   [docs/BUILD.md](docs/BUILD.md). CI fails the macOS build on a warning from

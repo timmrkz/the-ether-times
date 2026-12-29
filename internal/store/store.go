@@ -21,6 +21,8 @@
 //   - briefs/<id>/pages/<story>.json holds the pages research gave the
 //     model for a story, see pages.go, written as each turn of research
 //     ends and removed by Forget with the words of the brief's items.
+//   - learned.json says what the language model learned from the briefs that
+//     went out, see learned.go. Only internal/learning writes it.
 //   - laboratory.json holds what came of the last run of the Laboratory's
 //     tests, see lab.go. Only internal/lab writes it, and Forget removes it
 //     once it is old.
