@@ -134,4 +134,7 @@ func TestWhomAPageNames(t *testing.T) {
 	if NamesAll("Fees fall again.", "fees fall again", "") {
 		t.Error("a story that names nobody has a page that names them")
 	}
+	if post := "\U0001f525NEWS: @acme DAO has approved a loan of 39 ETH"; !NamesAll("The loan of Acme.", post, "") || NamesAll("NEWS: the loan of Zeta.", post, "") {
+		t.Error("the account a post names is not looked for")
+	}
 }

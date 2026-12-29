@@ -109,8 +109,13 @@ func NamesAll(text, headline, blurb string) bool {
 	about := subjectOf(headline, told, false, nil)
 	if about.none() {
 		// A headline's first word may be the name, Acme's token up 63 %.
-		_, first := Names(headline, told, false)
-		return first != "" && mentioned(text, first) > 0
+		if _, first := Names(headline, told, false); first != "" {
+			return mentioned(text, first) > 0
+		}
+		// Or a post names it by its account, NEWS: @aave DAO has approved.
+		if about = subjectOfPost(store.Item{Text: told}, told, nil); about.none() {
+			return false
+		}
 	}
 	return about.named(text) && len(about.missing(text, told)) == 0
 }
