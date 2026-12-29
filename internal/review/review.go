@@ -50,7 +50,8 @@ type Review struct {
 	// and connected, which the app knows. nil goes by the switch alone.
 	OnX func() bool
 	// Said is how near the user said on Memory each sentence comes to the question
-	// about, by the sentence's ID, see store.AskedOf and Guided. nil says nothing.
+	// about, by the sentence's ID, and under none the question itself to being worth
+	// asking, see store.AskedOf and Guided. nil says nothing.
 	Said func(about string) map[string]int
 	mu   sync.Mutex
 	// books is what Undo and Redo of each brief take from, read from the

@@ -45,7 +45,7 @@ func aMemory(t *testing.T, s *EtherTimes) (brief string, first istore.Press) {
 	paid, built := istore.Sentence{Words: "Acme paid the users back.", Page: saidOn}, istore.Sentence{Words: "The bridge was built by Acme.", Page: saidOn}
 	when, no := istore.Sentence{Words: "It opens again on Monday.", Page: saidOn}, istore.Sentence{Words: "Acme runs it.", Page: saidOn}
 	asked := []istore.Question{
-		{ID: 1, Text: "Who paid the users back?", Own: true, State: istore.QuestionAnswered, Answer: []int{1}, Best: 1, Sure: 0.5, Held: []istore.Sentence{built, paid}},
+		{ID: 1, Text: "Who paid the users back?", Own: true, Grew: istore.Sentence{Words: "The bridge pays every loss.", Page: saidOn}, State: istore.QuestionAnswered, Answer: []int{1}, Best: 1, Sure: 0.5, Held: []istore.Sentence{built, paid}},
 		{ID: 2, Text: "When does it open again?", Own: true, State: istore.QuestionAnswered, Answer: []int{2}, Best: 2, Sure: 0.9, Held: []istore.Sentence{when, no}},
 	}
 	brief = of(testNow, istore.Story{ID: "m1", State: istore.StateBrief, Drafts: []istore.Draft{{Headline: "The bridge pays its users", Blurb: "All of them."}},
@@ -94,6 +94,28 @@ func TestResearchHearsWhatWasPressed(t *testing.T) {
 	d, err := s.Memory()
 	if err != nil || len(d.Cards[istore.ChoiceAnswers]) != 3 || d.Pressed[istore.ChoiceAnswers] != 1 {
 		t.Errorf("the deck is %+v, %v, want the other sentence and the two other questions", d, err)
+	}
+}
+
+// A question the user said is a bad one reaches research and its story.
+func TestABadQuestionReachesItsStory(t *testing.T) {
+	t.Parallel()
+	s := &EtherTimes{store: memoryStore()}
+	brief, p := aMemory(t, s)
+	bad := istore.Press{Kind: istore.ChoiceWorth, About: "m1", Of: p.About, Grade: istore.GradeWrong}
+	state := func() string {
+		t.Helper()
+		b, err := s.store.data.Brief(brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.Stories[0].Research.Questions[0].State
+	}
+	if err := s.PressMemory(brief, bad); err != nil || state() != istore.QuestionAside || s.graded(p.About)[""] != istore.GradeWrong {
+		t.Errorf("the question is %s, %v", state(), err)
+	}
+	if err := s.UnpressMemory(brief, bad); err != nil || state() != istore.QuestionAnswered || len(s.graded(p.About)) != 0 {
+		t.Errorf("taken back the question is %s, %v", state(), err)
 	}
 }
 

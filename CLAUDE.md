@@ -1088,7 +1088,10 @@ messages, pull request text, code comments and chat replies.
 - **Memory is where the user guides those choices,** as they asked on 29 December
   2026. One thing, one other, and five points, Wrong, Farther, Leave it, Closer and
   Right, the middle chosen on every new card. H and L or the arrows move, Return
-  takes it and goes on, one click does both, Z brings the last card back. A tab
+  takes it and goes on, one click does both, Z brings the last card back. A question
+  says what story and what sentence it came from, and Bad question, or B, ends it
+  whatever its answer, as they asked that evening: "not all questions are good
+  questions". A tab
   holds one kind of link alone, never two in one flow: "this is just super hard for
   my brain to like context switch". The page opens on a tab with something to do, a
   tab says what it is for while the pointer rests on it, and with nothing on it too,

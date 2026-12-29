@@ -11,7 +11,7 @@
   import Learnt from "../components/Learnt.svelte";
   import Tabs from "../components/Tabs.svelte";
   import type { MemorySide } from "../lib/api";
-  import { did, fromSaid, GRADES, GUIDED, guidedOf, gradeSaid, keyDoes, PROGRESS, progressAbout, type Tab } from "../lib/guiding";
+  import { BAD, did, fromSaid, GRADES, GUIDED, guidedOf, saidOf, keyDoes, PROGRESS, progressAbout, type Tab } from "../lib/guiding";
   import { guiding } from "../lib/guiding.svelte";
   import { asleep, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
@@ -40,13 +40,14 @@
     if (does === "take" && document.activeElement?.closest("button")) return;
     e.preventDefault();
     if (does === "take") guiding.take();
+    else if (does === BAD) guiding.take(BAD);
     else guiding.move(does);
   }
 </script>
 
 <svelte:window onkeydown={key} />
 
-{#snippet side(name: string, s: MemorySide, about = "")}
+{#snippet side(name: string, s: MemorySide, asked = false)}
   <article class="card">
     <p class="from muted">
       <span>{name}</span>
@@ -57,7 +58,18 @@
       {/if}
     </p>
     <h2>{s.words}</h2>
-    {#if s.more || about}<p class="more">{s.more || about}</p>{/if}
+    {#if s.more}<p class="more">{s.more}</p>{/if}
+    {#if asked && card?.story}
+      <dl>
+        <dt class="muted">Asked of the story</dt>
+        <dd>{card.story}</dd>
+        {#if card.grew && card.grew !== card.story}
+          <dt class="muted">Because of this sentence</dt>
+          <dd>{card.grew}</dd>
+        {/if}
+      </dl>
+      <button class="bad" onclick={onePress(() => guiding.take(BAD))}>Bad question</button>
+    {/if}
   </article>
 {/snippet}
 
@@ -71,11 +83,11 @@
     <div class="asks">
       <h1>{now.asks}</h1>
       <Info label="What this does" side="left"
-        >{now.about} Wrong and Right settle the pair until you undo it, Farther and Closer move it a step, and Leave it moves nothing. H and L or the arrow keys choose, Return takes it and brings the next card, and {keymap.now.undo.toUpperCase() || "Undo"} brings the last one back.</Info
+        >{now.about} Wrong and Right settle the pair until you undo it, Farther and Closer move it a step, and Leave it moves nothing. H and L or the arrow keys choose, Return takes it and brings the next card{card.kind === "answers" ? ", B says the question itself is a bad one" : ""}, and {keymap.now.undo.toUpperCase() || "Undo"} brings the last one back.</Info
       >
     </div>
     <div class="cards" data-private>
-      {@render side(now.one, card.one, card.story && `Asked of: ${card.story}`)}
+      {@render side(now.one, card.one, card.kind === "answers")}
       {@render side(now.other, card.other)}
     </div>
     <div class="scale" role="group" aria-label={now.asks}>
@@ -92,7 +104,7 @@
   {/if}
   <div class="last muted">
     {#if guiding.last}
-      <span><strong>Last card: {gradeSaid(guiding.last.grade)}.</strong> {did(guiding.last.card, guiding.last.grade)}</span>
+      <span><strong>Last card: {saidOf(guiding.last.grade)}.</strong> {did(guiding.last.card, guiding.last.grade)}</span>
       <button class="quiet" onclick={onePress(() => guiding.undo())}>Undo</button>
     {/if}
   </div>
@@ -158,6 +170,30 @@
     line-height: 24px;
     overflow-wrap: anywhere;
     white-space: pre-line;
+  }
+
+  dl,
+  dd {
+    margin: 0;
+  }
+
+  dt {
+    font-size: var(--size-s);
+    line-height: 16px;
+  }
+
+  dd {
+    margin: 4px 0 12px;
+    font-size: var(--size-l);
+    line-height: 24px;
+    overflow-wrap: anywhere;
+  }
+
+  /* At the foot of its card, so it stands in one place whatever the card says. */
+  .bad {
+    flex: none;
+    align-self: flex-start;
+    margin-top: auto;
   }
 
   /* Five of one width, sharing the row, so each is where the hand left it. */

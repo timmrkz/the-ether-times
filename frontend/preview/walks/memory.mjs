@@ -54,9 +54,17 @@ try {
   await card("Who paid the users back?");
   await card("The bridge was built by Acme.");
   await button("Answers 3").waitFor();
-  await here.getByText("Asked of: The bridge pays its users").waitFor();
+  await here.getByText("The bridge pays its users", { exact: true }).waitFor();
+  await here.getByText("The bridge pays every loss.").waitFor();
   expect((await chosen()) === "Leave it", `a card starts on ${await chosen()}`);
   const stood = await at();
+
+  say("B says the question itself is a bad one, and Undo brings it back, as the user asked on 29 December 2026");
+  await page.keyboard.press("b");
+  await card("When does it open again?");
+  await here.getByText("Last card: Bad question.").waitFor();
+  await page.keyboard.press("z");
+  await card("Who paid the users back?");
 
   say("Two to the left with H and Return says Wrong, and the next card starts in the middle, its buttons where they were");
   await page.keyboard.press("h");

@@ -4,7 +4,7 @@
 // the press it takes back.
 
 import { api, errorText, type MemoryCard, type MemoryDeck, type MemoryKind, type MemoryLearnt } from "./api";
-import { cardKey, dealt, GUIDED, PROGRESS, stepped, tabWithCards, type Grade, type Tab } from "./guiding";
+import { BAD, cardKey, dealt, GUIDED, pressOf, PROGRESS, stepped, tabWithCards, type Grade, type Tab } from "./guiding";
 import { toasts } from "./toast.svelte";
 
 // Once this few cards are left more are asked for.
@@ -12,7 +12,7 @@ const FEW = 10;
 
 interface Answered {
   card: MemoryCard;
-  grade: Grade;
+  grade: Grade | typeof BAD;
 }
 
 class Guiding {
@@ -94,15 +94,15 @@ class Guiding {
   }
 
   // take answers the card shown with grade and brings the next.
-  take(grade: Grade = this.grade) {
+  take(grade: Grade | typeof BAD = this.grade) {
     const card = this.card;
     const kind = this.kind;
-    if (!card || !kind) return;
+    if (!card || !kind || (grade === BAD && kind !== "answers")) return;
     this.#put(kind, this.cards!.slice(1), -1);
     this.#answered = { ...this.#answered, [kind]: [...(this.#answered[kind] ?? []), { card, grade }] };
     this.grade = 0;
     this.#keep(
-      () => api.pressMemory(card.brief, { ...of(card), grade }),
+      () => api.pressMemory(card.brief, pressOf(card, grade)),
       () => this.#back(kind, card),
     );
     if (this.cards!.length < FEW && this.cards!.length < (this.#waiting[kind] ?? 0)) void this.load();
@@ -113,9 +113,9 @@ class Guiding {
     const last = this.last;
     if (!last) return;
     this.#back(last.card.kind, last.card);
-    this.grade = last.grade;
+    this.grade = last.grade === BAD ? 0 : last.grade;
     this.#keep(
-      () => api.unpressMemory(last.card.brief, { ...of(last.card), grade: 0 }),
+      () => api.unpressMemory(last.card.brief, { ...pressOf(last.card, last.grade), grade: 0 }),
       () => {},
     );
   }
@@ -123,7 +123,7 @@ class Guiding {
   // read opens the page of the card shown in the browser.
   read() {
     const card = this.card;
-    if (card) api.openMemory(card.brief, { ...of(card), grade: 0 }).catch(failed);
+    if (card) api.openMemory(card.brief, pressOf(card, 0)).catch(failed);
   }
 
   #back(kind: MemoryKind, card: MemoryCard) {
@@ -143,8 +143,6 @@ class Guiding {
     });
   }
 }
-
-const of = (c: MemoryCard) => ({ kind: c.kind, about: c.about, of: c.of });
 
 function failed(e: unknown) {
   toasts.say("memory", errorText(e), { report: true });

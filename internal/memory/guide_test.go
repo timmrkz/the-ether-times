@@ -97,6 +97,43 @@ func TestACardAsksOfTheAppsPickAndThenOfTheNext(t *testing.T) {
 	}
 }
 
+// A card says what its question was asked of, the sentence too, without what the page
+// of an earlier brief puts around it. A question the user said is a bad one has no
+// more cards, and one taken back has them again.
+func TestACardSaysWhatItsQuestionGrewFrom(t *testing.T) {
+	w, brief, first, _ := asking(t)
+	grew := func(want string) *Card {
+		t.Helper()
+		c := w.next(store.ChoiceAnswers)
+		if c == nil || c.Grew != want {
+			t.Fatalf("the card is %+v, want it to have grown from %q", c, want)
+		}
+		return c
+	}
+	grew("")
+	w.update(brief, func(s *store.Story) { s.Research.Questions[0].From = 1 })
+	grew(first.Words)
+	w.update(brief, func(s *store.Story) {
+		s.Research.Questions[0].Grew = store.Sentence{Words: `(news) "Acme calls it \"the bridge\"."`, Page: said}
+	})
+	c := grew(`Acme calls it "the bridge".`)
+	bad := store.Press{Kind: store.ChoiceWorth, About: "s", Of: c.About, Grade: store.GradeWrong}
+	if err := w.Press(bad); err != nil {
+		t.Fatal(err)
+	}
+	if c := w.next(store.ChoiceAnswers); c != nil {
+		t.Errorf("a bad question still has the card %+v", c)
+	}
+	was, err := w.Standing(bad)
+	if err != nil || w.Unpress(was) != nil || w.next(store.ChoiceAnswers) == nil {
+		t.Errorf("taken back it has no card, %v", err)
+	}
+	bad.About = "other"
+	if err := w.Press(bad); err == nil {
+		t.Error("a press on the question of another story was kept")
+	}
+}
+
 // What is learned from is what the user said, on a brief that went out too.
 func TestThePressesStandOverTheAppsChoices(t *testing.T) {
 	w, brief, _, _ := asking(t)

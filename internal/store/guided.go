@@ -30,10 +30,10 @@ func (q *Question) Stood() Stood {
 	return Stood{State: q.State, Answer: slices.Clone(q.Answer), Best: q.Best, Sure: q.Sure, Day: q.Day, Unsaid: q.Unsaid, Short: q.Short}
 }
 
-// Same says s and o answer alike. A run that found nothing says so in the state, and
-// that is no other answer.
+// Same says s and o answer alike, or that neither is asked. A run that found nothing
+// says so in the state, and that is no other answer.
 func (s Stood) Same(o Stood) bool {
-	return (s.State == QuestionAnswered) == (o.State == QuestionAnswered) && slices.Equal(s.Answer, o.Answer) && s.Best == o.Best && s.Sure == o.Sure
+	return (s.State == QuestionAnswered) == (o.State == QuestionAnswered) && (s.State == QuestionAside) == (o.State == QuestionAside) && slices.Equal(s.Answer, o.Answer) && s.Best == o.Best && s.Sure == o.Sure
 }
 
 // LastFact is the highest number a fact of r has or a question of it names. A fact
