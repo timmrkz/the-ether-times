@@ -14,7 +14,7 @@ import (
 // memory.Deck.
 func (s *EtherTimes) Memory(kind string) (memory.Deck, error) {
 	if s.memory == nil {
-		return memory.Deck{Kind: kind, Cards: []memory.Card{}, Waiting: map[string]int{}, Pressed: map[string]int{}}, nil
+		return memory.NoCards(kind), nil
 	}
 	return s.memory.Deck(kind)
 }

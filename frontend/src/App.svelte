@@ -18,6 +18,7 @@
   import Sources from "./screens/Sources.svelte";
   import Searches from "./screens/Searches.svelte";
   import Tags from "./screens/Tags.svelte";
+  import MemoryScreen from "./screens/Memory.svelte";
   import SettingsScreen from "./screens/Settings.svelte";
   import PerformanceScreen from "./screens/Performance.svelte";
   import LaboratoryScreen from "./screens/Laboratory.svelte";
@@ -34,6 +35,7 @@
   import { findShows } from "./lib/finding";
   import { laboratory } from "./lib/laboratory.svelte";
   import { tags } from "./lib/tags.svelte";
+  import { guiding } from "./lib/guiding.svelte";
 
   // The sidebar is a rail until the pointer reaches it, and stays open when
   // it is pinned. Open, it lies over the workspace rather than pushing it,
@@ -178,6 +180,7 @@
     { name: "sources", label: "Sources" },
     { name: "searches", label: "Searches" },
     { name: "tags", label: "Tags" },
+    { name: "memory", label: "Memory" },
   ] as const;
 
   // Every page by its name, for the words of one that could not be drawn.
@@ -186,6 +189,7 @@
     sources: "Sources",
     searches: "Searches",
     tags: "Tags",
+    memory: "Memory",
     settings: "Settings",
     performance: "Performance",
     laboratory: "Laboratory",
@@ -263,6 +267,7 @@
       if (typing()) document.execCommand(what);
       else if (mailTyping.story) return;
       else if (nav.view.name === "today" && !shell.asking) void today.step(what);
+      else if (nav.view.name === "memory" && !shell.asking && what === "undo") guiding.undo();
     });
     // The keys Today's acts have, chosen in Settings, see lib/shortcuts.ts.
     void keymap.load();
@@ -454,6 +459,8 @@
           <Searches />
         {:else if nav.view.name === "tags"}
           <Tags />
+        {:else if nav.view.name === "memory"}
+          <MemoryScreen />
         {:else if nav.view.name === "updates"}
           <UpdatesScreen />
         {:else if nav.view.name === "settings"}

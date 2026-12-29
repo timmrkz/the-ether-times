@@ -176,6 +176,7 @@ func (o *outside) answer(name string, args []json.RawMessage) (any, bool) {
 		"OpenReadPage":     func() any { return nil },
 		"OpenLink":         func() any { return nil },
 		"OpenProfile":      func() any { return nil },
+		"OpenMemory":       func() any { return nil },
 		"OpenSource":       func() any { return nil },
 		"OpenReport":       func() any { return nil },
 		"OpenCommit":       func() any { return nil },
@@ -701,6 +702,11 @@ func TestWalks(t *testing.T) {
 			// shows the page.
 			if name == "laboratory" {
 				aLaboratory(t, s, g.model(answersAnything))
+			}
+			// What the app chose of a story of an earlier day and one of this
+			// one, for Memory to have cards of.
+			if name == "memory" {
+				aMemory(t, s)
 			}
 			reads := &gate{}
 			feed := s.collecting.collector.Kinds[istore.KindFeed]

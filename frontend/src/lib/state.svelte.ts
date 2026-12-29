@@ -1,6 +1,6 @@
 // Shared state: which page is on screen and how the app is arranged.
 
-// The pages of the sidebar, Today, Sources, Searches and Tags at the top and
+// The pages of the sidebar, Today, Sources, Searches, Tags and Memory at the top and
 // Settings, Performance, Laboratory and Updates at the foot, and Acknowledgements from the Help
 // menu. Bugs opens a window of its own, see bugs.go.
 export type View =
@@ -8,6 +8,7 @@ export type View =
   | { name: "sources" }
   | { name: "searches" }
   | { name: "tags" }
+  | { name: "memory" }
   | { name: "settings" }
   | { name: "performance" }
   | { name: "laboratory" }

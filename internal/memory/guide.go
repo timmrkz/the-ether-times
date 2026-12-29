@@ -84,11 +84,20 @@ const (
 	deckBriefs = 21
 )
 
+// NoCards is a deck of kind with no card, and none waiting of any.
+func NoCards(kind string) Deck {
+	d := Deck{Kind: kind, Cards: []Card{}, Waiting: map[string]int{}, Pressed: map[string]int{}}
+	for _, k := range Kinds() {
+		d.Waiting[k], d.Pressed[k] = 0, 0
+	}
+	return d
+}
+
 // Deck is the next cards of kind: those of the brief being made first, where a
 // press still counts for what goes out, and of the rest the ones the app was in
 // most doubt of, since those teach it most.
 func (m *Memory) Deck(kind string) (Deck, error) {
-	d := Deck{Kind: kind, Cards: []Card{}, Waiting: map[string]int{}, Pressed: map[string]int{}}
+	d := NoCards(kind)
 	graded, err := m.graded()
 	if err != nil {
 		return d, err

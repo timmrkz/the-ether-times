@@ -421,6 +421,12 @@ export const api = {
   editSuggested: (link: string, name: string, field: TagField, words: string) => call<void>("EditSuggested", link, name, field, words),
   removeTag: (id: number, never: boolean) => call<void>("RemoveTag", id, never),
   forgetTag: (id: number) => call<void>("ForgetTag", id),
+  // The Memory page, see guiding.go: the next cards of a kind, how near the user
+  // says the two things of one are, that taken back, and the page of its second.
+  memory: (kind: MemoryKind) => call<MemoryDeck>("Memory", kind),
+  pressMemory: (brief: string, press: MemoryPress) => call<void>("PressMemory", brief, press),
+  unpressMemory: (brief: string, press: MemoryPress) => call<void>("UnpressMemory", brief, press),
+  openMemory: (brief: string, press: MemoryPress) => call<void>("OpenMemory", brief, press),
   // The Searches page, see searches.go: every search Find sources asks,
   // the user's own added, paused or resumed, removed and put back, and
   // the sites the searches leave out.
@@ -1007,6 +1013,45 @@ export interface SourceFindingEnd {
   left?: Record<string, number>;
   // Why it failed, empty when nothing went wrong.
   error: string;
+}
+
+// Memory: every choice the app made among a few, a card the user says of how near
+// its two things are, see internal/memory/guide.go. grade goes from -2 to 2.
+export type MemoryKind = "answers" | "goes on" | "same event" | "known before";
+
+export interface MemoryPress {
+  kind: MemoryKind;
+  about: string;
+  of: string;
+  grade: number;
+}
+
+export interface MemorySide {
+  words: string;
+  more: string;
+  brief: string;
+  from: string;
+  page: string;
+  day?: string;
+}
+
+export interface MemoryCard {
+  kind: MemoryKind;
+  about: string;
+  of: string;
+  brief: string;
+  // The headline of the story, where one alone does not say what it is of.
+  story: string;
+  one: MemorySide;
+  other: MemorySide;
+}
+
+export interface MemoryDeck {
+  kind: MemoryKind;
+  cards: MemoryCard[];
+  // By kind, how many cards are left and how many presses stand.
+  waiting: Record<string, number>;
+  pressed: Record<string, number>;
 }
 
 // The Laboratory: the tests of this build, what came of each and the run

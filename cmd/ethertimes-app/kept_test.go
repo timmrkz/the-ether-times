@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/memory"
 	istore "ethertimes/internal/store"
 )
 
@@ -28,6 +29,7 @@ func TestEveryCallMarkedKeptLeavesTheLineOfItsDecision(t *testing.T) {
 	_, read := testLog(t)
 	s, _, _ := todayWith(t)
 	s.kinds = collect.Readers(http.DefaultClient)
+	s.memory = &memory.Memory{Store: s.store.data}
 	now := s.store.data.Now()
 	drafts := []istore.Draft{{Headline: "A SECRET one", Blurb: "One."}, {Headline: "A SECRET two", Blurb: "Two."}}
 	// The brief of the day before, whose story one of this day goes on from.
@@ -132,6 +134,12 @@ func TestEveryCallMarkedKeptLeavesTheLineOfItsDecision(t *testing.T) {
 		{"EditTag", func() error { return day(s.EditTag(tag.ID, "name", "SECRET Lido")) }},
 		{"RemoveTag", func() error { return s.RemoveTag(tag.ID, true) }},
 		{"ForgetTag", func() error { return s.ForgetTag(tag.ID) }},
+		{"PressMemory", func() error {
+			return s.PressMemory(b.ID, istore.Press{Kind: istore.ChoiceAnswers, About: "s1?1", Of: "a1", Grade: istore.GradeRight})
+		}},
+		{"UnpressMemory", func() error {
+			return s.UnpressMemory(b.ID, istore.Press{Kind: istore.ChoiceAnswers, About: "s1?1", Of: "a1"})
+		}},
 		{"AddSearch", func() (err error) { search, err = s.AddSearch("SECRET consensus clients"); return err }},
 		{"PauseSearch", func() error { return s.PauseSearch(search.Key, true) }},
 		{"RemoveSearch", func() error { return s.RemoveSearch(search.Key) }},
