@@ -94,6 +94,7 @@ const researchedBy: Record<string, string> = {
   press: "You pressed Research.",
   "taken in": "You took it into the brief.",
   app: "The app took it into the brief.",
+  "moved on": "It has three new items or more since its research.",
   relaunch: "Goes on after the relaunch.",
 };
 

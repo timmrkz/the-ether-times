@@ -3,8 +3,8 @@
 // a logistic regression held to the weights it started with, a few numbers and
 // no model that runs, so learning takes no memory of the Mac and no wait.
 //
-// It knows nothing of what the hints are. Who gives them says so, and says when
-// the learned weights are used in place of the ones it began with.
+// It knows nothing of what the hints are. Who gives them says so, and a
+// Trial says when what was learned is used in place of what it began with.
 package weigh
 
 import "math"

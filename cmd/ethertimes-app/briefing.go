@@ -312,7 +312,9 @@ type workAs struct {
 	research bool
 	taken    bool
 	byApp    bool
-	resumed  bool
+	// grown is a story that moved on since its research, see catchUp.
+	grown   bool
+	resumed bool
 	// after is the last line of the decision log as research of a story
 	// taken in began, so Undo knows whether the act it takes back
 	// started it, see redrafts.left.
@@ -325,6 +327,8 @@ func (w workAs) by() string {
 	switch {
 	case w.resumed:
 		return "relaunch"
+	case w.grown:
+		return "moved on"
 	case w.byApp:
 		return "app"
 	case w.taken:

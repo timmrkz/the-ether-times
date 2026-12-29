@@ -778,7 +778,8 @@ func (s *EtherTimes) catchUp(t review.Today, rows []review.Row) {
 		}
 	}
 	if len(grown) > 0 {
-		s.takenIn(t.Brief, grown, true)
+		as := workAs{research: true, taken: true, byApp: true, grown: true}
+		s.researchAll(t.Brief, grown, func(string) workAs { return as })
 	}
 }
 

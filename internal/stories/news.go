@@ -16,9 +16,8 @@ import (
 // The news of a story is one sentence somebody wrote: a title, a line of a post,
 // what a dashboard's number did, or the user's own words. The language model points
 // at it among the numbered lines of what the story is told from, Go copies it, and
-// the story keeps it, see Settle. What research looks for and what every draft
-// opens on is that sentence, and the pages and the drafts are held to the items it
-// stands in. Until 28 December 2026 research, the choice of pages and the writing
+// the story keeps it, see Settle. What research looks for and what the first
+// draft opens on is that sentence, and the pages are held to the items it stands in. Until 28 December 2026 research, the choice of pages and the writing
 // each had an idea of their own of what the news was, and of 28 drafts of that
 // evening 11 did not tell it, all four that both readers called false among them.
 // See docs/decisions/2026-12-28-the-news-is-settled-once.md.

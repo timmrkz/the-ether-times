@@ -53,8 +53,8 @@ const (
 	// asMuchAs is how many answers of the model one of the user's counts for.
 	// nearAs is that for a press on Memory beside the middle, half of it.
 	asMuchAs, nearAs = 5, 2.5
-	// eventBriefs is how many briefs, the newest, they learn from.
-	eventBriefs = 60
+	// lessonBriefs is how many briefs, the newest, lessons are taken from.
+	lessonBriefs = 60
 	// askedMost is how many pairs of one Collect the model is asked about. With a
 	// third of 61 asked, the ones in most doubt, and the weights settling the rest,
 	// as many came out right as with all of them asked.
@@ -144,6 +144,7 @@ func eventLessons(in map[string]standing, chosen []store.Choice, graded map[stor
 func eventsFrom(cases [][]weigh.Case) Events {
 	all := slices.Concat(cases...)
 	e := Events{Weights: eventStart.Weights, Answers: len(all)}
+	var trial weigh.Trial
 	for i, held := range cases {
 		others := slices.Concat(slices.Concat(cases[:i]...), slices.Concat(cases[i+1:]...))
 		if len(held) == 0 || len(others) < eventLeast {
@@ -151,17 +152,11 @@ func eventsFrom(cases [][]weigh.Case) Events {
 		}
 		w := eventStart.Learn(others)
 		for _, c := range held {
-			counts := max(c.Counts, 1)
-			e.Tried += counts
-			if (w.Chance(c.Hints) >= 0.5) == c.Right {
-				e.Right += counts
-			}
-			if (eventStart.Weights.Chance(c.Hints) >= 0.5) == c.Right {
-				e.Start += counts
-			}
+			trial.Add((w.Chance(c.Hints) >= 0.5) == c.Right, (eventStart.Weights.Chance(c.Hints) >= 0.5) == c.Right, max(c.Counts, 1))
 		}
 	}
-	if e.Right > e.Start {
+	e.Tried, e.Right, e.Start = trial.Tried, trial.Right, trial.Start
+	if trial.Won() {
 		e.Weights, e.Learned = eventStart.Learn(all), true
 	}
 	return e
@@ -173,7 +168,7 @@ func (m *Memory) Events() (Events, error) {
 	if err != nil {
 		return Events{}, err
 	}
-	ids = ids[max(0, len(ids)-eventBriefs):]
+	ids = ids[max(0, len(ids)-lessonBriefs):]
 	graded, err := m.graded()
 	if err != nil {
 		return Events{}, err

@@ -124,7 +124,7 @@ What the angles brought here, so the next round knows what to expect:
 | From first principles | builds and updates | Build on this Mac, a second way beside GitHub's |
 | A fluke, or us | merge conflicts between pull requests | in 14 of 18 merges a row of a table that every pull request made longer had conflicted, so a line of the docs has a limit now |
 | Ambitious goals | on 24 December | five goals with a number for today. Too new to say what they bring |
-| Better by being used | the memory, research and drafts, from 26 December | that every block but a few stands still, a list of what fails, and a first memory of links being tried in the Laboratory. Nothing proven yet |
+| Better by being used | the memory, research and drafts, from 26 December | that every block but a few stands still, a list of what fails, and a memory of choices the app learns from, with a page to guide it. Nothing proven yet |
 | Close a loop | questions research could not answer | they drive searches now, with a budget and four cards that count what it brings. Too new to say how much |
 | Show me how it could look | about ten times, from the app's icon to the kinds of stories | looks the user could pick from by eye, and rules for a mockup: dark, one to a page, each one looking different |
 | The same everywhere | tables, narrow windows, live fields | Sources, Tags and Searches became one table |

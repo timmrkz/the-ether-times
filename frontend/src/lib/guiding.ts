@@ -64,9 +64,9 @@ export const GUIDED: Guided[] = [
     asks: "Do these two posts tell the same news?",
     one: "One post",
     other: "Another post",
-    about: "A Collect puts the posts about the same news into one story. Here are the pairs it was in doubt of, and you say if the two tell the same news. New cards come with every Collect.",
-    right: "The app takes the two for the same news now.",
-    wrong: "The app takes the two for different news now.",
+    about: "A Collect puts the posts about the same news into one story. Here are the pairs it was in doubt of, and you say if the two tell the same news. It teaches the next Collect, and the stories on Today stay as they are: merge or split those there. New cards come with every Collect.",
+    right: "Kept as a lesson. The stories on Today stay as they are.",
+    wrong: "Kept as a lesson. The stories on Today stay as they are.",
   },
   {
     kind: "known before",

@@ -169,22 +169,18 @@ func AsksOf(briefs [][]store.Choice) Asks {
 		tries += len(held)
 	}
 	a.Answers = tries
+	var trial weigh.Trial
 	for b, held := range answered {
 		if len(held) == 0 || tries-len(held) < asksTried {
 			continue
 		}
 		w := asksStart.Learn(slices.Concat(slices.Concat(cases[:b]...), slices.Concat(cases[b+1:]...)))
 		for _, c := range held {
-			a.Tried++
-			if first(c.Hints, w.Sum) == c.Best-1 {
-				a.Right++
-			}
-			if first(c.Hints, byNearness) == c.Best-1 {
-				a.Near++
-			}
+			trial.Add(first(c.Hints, w.Sum) == c.Best-1, first(c.Hints, byNearness) == c.Best-1, 1)
 		}
 	}
-	if a.Right > a.Near {
+	a.Tried, a.Right, a.Near = int(trial.Tried), int(trial.Right), int(trial.Start)
+	if trial.Won() {
 		a.Weights, a.Learned = asksStart.Learn(slices.Concat(cases...)), true
 	}
 	return a
