@@ -12,10 +12,6 @@ import (
 // press itself is kept by internal/memory, and what it makes of the story is made
 // here, by the rules an act on Today goes by.
 
-// closerBy is how much surer one press beside the middle makes an answer, or less
-// sure. Write is handed the two surest of a story, see stories.answersText.
-const closerBy = 0.25
-
 // Guided has every question of the story id of brief go by what the user said of
 // its sentences, see Review.Said, however often it is called: a press taken back
 // leaves the question as the app had it. A brief that went out, or an earlier one,
@@ -94,7 +90,8 @@ func answered(found *store.Research, q *store.Question, grades map[string]int) {
 			q.State, q.Short = store.QuestionOpen, store.Short{}
 		}
 		if i := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return f.ID == best }); best > 0 && i >= 0 {
-			q.Sure = min(1, max(0, q.Sure+closerBy*float64(of(found.Facts[i]))))
+			// Write is handed the two surest of a story, see stories.answersText.
+			q.Sure = min(1, max(0, q.Sure+store.CloserBy*float64(of(found.Facts[i]))))
 		}
 	}
 	if now := q.Stood(); !now.Same(was.Stood) {

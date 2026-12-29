@@ -400,6 +400,22 @@ func TakenByApp(all []Decision) map[string]bool {
 	return out
 }
 
+// WorkedOn is the stories the lines of a log say the user worked on, more than
+// which list each is in: split or merged, a post chosen or a link put right,
+// connected or taken out, a note, words, a draft or research. An act taken back
+// counts too, since Redo does it again on the posts the story had. A story keeps
+// its ID from one brief to the next, so the lines name it across briefs.
+func WorkedOn(all []Decision) map[string]bool {
+	out := map[string]bool{}
+	for _, d := range all {
+		switch d.Act {
+		case ActSplit, ActMerge, ActMain, ActFixLink, ActConnect, ActDisconnect, ActNote, ActHandEdit, ActRedraft, ActPolish, ActVariant, ActResearch:
+			out[d.Story] = true
+		}
+	}
+	return out
+}
+
 // Bytes is the file of the log as it is on the disk, read under the lock
 // a line is written under, so no line is half there, and nothing before
 // the first act. A report of a problem carries it, and a log this build

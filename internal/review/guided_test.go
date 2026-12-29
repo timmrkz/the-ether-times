@@ -62,7 +62,7 @@ func TestAQuestionGoesByWhatTheUserSaid(t *testing.T) {
 						t.Errorf("%s, Wrong of %q: %+v, want it an answer no more", name, of.Words, got)
 					}
 				case picked && grade != store.GradeLeft:
-					if want := q.Sure + closerBy*float64(grade); got.State != q.State || got.Best != q.Best || got.Sure != want {
+					if want := q.Sure + store.CloserBy*float64(grade); got.State != q.State || got.Best != q.Best || got.Sure != want {
 						t.Errorf("%s, %d of %q: %+v, want it as sure as %v", name, grade, of.Words, got, want)
 					}
 				case !reflect.DeepEqual(found, was):

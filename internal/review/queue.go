@@ -42,7 +42,10 @@ type Queued struct {
 // went out changes nothing, and one being sent is waited for, since a
 // send that fails leaves it open. The review's lock is held from the picks to
 // the acts, so no act of Tim's comes between them. See
-// docs/decisions/2026-12-16-data-stories-queued-by-themselves.md.
+// docs/decisions/2026-12-16-data-stories-queued-by-themselves.md. A post that
+// grouping took out of such a story, since it told another event, stands in a
+// story the log does not name, which may be queued or taken in, see
+// stories.Moved.
 func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	err = afterSend(func() error { return r.autoQueue(brief, back, &q) })
 	return q, err

@@ -25,6 +25,10 @@ const (
 	GradeRight   = 2
 )
 
+// CloserBy is how much surer one press beside the middle makes what the app
+// chose, or less sure.
+const CloserBy = 0.25
+
 // Says is what p says of its two stories, nothing between the two ends.
 func (p Press) Says() Said {
 	switch p.Grade {
