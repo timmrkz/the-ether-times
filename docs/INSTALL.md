@@ -81,7 +81,7 @@ and the links to comments. Every post on the site names its author, the
 person whose token it is. For no person's name there, change the full name
 in that profile to the publication's.
 Do it before the first brief goes out, and send a test to see it. A test
-goes out as the brief does, to one subscriber alone, with `(Test)` before
+goes out as the brief does, to one subscriber alone, with `Test of` before
 its subject, which keeps it apart from the brief in Gmail. So the address
 in Send tests to on Ghost's tile, or while that is empty the one you sign
 in to Ghost with, has to subscribe to your site.

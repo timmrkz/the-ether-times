@@ -26,11 +26,12 @@ import (
 // tests before are found and removed.
 const testSlug = "test-of-"
 
-// testMark stands before the subject of a test. It is in round brackets
-// because Gmail leaves words in square ones out when it groups emails by
-// their subject: under "[TEST]" the brief itself came as one more email of
-// the test's conversation, as the user found on 29 December 2026.
-const testMark = "(Test) "
+// testMark stands before the subject of a test, as plain words with no
+// brackets. Gmail groups emails of one sender whose subjects are the same,
+// and leaves words in square brackets at the front out of that: under
+// "[TEST]" the brief itself came as one more email of the test's
+// conversation, as the user found on 29 December 2026.
+const testMark = "Test of "
 
 // farAhead is how far ahead a test is scheduled before it goes out. It is
 // never left to go out then.
