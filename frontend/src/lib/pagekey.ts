@@ -9,13 +9,15 @@ import { keymap } from "./keymap.svelte";
 import { narrowed, widened } from "./narrow";
 import { said } from "./said";
 
-// Escape outside the field clears the search, as Tim asked on 29 December
-// 2026: before, he had to click into the field first. While only the rows of
+// Escape outside the field clears the search, as Tim asked of Today on 29
+// December 2026, where he had to click into the field first. The other pages
+// do the same, so Escape means one thing everywhere. While only the rows of
 // a kind or another value are shown it takes that away and keeps the words
 // typed, as he asked on 14 December, and the next Escape takes the words.
 export function escapeClears(typed: string, field?: HTMLInputElement): string {
-  said(`keys: Escape cleared ${field?.getAttribute("aria-label") ?? "a search"}`);
-  return narrowed(typed) ? widened(typed) : "";
+  const left = narrowed(typed) ? widened(typed) : "";
+  said(`keys: Escape ${left ? "kept only the words of" : "cleared"} ${field?.getAttribute("aria-label") ?? "a search"}`);
+  return left;
 }
 
 export function pageKey(e: KeyboardEvent, page: { here?: HTMLElement; field?: HTMLInputElement; typed: string }): string {

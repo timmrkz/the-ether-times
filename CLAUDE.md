@@ -1054,7 +1054,9 @@ messages, pull request text, code comments and chat replies.
   search shows every kind again, as the user asked that day. Escape closes
   what is open first, the preview or the story, and the next clears the search
   that found it, with no click into the field, as they asked on 29 December
-  2026, and on every page with a search.
+  2026. The session that built it made Escape clear the search on every other
+  page too. One press does one thing: a bubble, a list, the sidebar or a field
+  being typed in takes it alone.
 - The sidebar is a rail until the pointer reaches it: Today, Sources,
   Searches and Tags at the top, Settings, Performance, Bugs and Updates at
   the foot, with the Laboratory over Bugs in a build that has tests. Open, it

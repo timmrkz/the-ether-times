@@ -192,7 +192,7 @@ try {
   await style.fill(styleWas);
   await settled();
 
-  say("A search shows only the settings it found, with the letters it found marked, and Escape brings every setting back, from the field and from anywhere on the page, where a bubble open goes first, as Tim asked on 29 December 2026");
+  say("A search shows only the settings it found, with the letters it found marked, and Escape brings every setting back, from the field and from anywhere on the page. A press does one thing: a bubble open, a setting being typed in and the sidebar the pointer opened each take it first and keep the search");
   const search = page.getByRole("textbox", { name: "Search settings", exact: true });
   await search.fill("blurb");
   await until(() => document.querySelector(".settings mark")?.textContent.toLowerCase() === "blurb");
@@ -210,6 +210,16 @@ try {
   await page.keyboard.press("Escape");
   await page.locator(".bubble").waitFor({ state: "detached" });
   expect((await search.inputValue()) === "chrome", "the Escape that closed the bubble emptied the search");
+  await page.getByRole("textbox", { name: "Links open in", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement === document.body);
+  expect((await search.inputValue()) === "chrome", "the Escape that left the field of a setting emptied the search");
+  await page.mouse.move(20, 300);
+  await until(() => document.querySelector("aside").classList.contains("open"));
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector("aside").classList.contains("open"));
+  expect((await search.inputValue()) === "chrome", "the Escape that closed the sidebar emptied the search");
+  await page.mouse.move(700, 400);
   await page.keyboard.press("Escape");
   await budget.waitFor();
   expect((await search.inputValue()) === "", "Escape outside the field did not empty the search");
