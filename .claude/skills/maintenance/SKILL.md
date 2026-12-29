@@ -57,6 +57,11 @@ decision records are.
   change only captures it (stacks of every program involved, a log line,
   a kept trace) and changes no behaviour. One captured stack ended five
   guessed fixes.
+- **When a result lacks something, follow that thing through** the kept
+  data before naming a cause: was it looked for, found, kept, held back,
+  handed on, left out at the end? Finding more is no use while a later step
+  throws it away. A fact found rightly was missing from the result, and the
+  first cause named was wrong, since only the result and the log were read.
 - **No product workaround for a failure only test machines have.** A
   guard for a CI-only hang turned a hardware path off for every user.
   Remove shipped guards no real log has seen fire.

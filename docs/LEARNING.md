@@ -123,9 +123,42 @@ try brings something new.
 | learning which questions of research pay off, 791 questions, by the app's own word for it | which get an answer, right 62 times in 100, and which answer is used, 44, chance is 50 |
 | a small reader trained on questions authors answer themselves | from 20 to 37 of 200 on theirs, from 15 to 4 of 73 on those of research |
 | moving questions and answers closer in the number space | as good after 50 lessons as after 1,348, and with wrong ones too |
-| links that are questions, made by the language model on the user's Mac, 96 read by hand | 15 right and 7 partly |
+| links that are questions, long ones, made by the language model on the user's Mac, 96 read by hand | 15 right and 7 partly. It says nothing of short ones, see [What is settled](#what-is-settled) |
 | training the language model on 93 stories the user sent, on their Mac, 24 stories written both ways, read by three who were told nothing | it came 28 % closer to the user's words, its drafts were preferred on 1 of 24, and 59 of 96 said something false, 14 without it, see [its record](decisions/2026-12-29-the-writer-is-not-trained.md) |
 | searching GitHub, or handing whole pages over, for the open questions | see [the Laboratory's record](decisions/2026-12-27-a-laboratory-in-the-app.md) |
+
+## Kept, and not shown yet
+
+In the app since 29 December 2026 on a trial too weak to say that it helps.
+None of it is a proof to build on. A row leaves once its last column is
+answered, and what did not help goes out.
+
+| Kept | What is known | What would settle it |
+| --- | --- | --- |
+| the weights for which posts tell one event get better with use | not shown: 69 of 104 right after the lessons, 72 before. That they beat the old rule did hold, 45 of 61 pairs against 32, on days they never saw | the log's line "the posts in doubt are settled", `right` beside `start`, once they have 100 answers from other briefs |
+| the language model's links between stories, and the sentence from before they bring to Write | the links find more, right on 27 of the user's 36 answers against 20. Only 7 of the 36 were a No, and 4 of those were let in. That drafts get better is not shown | drafts of the same stories written with the sentence and without, read by somebody told nothing |
+| rare words beside closeness, to find an answer | 35 of 76 against 32, which can be luck, and several mixtures were tried on the same 76 | questions no trial has used |
+| the two surest answers handed to Write word for word | before, 21 of 51 answers never reached Write. That drafts get better is not shown | as for the sentence from before |
+| every tool asked, and what they say held against the question | the right sentence among the four shown for 29 of 33, chosen on those same 33 and marked by one session | questions no trial has used, and a draft that says who moved a number because a tool found it |
+
+**What limits all of it is which questions research asks.** Of 409 left
+open, a tool could have answered 37, and 5 of the 301 on news.
+
+## What is settled
+
+Decided by the user, so no trial asks it again.
+
+- **Links between stories are short questions,** one story opens it and a
+  later one answers it. On 29 December 2026 the user called it settled as
+  the direction. What is left is to build it, and there is an issue for the
+  first step, that research asks short questions.
+- **The next experiments are about structure:** the number space, the graph
+  and the links together, ways to find and follow a path up, over and down,
+  and several layers.
+- **A draft may tell its own side of a story.** It is wrong only when it says
+  something false or mixes facts up, never for leaving out the main news.
+- **Shape before speed.** What makes the app learn may cost time first and
+  is made faster later. The pull request still says what it costs.
 
 ## Open ideas
 
@@ -135,11 +168,10 @@ leaves this list when it held or failed in a trial whose setup was checked.
 
 | Idea | What a fair test needs |
 | --- | --- |
-| links that are short questions, one story opens it and a later one answers it | short questions, written before the later story is seen, and marked by somebody else. Those tried were long, and long ones were wrong twice as often |
-| learning which questions of research are worth asking | more marked questions. Taken apart by grammar in Go, 614 marked by hand, the better one of a story stood on top in 64 of 100 pairs, without the parts in 62, too close to tell |
+| learning which questions of research are worth asking | more marked questions. Taken apart by grammar in Go, 614 marked by hand, the better one of a story stood on top in 64 of 100 pairs, without the parts in 62, too close to tell. A question is marked by what came of it or by the user's Bad question on Memory, which nothing learns from yet, and is one asked since 26 December 2026, when the app stopped asking for effects. All that was tried is in its issue |
 | learning which sentence answers a question | the questions asked of every hack or law first, where it won 10 and lost 1 of 62. The free ones hardly come back, and their lessons were right for 22 of 51 |
 | learning which sentences the user keeps inside one draft | the comparison with a sentence's place in the blurb, on the briefs that are there |
-| a fact checker that learns | about 100 false sentences of the app's own writer, each with what is wrong. Errors made up for the purpose looked like none of the real ones |
+| a fact checker that learns | about 100 false sentences of the app's own writer, each with what is wrong. Errors made up for the purpose looked like none of the real ones. How close a sentence lies to its sources, and the rare words it shares with them, told a false one from a right one in 64 to 71 of 100 pairs on two days, so they are weak hints and no check |
 | a memory of storylines that goes by its own guesses | a limit for how sure a guess must be. The one tried took the nearest story of every day |
 | walking from fact to fact | an exam of questions whose answer is made of several facts. For answers of one sentence, reading more of the closest ones was better |
 

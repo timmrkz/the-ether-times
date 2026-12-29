@@ -17,8 +17,10 @@ a change in. See the review, testing and ci skills for those parts.
 
 - **Agree the approach for a feature first.** For something new, not a
   fix, give the strategy in a sentence or two with a recommendation, and
-  wait, since an unexpected one costs a rewrite. For an open look, show a
-  few rough mockups, each from its own principle, and recommend one.
+  wait, since an unexpected one costs a rewrite. For an open look, and for
+  any screen that asks the user to judge something, show a few rough
+  mockups, each from its own principle, and recommend one. On mockups a
+  user found in minutes what three builds had missed.
 - **Do not ask what is already decided** by the project's rules, the
   feature's purpose or the inside of a test. Decide, do it, say so. Whether a
   pull request closes its issue is yours too.
@@ -38,6 +40,15 @@ a change in. See the review, testing and ci skills for those parts.
   so the diff shows only its own change. Do not wait idle, never push the
   same commits to two pull requests, and retarget to the main branch once
   the first merges.
+- **Separate work starts from the main branch,** never from another open
+  pull request, or it is held up by work it has nothing to do with.
+- **Where the user wants several pull requests to go in as one,** name
+  early which one carries the others, and let only its author merge them
+  in. Its base is the main branch. Check that it holds each of the others
+  whole, `git merge-base --is-ancestor`, have it reviewed whole, and freeze
+  it at one commit while the user tries it: only what they find goes in,
+  and each new commit is named to them. The others are closed after the
+  merge.
 - **Things asked for together are one pull request, always,** a commit
   and a paragraph each. "Work on three things" is one agent and one pull
   request. Do not split them, suggest it or ask, and neither does the
@@ -83,6 +94,9 @@ the project's template, do not invent a shape:
   against its automated test, and if all are covered, say nothing needs
   trying by hand and why. Force a hard state with a temporary commit,
   removed before the merge.
+- **Name the build that holds all the user has now.** A build of one branch
+  takes away what they got from another, or from the main branch since. If
+  this one does, say so, or name one that holds both.
 - **Found along the way:** problems outside the change, each with its
   issue, or Nothing.
 - **Rewrite it after every push that changes the scope.** "Being

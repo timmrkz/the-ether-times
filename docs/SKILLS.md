@@ -40,6 +40,11 @@ wins here. A lesson learned here that holds for any project goes into the
 skill, in general words. A rule that only holds here goes into `CLAUDE.md`
 or the doc of its part.
 
+A new text for a skill is used on a real case before it is merged. The one
+on checking experiments was used three times, on old trials, by its reviewer
+and on the first new trial, and each found gaps the others and reading it
+over had not.
+
 ## The ci skill in this project
 
 | The skill says | Here it is |
@@ -143,7 +148,7 @@ What the angles brought here, so the next round knows what to expect:
 | --- | --- |
 | the project's template | `.github/pull_request_template.md` |
 | the cap on open pull requests | five on the whole repository, see `CLAUDE.md` |
-| the way the user already gets changes | the app's Updates page, which follows main, a branch or a pull request, see [UPDATES.md](UPDATES.md) |
+| the way the user already gets changes | the app's Updates page, which follows main, a branch or a pull request, see [UPDATES.md](UPDATES.md). A build holds its own branch alone, see [Updates for pull requests](UPDATES.md#updates-for-pull-requests) |
 | the conversation with the agent | the thread of the session on claude.ai |
 | the notice of a conflict | the comment of `conflicts.yml`, see [When main moves](WORKFLOW.md#when-main-moves) |
 | the expected head of a merge | `expectedHeadSha` in the GitHub tool, `sha` in the REST call |

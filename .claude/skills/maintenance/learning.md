@@ -70,6 +70,15 @@ each part has a plain sentence, with a real example from the product:
   never closed.
 - **A guess never becomes its own evidence.** A memory that believed what
   it had guessed itself did worse than one that learned nothing.
+- **A strong teacher for a cheap pupil is allowed, and is called cheaper,
+  not better.** A large model's answers can teach a few weights that then
+  settle most cases. The pupil comes close to its teacher and hardly past
+  it, so say what puts the teacher right: the user's acts, or what a later
+  day shows.
+- **A loop reaches back.** What the product decided itself, and nobody has
+  touched since, is decided again once it knows more. Otherwise it learns
+  for tomorrow and keeps today's mistake, which goes on growing: a group
+  put together wrongly took in more after the fix than before it.
 - **What the product chose and the user only left there is not the user's
   word.** Count it apart, or the product learns its own taste.
 - **A signal says one thing.** What a user cuts was too much, not false.
@@ -148,6 +157,9 @@ good argument choose what to try. They do not prove it.
 - **Write the line down before the first run:** what counts as better, on
   how many cases, how likely chance alone would reach it, and what is
   taken out if it does not.
+- **The line measures what the user cares about,** in their words. One set
+  without asking was held to for a day and threw results away, until the
+  user said that what it caught was no fault.
 - **Somebody else checks the setup,** before the result is drawn, the way
   a pull request is reviewed. Read
   [experiments.md](../review/experiments.md) in the review skill before

@@ -89,7 +89,7 @@ account suggested for removal, two suggested sources, both found in the
 briefs, one on probation, a wire, one retired and one paused,
 and a dashboard, growthepie, whose Places opens its map with a place that
 could not be read and parts of the site no reader reads. Collect reads
-one every quarter of a second, then judges four stories. Find sources asks Exa where six stories started and
+one every quarter of a second, then judges four stories. Find asks Exa where six stories started and
 four sites, reads five found and suggests two.
 
 A new argument of a Go call goes in `api.ts`, in whatever passes it down,
@@ -157,7 +157,7 @@ are not.
   Changing straight over looked like a stutter to the user. See
   `leaving` in `lib/rule.ts`.
 - A rule that is off waits for nothing. A run's button rests at -1,
-  Collect and Find sources, and its run starts with its share known, so
+  Collect and Find, and its run starts with its share known, so
   what is done slides in from the button's left edge at once. Taken for
   waiting, Collect showed strokes for the whole run, waiting for strokes
   to leave that were never drawn, found by the user. The same button
@@ -204,6 +204,16 @@ are not.
   pointer that comes for the dot opens the sidebar. The sidebar stays open
   while the panel is, `hold` in `App.svelte`. A new kind of run is a line in
   `runsSaid`, with the page it belongs to.
+- New work is started with `startTimed` and a `job`,
+  `cmd/ethertimes-app/working.go`, and then shows by itself. Work in a plain
+  goroutine that does neither and asks no language model is seen nowhere,
+  and no test fails, so whoever writes a `go` statement asks for it. Its wait
+  in line is a step of its own, or a research that has just begun says 26
+  minutes.
+- A bare `<button>` gets a button's face, hover and press from `app.css`.
+  One that is a row of a list takes the class `item` and brings its own
+  hover, or a box stands inside the lit row, as the user found in the panel
+  of `AtWork.svelte`.
 
 ### Against a real window
 
@@ -277,6 +287,13 @@ the page says. The icon is now moved by the page, by `top` in
 
 ### What a hand feels
 
+- Escape takes away one thing per press, in this order: the question of
+  Cmd+Q, then a box, a list or a field being typed in, the sidebar the
+  pointer opened, an info bubble that was clicked, the preview or the story,
+  and last the search. It went wrong in four places, see One press closes one
+  layer in the interface skill for what a new listener has to do.
+  `settings.mjs` and `today.mjs` hold the order. The question of Cmd+Q is
+  asked for by name, `leaving` in `App.svelte`.
 - The first drawing of Memory mixed questions and answers, storylines and
   posts in one run of cards. The user, on 29 December 2026: "this is just
   super hard for my brain to like context switch". Each kind has a tab
@@ -306,7 +323,7 @@ the page says. The icon is now moved by the page, by `top` in
   the note being typed and the screenshot being taken. They were taken
   out on 13 December 2026, and `frontend/src/components/hover.test.ts`
   fails on a new one. What they said that still mattered is behind an
-  info mark: why the last run of Collect or Find sources failed and
+  info mark: why the last run of Collect or Find failed and
   what its count means, at the end of its line, why a source fails, in
   its Health on Sources, what each setting of the brief and the editor
   does, and where each key is made, in their group's
@@ -315,7 +332,7 @@ the page says. The icon is now moved by the page, by `top` in
 - A double click is two clicks, and on a button that starts work and
   stops it again the second stopped what the first had started: Collect
   did it, and Dictate started and stopped 10 ms apart on the user's
-  Mac. Every such button, Collect, Find sources, Dictate, Research,
+  Mac. Every such button, Collect, Find, Dictate, Research,
   Write and Connect, the mark of a story's row, and Cancel where it takes
   the place of Download,
   takes its clicks through `onePress` in `frontend/src/lib/press.ts`,

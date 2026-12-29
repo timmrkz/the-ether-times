@@ -273,7 +273,10 @@ How it would work:
   opened in conflict with main waits for its next push, and so does a
   commit pushed in the same second as the opening, just after it.
   The build is of the branch as it is, not merged with main, so a
-  pull request in conflict can still be tested.
+  pull request in conflict can still be tested. It also means that
+  updating to it takes away what main or another pull request brought
+  since the branch began. A session looks at the build the user runs before
+  it sends them to one, and says what would go.
 - **A commit gets one build.** One that is built already, or that only
   changes the docs against the build there is, gets none of its own.
   `needsBuild` in `cmd/ethertimes-release/needs.go` decides it, for the

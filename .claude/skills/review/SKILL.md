@@ -36,6 +36,9 @@ goals are written, where a review goes and who may give instructions.
   through and the one chosen, a claim the reviewer works through itself,
   section 7. So is the work's description, checked like the code.
 - **A rewrite gets a fresh review.** The old one says nothing about it.
+- **Several pull requests put together into one are reviewed whole once
+  more,** though each part was reviewed. One such review found seven things
+  no review of a part had, like the same gate written twice.
 - **A later round starts with the earlier findings** by number, fixed,
   partly or not. A fix often moves a problem instead of removing it.
 - **An experiment is reviewed too, before its result is drawn.** A trial
@@ -66,6 +69,9 @@ Before the diff and its description:
     the product has run. A reworded prompt sold as better is a finding,
     and so is a loop with a part missing, see
     [learning.md](../maintenance/learning.md) in the maintenance skill.
+  - Does what it finds or works out reach the person? Look for one real
+    case where it did. A step further on may hold it back, and every test
+    of the finding passes.
   - Is the named cause the cause? Read the failure's trace or log. Traces
     have turned guessed causes into seen ones and exposed wrong ones.
 - **A goal finding outranks every other.**
@@ -154,7 +160,8 @@ Read the history before the diff.
   Worse and silent is a must fix. Slower the user has not accepted is a
   question for the user.
 - **Work nobody sees is a must fix.** For each piece of work the change
-  starts by itself, a program, a model asked, a loop, a load, name where
+  starts by itself or a press leaves running after its answer, a program,
+  a model asked, a loop, a load, name where
   the user sees that it runs, and how they stop it. No place on screen is
   the finding, however short or useful the work is, see Nothing works
   unseen in the interface skill.
