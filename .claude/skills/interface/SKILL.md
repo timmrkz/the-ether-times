@@ -1,6 +1,6 @@
 ---
 name: interface
-description: How to change a user interface you cannot see, in any project with one, a web page, or a web interface inside a desktop app. A harness that renders the real interface, what to measure, how to prove a fix rather than claim it, and what a hand feels, a click answered in its frame, a drag that reshapes all it draws, work shown where it was started. Read it before changing anything a person sees, and above all when the user reports something that looks wrong. Where another interface skill says otherwise, this one wins.
+description: How to change a user interface you cannot see, in any project with one, a web page, or a web interface inside a desktop app. A harness that renders the real interface, what to measure, how to prove a fix rather than claim it, and what a hand feels, a click answered in its frame, a drag that reshapes all it draws, work shown where it was started, nothing working unseen. Read it before changing anything a person sees, and above all when the user reports something that looks wrong. Where another interface skill says otherwise, this one wins.
 ---
 
 # Changing an interface you cannot see
@@ -204,6 +204,22 @@ is before picking an instrument:
   chosen, scrolled into view, and filled in as each part becomes known. The finished thing replaces it with no jump. Nothing
   appears whole after seconds of nothing. Check it with the view scrolled
   elsewhere and a stub as slow as the real thing, start-up included.
+- **Nothing works unseen.** Work the product starts by itself is shown
+  from the moment it begins until it ends, like work a click started:
+  what it is doing, in words the user knows, and how to stop it where it
+  can be stopped. A model loading, a check, a search for later, learning
+  in a quiet moment, all of it. The user hears the fan, looks, and has to
+  find the reason in the product and never in the system's list of
+  programs. Work nobody can see costs their trust, however useful it is.
+  - **Every kind of work names where it shows,** in one list a test holds
+    the code to, so new work with no place on screen fails the test.
+  - **It is seen from every screen,** not only from the one the work
+    belongs to, and it says so quietly: it moves nothing and asks nothing.
+  - **"It is only short" is measured, not assumed.** The same check can
+    take one second and thirteen, and a search one minute and twenty.
+  - **Where it stops:** what takes no time a person or a fan could notice,
+    a look at a clock, a file written, one small question to a server.
+    Many of those in a row are work.
 - **Decide by state, not by distance.** What a gesture is about is a
   state the gesture sets, not how near a clock or a position is to
   something: a distance can round back to where it started. Compare in

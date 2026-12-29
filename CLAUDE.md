@@ -517,6 +517,15 @@ messages, pull request text, code comments and chat replies.
   while it is drawn, or cannot be read, and a story that cannot be read,
   says so in its place, `Failed.svelte`, with Try again and Report, and
   the sidebar carries on. Nothing says it is empty before it was read.
+- **Nothing works unseen.** The app may work by itself, and whenever it
+  does, the interface says so: what it is doing, from its first moment to
+  its last, seen from every page. The user made this a hard rule on 29
+  December 2026, when the fan ran, Python showed in Activity Monitor and
+  the app said nothing, because it is about trust. It holds for a model
+  loading, a check of words, finding sources after a Collect, learning in a
+  quiet moment, and for a trial build too. A pull request that starts work
+  names where that shows, and work with no place on screen is not merged.
+  Only what nobody could notice is left out, like one question to GitHub.
 - **What the app can do by itself, it does, once asked.** Collect on
   Today starts the chain: the collection, then grouping, judging and
   drafting in the background, and a few searches for new sources.
