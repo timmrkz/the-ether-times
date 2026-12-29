@@ -113,7 +113,7 @@
 <text class="c" x="320" y="775">the language model host</text>
 <rect class="box" x="64" y="816" width="672" height="90" rx="8"/>
 <text class="n" x="76" y="838">small libraries</text>
-<text class="p" x="76" y="856">engine/fileio/, engine/runlog/, engine/tool/, engine/trace/, internal/browser/, internal/wake/, internal/weigh/</text>
+<text class="p" x="76" y="856">engine/: fileio/, runlog/, tool/, trace/, internal/: browser/, wake/, weigh/</text>
 <rect class="chip" x="76" y="866" width="188" height="22" rx="6"/>
 <text class="c" x="84" y="881">writes that survive a crash</text>
 <rect class="chip" x="270" y="866" width="118" height="22" rx="6"/>
