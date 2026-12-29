@@ -145,3 +145,12 @@ more, so it is marked sent then, by what went out on Substack.
 A send Kit refuses puts the brief back where it was, at the email copied,
 with that email and when it was copied, `Brief.Copied`. The send wrote
 over them before, and a brief already out on Substack was forgotten.
+
+## Later: the copy buttons are for every brief
+
+28 December 2026. The user asked for the copy buttons of the subject and
+the email whatever Settings publishes to. A copy hands the brief over,
+as above, only with Substack on and for the newest brief while it is not
+out, `Publisher.ForClipboard`. Every other copy is what the
+preview shows, what went out once it is out, and it writes nothing, so a
+copy made for a chat or a post elsewhere never counts as a send.

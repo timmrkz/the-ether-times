@@ -1364,7 +1364,8 @@ const Answers = {
         return stubPreview();
       case "CopyEmail":
         (window as any).__copied = "email";
-        stubBrief.step = "email copied";
+        // Only a copy for Substack moves the brief.
+        if (location.search.includes("substack") && stubBrief.step !== "sent") stubBrief.step = "email copied";
         return stubPreview();
       case "MarkSent":
         if (stubBrief.step !== "email copied") throw new Error("copy the email first, then paste it into a new post and send it there");
