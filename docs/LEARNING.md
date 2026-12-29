@@ -105,18 +105,22 @@ long the brief took them, and how often a draft they left alone was wrong.
 
 ## What failed
 
-Small trials, most of them read by one agent alone, and none had its setup
-checked by another before its result was drawn, as every trial has to now,
+Small trials, most of them read by one agent alone, and few had their setup
+checked by another before the result was drawn, as every trial has to now,
 see [experiments.md](../.claude/skills/review/experiments.md) in the review
 skill. So each row is a hint. It closes the form that was tried and never
 the idea behind it, and a new try brings something new.
+
+Looked at again, four of these tests could not have told, so the idea is
+open: the storylines, the connected stories, which questions pay off and
+the links that are questions.
 
 | Tried | What came of it |
 | --- | --- |
 | seven wordings of the judge's prompt, 39 hard stories | 58 to 66 of 100 pairs in the right order, none better than the one there by more than chance |
 | a memory of storylines that takes its own guesses for links, 60 cases | 9 right, where one that learned nothing had 16 |
-| weights learned from the stories connected, 28 cases | 22 right, without them 21 |
-| learning which questions of research pay off, 791 questions | right 44 times in 100, chance is 50 |
+| weights learned from 28 pairs of stories the session connected itself | 22 right, without them 21 |
+| learning which questions of research pay off, 791 questions, by the app's own word for it | which get an answer, right 62 times in 100, and which answer is used, 44, chance is 50 |
 | a small reader trained on questions authors answer themselves | from 20 to 37 of 200 on theirs, from 15 to 4 of 73 on those of research |
 | moving questions and answers closer in the number space | as good after 50 lessons as after 1,348, and with wrong ones too |
 | links that are questions, made by the language model on the user's Mac, 96 read by hand | 15 right and 7 partly |

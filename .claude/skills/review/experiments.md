@@ -75,14 +75,19 @@ about them. In this order, since an early no makes the rest idle:
    answer, a setting chosen on these very cases.
 8. **What is beside it?** The rule there is now, chance, and the same
    thing taught with mixed up lessons, each given the same help.
-9. **How small a gain could it show?** Work out what chance alone moves
-   on this many cases. When a gain worth having is smaller than that, the
-   trial cannot fail the idea, whatever it prints.
+9. **How small a gain could it show?** Two ways on the same cases differ
+   only where one wins and the other loses. Chance alone gives 6 won and
+   none lost about 3 times in 100, and 10 and 2, or 12 and 3, about 4. So a
+   gain under 6 cases shows nothing, however many there were, and it
+   usually takes 8. Count stories or days, not the five drafts of one.
+   When a gain worth having is smaller, the trial cannot fail the idea,
+   whatever it prints.
 10. **Would it notice?** Put in something that must win, such as the right
     answers themselves, and something that must lose, such as mixed up
     ones. A setup that calls neither is broken.
-11. **How many forms were tried?** The best of twelve on one exam is lucky.
-    It needs cases nobody used.
+11. **How many forms and measures were tried?** The best of twelve on one
+    exam is lucky. It needs cases nobody used. Every measure the script
+    counts is told, not only the one that came out clearest.
 12. **What does it cost where it would run,** and was that measured?
 
 ## 4. What the checker writes
@@ -104,6 +109,9 @@ A file where the project says, short, in this order:
    file and line, and the fix.
 5. What was not checked.
 
+A trial that makes two claims, that a rule is better and that it learns,
+gets a verdict for each.
+
 The checker proves findings at a fair price: reads, marks a few cases,
 works out the odds. It does not run the experiment again.
 
@@ -124,13 +132,25 @@ works out the odds. It does not run the experiment again.
 - **Only "failed" drops anything, and it drops the form that was tried,**
   not the idea behind it. "Not shown" keeps the idea on the list, with
   what a fair test of it needs.
-- **The record says how it is known:** what was tried in which form, the
-  number beside today's, how many cases, who made the marks, whether the
-  setup was checked, and what would have to be new for another try.
-  Without these nobody can later tell a refuted idea from an unlucky one.
-- **An old result without a check is a hint,** kept or dropped. Before
-  something is built on it, or before it is called tried already, its
-  setup is checked as it stands.
+- **Kept and dropped are held to the same line.** A gain of 3 cases that
+  is kept and a loss of 3 that is dropped are both not shown.
+- **Clearly worse than chance is a broken measure** until shown otherwise.
+  Look there before at the idea.
+- **The record says how it is known:** what was tried in which form, every
+  number beside today's, how many cases and where they are kept, who made
+  the marks, whether the setup was checked, and what would have to be new
+  for another try. Without these nobody can later tell a refuted idea from
+  an unlucky one, and cases left in a scratch folder can't be checked.
+
+## 6. Looking back at an old trial
+
+A result that never had a check is a hint, kept or dropped. Before
+something is built on it, or it is called tried already, its setup is
+checked as it stands. Its outcome is known by then, so the checker says
+so, and writes its verdict on the setup before it reads what others made
+of it. It reads the script first, since that is where a summary goes wrong
+without anybody meaning it: who really made the marks, a second measure
+that was not told, a limit that was missing.
 
 ## Before saying an experiment is done
 
