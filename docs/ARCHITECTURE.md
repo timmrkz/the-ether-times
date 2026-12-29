@@ -123,7 +123,7 @@ waiting for the day the two disagree.
 | the map of a site the app walks, its places and when each was visited, an exchange's daily and hourly prices of each asset, and the daily numbers of the places a site has read [at every Collect](decisions/2026-12-22-a-core-read-at-every-collect.md) | `maps/<source id>.json` in the app's folder, written whole, see `internal/store/maps.go` | only the collection, `internal/collect/`, from what the reader of the kind gave back, `sources.Result.Map` |
 | the API keys and the sign-in to X | one file each in the app's folder, mode 0600. A key in the environment stands in while none is saved. The sign-in to X is made by Connect in Settings, not pasted | `internal/keys/` |
 | which stories of different days the user said are one, or are not | `ethertimes.json`, pair by pair, `Data.Connected`. The running stories are worked out from it and what research found each time and kept nowhere, see [the record](decisions/2026-12-27-connected-by-hand.md) | only `internal/review/`, `Connect`, `Disconnect`, Undo and Redo |
-| whether the user said that one story goes on from another, of those two alone | `ethertimes.json`, `Data.Judged`, never the running story, which is a group. It stands over every link the app makes, see [the record](decisions/2026-12-29-one-memory-that-learns.md) | only `internal/review/`, the same |
+| what the user answered of two stories in the Laboratory on 29 December 2026 | `ethertimes.json`, `Data.Judged` | nobody any more. `internal/memory/` reads it under what they said on Today, which is `Data.Connected` |
 | the models the app runs, which models are installed | the models picked in `ethertimes.json`, and the models themselves in `~/.ethertimes/models` | `internal/store/` for the pick, the engine for the downloads |
 | what Updates follows and how a build comes, the open pull requests GitHub named last, and when each build it saw was made | `updates.json` and `update-order.json` in the app's folder, written whole | the app's Go side, `cmd/ethertimes-app/updates.go` and `building.go` |
 | the copy of the code Build on this Mac builds from | `~/Library/Caches/The Ether Times/source`, outside the app's folder, since it can always be fetched again | `updates/build`, through git |
@@ -285,18 +285,22 @@ which reads this file.
     `TestEveryCallMarkedKeptLeavesTheLineOfItsDecision`, see
     [2026-12-22-the-log-hears-an-act-where-every-act-passes.md](decisions/2026-12-22-the-log-hears-an-act-where-every-act-passes.md).
 13. No reason and no sentence of a draft gives somebody what only a
-    page that never names them tells. A fact keeps whom its page leaves out, and Go
+    page that never names them tells, of an earlier story too: a sentence from
+    before is handed on only off a page that names whom the later story is about,
+    `research.NamesAll`. A fact keeps whom its page leaves out, and Go
     holds the words to it before the model is asked, by `Lent` in
     `internal/stories/`. A page known to leave somebody out is not read whole
     for the drafts either, however close it lies. Held by
     `TestASentenceLentFromAPageOnAnotherGoes`,
-    `TestAReasonGivesNobodyWhatAPageTellsOfAnother` and
+    `TestAReasonGivesNobodyWhatAPageTellsOfAnother`,
+    `TestAStoryIsHandedWhatWasKnownBefore` and
     `TestAPageOnAnotherIsNoPageOfTheStory`, see
     [2026-12-27-a-sentence-is-traced-to-its-page.md](decisions/2026-12-27-a-sentence-is-traced-to-its-page.md).
 14. No sentence the language model wrote about a story reaches Write or the
     fact check, its drafts before only where the user changed the note since, to have
     them changed. They read what the story starts from, its items, its number or
-    the user's note, and the pages that tell of it, whole, and that is one way
+    the user's note, the pages that tell of it, whole, and at most one sentence of
+    an earlier story, word for word with its page and day. That is one way
     for every story. Held by `TestEveryStoryIsDraftedFromItsStartAndItsPages`
     and `TestTheDraftsAfterResearchFollowTheNote`,
     see

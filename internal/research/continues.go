@@ -101,3 +101,16 @@ func NamesOf(headline, blurb string) []string {
 	}
 	return names
 }
+
+// NamesAll says text, a page's, names whom a story told as headline and blurb is
+// about, as store.Fact.Unnamed counts it. False where nothing says whom that is.
+func NamesAll(text, headline, blurb string) bool {
+	told := headline + "\n" + blurb
+	about := subjectOf(headline, told, false, nil)
+	if about.none() {
+		// A headline's first word may be the name, Acme's token up 63 %.
+		_, first := Names(headline, told, false)
+		return first != "" && mentioned(text, first) > 0
+	}
+	return about.named(text) && len(about.missing(text, told)) == 0
+}

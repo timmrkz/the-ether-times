@@ -91,6 +91,13 @@ func PagedOf(items []store.Item, found *store.Research, note string, linked []st
 			t.add(link, f.Before+"\n"+f.Quote+"\n"+f.Says)
 		}
 	}
+	if found != nil && found.Known != nil {
+		k := found.Known
+		t.add(k.Page, k.Before+"\n"+k.Quote)
+		if on := t.pages[k.Page]; on != nil && !k.Day.IsZero() {
+			on.days[monthDay{k.Day.UTC().Month(), k.Day.UTC().Day()}] = true
+		}
+	}
 	t.linked(linked)
 	t.add("", note)
 	return t

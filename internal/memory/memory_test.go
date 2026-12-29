@@ -106,7 +106,7 @@ func points(_ context.Context, texts []string) ([][]float32, error) {
 // today is a press on Today that says something of two stories.
 func (w *world) today(a, b string, said store.Said) {
 	w.t.Helper()
-	if err := w.Store.Update(func(d *store.Data) error { d.Judge(a, b, said); return nil }); err != nil {
+	if err := w.Store.Update(func(d *store.Data) error { d.Say(a, b, said); return nil }); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -151,7 +151,7 @@ func (w *world) from(now told, brief string) (from, line string) {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	a, b := w.line(sp)
+	a, b := sp.line()
 	return ids(a), ids(b)
 }
 
@@ -292,6 +292,8 @@ func BenchmarkMemory(b *testing.B) {
 		}
 	}
 	for b.Loop() {
-		spaceOf(of, pts, nil).linked(judged).goOn()
+		sp := spaceOf(of, pts, nil)
+		sp.said = judged
+		sp.linked().goOn()
 	}
 }

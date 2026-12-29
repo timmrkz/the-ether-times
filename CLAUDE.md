@@ -921,8 +921,9 @@ messages, pull request text, code comments and chat replies.
   and the day gives each its place. Every day shows them all, the later ones on
   top with goes on 27 Dec on the closed line, on a brief that went out too,
   and Z works there for this alone. Being one says nothing of who did
-  what, so no fact goes from one story to the other. Research pressed while
-  it waits its turn leaves the line at once.
+  what, so no fact goes from one story to the other, but for the one sentence
+  from before Write is handed, off a page that names whom the later one is about
+  too. Research pressed while it waits its turn leaves the line at once.
   Research or Write pressed again while it runs, or R and W, asks in
   the box, and Stop ends the work at once, keeping what research found
   in its finished rounds, as the user asked on 16 December 2026.
@@ -1080,7 +1081,7 @@ messages, pull request text, code comments and chat replies.
   as the user asked on 28 and 29 December 2026: "the app can actually get better
   by being used by me". What they merge, split, connect or take out stands over
   each. The earlier sentence is handed to Write in the words of its page, with
-  its day.
+  its day. A link the language model alone made is for that, and no pane shows it.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. The Laboratory is the one exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their
