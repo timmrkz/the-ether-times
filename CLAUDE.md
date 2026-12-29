@@ -786,9 +786,11 @@ messages, pull request text, code comments and chat replies.
   while a Collect, research or writing runs or waits its turn, on a story
   in any list, as they asked on 25 December 2026. It goes to every
   place switched on under Publish to in Settings, a tile each, as the
-  user chose on 18 December 2026. Substack lets no app post, so with it
-  on a copy button shows on the subject and the email while the pointer
-  is on them, and with Ghost off Publish marks the brief sent. With both
+  user chose on 18 December 2026. A copy button shows
+  on the subject and the email while the pointer is on them, whatever is
+  switched on and on every brief, as the user asked on 28 December 2026.
+  Substack lets no app post, so with it on that copy hands the brief
+  over, and with Ghost off Publish marks the brief sent. With both
   on, a brief found on Substack stays open until Ghost has sent it. With no
   place that emails switched on, Publish posts the brief now on the
   social networks alone, as the user chose on 19 December 2026. The app
