@@ -6,19 +6,23 @@
   // slowest of its day where a bar is a day. See lib/performance.ts.
   import Stat from "./Stat.svelte";
   import Stats from "./Stats.svelte";
-  import type { Measure } from "../lib/api";
+  import type { Snippet } from "svelte";
+  import type { Measure, MeasurePoint } from "../lib/api";
   import { card } from "../lib/performance";
 
-  let { label, measures, columns = 4, onopen }: { label: string; measures: Measure[]; columns?: 1 | 4; onopen: (run: string) => void } = $props();
+  // why says what a point took longer for, which needs a second line, and first are
+  // cards of another kind that stand before these.
+  let { label, measures, columns = 4, onopen, why, first }: { label: string; measures: Measure[]; columns?: 1 | 4; onopen: (run: string) => void; why?: (p: MeasurePoint) => string; first?: Snippet } = $props();
 
   // The bar the pointer is on, by its measure and its place.
   let over = $state({ key: "", i: -1 });
 </script>
 
 <Stats {label} {columns}>
+  {@render first?.()}
   {#each measures as m (m.key)}
     {@const at = over.key === m.key ? over.i : -1}
-    {@const c = card(m, at)}
+    {@const c = card(m, at, why)}
     <Stat
       label={c.label}
       value={c.value}
@@ -30,6 +34,7 @@
       over={at}
       onover={(i) => (over = { key: m.key, i })}
       onpick={(i) => onopen(c.bars[i].run)}
+      tall={!!why}
       places={Math.max(7, c.bars.length)}
       says="Run of {c.label}"
     />

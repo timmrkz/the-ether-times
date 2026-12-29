@@ -3,8 +3,8 @@
 // said is kept behind it, one press after the other, so an Undo never overtakes
 // the press it takes back.
 
-import { api, errorText, type MemoryCard, type MemoryDeck, type MemoryKind, type MemoryLearnt } from "./api";
-import { BAD, cardKey, dealt, GUIDED, pressOf, PROGRESS, stepped, tabWithCards, type Grade, type Tab } from "./guiding";
+import { api, errorText, type MemoryCard, type MemoryDeck, type MemoryKind } from "./api";
+import { BAD, cardKey, dealt, GUIDED, pressOf, stepped, tabWithCards, type Grade } from "./guiding";
 import { toasts } from "./toast.svelte";
 
 // Once this few cards are left more are asked for.
@@ -16,7 +16,7 @@ interface Answered {
 }
 
 class Guiding {
-  tab = $state<Tab>("answers");
+  tab = $state<MemoryKind>("answers");
   problem = $state("");
   // The one of the five chosen for the card shown, the middle to begin with.
   grade = $state<Grade>(0);
@@ -26,13 +26,10 @@ class Guiding {
   #answered = $state.raw<Partial<Record<MemoryKind, Answered[]>>>({});
   #kept: Promise<unknown> = Promise.resolve();
   #asked = 0;
-  // What came of the presses, for the tab Progress.
-  learnt = $state.raw<MemoryLearnt[]>();
 
-  kind = $derived(this.tab === PROGRESS ? undefined : this.tab);
-  cards = $derived(this.kind && this.#cards[this.kind]);
+  cards = $derived(this.#cards[this.tab]);
   card = $derived(this.cards?.[0]);
-  last = $derived(this.kind && this.#answered[this.kind]?.at(-1));
+  last = $derived(this.#answered[this.tab]?.at(-1));
 
   waiting(kind: MemoryKind): number | undefined {
     return this.#waiting[kind];
@@ -50,24 +47,21 @@ class Guiding {
     });
   }
 
-  show(tab: Tab) {
+  show(tab: MemoryKind) {
     if (tab === this.tab) return;
     this.tab = tab;
     this.grade = 0;
     void this.load();
   }
 
-  // load asks for the cards of every tab, once every press made is kept, or for
-  // what came of the presses.
+  // load asks for the cards of every tab, once every press made is kept.
   load = (): Promise<void> => {
-    const progress = this.tab === PROGRESS;
     const ticket = ++this.#asked;
     return this.#kept
-      .then(() => Promise.all([api.memory(), progress ? api.memoryLearnt() : undefined]))
-      .then(([deck, learnt]) => {
+      .then(() => api.memory())
+      .then((deck) => {
         if (ticket !== this.#asked) return;
         this.#deal(deck);
-        if (learnt) this.learnt = learnt;
         this.problem = "";
       })
       .catch((e) => {
@@ -81,7 +75,7 @@ class Guiding {
     for (const { kind } of GUIDED) {
       const answered = new Set((this.#answered[kind] ?? []).map((a) => cardKey(a.card)));
       const more = d.cards[kind] ?? [];
-      cards[kind] = dealt(kind === this.kind ? this.card : undefined, more, answered);
+      cards[kind] = dealt(kind === this.tab ? this.card : undefined, more, answered);
       // One answered since the cards were asked for waits no more.
       waiting[kind] = (d.waiting[kind] ?? 0) - more.filter((c) => answered.has(cardKey(c))).length;
     }
@@ -96,8 +90,8 @@ class Guiding {
   // take answers the card shown with grade and brings the next.
   take(grade: Grade | typeof BAD = this.grade) {
     const card = this.card;
-    const kind = this.kind;
-    if (!card || !kind || (grade === BAD && kind !== "answers")) return;
+    const kind = this.tab;
+    if (!card || (grade === BAD && kind !== "answers")) return;
     this.#put(kind, this.cards!.slice(1), -1);
     this.#answered = { ...this.#answered, [kind]: [...(this.#answered[kind] ?? []), { card, grade }] };
     this.grade = 0;

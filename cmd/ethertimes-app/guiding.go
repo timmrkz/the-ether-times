@@ -20,7 +20,8 @@ func (s *EtherTimes) Memory() (memory.Deck, error) {
 	return s.memory.Deck()
 }
 
-// MemoryLearnt is what became of the user's presses, by kind, for the tab Progress.
+// MemoryLearnt is what became of the user's presses, by kind, for the
+// tab Memory of Performance.
 func (s *EtherTimes) MemoryLearnt() ([]memory.Learnt, error) {
 	if s.memory == nil {
 		return []memory.Learnt{}, nil

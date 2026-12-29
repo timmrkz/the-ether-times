@@ -17,11 +17,8 @@ import (
 
 const (
 	// keepsFrom is how much more memory there has to be after a run than
-	// before it, until the app closes, to be named, in MB, and
-	// keepsStarts in how many starts of the app, beside being so in more
-	// than half of those it ran in.
-	keepsFrom   = 200
-	keepsStarts = 2
+	// before it, until the app closes, to be named, in MB.
+	keepsFrom = 200
 	// keepsAfter is how long after a run its memory still has to be there.
 	// The app gives back what a run took within one to three minutes.
 	keepsAfter = 5 * time.Minute
@@ -106,13 +103,9 @@ func (r *Reading) takes(l line) {
 }
 
 // mac is the starts of the days the page looks at, the newest first. What
-// each day says of the memory and of the rests goes to the measures, and
-// what keeps its memory to what stands out.
+// each day says of the memory and of the rests goes to the measures.
 func (r *Reading) mac() []Start {
 	out := []Start{}
-	// ran is in how many of these starts each run ran by itself, and kept
-	// the most it left behind in each start in which it did.
-	ran, kept := map[string]int64{}, map[string][]Kept{}
 	for _, app := range slices.Sorted(maps.Keys(r.starts)) {
 		s := r.starts[app]
 		// Steps beside each other are written as they end, a moment apart.
@@ -128,34 +121,10 @@ func (r *Reading) mac() []Start {
 		}
 		s.keeps(alone)
 		out = append(out, *s)
-		// What the app gives back as it closes is not known of the start
-		// that still runs.
-		if app == r.app {
-			continue
-		}
-		names := map[string]bool{}
-		for _, a := range alone {
-			names[s.Taken[a.to].Name] = true
-		}
-		for name := range names {
-			ran[name]++
-			of := slices.DeleteFunc(slices.Clone(s.Kept), func(k Kept) bool { return k.Name != name })
-			if len(of) > 0 {
-				kept[name] = append(kept[name], slices.MaxFunc(of, mostKept))
-			}
-		}
-	}
-	for name, in := range kept {
-		if times := len(in); times >= keepsStarts && 2*int64(times) > ran[name] {
-			worst := slices.MaxFunc(in, mostKept)
-			r.kept = append(r.kept, Outlier{Kind: Keeps, Name: name, MB: worst.MB, Of: ran[name], Times: times, Run: worst.Run, At: worst.At})
-		}
 	}
 	slices.SortFunc(out, func(a, b Start) int { return cmp.Compare(b.Taken[0].At, a.Taken[0].At) })
 	return out
 }
-
-func mostKept(a, b Kept) int { return cmp.Compare(a.MB, b.MB) }
 
 // ranAlone is a run no other was going beside, by the readings as it began
 // and as it ended.
