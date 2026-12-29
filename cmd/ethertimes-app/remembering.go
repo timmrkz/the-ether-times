@@ -63,7 +63,7 @@ func (s *EtherTimes) sameEvent(e *stories.Editor) stories.Same {
 		return nil
 	}
 	return func(ctx context.Context, brief string, pairs []stories.Pair) (map[[2]string]bool, error) {
-		said, did, err := m.SameEvent(ctx, e.Model, brief, pairs, time.Now)
+		said, did, err := m.SameEvent(ctx, e.Model, s.modelSlots(), brief, pairs, time.Now)
 		level := zerolog.InfoLevel
 		if err != nil && ctx.Err() == nil {
 			level = zerolog.WarnLevel
