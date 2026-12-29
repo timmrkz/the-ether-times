@@ -69,7 +69,8 @@ const (
 	ActAddStory    = "add_story"
 	ActRemoveStory = "remove_story"
 	// ActSplit takes one item out of a story into a story of its own,
-	// which the line names, see Story.Apart.
+	// which the line names, see Story.Apart, in the list it was let go of
+	// over, and with it the drafts told from it, see review.Split.
 	ActSplit = "split"
 	// ActMerge puts one story into the story the line names, see
 	// review.Merge.

@@ -1059,6 +1059,50 @@ try {
   await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   await countIs("left out", rejectedWas);
 
+  say("Any source let go of over a tab goes to that list, on top under the stories done, the main one too, whose place the next one takes: the tab lights up, the copy says the source alone, and the front opens no place for it there, as the user found it did on 29 December 2026. Z puts it back as the main one, and Delete takes the main one out as well");
+  const listOver = (list) => page.locator(`.today .tabs [data-tab="${list}"]`);
+  for (const [n, list, state] of [[0, "left out", "over Rejected"], [1, "left out", "over Rejected"], [0, "queued", "over Queued"]]) {
+    const was = { count: Number(await listOver(list).locator(".count").textContent()), pills: await pillsNow() };
+    const from = await pillBox(n);
+    const tabBox = await listOver(list).boundingBox();
+    const [x, y] = [from.x + from.width / 2, from.y + from.height / 2];
+    const [tx, ty] = [tabBox.x + tabBox.width / 2, tabBox.y + tabBox.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) await page.mouse.move(x + ((tx - x) * i) / 8, y + ((ty - y) * i) / 8);
+    const over = await page.evaluate(
+      (list) => ({ says: document.querySelector(".lifted")?.textContent ?? "", room: !!document.querySelector(".pane .sources .room"), lit: [...document.querySelectorAll(".today .tabs .over")].map((t) => t.dataset.tab).join() === list }),
+      list,
+    );
+    expect(over.lit && !over.room && over.says !== "" && !over.says.startsWith("New story"), `source ${n + 1} held ${state} shows ${JSON.stringify(over)}`);
+    await page.mouse.up();
+    await settled();
+    const gone = was.pills[n].item;
+    await until(([item, n]) => document.querySelectorAll(".pane .sources .pill").length === n && !document.querySelector(`.pane .sources .pill[data-item="${item}"]`), [gone, pillsAll - 1]);
+    expect((await pillsNow())[0].main && (await pillsNow())[0].item === was.pills[n === 0 ? 1 : 0].item, `source ${n + 1} gone, another than the next leads`);
+    expect(await page.evaluate(() => !document.querySelector(".today .tabs .over, .lifted")), "the tab is lit, or the source still held, after the let go");
+    await countIs(list, was.count + 1);
+    await tab(list);
+    const top = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row")].find((r) => !r.querySelector(".mark.done"))?.dataset.id);
+    const fresh = await page.evaluate(() => window.__calls.findLast((c) => c.name === "Split")?.args);
+    expect(top && fresh[2] === list, `the source went ${fresh}`);
+    await page.locator(`.today .rows .row[data-id="${top}"] .headline`).click();
+    await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, gone);
+    await tab("brief");
+    await page.locator(".today .row", { hasText: devnet }).click();
+    // The two may read alike, and go by their sources.
+    await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll - 1);
+    await press("z");
+    await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
+    expect((await pillsNow()).map((p) => p.item).join() === was.pills.map((p) => p.item).join(), "Z did not put the source back where it was");
+    await countIs(list, was.count);
+  }
+  await page.locator(".pane .sources .pill.main").focus();
+  await press("Delete");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillOther.item);
+  await press("z");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
+
   say("Escape calls off the drag of a source and of a story, as it does a sentence's, with nothing changed and the story still open, and a source pressed near its edge and let go of just beside it is no longer held");
   const offWas = await page.evaluate(() => window.__calls.length);
   const callsOff = () => page.evaluate((n) => window.__calls.slice(n).filter((c) => ["Split", "SetMain", "OpenItem", "Place", "Decide", "Merge"].includes(c.name)).map((c) => c.name).join(), offWas);
@@ -1369,6 +1413,30 @@ try {
   }, beforeSaid);
   const asked = await page.evaluate(() => fetch("/outside").then((r) => r.json()));
   expect(asked.some((a) => a.startsWith("Listen")) && asked.some((a) => a.startsWith("StopListening")), `the microphone was asked ${asked}`);
+
+  say("A story dragged onto another tab while its note is dictated into stays open and the dictation goes on, what was said lands in its note, and J goes on from where it stood, as the user asked on 29 December 2026");
+  const talked = await open();
+  const rowsTalked = await shownRows();
+  const stopsTalked = await stops();
+  const wordsWere = await inNote();
+  await page.locator(".pane .dictate").click();
+  await micSays("Stop");
+  for (const list of ["queued", "left out", "brief"]) {
+    await dropOn(talked, list);
+    await until((h) => ![...document.querySelectorAll(".today .rows .row .headline")].some((r) => r.textContent === h), talked);
+    expect((await open()) === talked, `let go over ${list}, the story dictated into gave its place`);
+    await tab(list);
+  }
+  expect((await stops()) === stopsTalked && (await page.locator(".pane .dictate").getAttribute("aria-label")) === "Stop", "dragging the story between the lists ended the dictation");
+  await page.locator(".pane .dictate").click();
+  await micSays("Dictate");
+  await until((was) => (document.querySelector(".pane textarea")?.value ?? "").length > was.length, wordsWere);
+  await press("z");
+  await press("z");
+  await press("z");
+  await press("z");
+  await listIs(rowsTalked);
+  await openIs(talked);
 
   say("A read of the story that began before its note was saved never puts the older words back, issue 502");
   const note = page.locator(".pane textarea");

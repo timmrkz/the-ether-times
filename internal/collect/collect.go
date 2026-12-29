@@ -1046,15 +1046,18 @@ func (w *writer) ran() (map[string]bool, error) {
 	return w.c.Store.RanItems(w.brief, w.at.Add(-Kept))
 }
 
-// pick marks it, a post Tim bookmarked, in b, where another source gave
-// it before. One an earlier brief has comes into b, but for one whose
-// story was in that brief, ran, which is no news twice.
+// pick marks it, a post Tim bookmarked or one such a post answers, in b,
+// where another source gave it before. One an earlier brief has comes into
+// b, but for one whose story was in that brief, ran, which is no news twice.
+// A post answered comes all the same, since the reply says little without it.
 func pick(b *store.Brief, it store.Item, ran map[string]bool) {
 	if at := slices.IndexFunc(b.Items, func(in store.Item) bool { return in.ID == it.ID }); at >= 0 {
-		b.Items[at].Bookmarked = true
+		in := &b.Items[at]
+		in.Bookmarked, in.Answered = in.Bookmarked || it.Bookmarked, in.Answered || it.Answered
+		in.Continues = cmp.Or(in.Continues, it.Continues)
 		return
 	}
-	if !ran[it.ID] {
+	if !ran[it.ID] || it.Answered {
 		b.Items = append(b.Items, it)
 	}
 }
@@ -1093,7 +1096,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 		for _, it := range r.res.Items {
 			if w.seen[it.ID] {
 				seen++
-				if it.Bookmarked {
+				if it.Bookmarked || it.Answered {
 					it.Source = src.ID
 					w.picks = append(w.picks, it)
 				}

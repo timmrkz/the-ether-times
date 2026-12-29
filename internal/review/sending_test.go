@@ -20,7 +20,7 @@ func TestWhatTheAppWritesWaitsForASend(t *testing.T) {
 	}{
 		"what research found": {
 			func(r *Review, brief string) error {
-				return r.Researched(brief, "a", store.Research{}, true)
+				return r.Researched(brief, "a", store.Research{}, true, nil)
 			},
 			func(b store.Brief) bool { return b.Stories[0].Research != nil },
 		},

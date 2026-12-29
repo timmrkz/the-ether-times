@@ -200,7 +200,8 @@ review looks for.
 
 A row dropped on a story's sources to merge the two, or a source dragged
 out of a story to split it, is a press where the drag began, and the
-answer names both stories, or the story and the item, by id. What Undo
+answer names both stories, or the story, the item and the list it was let
+go of over, by id. What Undo
 and Redo took back or did again is a `today` line with the act's name and
 the ids of its stories.
 

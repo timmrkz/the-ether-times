@@ -129,7 +129,7 @@ func TestAPressMadeWhileResearchRanStands(t *testing.T) {
 		}
 		return map[string]int{builtBy.ID(): store.GradeWrong}
 	}
-	if err := r.Researched(brief, id, found, false); err != nil {
+	if err := r.Researched(brief, id, found, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	now, err := r.Store.Brief(brief)

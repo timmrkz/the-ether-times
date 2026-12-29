@@ -219,6 +219,10 @@ type mark struct {
 // Headline is From's headline as a line written before that kept it,
 // read only for such a line. Again is From's mark of news told before,
 // which the split takes off it, since the item may be all of it that was.
+// State is what the item's own story becomes, by the list the item was let go
+// over. Mained says the item was picked as From's main one. Told is From's
+// drafts as they were, where the split took some of them away, and Untold says
+// that it did, see untold. Aside says it set aside what research found of From.
 type splitMark struct {
 	From     string `json:"from"`
 	Item     string `json:"item"`
@@ -226,8 +230,22 @@ type splitMark struct {
 	At       int    `json:"at,omitempty"`
 	Titled   bool   `json:"titled,omitempty"`
 	Headline string `json:"headline,omitempty"`
+	State    string `json:"state,omitempty"`
+	Mained   bool   `json:"mained,omitempty"`
+
+	Told   *toldMark `json:"told,omitempty"`
+	Untold bool      `json:"untold,omitempty"`
+	Aside  bool      `json:"aside,omitempty"`
 
 	Again *store.Again `json:"again,omitempty"`
+}
+
+// toldMark is the drafts of a story, all of them, the round shown and the one
+// picked, as a split that took some away gives them back.
+type toldMark struct {
+	Drafts []store.Draft `json:"drafts"`
+	Round  int           `json:"round"`
+	Picked int           `json:"picked"`
 }
 
 // handMark is the order of the list Group, by ID, empty for the order
@@ -916,12 +934,34 @@ func (r *Review) Leave(brief, id string) (bool, error) {
 
 // Split takes item out of the story id into a story of its own, as a
 // source dragged out of the pills on the story's pane does, and gives
-// the new story's ID. The two are kept apart, so grouping never puts
+// the act, whose Story is the new one. The two are kept apart, so grouping never puts
 // them together again, as Tim asked on 15 December 2026 in place of
 // joining stories by hand: grouping joins generously, and he splits what
-// it joined wrong. The new story waits in Rejected until the judge has
-// read it. Undo puts the item back, Redo takes it out again.
-func (r *Review) Split(brief, id, item string) (string, error) {
+// it joined wrong. Undo puts the item back, Redo takes it out again.
+//
+// to is the list the source was let go over, a group of Today's list, and the
+// new story goes there as any story moved there does, on top under those done,
+// so it is seen arriving. "" is over no list: it goes on top of Rejected with
+// nothing decided of it. It stood where the judge put it before, far down
+// Rejected, and on 29 December 2026 nobody could say where the source had gone.
+//
+// The main source is taken out like any other, and the next one leads. What was
+// told from the source goes with it, see untold, and so does what research
+// found, looked for from the source too, where drafts went, none is left, or
+// work runs on the story, working, which begins again without the source.
+func (r *Review) Split(brief, id, item, to string, working bool) (Step, error) {
+	state := ""
+	switch to {
+	case "":
+	case GroupLeftOut:
+		state = store.StateReject
+	case GroupQueued:
+		state = store.StateQueued
+	case GroupBrief:
+		state = store.StateBrief
+	default:
+		return Step{}, fmt.Errorf("a source goes in the brief, in Queued or in Rejected, not in %q", to)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var fresh string
@@ -945,21 +985,78 @@ func (r *Review) Split(brief, id, item string) (string, error) {
 		}
 		prop, noted = proposalOf(b, s), *s
 		fresh = stories.FreeID(b, b.Items[at])
-		m := splitMark{From: id, Item: item, At: slices.Index(s.Items, item), Titled: s.Headline == stories.Headline(b.Items[at]), Again: s.Again}
-		before = mark{Split: &m}
-		after = mark{Split: &splitMark{From: m.From, Item: m.Item, Out: true, At: m.At}}
-		return split(b, fresh, *after.Split)
+		m := splitMark{From: id, Item: item, At: slices.Index(s.Items, item), Titled: s.Headline == stories.Headline(b.Items[at]), Again: s.Again, Mained: s.Main == item}
+		was := toldMark{Drafts: slices.Clone(s.Drafts), Round: s.Round, Picked: s.Picked}
+		out := splitMark{From: m.From, Item: m.Item, Out: true, At: m.At, State: state, Untold: true}
+		hands := cloneHands(b.Hand)
+		if err := split(b, fresh, out); err != nil {
+			return err
+		}
+		if s, err = story(b, id); err != nil {
+			return err
+		}
+		if out.Untold = len(s.Drafts) < len(was.Drafts); out.Untold {
+			m.Untold, m.Told = true, &was
+		}
+		if found := s.Found(); found != nil && (out.Untold || working || len(s.Drafts) == 0) {
+			found.Aside, m.Aside, out.Aside = true, true, true
+		}
+		before, after = mark{Split: &m}, mark{Split: &out}
+		before, after = arrived(b, fresh, GroupNone, hands, before, after)
+		stories.Order(b)
+		return nil
 	})
 	if err != nil {
-		return "", err
+		return Step{}, err
 	}
 	if err := r.noteDone(brief, noted, prop); err != nil {
-		return "", err
+		return Step{}, err
 	}
 	if err := r.typed(brief, id, prop); err != nil {
-		return "", err
+		return Step{}, err
 	}
-	return fresh, r.log(store.Decision{Act: store.ActSplit, Brief: brief, Story: fresh}, proposed{}, before, after)
+	d := store.Decision{Act: store.ActSplit, Brief: brief, Story: fresh}
+	if d.Seq, err = r.line(d, proposed{}, before, after); err != nil {
+		return Step{}, err
+	}
+	return stepOf(d, after), nil
+}
+
+// untold takes the drafts told from gone, an item about to leave the story s of
+// b, away from s, and says whether there were any, see stories.ToldFrom. The
+// newest round with a draft left is shown, so drafts of before gone came in are
+// back at once. A story with none left is drafted as one that never was. A
+// story marked done, or with words of Tim's own on a card, keeps all: they are
+// his to change. On 29 December 2026 a story kept four drafts of a source taken
+// out of it, and was taken for that source and rejected in its place.
+func untold(b *store.Brief, s *store.Story, gone store.Item) bool {
+	if s.Done || len(s.Worded()) > 0 {
+		return false
+	}
+	told := stories.ToldFrom(*s, gone, b.Items)
+	picked, round := -1, -1
+	var left []store.Draft
+	for i, d := range s.Drafts {
+		if told(d) {
+			continue
+		}
+		if i == s.Picked {
+			picked = len(left)
+		}
+		round = max(round, d.Round)
+		left = append(left, d)
+	}
+	if len(left) == len(s.Drafts) {
+		return false
+	}
+	if slices.ContainsFunc(left, func(d store.Draft) bool { return d.Round == s.Round }) {
+		round = s.Round
+	}
+	if picked < 0 || left[picked].Round != round {
+		picked = max(0, slices.IndexFunc(left, func(d store.Draft) bool { return d.Round == round }))
+	}
+	s.Drafts, s.Round, s.Picked = left, max(0, round), picked
+	return true
 }
 
 // split puts the item of m in the story id of its own, made when it is
@@ -991,6 +1088,15 @@ func split(b *store.Brief, id string, m splitMark) error {
 		}
 		from.Apart = slices.DeleteFunc(from.Apart, func(a string) bool { return a == id })
 		from.Again = m.Again
+		if m.Mained {
+			from.Main = m.Item
+		}
+		if m.Told != nil {
+			from.Drafts, from.Round, from.Picked = slices.Clone(m.Told.Drafts), m.Told.Round, m.Told.Picked
+		}
+		if m.Aside && from.Research != nil {
+			from.Research.Aside = false
+		}
 		if s, err := story(b, id); err == nil {
 			s.Items = slices.DeleteFunc(s.Items, func(i string) bool { return i == m.Item })
 			s.Apart = slices.DeleteFunc(s.Apart, func(a string) bool { return a == m.From })
@@ -1008,6 +1114,12 @@ func split(b *store.Brief, id string, m splitMark) error {
 	onlyIn(b, id, m.From, m.Item)
 	if from, err = story(b, m.From); err != nil {
 		return err
+	}
+	if m.Untold {
+		untold(b, from, b.Items[at])
+	}
+	if m.Aside && from.Research != nil {
+		from.Research.Aside = true
 	}
 	from.Items = slices.DeleteFunc(from.Items, func(i string) bool { return i == m.Item })
 	from.Again = nil
@@ -1032,7 +1144,7 @@ func split(b *store.Brief, id string, m splitMark) error {
 			s.Apart = append(s.Apart, m.From)
 		}
 	} else {
-		b.Stories = append(b.Stories, store.Story{ID: id, Items: []string{m.Item}, Headline: stories.Headline(b.Items[at]), Apart: []string{m.From}})
+		b.Stories = append(b.Stories, store.Story{ID: id, Items: []string{m.Item}, Headline: stories.Headline(b.Items[at]), Apart: []string{m.From}, State: m.State})
 	}
 	stories.Order(b)
 	return nil
@@ -1320,14 +1432,18 @@ func stacks(all []store.Decision, brief string) (done, undone []store.Decision) 
 // went into it, so the app's log can say which act it was without its
 // words, see issue 135. Seq is the act's line in the log, and TookOut
 // says Undo took the story out of the brief, as it takes back a taking
-// in or a merge that brought it there. The zero Step is no act: there
+// in or a merge that brought it there. From is the story a split took a source
+// from, or gives it back to, and Untold says its drafts went or came back with
+// it, see untold. The zero Step is no act: there
 // was none to take.
 type Step struct {
 	Act     string
 	Story   string
 	Gone    string
+	From    string
 	Seq     int64
 	TookOut bool
+	Untold  bool
 }
 
 // Did says whether the step took an act.
@@ -1338,6 +1454,9 @@ func stepOf(d store.Decision, m mark) Step {
 	st := Step{Act: d.Act, Story: d.Story, Seq: d.Seq}
 	if m.Merge != nil {
 		st.Gone = m.Merge.Gone
+	}
+	if m.Split != nil {
+		st.From, st.Untold = m.Split.From, m.Split.Untold
 	}
 	return st
 }
