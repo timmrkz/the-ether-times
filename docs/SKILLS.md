@@ -40,8 +40,8 @@ wins here. A lesson learned here that holds for any project goes into the
 skill, in general words. A rule that only holds here goes into `CLAUDE.md`
 or the doc of its part.
 
-A new text for a skill is used on a real case before it is merged. The one
-on checking experiments was used three times, on old trials, by its reviewer
+A new skill, or a new file of one, is used on a real case before it is
+merged. The one on checking experiments was used three times, on old trials, by its reviewer
 and on the first new trial, and each found gaps the others and reading it
 over had not.
 

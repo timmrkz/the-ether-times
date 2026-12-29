@@ -64,7 +64,7 @@ its row.
 | the decision log | every act of the user, `decisions.jsonl` | It grows and hardly anything learns from it. The judge gets up to 12 stories taken in and 12 rejected as examples in its prompt, read from the briefs, which is tuning. The log only tells it which of them the app took in by itself |
 | the writer | the language model and its prompts, `internal/stories/draft.go` | No. What the user rewords is counted on Performance and changes nothing in the next draft |
 
-**The one part that trains had not won by 28 December 2026.** That day the
+**The first part that trained had not won by 28 December 2026.** That day the
 weights had 225 pairs of pages to be tried on. They put the better page
 first 106 times, and the weights set by hand 110 times, so the app rightly
 did not use them. Of the pages research chose, 12 % gave a fact that was
@@ -87,12 +87,15 @@ below, and what is being tried in the open pull requests.
 
 | The part | What could grade it with nobody asked | The question |
 | --- | --- | --- |
-| the memory | authors who link two stories, a later page that names the page of the older one | Which links are wrong, found by what comes later, since the language model gives them all and nobody takes one out |
+| the memory | authors who link two stories, a later page that names the page of the older one | Which links are wrong, found by what comes later, since the language model gives them all and the user, on Memory and on Today, takes out only a few |
 | research | a question a page answered, a fact that was sent, a question open for days that a later story answers | How does an answer found once say where to look for the next question of its kind. What maps a question to its answer, and can that be kept |
 | the story of the day | what was sent and in what order, without the stories the app took in by itself, and what others still tell of days later | How does the judge get a memory of what mattered, in place of 24 examples |
 | the writer | the sentences the user kept, reworded and took out, about 15 pairs a brief | What can the drafts of tomorrow take from them, since training the model on what was sent made it write worse, see below |
 | grouping | posts whose authors link the same page, stories merged and split by hand, which are few | What puts the language model's own mistakes right, since its answers teach the weights and the user's are few |
 | finding sources | which source told a story first that was later sent | Which kinds of place bring such stories, before a source has been read for 20 briefs |
+
+**When it learns** is inside a Collect or a research. The user quits the app
+a few minutes after Publish, so nothing long can wait for that moment.
 
 **How they feed each other** is a question of its own. Research leaves
 questions open that could drive what is collected. A storyline could say
@@ -135,13 +138,16 @@ answered, and what did not help goes out.
 
 | Kept | What is known | What would settle it |
 | --- | --- | --- |
-| the weights for which posts tell one event get better with use | not shown: 69 of 104 right after the lessons, 72 before. That they beat the old rule did hold, 45 of 61 pairs against 32, on days they never saw | the log's line "the posts in doubt are settled", `right` beside `start`, once they have 100 answers from other briefs |
+| the weights for which posts tell one event get better with use | not shown: as the language model said on 69 of 104 pairs after the lessons, and on 72 with the start alone, which was fitted to 61 pairs that are likely among them. Weights without that start, taught by the other days, beat the old rule, 45 of 61 right against 32 | the log's line "the posts in doubt are settled", `right` beside `start`, once they have 100 answers from other briefs |
 | the language model's links between stories, and the sentence from before they bring to Write | the links find more, right on 27 of the user's 36 answers against 20. Only 7 of the 36 were a No, and 4 of those were let in. That drafts get better is not shown | drafts of the same stories written with the sentence and without, read by somebody told nothing |
 | rare words beside closeness, to find an answer | 35 of 76 against 32, which can be luck, and several mixtures were tried on the same 76 | questions no trial has used |
 | the two surest answers handed to Write word for word | before, 21 of 51 answers never reached Write. That drafts get better is not shown | as for the sentence from before |
+| the news of a story settled once, before its drafts | it keeps them on the subject. Fewer false drafts are not shown: 6 of 28 before, then 7 of 30, 3 of 8 and 5 of 20. Most arise while writing, a cause made up or two facts joined | false drafts of a few days more, counted by somebody told nothing |
+| learning which tool to hear first | not shown: 26 to 29 of 33 with it, 29 without, too few to tell. The setup was not checked | the log's line "what was learned of the tools was tried", `right` beside `by_nearness` |
+| what the presses on Memory teach | nothing learned in use yet, and that a brief gets better by it is not shown | the tab Progress of Memory, right with the lessons beside right without |
 | every tool asked, and what they say held against the question | the right sentence among the four shown for 29 of 33, chosen on those same 33 and marked by one session | questions no trial has used, and a draft that says who moved a number because a tool found it |
 
-**What limits all of it is which questions research asks.** Of 409 left
+**What limits the tools is which questions research asks.** Of 409 left
 open, a tool could have answered 37, and 5 of the 301 on news.
 
 ## What is settled
@@ -150,15 +156,16 @@ Decided by the user, so no trial asks it again.
 
 - **Links between stories are short questions,** one story opens it and a
   later one answers it. On 29 December 2026 the user called it settled as
-  the direction. What is left is to build it, and there is an issue for the
-  first step, that research asks short questions.
+  the direction. What is left is to build it. The first step is the issue
+  "Research takes wrong answers for its long questions".
 - **The next experiments are about structure:** the number space, the graph
   and the links together, ways to find and follow a path up, over and down,
   and several layers.
 - **A draft may tell its own side of a story.** It is wrong only when it says
   something false or mixes facts up, never for leaving out the main news.
-- **Shape before speed.** What makes the app learn may cost time first and
-  is made faster later. The pull request still says what it costs.
+- **Shape before speed,** said of the 22 s learning adds to a Collect: it is
+  made faster later. A new cost still waits for the user's yes, as every one
+  does.
 
 ## Open ideas
 
@@ -168,7 +175,7 @@ leaves this list when it held or failed in a trial whose setup was checked.
 
 | Idea | What a fair test needs |
 | --- | --- |
-| learning which questions of research are worth asking | more marked questions. Taken apart by grammar in Go, 614 marked by hand, the better one of a story stood on top in 64 of 100 pairs, without the parts in 62, too close to tell. A question is marked by what came of it or by the user's Bad question on Memory, which nothing learns from yet, and is one asked since 26 December 2026, when the app stopped asking for effects. All that was tried is in its issue |
+| learning which questions of research are worth asking | more marked questions, marked by what came of them or by Bad question on Memory, and asked since 26 December 2026, when the app stopped asking for effects. Taken apart by grammar in Go, 614 of them, the better one of a story stood on top in 64 of 100 pairs, and in 62 without. All tries are in the issue "Many of the questions research asks are not worth asking" |
 | learning which sentence answers a question | the questions asked of every hack or law first, where it won 10 and lost 1 of 62. The free ones hardly come back, and their lessons were right for 22 of 51 |
 | learning which sentences the user keeps inside one draft | the comparison with a sentence's place in the blurb, on the briefs that are there |
 | a fact checker that learns | about 100 false sentences of the app's own writer, each with what is wrong. Errors made up for the purpose looked like none of the real ones. How close a sentence lies to its sources, and the rare words it shares with them, told a false one from a right one in 64 to 71 of 100 pairs on two days, so they are weak hints and no check |

@@ -19,8 +19,9 @@ a change in. See the review, testing and ci skills for those parts.
   fix, give the strategy in a sentence or two with a recommendation, and
   wait, since an unexpected one costs a rewrite. For an open look, and for
   any screen that asks the user to judge something, show a few rough
-  mockups, each from its own principle, and recommend one. On mockups a
-  user found in minutes what three builds had missed.
+  mockups, each from its own principle, and recommend one. Slides a user could
+  comment on showed sooner than the first build that the page never said
+  what it asked.
 - **Do not ask what is already decided** by the project's rules, the
   feature's purpose or the inside of a test. Decide, do it, say so. Whether a
   pull request closes its issue is yours too.
@@ -42,9 +43,9 @@ a change in. See the review, testing and ci skills for those parts.
   the first merges.
 - **Separate work starts from the main branch,** never from another open
   pull request, or it is held up by work it has nothing to do with.
-- **Where the user wants several pull requests to go in as one,** name
-  early which one carries the others, and let only its author merge them
-  in. Its base is the main branch. Check that it holds each of the others
+- **Where the user wants several pull requests to go in as one,** the one
+  exception to never pushing the same commits twice, name early which one
+  carries the others, and let only its author merge them in. Its base is the main branch. Check that it holds each of the others
   whole, `git merge-base --is-ancestor`, have it reviewed whole, and freeze
   it at one commit while the user tries it: only what they find goes in,
   and each new commit is named to them. The others are closed after the

@@ -59,7 +59,7 @@ each part has a plain sentence, with a real example from the product:
 | Part | The question |
 | --- | --- |
 | **The signal** | what happens in the daily work that says something was right or wrong, and how often |
-| **The grade** | who says so, the world, the user's work or an answer. Never the product's own guess |
+| **The grade** | who says so, the world, the user's work or an answer. Never the product's own guess, but for a strong teacher of a cheap pupil, see below |
 | **What changes** | which point, link, count or weight is different afterwards, and where it is kept |
 | **What it does next** | which step of the next run goes differently because of it |
 | **The gate,** where it takes the place of a choice that works today | on cases it never saw, does it beat what is there now, and does it stay unused until then. A plain count, like a site left alone after it refused, needs only the brake |

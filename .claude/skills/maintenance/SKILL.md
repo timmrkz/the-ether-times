@@ -212,7 +212,9 @@ with a linked list of every change for the user to check.
   done. Signs of a lane: a function that refuses every kind but one, a
   subject read out of a title, a field one kind fills, a line in a prompt
   for one kind.
-- **Count the reach before building.** Of the last real cases, how many
+- **Count the reach before building,** and before telling the user of the
+  idea. One was taken back 40 minutes later, when 5 cases of 52 could have
+  gained. Of the last real cases, how many
   could use it, counted by hand and not by a list of names? A reader that is
   right and that one case in twenty needs comes after what all go through.
 - **A tool is done when a case it was not made for has used it.** "Not

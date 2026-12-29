@@ -26,9 +26,8 @@ nobody notices.
   test, which are worth nothing once they were seen.
 - **Every trial that keeps or drops an idea, whichever way it came out.** A
   try that only decides what to try next needs none, and drops nothing.
-- **Before anything is built or announced, count how many real cases it
-  could change at all.** That takes a minute. One idea was told to the user
-  and taken back 40 minutes later, when 5 cases of 52 could have gained.
+- **Before anything is built, count its reach,** how many real cases it could
+  change at all, see the maintenance skill.
 - **Cheap tries stay cheap.** The check of a replay or a count takes about
   15 minutes, and several small tries on the same cases are one check. A
   second look reads only what changed. More cases in the same setup need
