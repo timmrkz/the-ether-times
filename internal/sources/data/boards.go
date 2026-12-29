@@ -38,8 +38,9 @@ type board struct {
 	// row's Month and MonthBefore are its number now and a week before.
 	Week bool
 	// To is the last day its numbers are of, where the site says one, zero for
-	// the day it is read.
-	To time.Time
+	// the day it is read, or Lag days before that.
+	To  time.Time
+	Lag int
 	// Note says what a row's number is, where the board's name does not.
 	Note string
 	// Floor is the smallest week a row of a flow over 30 days is compared
@@ -355,7 +356,7 @@ func usualWeek(r row) float64 {
 // of their number, report of 28 December 2026.
 func (b board) item(dashboard string, day time.Time, o standout, s standing, now, then []row) store.Item {
 	sum := sha256.Sum256([]byte(strings.Join([]string{dashboard, b.Key, o.rule, s.row.Name, fmt.Sprint(s.now), o.way}, "\n")))
-	t := telling{b: b, to: day}
+	t := telling{b: b, to: day.AddDate(0, 0, -b.Lag)}
 	if !b.To.IsZero() {
 		t.to = b.To
 	}

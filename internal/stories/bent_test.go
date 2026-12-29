@@ -25,107 +25,114 @@ func fund() (store.Story, map[string]store.Item) {
 	return store.Story{ID: "alpha", Headline: it.Title, Items: []string{"f"}, Research: &store.Research{Facts: []store.Fact{other}}}, map[string]store.Item{"f": it}
 }
 
-// A number the app knows whole is bent where a sentence gives it to another or to
-// one day, and never where anything speaks for the sentence.
-func TestANumberIsBentOnlyWhereNothingSpeaksForTheSentence(t *testing.T) {
+// A number the app knows whole looks bent where a sentence gives it to another or
+// to one day, and never where anything speaks for the sentence.
+func TestANumberLooksBentOnlyWhereNothingSpeaksForTheSentence(t *testing.T) {
 	t.Parallel()
 	s, items := fund()
 	for _, c := range []struct {
-		name, before, text, page string
-		of                       string
+		name, before, text, page, fact string
+		of                             string
 	}{
 		{name: "another fund's, told as its own", text: "It paid $1.28 million in the 30 days before.", of: "Omega Trust"},
 		{name: "another fund's, with its name", text: "Omega Trust paid $1.28 million in the 30 days before."},
 		{name: "another fund's, named the sentence before", before: "Omega Trust is larger.", text: "It paid $1.28 million a month before."},
 		{name: "one a page gives to the fund too", text: "It raised $1.28 million.", page: "Alpha Fund raised $1.28 million in May."},
-		{name: "another number that begins like it", text: "It paid $1.3 million in the 30 days before."},
+		{name: "one a fact gives to the fund too", text: "It raised $1.28 million.", fact: "Alpha Fund raised $1.28 million in May."},
+		{name: "the same number of something else, by the week", text: "On 28 December, inflows were $1.73 million.", page: "Inflows this week: $1.73 million."},
+		{name: "rounded, so it may be any other", text: "It paid $1.3 million in the 30 days before."},
 		{name: "30 days told as one", text: "On 28 December 2026, the fund paid $1.73 million.", of: "Alpha Fund"},
-		{name: "30 days told as a day's", text: "It pays $1.7 million a day in fees, all in one day.", of: "Alpha Fund"},
+		{name: "30 days told as the day it was read", text: "The fund paid $1.73 million on December 29.", of: "Alpha Fund"},
 		{name: "30 days, said to be", text: "The fund paid $1.73 million in the 30 days to 28 December 2026."},
+		{name: "30 days, in short", text: "Trailing 30d fees were $1.73 million on 28 December."},
 		{name: "30 days, said before", before: "Fees over 30 days grew.", text: "They reached $1.73 million on 28 December 2026."},
+		{name: "a day of something else", text: "After the upgrade on 3 December, fees climbed to $1.73 million."},
+		{name: "a rate beside it", text: "The fund paid $1.73 million, about $58,000 per day."},
 		{name: "no day", text: "The fund paid $1.73 million."},
 		{name: "one a page gives to that day too", text: "On 28 December 2026, the fund paid $1.73 million.", page: "Alpha Fund paid $1.73 million on 28 December."},
 		{name: "a number nobody knows", text: "On 28 December 2026, the fund paid $9 million."},
 	} {
-		k := readingsOf(s, items)
-		n, ok := k.bent(c.before, c.text, items["f"].Text+"\n"+c.page)
-		if ok != (c.of != "") || n.Of != c.of {
-			t.Errorf("%s: %q bends %+v, %v, want one of %q", c.name, c.text, n, ok, c.of)
+		s := s
+		if c.fact != "" {
+			s.Research = &store.Research{Facts: append(slices.Clone(s.Research.Facts), store.Fact{ID: 2, Quote: c.fact})}
 		}
+		got := readingsOf(s, items).bent(c.before, c.text, items["f"].Text+"\n"+c.page)
+		if len(got) > 1 || (len(got) == 1) != (c.of != "") || len(got) == 1 && got[0].Of != c.of {
+			t.Errorf("%s: %q bends %+v, want one of %q", c.name, c.text, got, c.of)
+		}
+	}
+	// In a story of news the headline and its posts say whose a number may be.
+	s.Items, items = []string{"n"}, map[string]store.Item{"n": {ID: "n", Title: "Omega Trust opens to everybody"}}
+	if got := readingsOf(s, items).bent("", "It paid $1.28 million.", ""); got != nil {
+		t.Errorf("the number of whom the news is about bends %+v", got)
 	}
 }
 
-// A sentence that bends a number is written again by what the app knows of it. It
-// goes where that comes to nothing, or bends one still, and stays in red only
-// where a draft has nothing else.
-func TestABentNumberIsPutRightOrGoes(t *testing.T) {
+// Of a sentence that looks to bend a number the model hears what the app knows of
+// it, and only the model's words take its place. Whatever else comes of that,
+// the sentence stays as it was, with no red: it may be right, and the next one
+// may lean on it.
+func TestABentNumberIsPutRightByTheModelAlone(t *testing.T) {
 	t.Parallel()
 	const right, bent, mended = "Alpha Fund buys treasury bills.", "It paid $1.28 million in the 30 days before.", "It paid $1.39 million in the 30 days before."
+	const next = "That is less than now."
 	s, items := fund()
 	for name, c := range map[string]struct {
-		blurb   string
+		draft   store.Draft
 		instead string
 		fails   bool
 		want    store.Draft
+		told    string
 	}{
-		"put right":            {blurb: right + " " + bent, instead: mended, want: store.Draft{Blurb: right + " " + mended, Mended: bent}},
-		"still bent":           {blurb: right + " " + bent, instead: "It paid fees of $1.28 million.", want: store.Draft{Blurb: right, Mended: bent}},
-		"no word of the model": {blurb: right + " " + bent, fails: true, want: store.Draft{Blurb: right, Mended: bent}},
-		"all there is":         {blurb: bent, instead: "", want: store.Draft{Blurb: bent, Unstated: bent}},
-		"nothing bent":         {blurb: right + " " + mended, want: store.Draft{Blurb: right + " " + mended}},
+		"put right":            {draft: store.Draft{Blurb: right + " " + bent + " " + next}, instead: mended, want: store.Draft{Blurb: right + " " + mended + " " + next, Mended: bent}, told: "sentence 2"},
+		"given back as it is":  {draft: store.Draft{Blurb: right + " " + bent + " " + next}, instead: bent, want: store.Draft{Blurb: right + " " + bent + " " + next}, told: "sentence 2"},
+		"nothing said of it":   {draft: store.Draft{Blurb: right + " " + bent + " " + next}, want: store.Draft{Blurb: right + " " + bent + " " + next}, told: "sentence 2"},
+		"no word of the model": {draft: store.Draft{Blurb: right + " " + bent + " " + next}, fails: true, want: store.Draft{Blurb: right + " " + bent + " " + next}, told: "sentence 2"},
+		"a headline":           {draft: store.Draft{Headline: "Fund paid $1.28 million", Blurb: right}, want: store.Draft{Headline: "Fund paid $1.28 million", Blurb: right}, told: "sentence 2"},
+		"nothing bent":         {draft: store.Draft{Blurb: right + " " + mended}, want: store.Draft{Blurb: right + " " + mended}},
 	} {
 		m, r := &checker{checks: []map[string]ruling{nil, nil}, instead: map[string]string{"$1.28": c.instead}}, &Result{}
 		mending := ""
 		ask := func(ctx context.Context, a Ask) (string, error) {
-			if strings.HasPrefix(a.Name, "the mending") {
+			if mends(a) {
 				if mending = a.User; c.fails {
 					return "", errors.New("the model is gone")
 				}
 			}
 			return m.ask(ctx, a)
 		}
-		got := backing(t, ask).checked(t.Context(), r, []store.Draft{{Blurb: c.blurb}}, func(drafts []store.Draft) factCheck { return BackedCheck(s, drafts, items, nil, "", nil) })
+		got := backing(t, ask).checked(t.Context(), r, []store.Draft{c.draft}, func(drafts []store.Draft) factCheck { return BackedCheck(s, drafts, items, nil, "", nil) })
 		got[0].Checked = 0
 		if got[0] != c.want {
 			t.Errorf("%s: the draft is %+v, want %+v", name, got[0], c.want)
 		}
-		if strings.Contains(c.blurb, bent) != (r.Bent == 1) || r.Bent == 1 && !strings.Contains(mending, "Sentence 2: Omega Trust, fees on Ethereum: $1.28 million in the 30 days to 28 November 2026.") && !strings.Contains(mending, "Sentence 1: Omega Trust") {
+		told := "For " + c.told + ": Omega Trust, fees on Ethereum: $1.28 million in the 30 days to 28 November 2026."
+		if (c.told != "") != (r.Bent == 1) || c.told != "" && !strings.Contains(mending, told) || c.told == "" && mending != "" {
 			t.Errorf("%s: %d bent, and the model was told %q", name, r.Bent, mending)
 		}
 	}
 }
 
-// What a round made of the numbers the app knows whole is kept as a choice: the
-// bent sentence among those that told theirs rightly, and none where all did.
-func TestARoundKeepsWhichSentenceBentANumber(t *testing.T) {
+// The user's own words are never held against the numbers the app knows: only
+// what the sources contradict turns them red.
+func TestTheUsersWordsAreNotHeldAgainstKnownNumbers(t *testing.T) {
 	t.Parallel()
-	const right, bent = "Alpha Fund paid $1.73 million in 30 days.", "It paid $1.28 million before."
 	s, items := fund()
-	id := func(words string) string { return store.Sentence{Page: s.ID, Words: words}.ID() }
-	for name, c := range map[string]struct {
-		blurb string
-		of    []string
-		best  int
-	}{
-		"one bent":  {right + " " + bent, []string{id(right), id(bent)}, 2},
-		"none bent": {right + " It is a fund.", []string{id(right)}, 0},
-		"no number": {"It is a fund.", nil, 0},
-	} {
-		check := BackedCheck(s, []store.Draft{{Blurb: c.blurb}}, items, nil, "", nil)
-		rulings := make([]ruling, len(check.all))
-		for i, x := range check.all {
-			rulings[i].mixed = 0.1
-			_, rulings[i].bent = check.bends(i, x.text)
-		}
-		got := check.told(rulings)
-		if c.of == nil {
-			if len(got) != 0 {
-				t.Errorf("%s: kept %+v", name, got)
-			}
-			continue
-		}
-		if len(got) != 1 || !slices.Equal(got[0].Of, c.of) || got[0].Best != c.best || got[0].About != s.ID || len(got[0].Hints) != len(c.of) || !slices.Equal(got[0].Hints[0], []float64{0, 0, 0.1}) {
-			t.Errorf("%s: kept %+v, want of %v the %d", name, got, c.of, c.best)
-		}
+	check := wordsCheck(s, []sentence{{text: "It paid $1.28 million in the 30 days before."}}, "", items, nil, nil)
+	if got := check.bends(0, check.all[0].text); got != nil {
+		t.Errorf("their sentence bends %+v", got)
+	}
+}
+
+// A list tells the same sum two days running now and then, so the day of either is
+// one the sum may be told as.
+func TestASumOfTwoDaysRunningIsHeldToBoth(t *testing.T) {
+	t.Parallel()
+	s, items := fund()
+	again := items["f"].Numbers[0]
+	again.To = again.To.AddDate(0, 0, -5)
+	s.Research = &store.Research{Facts: []store.Fact{{ID: 1, Quote: items["f"].Text, Numbers: []store.Number{again}}}}
+	if got := readingsOf(s, items).bent("", "On 28 December 2026, the fund paid $1.73 million.", items["f"].Text); len(got) != 2 {
+		t.Errorf("it bends %+v, want the sum of both days", got)
 	}
 }

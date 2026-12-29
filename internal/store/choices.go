@@ -72,11 +72,6 @@ const (
 	// ChoiceWorth is which questions of a story, About, are worth asking, each of Of
 	// a question, see AskedOf. Only the user has said so yet, see Press.
 	ChoiceWorth = "worth asking"
-	// ChoiceBends is which sentence of a round of drafts of the story About tells a
-	// number the app knows whole as another's or as of other days, each of Of a
-	// sentence, see Sentence.ID with the story as its page. Best is 0 for a round
-	// that bends none. Its words are in the drafts, Draft.Mended for one put right.
-	ChoiceBends = "bends a number"
 )
 
 // AskedOf names the question q of story in a Choice, by its words too: research
@@ -125,9 +120,6 @@ const (
 	// nothing, or the app would learn from its own guesses, but for one the user
 	// put right since: its hints are what their act is about.
 	ChosenByWeights = "weights"
-	// ChosenByCode is one that is no guess: code held it against what the app read
-	// itself.
-	ChosenByCode = "code"
 )
 
 // choicesMostBytes is the most the file is read to: a day of 1,000 choices is

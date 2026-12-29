@@ -14,8 +14,8 @@ import (
 // 11th" was BlackRock BUIDL's and was told as Invesco USTB's, report of 29
 // December 2026. So a number the app read off a dashboard itself keeps its parts
 // beside the words made of them, on the item, see Item.Numbers, and on every
-// fact taken from it, see Fact.Numbers, and code can say for sure whether a
-// draft tells it as it is, see internal/stories/bent.go.
+// fact taken from it, see Fact.Numbers, and code can hold a draft
+// against them, see internal/stories/bent.go.
 //
 // Every part is what the app was given or worked out. One it is not sure of is
 // left empty, and no guess of a model goes in here.
@@ -47,7 +47,8 @@ func (n Number) When() string {
 func (n Number) Words() string {
 	var of []string
 	for _, w := range []string{n.Of, n.What} {
-		if w != "" {
+		// A chart's own name says whose it is: "Weekly transactions on Ink".
+		if w != "" && (w == n.What || !strings.Contains(n.What, w)) {
 			of = append(of, w)
 		}
 	}

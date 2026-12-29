@@ -333,6 +333,9 @@ func TestTheListsOfFeesTellOnlyWhatEachProtocolEarned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if boards[0].Lag != llamaLag {
+		t.Errorf("its sums end %d days before they are read, want %d", boards[0].Lag, llamaLag)
+	}
 	lending := false
 	for _, b := range boards {
 		lending = lending || b.Key == "llama-fees:Lending"

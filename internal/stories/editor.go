@@ -120,8 +120,8 @@ type Result struct {
 	// say otherwise. Undated is how many sentences lost a day no page gave
 	// to the one they gave it to, before it looked, see Paged, and Lent how
 	// many gave one what only a page that never names it says, see Lent. Bent is
-	// how many told a number the app knows whole as another's or as of other
-	// days, see bent.go.
+	// how many looked to tell a number the app knows whole as another's or as of
+	// one day, see bent.go.
 	Sentences int `json:"sentences"`
 	Doubted   int `json:"doubted"`
 	Mended    int `json:"mended"`
@@ -129,9 +129,6 @@ type Result struct {
 	Undated   int `json:"undated"`
 	Lent      int `json:"lent"`
 	Bent      int `json:"bent"`
-	// Told is how each round told the numbers the app knows whole, for the
-	// brief's choices, see store.ChoiceBends.
-	Told []store.Choice `json:"-"`
 	// Near is how many pairs of the day's items the embedding model put
 	// at each of nearSteps or closer, empty when it was not asked, so the
 	// log shows where the tie of meaning belongs. NoMeaning is why the

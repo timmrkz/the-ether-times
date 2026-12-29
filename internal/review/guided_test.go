@@ -12,7 +12,7 @@ const guidedOn = "https://news.example/said"
 
 var (
 	builtBy = store.Sentence{Words: "The bridge was built by Acme.", Page: guidedOn}
-	paidBy  = store.Sentence{Words: "Acme paid the users back.", Page: guidedOn, Kind: "news", Unnamed: []string{"The Bridge"}}
+	paidBy  = store.Sentence{Words: "Acme paid the users back.", Page: guidedOn, Kind: "news", Unnamed: []string{"The Bridge"}, Numbers: []store.Number{{Of: "Acme", Much: "$2 million"}}}
 )
 
 // asked is what research found, with a question held against two sentences, a fact
@@ -54,7 +54,7 @@ func TestAQuestionGoesByWhatTheUserSaid(t *testing.T) {
 					i := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return f.ID == got.Best })
 					if got.State != store.QuestionAnswered || got.Sure != 1 || got.Unsaid || i < 0 || !of.In(found.Facts[i]) || !slices.Contains(got.Answer, got.Best) {
 						t.Errorf("%s, Right of %q: %+v with %+v", name, of.Words, got, found.Facts)
-					} else if of.Words == paidBy.Words && (got.Best != 3 || found.Facts[i].Kind != "news" || !slices.Equal(found.Facts[i].Unnamed, paidBy.Unnamed)) {
+					} else if of.Words == paidBy.Words && (got.Best != 3 || found.Facts[i].Kind != "news" || !slices.Equal(found.Facts[i].Unnamed, paidBy.Unnamed) || !slices.Equal(found.Facts[i].Numbers, paidBy.Numbers)) {
 						t.Errorf("%s: the new fact is %+v, want whom its page never names", name, found.Facts[i])
 					}
 				case grade == store.GradeWrong && answers:

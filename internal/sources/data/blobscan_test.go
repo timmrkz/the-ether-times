@@ -90,7 +90,7 @@ func TestBlobscanReadsItsRollups(t *testing.T) {
 		{Name: "Ink", Month: 36, Week: 24, WeekBefore: 12},
 	}
 	if len(got) != 1 || got[0].Key != blobscanBoard || got[0].Unit != Count || !got[0].Flow || !slices.Equal(got[0].Rows, want) ||
-		!strings.HasSuffix(got[0].Note, "here to the end of 20 December 2026.") {
+		!got[0].To.Equal(time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("read %+v, want one board of %+v to 20 December", got, want)
 	}
 	if blobscanName("base") != "Base" || blobscanName("robinhood") != "Robinhood Chain" {
@@ -282,7 +282,7 @@ func TestARollupThatLeadsIsTold(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(got) != 1 || got[0].item.Title != "Base passes Robinhood Chain to lead blobs posted to Ethereum" || got[0].item.Stands < blobscanBar ||
-		!strings.Contains(got[0].item.Text, "here to the end of 20 December 2026.") || mv != nil {
+		!strings.Contains(got[0].item.Text, "in the 30 days to 20 December 2026") || mv != nil {
 		t.Errorf("told %+v, bringing %+v", got, mv)
 	}
 }

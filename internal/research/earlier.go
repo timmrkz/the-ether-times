@@ -24,7 +24,8 @@ type Earlier struct {
 	Brief, Story    string
 	Headline, Blurb string
 	File            string
-	// Numbers are those of the file the app read off a dashboard itself.
+	// Numbers are those of its own findings and of the file, which the app read
+	// off a dashboard itself.
 	Numbers []store.Number
 	// Sent says the brief went out.
 	Sent bool
@@ -77,12 +78,21 @@ func EarlierFrom(briefs iter.Seq[store.Brief]) []Earlier {
 // told nobody anything.
 func StoriesRan(b store.Brief) []Earlier {
 	var out []Earlier
+	numbers := map[string][]store.Number{}
+	for _, it := range b.Items {
+		if len(it.Numbers) > 0 {
+			numbers[it.ID] = it.Numbers
+		}
+	}
 	for _, st := range b.Stories {
 		d, ok := st.Chosen()
 		if !ok || !slices.Contains(b.Order, st.ID) {
 			continue
 		}
 		e := Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb, Sent: b.Step == store.StepSent}
+		for _, id := range st.Told() {
+			e.Numbers = append(e.Numbers, numbers[id]...)
+		}
 		if found := st.Found(); found != nil {
 			// A fact of other news stood beside this story, not the next.
 			own := found.OwnNews()

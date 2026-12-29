@@ -264,24 +264,28 @@ func keptApart(t *testing.T, it store.Item) {
 // as one day's, report of 29 December 2026.
 func TestAListsNumbersKeepWhoseTheyAreAndOfWhichDays(t *testing.T) {
 	t.Parallel()
-	read := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
-	fees := board{Key: "fees", Name: "fees on Ethereum", Of: "protocols", Unit: USD, Flow: true, Rows: []row{
+	// DefiLlama's sums end the day before they are read.
+	last := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	fees := board{Key: "fees", Name: "fees on Ethereum", Of: "protocols", Unit: USD, Flow: true, Lag: llamaLag, Rows: []row{
 		{Name: "Fund", Month: 40e6, MonthBefore: 20e6}, {Name: "Bank", Month: 30e6, MonthBefore: 35e6}}}
-	got := fees.Leaders("https://defillama.com", read)
+	got := fees.Leaders("https://defillama.com", last.AddDate(0, 0, 1))
 	if len(got) != 1 {
 		t.Fatalf("%d findings, want the new leader", len(got))
 	}
 	want := []store.Number{
-		{Of: "Fund", What: "fees on Ethereum", Much: "$40 million", To: read, Days: 30},
-		{Of: "Fund", What: "fees on Ethereum", Much: "$20 million", To: read.AddDate(0, 0, -30), Days: 30},
-		{Of: "Bank", What: "fees on Ethereum", Much: "$30 million", To: read, Days: 30},
-		{Of: "Bank", What: "fees on Ethereum", Much: "$35 million", To: read.AddDate(0, 0, -30), Days: 30},
+		{Of: "Fund", What: "fees on Ethereum", Much: "$40 million", To: last, Days: 30},
+		{Of: "Fund", What: "fees on Ethereum", Much: "$20 million", To: last.AddDate(0, 0, -30), Days: 30},
+		{Of: "Bank", What: "fees on Ethereum", Much: "$30 million", To: last, Days: 30},
+		{Of: "Bank", What: "fees on Ethereum", Much: "$35 million", To: last.AddDate(0, 0, -30), Days: 30},
 	}
 	it := got[0].item
 	for _, n := range want {
 		if !slices.Contains(it.Numbers, n) {
 			t.Errorf("%+v is not kept, only %+v", n, it.Numbers)
 		}
+	}
+	if !strings.HasPrefix(it.Text, "Fund: $40 million in the 30 days to 28 December 2026,") {
+		t.Errorf("the finding says %q, want the last day of its sum", it.Text)
 	}
 	if it.Numbers[0] != want[0] {
 		t.Errorf("the first is %+v, want the one the finding is about", it.Numbers[0])

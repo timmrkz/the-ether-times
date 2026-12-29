@@ -108,7 +108,8 @@ var verdicts = []string{verdictRight, verdictWrong, verdictUnsaid, verdictOpinio
 // itself: a number at another scale than the sources', scaled, see offScale,
 // one said to be near a record it is far from, far, see heights.denies, and
 // one given to who may only have told it, told, see onlyTold. And a number the
-// app knows whole, told as another's or as of other days, bent, see readings.
+// app knows whole that looks told as another's or as of one day, bent, see
+// readings. That is a doubt and no more: the model is told whose it is.
 type ruling struct {
 	wrong, unsaid, mixed    float64
 	scaled, far, told, bent bool
@@ -116,25 +117,24 @@ type ruling struct {
 
 // off is how likely something is wrong with the sentence at all.
 func (r ruling) off() float64 {
-	if r.scaled || r.far || r.bent {
+	if r.scaled || r.far {
 		return 1
 	}
 	return max(r.wrong+r.unsaid, r.mixed)
 }
 
 // doubted says the sentence is to be written as the sources have it.
-func (r ruling) doubted() bool { return r.told || r.off() >= doubtAt }
+func (r ruling) doubted() bool { return r.told || r.bent || r.off() >= doubtAt }
 
 // red says the sentence is marked: the sources surely say otherwise. That
 // it mixes a number up is enough for a doubt and never for red, since the
 // reading of the numbers alone is now and then sure of a right one.
-func (r ruling) red() bool { return r.scaled || r.far || r.bent || r.wrong >= redAt }
+func (r ruling) red() bool { return r.scaled || r.far || r.wrong >= redAt }
 
 // gone says the sentence goes where the sources say nothing to put in its
 // place: by the look alone, since the reading of the numbers and Go's own
-// doubts are now and then of a right one, and nobody sees it go. But for a
-// number it knows whole, bent: a missing one is no mistake, and a wrong one is.
-func (r ruling) gone() bool { return r.bent || r.wrong+r.unsaid >= goneAt }
+// doubts are now and then of a right one, and nobody sees it go.
+func (r ruling) gone() bool { return r.wrong+r.unsaid >= goneAt }
 
 // sentence is one sentence the fact check reads, of the draft of that
 // place. Text stands word for word in the draft, so it can be marked
@@ -216,8 +216,8 @@ func writeSentences(user *strings.Builder, all []sentence) {
 // factCheck is the sentences all to check against sources, for the two asks
 // of it, see lookAsk and mendAsk, with what stands between the two in both,
 // context. Both begin alike, so the second reads only what is new in it.
-// heights is where the number of a data story stands, story its ID, and readings the
-// numbers of it the app knows whole.
+// heights is where the number of a data story stands, and readings the numbers of
+// it the app knows whole.
 type factCheck struct {
 	system, sources, context string
 	all                      []sentence
@@ -225,7 +225,6 @@ type factCheck struct {
 	paged                    Paged
 	lent                     Lent
 	heights                  heights
-	story                    string
 	readings                 readings
 }
 
@@ -291,7 +290,7 @@ func BackedCheck(s store.Story, drafts []store.Draft, items map[string]store.Ite
 	for _, id := range s.Items {
 		told = append(told, items[id])
 	}
-	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages), lent: LentOf(told, s.Found(), note, pages), heights: heightsOf(s, items), story: s.ID, readings: readingsOf(s, items)}
+	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages), lent: LentOf(told, s.Found(), note, pages), heights: heightsOf(s, items), readings: readingsOf(s, items)}
 }
 
 // ParseOdds reads the odds of the four verdicts for n sentences, a list
@@ -416,7 +415,7 @@ func (e *Editor) look(ctx context.Context, r *Result, c factCheck) ([]ruling, bo
 	for i, s := range c.all {
 		rulings[i] = settled(s.text, rulings[i], pool, numberLines(c.sources, s.text))
 		rulings[i].far = c.heights.denies(s.text, c.sources)
-		_, rulings[i].bent = c.bends(i, s.text)
+		rulings[i].bent = len(c.bends(i, s.text)) > 0
 	}
 	return rulings, true
 }
@@ -532,7 +531,6 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 		err, r.CheckEnd = errUnchecked, CheckUnanswered
 		return drafts
 	}
-	r.Told = append(r.Told, c.told(rulings)...)
 	drafts = slices.Clone(drafts)
 	for i, s := range c.all {
 		drafts[s.draft].Checked++
@@ -553,7 +551,7 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 	mends, ok := askChecked(ctx, e, r, c.mendAsk(at), func(answer string) ([]mend, error) { return ParseMends(answer, at) })
 	if !ok {
 		err, r.CheckEnd = errUnchecked, CheckUnmended
-		far := c.sure(at, rulings)
+		far := c.farHeadlines(at, rulings)
 		drafts, swaps := mended(r, drafts, c, far, make([]mend, len(far)), rulings)
 		for _, i := range at {
 			if _, ok := swaps[i]; !ok {
@@ -595,7 +593,7 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 			r.Mended--
 			s, g = c.all[i], rulings[i]
 		}
-		if g.red() && (g.bent || mends[k].changes(c.all[i].text)) {
+		if g.red() && mends[k].changes(c.all[i].text) {
 			drafts = marked(drafts, s)
 			r.Differs++
 		} else if !mends[k].agrees(c.all[i].text) {
@@ -649,12 +647,6 @@ func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend
 	pool := amounts(c.sources)
 	for k, i := range at {
 		s, now := c.all[i], mends[k].instead
-		if rulings[i].bent {
-			// What still bends its number is not put in its place.
-			if _, still := c.bends(i, now); still {
-				now = ""
-			}
-		}
 		d := &drafts[s.draft]
 		refused := now == "" && !rulings[i].gone() || utf8.RuneCountInString(now) >= mendMost(s) ||
 			restated(s.text, now) || len(Sentences(now)) > 1 || slices.ContainsFunc(amounts(now), func(a amount) bool { return !holds(pool, a) })
@@ -673,10 +665,7 @@ func mended(r *Result, drafts []store.Draft, c factCheck, at []int, mends []mend
 			continue
 		}
 		if refused {
-			if !rulings[i].bent {
-				continue
-			}
-			now = ""
+			continue
 		}
 		// The model often leaves out the full stop, and then the next
 		// sentence runs on from this one.
