@@ -54,7 +54,7 @@ func (s *Store) Forget(before time.Time) (int, error) {
 	for _, id := range damaged {
 		errs = append(errs, s.forgetDamaged(id))
 	}
-	errs = append(errs, s.forgetLab(before))
+	errs = append(errs, s.forgetTried(before))
 	return n, errors.Join(errs...)
 }
 

@@ -56,6 +56,9 @@ describe("what a call says in the log", () => {
       Accept: "0", TakeIn: "0", Reject: "0", RemoveStory: "0", Queue: "0", Reopen: "0", Undone: "0",
       SetMain: "01", FixLink: "0", Split: "01", Merge: "01", Move: "0", Place: "0", NoteDone: "1",
       Connect: "012", Disconnect: "012",
+      // What is answered in the Laboratory, by the ids of its two stories, and
+      // the number of the answer.
+      AnswerMemory: "01",
       PickDraft: "0", EditDone: "1", Redraft: "0", Polish: "0", Research: "0", StopStory: "0",
       OpenItem: "01", OpenReadPage: "0", RewordPost: "01", OpenThread: "01",
       // Sources and tags, by id.
@@ -69,7 +72,7 @@ describe("what a call says in the log", () => {
       InstallSpeechModel: "0", InstallLanguageModel: "0", InstallEmbeddingModel: "0",
       RemoveSpeechModel: "0", RemoveLanguageModel: "0", RemoveHelper: "0", RemoveEmbeddingModel: "0",
       SetEditorSetting: "0", SaveKey: "0", RemoveKey: "0", FollowChannel: "0", SetUpdateMode: "0", OpenBuildChanges: "01",
-      OpenProfile: "0", OpenBriefLink: "0", ShowBrief: "0", Publish: "0",
+      OpenProfile: "0", OpenBriefLink: "0", CopySubject: "0", CopyEmail: "0", ShowBrief: "0", Publish: "0",
     };
     const given = ["SECRET0", "SECRET1", "SECRET2", "SECRET3"];
     const said = (m: Method) => given.map((_, i) => String(i)).filter((i) => {

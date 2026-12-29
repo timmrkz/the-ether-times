@@ -35,3 +35,24 @@ func TestMacOSIsAskedForItsSoundsOnceAtATime(t *testing.T) {
 		t.Errorf("the second answer took %v", got.took)
 	}
 }
+
+// An ask that ends on a fault is over, so nobody waits for it, and the next
+// one asks again.
+func TestAnAskForSoundsThatFaultsIsOver(t *testing.T) {
+	t.Parallel()
+	asked := 0
+	p := newSoundParts(func() time.Time { return time.Time{} }, func() int {
+		if asked++; asked == 1 {
+			panic("a fault in macOS's answer")
+		}
+		return 21
+	})
+	<-p.wake()
+	if got := p.answer(); got != (soundAnswer{parts: -1}) {
+		t.Errorf("after the fault the answer is %+v", got)
+	}
+	<-p.wake()
+	if got := p.answer(); got.parts != 21 {
+		t.Errorf("the ask after it gave %+v", got)
+	}
+}

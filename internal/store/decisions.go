@@ -81,6 +81,10 @@ const (
 	// the IDs, and its After how the app saw the two.
 	ActConnect    = "connect"
 	ActDisconnect = "disconnect"
+	// ActJudge is an answer about two stories in the Laboratory, see
+	// review.Judge, its Before and After as those of ActConnect. Undo on Today
+	// passes over it, and one taken back there is a line of its own.
+	ActJudge = "judge"
 	// ActResearch is research Tim asked for on a story, with Research,
 	// kept on it as Story.Research. Research of a story taken into the
 	// brief has no line: the act that took it in is his. It holds no

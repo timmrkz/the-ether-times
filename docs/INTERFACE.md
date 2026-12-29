@@ -70,13 +70,14 @@ The query of the page tells the fake Go side what to pretend,
 | `?openfew` | hardly any open question was answered lately, so the first card of Searches says how few are searched, `?openfirst` the first week of them alone and `?opennone` none searched yet. Otherwise there are eight |
 | `?untimed` | Performance has nothing timed yet. Otherwise it shows a week worked out by Go, `frontend/preview/performance.json`, written again by `go test ./internal/timings -run Preview -update` |
 | `?unsent` | no brief went out yet, so Briefs on Performance has none to count. Otherwise it shows ten made up ones counted by Go, `frontend/preview/briefs.json`, written again by `go test ./internal/quality -run Preview -update` |
-| `?laboratory` | a build with a test of seven stories, one tried every quarter of a second. Otherwise the build has none and the Laboratory is not in the sidebar |
+| `?laboratory` | a build with a test of seven stories, one tried every quarter of a second. Otherwise the build has none and the Laboratory shows what the app learns alone |
+| `?memory` | three pairs of stories to answer on the Laboratory's tab Storylines. `?memory=done` has 60 answers behind it, 16 of which decided, enough to say that it learns. Otherwise there is nothing to answer |
 | `?nosources` | no sources added yet. Otherwise Sources shows the sources under the table |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories, of all three kinds: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |
 | `?manyfailing` | the brief is too long, in stories and in seconds, every story has links that do not answer and every other one no wording, the first with a long headline, as the Go side words them, so the box Publish asks in has to keep its lines short and its buttons in the window |
 | `?sent` | Today shows a brief that went out, read only but for Queue and Reject on a story it did not send, and the time it went out opens the panel of where it is out, its page on Ghost first |
-| `?substack` | Ghost is switched off and Substack on, so the subject and the email show a copy button under the pointer, and Publish marks the brief sent once the email was copied, with the post's page from the feed when `?onfeed` |
+| `?substack` | Ghost is switched off and Substack on, so a copy of the email hands the brief over, and Publish marks the brief sent once the email was copied, with the post's page from the feed when `?onfeed` |
 | `?xstopped` | with `?sent`, the brief's thread on X stopped at its fourth post, so the head of the preview says so, its panel holds that post in a field, and Publish offers Post the rest, which posts one post every 0.4 s |
 | `?xwaits` | with `?sent`, the brief's thread on X never posted, as a brief scheduled is not |
 | `?monday` | the send time is three days on, so the confirm box offers to send on that day and names both subjects |
@@ -233,6 +234,15 @@ What wears a highlight is `.selectable`. And WebKit clears a selection when what
 holds it loses the focus, where Chromium keeps it, so nothing takes the
 focus off a card whose words are selected.
 
+Words typed into where they stand, a draft and the email, are the other
+way round: when a script lets go of them, WebKit leaves the caret
+blinking there, and a key that is nobody's is typed in and takes the
+keyboard back. Chromium keeps the selection too, but draws no caret and
+types nothing. The user pressed Escape in a draft, saw the caret, and the
+second Escape closed the story, with every walk in Chromium green.
+`caretLeaves` in `lib/keys.ts` takes the caret away with the keyboard,
+however it leaves.
+
 New story under Today's list stayed in sight after the pointer had left
 it, as WebKit on a Mac takes no move of the pointer while another app is
 in front, so what the pointer was on when the app went to the back keeps
@@ -242,6 +252,14 @@ focus, as the sidebar and New story do, never on `:hover` alone. A
 click that moves the thing out from under a still pointer is a leave
 too, which a browser need not tell: New story and Cmd+N put the slot away, since the
 row it adds takes its place.
+
+WebKit tells a frame nothing when the pointer goes from it onto something
+of the app that lies over it. The email's copy button lies over the
+email's frame, so the frame never said the pointer had left, and the
+button stayed on over the subject and the list. Where the pointer is, is
+read from the one thing under it, `pointerover` on the window, which names
+the frame too in both engines, never put together from what each part says
+of its own enter and leave.
 
 On macOS 27.3 a split button showed no icon: it stood a frame into its
 roll, clipped at the foot of its half. The page's own numbers were right

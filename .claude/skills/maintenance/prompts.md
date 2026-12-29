@@ -257,6 +257,31 @@ step by step, what would it cost, and how would we see that it turns?
   number that shows whether it brings anything.
 - **Learned:** a loop needs a brake and a gauge from its first day.
 
+### Better by being used
+
+When the product works every day and is no better for it.
+
+```text
+<This part> does its work every day, and it is as good as on the first.
+Work out how it gets better by itself, only by being used. If that does
+not work, by what I do anyway. Only then by asking me something, and as
+little as possible.
+
+Rewording prompts does not count, and neither does putting my answers in
+as examples. Something under the hood has to change: <points, links, kept
+facts, counts, a trained model>. For every idea tell me technically what
+changes, who says whether it was right, and what the next run does
+differently, with a real example of ours. Say what was tried before and
+failed. Then build the smallest one where I can try it, and write down
+before the first run what would show that it does not learn.
+```
+
+- **Comes back:** for each part what grows today and what stands still,
+  and one loop to try, with the line it has to pass.
+- **Learned:** first ideas are menus of names. Ask how it works until each
+  step has an example. What an agent marked itself is a hint, so let the
+  product prove it in use. See [learning.md](learning.md).
+
 ### Compare with something stronger
 
 When you do not know how good the product could be.

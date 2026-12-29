@@ -35,6 +35,7 @@ var told = map[string]reflect.Type{
 	string(collectingEvent):       carries(collectingEvent),
 	string(findingEvent):          carries(findingEvent),
 	string(laboratoryEvent):       carries(laboratoryEvent),
+	string(memoryEvent):           carries(memoryEvent),
 	string(todayEvent):            carries(todayEvent),
 	string(previewEvent):          carries(previewEvent),
 	string(researchEvent):         carries(researchEvent),

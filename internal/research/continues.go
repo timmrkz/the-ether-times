@@ -28,58 +28,67 @@ import (
 // the storage to Swarm the meeting protocol, and closeness alone stories on
 // post-quantum keys that told of other work.
 
-// continuesFrom is how close two stories lie from where one goes on from the
+// ContinuesFrom is how close two stories lie from where one goes on from the
 // other, each seen from the middle of all the stories told, see MarkApart,
-// which has the same middle. continuesLeast is how many earlier stories make a
-// middle: that of a few is about what those few are about.
-const continuesFrom, continuesLeast = 0.50, 16
+// which has the same middle. ContinuesLeast is how many earlier stories make a
+// middle: that of a few is about what those few are about. It is where the memory
+// starts from, which goes by the links it has as well, see internal/memory.
+const ContinuesFrom, ContinuesLeast = 0.50, 16
+
+// Compared is a story told as headline and blurb in the words whose points are
+// compared.
+func Compared(headline, blurb string) string { return stories.SameEvent(headline + "\n" + blurb) }
+
+// GoesOn says one story goes on from the other, by how close they lie and the
+// names of each, see NamesOf.
+func GoesOn(lie float64, a, b []string) bool { return lie >= ContinuesFrom && shareName(a, b) }
+
+func shareName(a, b []string) bool {
+	return slices.ContainsFunc(a, func(n string) bool { return slices.Contains(b, n) })
+}
 
 // nearest is how many of the closest earlier stories are kept for the user to
 // connect one the app missed. Of 24 a reader of those 148 stories would have
 // connected and the rule did not, 17 were among the two closest.
 const nearest = 10
 
-// Continues is the stories of earlier that the story told as told goes on
-// from, the newest brief first as earlier has them, and the closest ones,
-// the closest first. None with no embedding model or too few earlier stories
-// to say.
-func Continues(ctx context.Context, embed stories.Embed, told store.Draft, earlier []Earlier) (from []store.Continued, near []store.Near, err error) {
-	if embed == nil || len(earlier) < continuesLeast {
-		return nil, nil, nil
+// Closest is the stories of earlier closest to the story told as told, the closest
+// first. None with no embedding model or too few earlier stories to say. Which of
+// them it goes on from is the memory's to say, see memory.Before.
+func Closest(ctx context.Context, embed stories.Embed, told store.Draft, earlier []Earlier) ([]store.Near, error) {
+	if embed == nil || len(earlier) < ContinuesLeast {
+		return nil, nil
 	}
-	names := namesOfStory(told.Headline, told.Blurb)
-	texts := []string{stories.SameEvent(told.Headline + "\n" + told.Blurb)}
+	names := NamesOf(told.Headline, told.Blurb)
+	texts := []string{Compared(told.Headline, told.Blurb)}
 	for _, e := range earlier {
-		texts = append(texts, stories.SameEvent(e.Headline+"\n"+e.Blurb))
+		texts = append(texts, Compared(e.Headline, e.Blurb))
 	}
 	points, err := embed(ctx, texts)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if len(points) != len(texts) {
-		return nil, nil, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
+		return nil, fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
 	}
 	lie := stories.FromTheMiddle(points)
+	var near []store.Near
 	for i, e := range earlier {
-		n := store.Near{
+		near = append(near, store.Near{
 			Continued: store.Continued{Brief: e.Brief, Story: e.Story, Headline: e.Headline, Sent: e.Sent},
 			Close:     math.Round(lie(0, i+1)*100) / 100,
-			Named:     slices.ContainsFunc(namesOfStory(e.Headline, e.Blurb), func(n string) bool { return slices.Contains(names, n) }),
-		}
-		if n.Named && lie(0, i+1) >= continuesFrom {
-			from = append(from, n.Continued)
-		}
-		near = append(near, n)
+			Named:     shareName(names, NamesOf(e.Headline, e.Blurb)),
+		})
 	}
 	slices.SortStableFunc(near, func(a, b store.Near) int { return cmp.Compare(b.Close, a.Close) })
-	return from, near[:min(len(near), nearest)], nil
+	return near[:min(len(near), nearest)], nil
 }
 
-// namesOfStory is who and what a story is about, in small letters, as its
+// NamesOf is who and what a story is about, in small letters, as its
 // headline and the first sentence of its blurb name them, see Names. The first
 // word of a sentence is a name only where the headline starts with it, since a
 // sentence starts with Most or After as often.
-func namesOfStory(headline, blurb string) []string {
+func NamesOf(headline, blurb string) []string {
 	text := headline + "\n" + blurb
 	sentence, _, _ := strings.Cut(blurb, ". ")
 	names, first := Names(headline, text, false)

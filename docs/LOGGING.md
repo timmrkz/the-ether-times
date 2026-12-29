@@ -68,10 +68,17 @@ enough. The report is one zip file on the Desktop, shown in Finder:
 - the pages research gave the model for the stories of the last seven
   briefs, `pages/2026-12-14/<story>.json` and on, so a way of asking
   can be tried again on them
+- what the app chose for each brief, `choices/2026-12-28.json` and on, like
+  which two posts tell one event, what spoke for it and who chose, so a way
+  of learning from it can be tried again. IDs and numbers alone
 - the decision log, `decisions.jsonl`: every act on a story, a draft, a
   source, a search or a tag, with its note and what it changed, and every
   undo, in the order they came. A brief shows how a story ended, and this
   how it got there
+- what the app learns in the Laboratory, `memory.json`, once its page was
+  answered or Grow pressed: each pair of stories, what the app guessed of it
+  and what the user said, and which earlier story the language model linked
+  each one to
 - what the Laboratory's tests gave, `laboratory.json`, once they were run:
   each story tried and what came of it, of the last run and the four before it
 
@@ -129,7 +136,8 @@ than read with the eye:
 
 Other fields come where they mean something: `ms` for how long something
 took, `status`, `bytes` and `said` for a call, `pid` for a line a program
-the app started wrote, llama-server, and `build` when the app starts.
+the app started wrote, llama-server, and `build` and `app`, where it runs
+from, when the app starts.
 
 ### Acts
 

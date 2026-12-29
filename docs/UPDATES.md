@@ -708,9 +708,15 @@ from it. `make install` in a checkout puts a build made on the Mac back
 in `/Applications`, and Updates works again from there. Removing
 `build/team-id.txt` on main sends builds out signed ad hoc again.
 
-The certificate runs out on the date Keychain Access shows. A new one is
-made with steps 1 to 4. Every signature carries Apple's time stamp, so a
-build signed before then stays good after.
+The certificate runs out on the date Keychain Access shows, which the
+weekly run of `security.yml` says in its log too, and from then on no
+build is published. From sixty days before, every publish warns of it in
+its log, and the weekly run opens an issue, `ethertimes-release
+certificate`. Both read the day from the certificate itself, the weekly
+run from main's published build, see `cmd/ethertimes-release/ending.go`.
+A new one is made with steps 1 to 4, and the issue closes itself once main
+has a build signed with it. Every signature carries Apple's time stamp, so
+a build signed before then stays good after.
 
 The builds are not notarised. Notarising is what lets a downloaded app
 open past Gatekeeper on any Mac. The app downloads its updates itself,
@@ -909,6 +915,8 @@ build:
    first, whatever else is going on, so a pull request whose first build
    has just been published is on the list the moment Check is clicked. It
    used to wait for a check already running, a download among them.
+   A look that ends on a fault of the app's own says so on the page, never
+   Checking for good, and the next look starts over.
 5. **The user picks another pull request**, or main. The app downloads that channel's newest
    build, sideways, and says it is ready. A pick while another channel's
    build is downloading takes over at once, and the page shows the new
@@ -1030,6 +1038,15 @@ by itself, and the Updates page says The newest build did not start.
 Check takes it all the same, and the next build of the channel goes in
 as usual. See
 [the decision record](decisions/2026-11-28-a-build-that-does-not-start-is-undone.md).
+
+While it is kept, the build before is a whole app with the name of the
+new one, so macOS can open it in the new one's place. It then opens the
+build on trial and ends, `handOver` in `trial.go`, and is known by the
+folder it runs from, never by its version. When that build is gone,
+or two of these did not bring it to say it started, the build before goes
+back in its place. An app that runs on from `update-before` all the same
+says on Updates that it cannot update itself, since the step empties that
+folder first.
 
 **Wails unpacks a build beside the app**, in a `wails-update-` folder in
 `/Applications` when the app is there, so moving it into place is a

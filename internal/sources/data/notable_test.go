@@ -235,6 +235,10 @@ func FuzzParse(f *testing.F) {
 		f.Add(i, []byte(`{"since_burn":[{"timestamp":"2026-12-03T00:00:00Z","wei":3538087481.46},{"timestamp":"2026-12-04T00:00:00Z","wei":null}]}`))
 		f.Add(i, []byte(`{"since_burn":[{"timestamp":"2026-12-20T00:00:00Z","supply":122320415.16},{"timestamp":"2026-12-21T12:55:59Z","supply":null}]}`))
 	}
+	// And Coin Metrics', whose values are strings.
+	for i := range charts {
+		f.Add(i, []byte(`{"data":[{"asset":"eth","time":"2026-12-26T00:00:00Z","SplyExNtv":"15817869.1"},{"asset":"eth","time":"2026-12-27T00:00:00Z","SplyExNtv":null}]}`))
+	}
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {
 		k := charts[uint(which)%uint(len(charts))]
 		points, err := k.parse(doc)
@@ -272,7 +276,8 @@ func FuzzLists(f *testing.F) {
 	var lists []list
 	for _, st := range sites {
 		for _, name := range slices.Sorted(maps.Keys(st.kinds)) {
-			if k := st.kinds[name]; !k.chart() {
+			// The order of the largest tokens has FuzzTokens.
+			if k := st.kinds[name]; !k.chart() && !st.ranks {
 				if k.pair == nil {
 					lists = append(lists, list{address: k.address("dexs"), boards: k.boards})
 					continue

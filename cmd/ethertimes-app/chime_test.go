@@ -195,11 +195,11 @@ func TestNoSoundAfterTheMicrophoneStopped(t *testing.T) {
 	})
 }
 
-// Speakers that go while a sound plays, or that cannot start, say the
+// Speakers that go while a sound plays, that cannot start or fault, say the
 // sound did not play, and the microphone is let go of all the same.
 func TestSpeakersThatGoLetTheMicrophoneGo(t *testing.T) {
 	t.Parallel()
-	for _, s := range []*testSpeakers{{gone: true}, {broken: true}} {
+	for _, s := range []*testSpeakers{{gone: true}, {broken: true}, {fault: true}} {
 		synctest.Test(t, func(t *testing.T) {
 			c := newChimes(s)
 			played := c.chime(startSound)
@@ -288,11 +288,16 @@ type testSpeakers struct {
 	opened, closed int
 	played         []float32
 	gone, broken   bool
+	// fault makes them panic as they open.
+	fault bool
 }
 
 func (s *testSpeakers) open(fill func([]float32)) (func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.fault {
+		panic("speakers nobody expected")
+	}
 	if s.broken {
 		return nil, errors.New("no speakers")
 	}

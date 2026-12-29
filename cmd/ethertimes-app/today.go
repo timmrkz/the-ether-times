@@ -73,6 +73,7 @@ func (s *EtherTimes) editor() *stories.Editor {
 			}, m.Stop, nil
 		}
 	}
+	e.Same = s.sameEvent(e)
 	if !s.hasModel(opts) {
 		return e
 	}

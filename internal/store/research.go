@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -47,6 +48,10 @@ type Research struct {
 	// first, whether it goes on from them or not: the user connects one the
 	// app missed from there, see Data.Connected.
 	Near []Near `json:"near,omitempty"`
+	// Known is what research found for an earlier part of the storyline and the
+	// reader needs, in the words of its page, nil for nothing, see
+	// memory.Before.
+	Known *Known `json:"known,omitempty"`
 	// Is says what the thing the story is about is, for one draft to tell,
 	// nil where nothing the app reads says so, see research's whatItIs.
 	Is *Is `json:"is,omitempty"`
@@ -346,6 +351,20 @@ type Fact struct {
 	// see Research.LeftOut.
 	Apart bool `json:"apart,omitempty"`
 }
+
+// Known is a fact of an earlier story, as its page says it. Day is when the page
+// was published, or else the day of the brief that told the story.
+type Known struct {
+	Brief string    `json:"brief"`
+	Story string    `json:"story"`
+	Fact  int       `json:"fact"`
+	Quote string    `json:"quote"`
+	Page  string    `json:"page"`
+	Day   time.Time `json:"day,omitzero"`
+}
+
+// ID names the fact among all stories, in a Choice.
+func (k Known) ID() string { return fmt.Sprintf("%s/%d", k.Story, k.Fact) }
 
 // LeftOut says the drafts of the story do without f: its page is about
 // something else, and it is not why the story happened.

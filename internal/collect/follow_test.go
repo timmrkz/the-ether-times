@@ -141,6 +141,103 @@ func TestANewItemsLinkIsReadInPlaceOfWhatItsSourceSaid(t *testing.T) {
 	}
 }
 
+// regulator reads the pages of cftc.gov the way page.Reader does, and says of
+// each its description and then what it says. One it is told to fails.
+type regulator struct {
+	asked []string
+	says  map[string]string
+}
+
+func (*regulator) Follows(link string) bool { return strings.HasPrefix(link, "https://") }
+
+func (r *regulator) Follow(_ context.Context, link, _ string) (store.Linked, error) {
+	r.asked = append(r.asked, link)
+	if r.says[link] == "" {
+		return store.Linked{}, fmt.Errorf("www.cftc.gov: %w, 403 Forbidden", sources.ErrStatus)
+	}
+	return store.Linked{Text: r.says[link], Whole: r.says[link]}, nil
+}
+
+// The CFTC's feeds give titles alone. Its approval of an exchange built on a
+// blockchain, on 16 November 2026, had one that named nothing of it, and its
+// page says it in the first sentence. The remarks to the makers of beer come
+// to crypto far down, and are not about it. A page that cannot be read leaves
+// the title. A page that is about crypto and says so further down, as the
+// CFTC's account of its year does, gives the item those lines too, whether its
+// feed gave it a text or not. No page is read for an item whose text names
+// crypto, for one of anybody else or for one seen before.
+func TestARegulatorsTitleGetsTheFirstLinesOfItsPage(t *testing.T) {
+	st, c := open(t)
+	const cftc = "https://www.cftc.gov/PressRoom/SpeechesTestimony/"
+	said := func(id, link, text string) store.Item {
+		return store.Item{ID: id, At: start.Add(-time.Hour), URL: link, Title: "Statement " + id, Text: text, Kind: "article"}
+	}
+	add(t, st, store.KindFeed, cftc+"rss")
+	long := strings.Repeat("Thank you to the makers of beer. ", 20)
+	p := &regulator{says: map[string]string{
+		cftc + "market":          "The CFTC approved the applications of a firm utilizing blockchain-based architecture. A blockchain settles, and a blockchain clears.",
+		cftc + "beer":            "Good morning. " + long + "Now to stablecoins.",
+		cftc + "told":            "What the page says.",
+		cftc + "year":            "A year of work. " + long + "\n## Rules for tokenized collateral\nThey came first. Then came stablecoins, and the first bitcoin perpetual.",
+		cftc + "rule":            long + "It opens the way for tokenized stocks. Trading on a blockchain, and settling in stablecoins, was held up by it. " + long,
+		"https://wire.example/1": "What a wire says.",
+	}}
+	col := &Collector{Store: st, Keys: keyring{}, Parallel: 1, Page: p, Kinds: map[store.SourceKind]Kind{
+		store.KindFeed: {Reader: reader(func(context.Context, sources.Request) (sources.Result, error) {
+			return sources.Result{Items: []store.Item{
+				said("market", cftc+"market", ""), said("beer", cftc+"beer", ""), said("refused", cftc+"refused", ""),
+				said("told", cftc+"told", "What the feed says."), said("year", cftc+"year", ""), said("rule", cftc+"rule", "The price rule ends."),
+				said("named", cftc+"named", "A rule for stablecoins."), said("wire", "https://wire.example/1", ""),
+			}}, nil
+		})},
+	}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]store.Item{}
+	for _, it := range items(t, st, res.Brief) {
+		got[it.ID] = it
+	}
+	if !stories.CryptoWords(got["market"]) || stories.CryptoWords(got["beer"]) {
+		t.Errorf("the exchange says %q and the beer %q, want the first alone to name crypto", got["market"].Text, got["beer"].Text)
+	}
+	if n := len([]rune(got["beer"].Text)); n != ledeMost {
+		t.Errorf("the beer has %d letters, want %d", n, ledeMost)
+	}
+	if got["refused"].Text != "" || got["told"].Text != "What the feed says." || got["wire"].Text != "" {
+		t.Errorf("refused %q, told %q, wire %q: want each as its feed gave it", got["refused"].Text, got["told"].Text, got["wire"].Text)
+	}
+	if y := got["year"].Text; !strings.HasPrefix(y, "A year of work. ") || !strings.HasSuffix(y, "\nRules for tokenized collateral\nThey came first. Then came stablecoins, and the first bitcoin perpetual.") {
+		t.Errorf("the year says %q, want its first lines and where it comes to crypto", y)
+	}
+	if r := got["rule"].Text; !strings.HasPrefix(r, "The price rule ends.\nIt opens the way for tokenized stocks. Trading on a blockchain") || len(r) != len("The price rule ends.\n")+ledeMost {
+		t.Errorf("the rule says %q, want what its feed said and %d letters from where its page comes to crypto", r, ledeMost)
+	}
+	if m := got["market"].Text; strings.Contains(m, "\n") {
+		t.Errorf("the exchange says %q, want its first lines alone, which name crypto", m)
+	}
+	c.move(time.Hour)
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{cftc + "market", cftc + "beer", cftc + "refused", cftc + "told", cftc + "year", cftc + "rule"}; !slices.Equal(p.asked, want) {
+		t.Errorf("asked %q, want each page of an item that names no crypto once: %q", p.asked, want)
+	}
+}
+
+// The kinds read with one key share its limit. With none each has its own, so
+// a regulator that does not answer in time costs X's links nothing.
+func TestALimitIsSharedByTheKey(t *testing.T) {
+	t.Parallel()
+	if a, b := (Kind{Name: "Page"}).api(), (Kind{Name: "X", Key: keys.X, FollowsFree: true}).api(); a == b {
+		t.Errorf("both share the limit of %q", a)
+	}
+	if a, b := (Kind{Name: "GitHub", Key: keys.GitHub}).api(), (Kind{Name: "GitHub issues", Key: keys.GitHub}).api(); a != b {
+		t.Errorf("two kinds with one key have the limits of %q and %q", a, b)
+	}
+}
+
 // Ten posts of one day share a repository: it is read once, from
 // sources read side by side, and not again in a later collection.
 // A wire's items retell and link many pages, so their links are not

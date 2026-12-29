@@ -41,9 +41,11 @@ What the product has to be:
   show what Write was given and wrote, as the user chose on 14 December
   2026, and the decision log, as they chose on 22 December 2026. It is a
   file on the Mac until the user sends it.
-- **Learning from the user.** Every decision is logged with its note in
-  `decisions.jsonl`, so the selection can be measured now and trained
-  later, by a tool outside the app.
+- **Better by itself.** The app gets better by doing its work, then by
+  the user making the brief as always, and only then by asking them, in
+  that order, so it needs them less each time. Every decision is logged
+  with its note in `decisions.jsonl`. See
+  [docs/LEARNING.md](docs/LEARNING.md).
 - **Mac first.** macOS on Apple silicon, with the Developer ID and the
   hardened runtime from the first build.
 
@@ -77,6 +79,7 @@ thing belongs. In short:
 | how the app is kept good and made better over time, and the prompts that start a round | | [the maintenance skill](.claude/skills/maintenance/SKILL.md), and where it meets this repository in [docs/SKILLS.md](docs/SKILLS.md#the-maintenance-skill-in-this-project) |
 | how the app, the build and the repository stay safe | | [the security skill](.claude/skills/security/SKILL.md), and where it meets this repository in [docs/SKILLS.md](docs/SKILLS.md#the-security-skill-in-this-project) |
 | which skills are written for any project, and copying them | `.claude/skills/` | [docs/SKILLS.md](docs/SKILLS.md) |
+| how the app gets better by itself, what grows in it and what stands still, and how a new mechanism is tried in the Laboratory | `internal/lab/` | [docs/LEARNING.md](docs/LEARNING.md) |
 | how the issues are looked over, and problems that come back | | [docs/TRIAGE.md](docs/TRIAGE.md) |
 | the mockups, to make them again | `docs/mockups/` | the comments at the top of each script |
 | open work | | the repository's GitHub issues |
@@ -244,8 +247,8 @@ thing belongs. In short:
   collecting, grouping, judging, drafting, opening a screen, a key
   pressed on Today, a drag, is measured before and after, the way A measurement is written so
   a person can compare it says below, and the numbers go in Proof. A
-  cloud session has no models and no window, so it times what it can
-  reach: a Go benchmark of the code that changed. CI is measured by the times of the jobs the
+  cloud session has no window and none of the speed of the user's Mac, so
+  it times what it can reach: a Go benchmark of the code that changed. CI is measured by the times of the jobs the
   change reaches, against the last runs on main. What cannot be timed is
   reasoned from the code, said as reasoning, never as a measurement, and
   Proof names what was not timed.
@@ -472,6 +475,11 @@ messages, pull request text, code comments and chat replies.
   wider than its words most of the time, and the user did not want that.
 - **Controls in one row have the same size.** No one-off sizes for a single
   button. All controls use `--control-h` from `frontend/src/app.css`.
+- **What closes lets go of the keyboard.** A box, a list, a calendar or a
+  search that closes hands the keyboard to nobody, never back to the button
+  that opened it, which would stand there in the ring of focus, as the user
+  asked on 28 December 2026. The ring is for Tab, so an info mark Tab went
+  to keeps it as its bubble closes.
 - **What cannot be taken back asks first**, in the one box over the
   workspace, `Confirm.svelte`, and nothing else uses a box. It opens on the
   safe answer and its buttons take the arrow keys and Tab, because macOS only
@@ -778,9 +786,11 @@ messages, pull request text, code comments and chat replies.
   while a Collect, research or writing runs or waits its turn, on a story
   in any list, as they asked on 25 December 2026. It goes to every
   place switched on under Publish to in Settings, a tile each, as the
-  user chose on 18 December 2026. Substack lets no app post, so with it
-  on a copy button shows on the subject and the email while the pointer
-  is on them, and with Ghost off Publish marks the brief sent. With both
+  user chose on 18 December 2026. A copy button shows
+  on the subject and the email while the pointer is on them, whatever is
+  switched on and on every brief, as the user asked on 28 December 2026.
+  Substack lets no app post, so with it on that copy hands the brief
+  over, and with Ghost off Publish marks the brief sent. With both
   on, a brief found on Substack stays open until Ghost has sent it. With no
   place that emails switched on, Publish posts the brief now on the
   social networks alone, as the user chose on 19 December 2026. The app
@@ -1024,8 +1034,9 @@ messages, pull request text, code comments and chat replies.
   Remove on its pane, or X, takes it away rather than rejecting it. Escape
   in one with nothing written goes straight back to what was open before,
   and Escape in a draft leaves the words whatever lies over them, a tag's
-  menu or the @ list, so the next key is Today's, as the user asked on 27
-  December 2026. The
+  menu or the @ list, the caret with them, so the next key is Today's, as
+  the user asked on 27 December 2026. The ink edge of a draft shows only while
+  it is typed in, and its dot says it is picked, as they asked on the 28th. The
   slash puts the keyboard in the search, on Sources and Settings too,
   and Cmd+1, 2 and 3 go to Brief, Queued and Rejected. The keys are one
   set, as the user chose on 23 December 2026: a button's key is its
@@ -1045,7 +1056,7 @@ messages, pull request text, code comments and chat replies.
   search shows every kind again, as the user asked that day.
 - The sidebar is a rail until the pointer reaches it: Today, Sources,
   Searches and Tags at the top, Settings, Performance, Bugs and Updates at
-  the foot, with the Laboratory over Bugs in a build that has tests. Open, it
+  the foot, with the Laboratory over Bugs in a build that tries something. Open, it
   lies over the screen rather than pushing it about. It stays open when
   it is pinned.
 - Performance says how the app is doing, inside the app, as the user asked
@@ -1069,8 +1080,15 @@ messages, pull request text, code comments and chat replies.
   no dataset export in the app. The Laboratory is the one exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their
   Mac with its model, keys and connection, and sent back with Report a
-  Problem. It is in the app only while a build has tests, `lab.Tests`, and a
-  test goes once it is answered. Publish is the action that matters.
+  Problem. A test, `lab.Tests`, goes once it is answered. Beside them it holds
+  what is tried in daily use, as the user asked on 28 December 2026: a
+  memory of which stories belong together. It makes its links from the pages
+  research read for their stories, and Grow has the language model link the
+  rest, since the Laboratory is to do the work itself, as they asked that day.
+  Their Yes or No to one question adds to the links. It learns in the number space, never by
+  examples in a prompt, which they called tinkering. The app says what it had
+  guessed only after their answer, and the page says whether it learns. It is
+  proven or goes. Publish is the action that matters.
   Removing a story is a product action, not a verdict to record by hand:
   the decision log reads what it means by itself.
 - Everything saves at once. No save buttons on a screen.
@@ -1108,6 +1126,13 @@ messages, pull request text, code comments and chat replies.
   copy it has. Where the rule stops is said under Keeping the
   architecture in the maintenance skill: kinds with different life
   cycles keep some separation, as the user asked on 20 December 2026.
+- **A better prompt is not a better app.** When stories are found, grouped,
+  judged, researched, remembered or written badly, ask first how the app
+  gets better at it by itself, then by the user's normal work, then by
+  asking them, as they asked on 29 December 2026. Rewording a prompt is
+  done where it is wrong, and never handed over as making the app better.
+  The pull request says which of the four kinds of change it is, see
+  [docs/LEARNING.md](docs/LEARNING.md#foundational-or-tuning).
 - **Big work is done a bit at every Collect.** The user runs Collect
   several times a day and research every day, so a history, a backfill,
   a list to check or an index to build is spread over the Collects, the
@@ -1337,15 +1362,19 @@ request.
 - **Never count a signal twice.** What reads the log uses only the
   latest state of each story.
 - A story the user never opened counts as passed over, not as rejected.
-- Everything that trains on the log lives in a tool of its own, never in
-  the app. Not in version 1.
+- What the app learns from the log it learns by itself, in the app, and
+  uses only once it did better on stories it never saw, see
+  [docs/LEARNING.md](docs/LEARNING.md). There is no training screen, and
+  no export of the log beside the report.
 
 ## Cloud sessions
 
 Sessions at claude.ai/code run on Ubuntu 24.04 on x86_64, with the setup
 script of the environment running `scripts/cloud-setup.sh`. It
 provides Go 1.27 and the GTK and WebKit packages the app needs to
-compile. There are no models in the cloud, which the tests do not need.
+compile. No models are installed there, which the tests do not need. The
+language model can be fetched and runs far slower than on the user's Mac,
+see [The prompts](docs/TESTING.md#the-prompts).
 It also installs the engineering skills from `samber/cc-skills-golang`
 and `addyosmani/agent-skills` into `~/.claude/skills`, each pinned to a
 commit, because plugins added on claude.ai do not reach cloud sessions.

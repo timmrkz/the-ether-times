@@ -55,7 +55,7 @@ func TestASourceOfMostlyWeakStoriesIsRetired(t *testing.T) {
 			src.ID = 7
 			d := &Data{Sources: []*Source{&src}}
 			counts := map[int64]SourceCount{7: {InBriefs: 1, Last: now.Add(-time.Hour), Judged: c.judged}}
-			moved := d.Age(now, counts, daily(now, 30), func(k SourceKind) bool { return k == KindData }, nil)
+			moved := d.Age(now, counts, daily(now, 30), func(s Source) bool { return s.Kind == KindData }, nil)
 			if src.State != c.want {
 				t.Fatalf("state %s, want %s", src.State, c.want)
 			}
@@ -187,7 +187,7 @@ func TestASourceLivesByItsYield(t *testing.T) {
 			if !c.last.IsZero() {
 				counts[7] = SourceCount{InBriefs: 1, Last: c.last}
 			}
-			moved := d.Age(now, counts, c.sent, func(k SourceKind) bool { return k == KindData }, nil)
+			moved := d.Age(now, counts, c.sent, func(s Source) bool { return s.Kind == KindData }, nil)
 			if src.State != c.want {
 				t.Fatalf("state %s, want %s", src.State, c.want)
 			}

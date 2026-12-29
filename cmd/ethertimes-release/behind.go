@@ -21,7 +21,7 @@ const behindTitle = "Newer releases of the tools the app ships"
 
 // behindLabels are the labels the issue opens with: a fix in what the app
 // runs or ships is soon, and a pin raised is one place.
-var behindLabels = []string{"shipping", "priority/important", "size/small"}
+var behindLabels = []string{"shipping", "priority/important", "size/small", "foundation"}
 
 func behindBody(table string, now time.Time) string {
 	return "These are behind their newest release upstream, as of " + now.UTC().Format("2006-01-02") +
@@ -42,26 +42,37 @@ func behind(gh gitHub, status int, table string, now time.Time, log io.Writer) e
 	if status == 1 && strings.TrimSpace(table) == "" {
 		return errors.New("scripts/upstream.sh says something is behind and names nothing")
 	}
-	number, err := gh.openIssue(behindTitle)
+	body := ""
+	if status == 1 {
+		body = behindBody(table, now)
+	}
+	return keepIssue(gh, behindTitle, body, behindLabels, "Everything the app ships is at its newest release.", log)
+}
+
+// keepIssue keeps the one open issue with title as things stand now: opened
+// or written again with body while there is one, and closed once there is
+// none, with well, which says that all is well again.
+func keepIssue(gh gitHub, title, body string, labels []string, well string, log io.Writer) error {
+	number, err := gh.openIssue(title)
 	if err != nil {
 		return err
 	}
 	switch {
-	case status == 0 && number == 0:
-		fmt.Fprintln(log, "Everything the app ships is at its newest release.")
+	case body == "" && number == 0:
+		fmt.Fprintln(log, well)
 		return nil
-	case status == 0:
-		fmt.Fprintf(log, "Everything the app ships is at its newest release again, so issue #%d is closed.\n", number)
-		return gh.closeIssue(number, "Everything the app ships is at its newest release again.")
+	case body == "":
+		fmt.Fprintf(log, "%s Issue #%d is closed.\n", well, number)
+		return gh.closeIssue(number, well)
 	case number != 0:
-		fmt.Fprintf(log, "Issue #%d lists what is behind now.\n", number)
-		return gh.editIssue(number, behindBody(table, now))
+		fmt.Fprintf(log, "Issue #%d says how it stands now: %s\n", number, title)
+		return gh.editIssue(number, body)
 	}
-	number, err = gh.newIssue(behindTitle, behindBody(table, now), behindLabels)
-	if err == nil {
-		fmt.Fprintf(log, "Issue #%d lists what is behind.\n", number)
+	if number, err = gh.newIssue(title, body, labels); err != nil {
+		return err
 	}
-	return err
+	fmt.Fprintf(log, "Opened issue #%d: %s\n", number, title)
+	return nil
 }
 
 func behindCommand(args []string, gh gitHub, now time.Time, log io.Writer) error {

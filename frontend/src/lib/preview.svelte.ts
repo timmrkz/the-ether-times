@@ -113,14 +113,18 @@ class PreviewState {
     return (p.made ?? 0) > 0 && (p.made ?? 0) < (this.now?.made ?? 0);
   }
 
-  // copy puts the subject or the email of the brief on the clipboard,
-  // for a new post on Substack, and says whether it did. The email is
-  // kept as it was copied, see internal/publish's handoff.go.
+  // copy puts the subject or the email of the brief shown on the
+  // clipboard, and says whether it did. The brief is named, since another
+  // may be on Today once what was typed is saved, and its answer is then
+  // not shown. With Substack on, the email is kept as it was copied, see
+  // internal/publish's handoff.go.
   async copy(what: "subject" | "email"): Promise<boolean> {
+    const brief = this.now?.brief ?? "";
     // What was typed a moment ago is in it.
     if (await today.unsaved("nothing was copied")) return false;
     try {
-      this.now = await (what === "subject" ? api.copySubject() : api.copyEmail());
+      const p = await (what === "subject" ? api.copySubject(brief) : api.copyEmail(brief));
+      if (this.now?.brief === brief) this.now = p;
       return true;
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -187,7 +191,13 @@ class PreviewState {
   // panel of the preview's head, and words is every save of them so far,
   // which Post the rest waits for, so it never posts the words before.
   // One that failed keeps it from posting, see postAgain.
-  words: Promise<unknown> = Promise.resolve();
+  private words: Promise<unknown> = Promise.resolve();
+  // Every one of them, those a field that went still waits for too, which
+  // the next field knows nothing of.
+  waitFor(kept: Promise<unknown>) {
+    const before = this.words;
+    this.words = kept.then(() => before).then(() => {});
+  }
   // The brief whose words were last not kept, "" for none.
   private unkept = "";
   // What Post the rest waits for: each field open in the panel, which
@@ -197,7 +207,29 @@ class PreviewState {
     this.fields.add(settled);
     return () => this.fields.delete(settled);
   }
-  async reword(brief: string, network: string, text: string) {
+  // The posts whose last words said are still being written down, their
+  // field gone, by brief and network. One shown again waits for them.
+  private awaited = $state.raw<readonly string[]>([]);
+  coming(brief: string, network: string): boolean {
+    return this.awaited.includes(`${brief} ${network}`);
+  }
+  async reword(brief: string, network: string, words: string | Promise<string>) {
+    if (typeof words === "string") return this.send(brief, network, words);
+    const key = `${brief} ${network}`;
+    this.awaited = [...this.awaited, key];
+    try {
+      await this.send(brief, network, await words);
+    } finally {
+      this.awaited = this.awaited.filter((k) => k !== key);
+    }
+  }
+  // cut says the words of the brief's post are not whole, since its
+  // dictation broke off as the field went, so Post the rest posts nothing
+  // until they were looked at, see postAgain.
+  cut(brief: string) {
+    this.unkept = brief;
+  }
+  private async send(brief: string, network: string, text: string) {
     const ticket = ++this.asked;
     try {
       const p = await api.rewordPost(brief, network, text);

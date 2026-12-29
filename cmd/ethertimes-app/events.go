@@ -65,6 +65,7 @@ const (
 	collectingEvent       event[Collecting]     = "collecting"
 	findingEvent          event[SourceFinding]  = "finding"
 	laboratoryEvent       event[Laboratory]     = "laboratory"
+	memoryEvent           event[Memory]         = "memory"
 	todayEvent            event[review.Today]   = "today"
 	previewEvent          event[review.Preview] = "preview"
 	researchEvent         event[Researching]    = "research"
@@ -95,6 +96,8 @@ func (s *EtherTimes) tellWindow(w emitter) {
 	s.finding.told = func(f SourceFinding) { findingEvent.to(w, f) }
 	// The tests of the Laboratory, as they go, see laboratory.go.
 	s.laboratory.told = func(l Laboratory) { laboratoryEvent.to(w, l.filled()) }
+	// What the app learns in the Laboratory, as it does, see remembering.go.
+	s.remembering.told = func(m Memory) { memoryEvent.to(w, m) }
 	// A brief that is damaged, as it is found, see damaged.go.
 	s.damage.tell = func(text string) { damagedEvent.to(w, text) }
 	s.store.data.HearDamage(s.damage.heard)

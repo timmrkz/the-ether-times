@@ -22,11 +22,11 @@ func TestTheIssueOfWhatIsBehindFollowsEachWeek(t *testing.T) {
 		}
 	}
 	want := []string{
-		"open #1 \"Newer releases of the tools the app ships\" [shipping priority/important size/small]\n" +
+		"open #1 \"Newer releases of the tools the app ships\" [shipping priority/important size/small foundation]\n" +
 			"These are behind their newest release upstream, as of 2026-11-22. Each carries fixes for what the app runs or ships, so raise each pin where it is set, to a release at least a week old, and run make before merging.\n\n" +
 			"| ffmpeg | 8.0 | 8.1 |\n\nWritten by .github/workflows/security.yml through `ethertimes-release behind`, and closed by it once everything is current.\n",
 		"edit #1 These are behind their newest release upstream, as of 2026-11-22. Each carries fixes for what the app runs or ships, so raise each pin where it is set, to a release at least a week old, and run make before merging.\n\n| Node | 24.1 | 24.2 |\n",
-		"close #1 Everything the app ships is at its newest release again.",
+		"close #1 Everything the app ships is at its newest release.",
 	}
 	if len(gh.did) != len(want) {
 		t.Fatalf("GitHub was asked\n%s\nwant\n%s", strings.Join(gh.did, "\n"), strings.Join(want, "\n"))

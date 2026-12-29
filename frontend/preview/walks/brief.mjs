@@ -331,7 +331,7 @@ try {
   };
   const drops = {
     list: await page.locator(".today .rows").evaluate(taken),
-    subject: await page.getByLabel("Subject").evaluate(taken),
+    subject: await page.getByLabel("Subject", { exact: true }).evaluate(taken),
     email: await page.frameLocator(".pane iframe.email").locator("body").evaluate(taken),
     words: await page.frameLocator(".pane iframe.email").locator("[data-field]").first().evaluate(taken),
   };
@@ -352,6 +352,72 @@ try {
   await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
   expect((await frame.locator("body").textContent()).includes(headlines[0]), "the email left the preview after a click on its link");
   expect(await (await mail()).evaluate(() => !document.activeElement?.closest("[data-field]")), "the click that opened the source went into the headline");
+
+  say("With Ghost on and Substack off, the pointer on the subject or on the email shows the copy button of each, as Tim asked on 28 December 2026: a click copies it and turns it into a check, and the brief is not handed to Substack");
+  const copies = async (spot, what) => {
+    const button = page.locator(spot).locator(".copy");
+    expect((await button.evaluate((b) => getComputedStyle(b).opacity)) === "0", `the copy button of ${spot} shows with the pointer elsewhere`);
+    await page.locator(spot).hover({ position: { x: 40, y: 10 } });
+    await until((spot) => getComputedStyle(document.querySelector(`${spot} .copy`)).opacity === "1", spot);
+    await button.click();
+    await until((spot) => document.querySelector(`${spot} .copy`)?.getAttribute("aria-label") === "Copied", spot);
+    await settled();
+    const call = await page.evaluate((name) => window.__calls.filter((c) => c.name === name).at(-1), what);
+    expect(call && !call.failed, `${what} answered ${JSON.stringify(call)}`);
+  };
+  await page.mouse.move(700, 300);
+  await copies(".pane .subject", "CopySubject");
+  await copies(".pane .mail", "CopyEmail");
+  const blurb = await page.frameLocator(".pane iframe.email").locator("p").first().boundingBox();
+  const corner = await page.locator(".pane .mail .copy").boundingBox();
+  expect(corner.y + corner.height <= blurb.y + 1, `the email's copy button ends at ${corner.y + corner.height}, over the first blurb at ${blurb.y}`);
+  const row = await page.locator(".pane .subject").boundingBox();
+  const [subjects, emails] = await Promise.all([".subject", ".mail"].map((s) => page.locator(`.pane ${s} .copy svg`).boundingBox()));
+  const [above, below] = [row.y + row.height - 1 - (subjects.y + subjects.height), emails.y - (row.y + row.height)];
+  expect(above === below && subjects.x === emails.x, `the subject's copy icon stands ${above} px over the line between the two and the email's ${below} px under it, at ${subjects.x} and ${emails.x}`);
+  expect(!(await page.locator(".pane .status").textContent()).includes("Email copied"), "a copy with Substack off handed the brief over");
+
+  say("Only the button of what the pointer is on shows, and at once: from the email over its button to the subject, right after a copy too, from the subject typed into down and up again, and none over the list or while another app is in front, as Tim found on 29 December 2026");
+  const only = async (want, when) => {
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const shown = await page.evaluate(() => [".subject", ".mail"].filter((s) => getComputedStyle(document.querySelector(`.pane ${s} .copy`)).opacity !== "0").join(" and "));
+    expect(shown === want, `${when}, the copy button shows on "${shown}", not on "${want}"`);
+  };
+  const onEmail = () => page.locator(".pane .mail").hover({ position: { x: 40, y: 60 } });
+  const onSubject = () => page.locator(".pane .subject").hover({ position: { x: 120, y: 10 } });
+  const onButton = () => page.locator(".pane .mail .copy").hover();
+  for (const press of [false, true]) {
+    await onEmail();
+    await only(".mail", "on the email");
+    await onButton();
+    await only(".mail", "on the email's button");
+    if (press) {
+      await page.locator(".pane .mail .copy").click();
+      await settled();
+    }
+    await onSubject();
+    await only(".subject", press ? "on the subject after a copy of the email" : "on the subject, come from the email's button");
+  }
+  await page.locator(".pane .subject input").click();
+  await onEmail();
+  await only(".mail", "on the email, the subject typed into");
+  await onButton();
+  await onSubject();
+  await only(".subject", "on the subject again, typed into");
+  await onEmail();
+  const front = (is) =>
+    page.evaluate((is) => {
+      if (is) delete document.hasFocus;
+      else document.hasFocus = () => false;
+      window.dispatchEvent(new Event(is ? "focus" : "blur"));
+    }, is);
+  await front(false);
+  await only("", "with another app in front");
+  await front(true);
+  await only(".mail", "with the app in front again, the pointer where it was");
+  await page.mouse.move(500, 600);
+  await only("", "on the list");
+  await page.evaluate(() => document.activeElement?.blur());
 
   say("After a click in the email beside its words, Today's keys work at once: P closes the preview and P opens it again, issue 229");
   const foot = await page.locator(".pane iframe.email").boundingBox();
@@ -424,6 +490,8 @@ try {
   expect(typedOver[0] === atRest[0] && typedOver[1] === atRest[1] && JSON.parse(typedOver[2])[0][1] === JSON.parse(atRest[2])[0][1], "typing into the second story moved the first");
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.tagName !== "IFRAME");
+  // The caret goes with the keyboard, as in a draft.
+  expect(await (await mail()).evaluate(() => !getSelection().focusNode), "Escape left the caret in the email");
   await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, `${secondWas}, more`);
   await settled();
   const askedFor = await page.evaluate((n) => window.__calls.slice(n).filter((c) => ["EditEmail", "EditDone"].includes(c.name)).map((c) => c.name), editedFrom);
@@ -486,9 +554,18 @@ try {
 
   say("P goes to the page of the story typed into, whose card holds the words as his own, P comes back to the email scrolled to where it was, and Z takes the typing back in the email as one act");
   await page.setViewportSize({ width: 1280, height: 420 });
+  // The email is scrolled once its frame is low enough for it, and P is
+  // pressed once the app has heard where to. Either one skipped leaves the
+  // email at its top for good, issue 602.
+  await mailShows(() => document.documentElement.scrollHeight - innerHeight >= 60);
+  await page.evaluate(() => {
+    window.__scrolled = false;
+    addEventListener("message", (e) => {
+      if (e.data?.kind === "ethertimes-scroll" && e.data.top === 60) window.__scrolled = true;
+    });
+  });
   await (await mail()).evaluate(() => scrollTo(0, 60));
-  await mailShows(() => scrollY === 60);
-  await settled();
+  await until(() => window.__scrolled);
   await press("p");
   await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${secondWas}, more`);
   expect(await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent.endsWith(" Typed here.")), "the card does not hold the blurb typed in the email");
@@ -601,21 +678,21 @@ try {
   }, app);
 
   say("The subject is the text itself, typed into where it stands, and the email takes it");
-  const subject = await page.getByLabel("Subject").inputValue();
+  const subject = await page.getByLabel("Subject", { exact: true }).inputValue();
   expect(/^\w+day's brief · No\. \d+ · \d+ \w+$/.test(subject), `the subject reads ${JSON.stringify(subject)}, not the day's brief`);
-  await page.getByLabel("Subject").fill("A title of my own");
-  await page.getByLabel("Subject").press("Enter");
+  await page.getByLabel("Subject", { exact: true }).fill("A title of my own");
+  await page.getByLabel("Subject", { exact: true }).press("Enter");
   await until(() => window.__calls.some((c) => c.name === "EditDone" && c.args?.[1] === ""));
   await settled();
   const preview = await page.evaluate(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args);
   expect(preview?.[1] === "A title of my own", `Retitle was asked ${JSON.stringify(preview)}`);
 
   say("Emptied, the subject goes back to the one Settings makes");
-  await page.getByLabel("Subject").fill("");
-  await page.getByLabel("Subject").press("Enter");
+  await page.getByLabel("Subject", { exact: true }).fill("");
+  await page.getByLabel("Subject", { exact: true }).press("Enter");
   await until((s) => document.querySelector(".pane .subject input")?.value === s, subject);
-  await page.getByLabel("Subject").fill("A title of my own");
-  await page.getByLabel("Subject").press("Enter");
+  await page.getByLabel("Subject", { exact: true }).fill("A title of my own");
+  await page.getByLabel("Subject", { exact: true }).press("Enter");
   await until(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args?.[1] === "A title of my own");
   await settled();
 
@@ -836,13 +913,13 @@ try {
   const mailMark = () => page.frameLocator(".pane iframe.email").locator("body").evaluate(() => [...document.querySelectorAll("[data-lost]")].map((el) => getComputedStyle(el, "::before").content).join());
   expect((await mailMark()) === '"Not saved"', `the email marks ${await mailMark()}`);
   // The subject the same way.
-  await page.getByLabel("Subject").click();
+  await page.getByLabel("Subject", { exact: true }).click();
   await page.keyboard.press("End");
   await page.keyboard.type(", put right");
-  const subjectTyped = await page.getByLabel("Subject").inputValue();
+  const subjectTyped = await page.getByLabel("Subject", { exact: true }).inputValue();
   await page.keyboard.press("Enter");
   await until(() => document.querySelector(".pane .subject .lost")?.textContent === "Not saved");
-  expect((await page.getByLabel("Subject").inputValue()) === subjectTyped, "the subject typed went as it could not be saved");
+  expect((await page.getByLabel("Subject", { exact: true }).inputValue()) === subjectTyped, "the subject typed went as it could not be saved");
   await noToasts();
   full = false;
   await page.locator(".pane .head button", { hasText: "Publish" }).click();
@@ -853,7 +930,7 @@ try {
   await until(() => !document.querySelector(".pane .subject .lost"));
   await mailShows(() => !document.querySelector("[data-lost]"));
   await mailShows((w) => document.querySelector('[data-field="blurb"]')?.textContent === w, blurbTyped);
-  expect((await page.getByLabel("Subject").inputValue()) === subjectTyped, "the subject saved is not the one typed");
+  expect((await page.getByLabel("Subject", { exact: true }).inputValue()) === subjectTyped, "the subject saved is not the one typed");
   const logged = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").slice(-2).map((c) => c.args[1] === ""));
   expect(logged.join() === "false,true", `the story and the subject were logged as ${JSON.stringify(logged)}`);
   // Both taken back, for the steps after.
@@ -1036,6 +1113,25 @@ try {
   await page.locator(".today .rows .row").first().waitFor();
   await press("p");
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Post the rest");
+  // The words typed before the page was loaded again are kept.
+  await page.locator(".pane .status button").click();
+  await reworded.waitFor();
+  expect((await reworded.inputValue()) === "A headline X takes", `loaded again, the field has ${await reworded.inputValue()}`);
+  // Left while it is dictated into, the field has the words once they are
+  // written down, and takes no others until then, issue 672.
+  await reworded.fill("Said and left.");
+  await page.evaluate(() => window.__hold("StopListening"));
+  await page.locator(".panel.thread .dictate").click();
+  await until(() => document.querySelector(".panel.thread .dictate")?.getAttribute("aria-label") === "Stop");
+  await page.locator(".today .rows .row .headline").first().click();
+  await until(() => !document.querySelector(".panel.thread") && !!document.querySelector(".pane .card"));
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("p");
+  await page.locator(".pane .status button").click();
+  await reworded.waitFor();
+  await until(() => document.querySelector(".panel.thread .dictate")?.getAttribute("aria-label") === "Writing" && document.querySelector(".panel.thread textarea").readOnly);
+  await page.evaluate(() => window.__release("StopListening"));
+  await until(() => document.querySelector(".panel.thread textarea")?.value === "Said and left. Every operator has to act on it." && !document.querySelector(".panel.thread textarea").readOnly);
   // The posting held, so both frames are read while it posts.
   await page.evaluate(() => window.__hold("PostAgain"));
   await page.evaluate(() => {
@@ -1050,10 +1146,6 @@ try {
       b.addEventListener("click", () => requestAnimationFrame(tick), { once: true });
     });
   });
-  // The words typed before the page was loaded again are kept.
-  await page.locator(".pane .status button").click();
-  await reworded.waitFor();
-  expect((await reworded.inputValue()) === "A headline X takes", `loaded again, the field has ${await reworded.inputValue()}`);
   await reworded.fill("A headline X takes at last.");
   await page.locator(".panel.thread .dictate").click();
   await until(() => document.querySelector(".panel.thread .dictate")?.getAttribute("aria-label") === "Stop");
@@ -1119,7 +1211,7 @@ try {
   expect(!opened.failed?.includes("not out yet"), `the thread on X did not open: ${opened.failed}`);
   await page.evaluate(() => document.querySelectorAll(".toast .close").forEach((b) => b.click()));
 
-  say("Sent, the brief stays on Today, read only: a story's page is the one it had, every draft, its note and its research, with its buttons grey, as Tim asked on 27 December 2026");
+  say("Sent, the brief stays on Today, read only, its subject and its email still copied: a story's page is the one it had, every draft, its note and its research, with its buttons grey, as Tim asked on 27 December 2026");
   expect(
     !(await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Publish" && !b.disabled))),
     "Publish is offered again",
@@ -1132,6 +1224,9 @@ try {
     "the head of the preview does not say Sent alone, with no hover text",
   );
   await until(() => /^Sent today at \d\d:\d\d/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
+  await page.mouse.move(500, 600);
+  await copies(".pane .subject", "CopySubject");
+  await copies(".pane .mail", "CopyEmail");
   await until(() => document.querySelectorAll(".rows .row").length > 0);
   await page.locator(".rows .row").first().click();
   await until(() => !!document.querySelector(".pane .headline"));
@@ -1367,9 +1462,9 @@ try {
   // stays with the brief it was typed on, and Return, pressed once the
   // next brief stands there, puts nothing of it on that one.
   await press("p");
-  const subjectNow = () => page.getByLabel("Subject").inputValue();
+  const subjectNow = () => page.getByLabel("Subject", { exact: true }).inputValue();
   await until(() => document.querySelector(".pane .subject input")?.value);
-  await page.getByLabel("Subject").click();
+  await page.getByLabel("Subject", { exact: true }).click();
   await page.keyboard.press("End");
   const typedFrom = await page.evaluate(() => window.__calls.length);
   await page.keyboard.type(" of the day before");
@@ -1793,8 +1888,12 @@ try {
   await page.keyboard.type("x");
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".connect"));
-  expect(await page.evaluate((log) => !!document.activeElement?.closest(log), log), "the keyboard did not go back to the plus");
-  await page.keyboard.press("Enter");
+  // Nothing wears the ring of focus after it, as the user asked on 28
+  // December 2026, and Tab still shows it on what it goes to.
+  expect(await page.evaluate(() => document.activeElement === document.body && !document.querySelector(":focus-visible")), "the search to connect left the keyboard on a button as it closed");
+  await press("Tab");
+  expect(await page.evaluate(() => document.activeElement !== document.body && document.activeElement.matches(":focus-visible")), "Tab shows no ring on what it goes to");
+  await page.locator(`${log} .add`).click();
   await until(() => document.querySelectorAll(".connect .hit").length > 0 && document.activeElement?.closest(".connect"));
   await page.keyboard.type("rllp cuts fees");
   await until(() => document.querySelectorAll(".connect .hit").length === 1 && document.querySelectorAll(".connect .headline mark").length > 0);
@@ -1938,6 +2037,12 @@ try {
     }))
     .catch((e) => String(e));
   console.error(`walk: the page showed ${JSON.stringify(shown)}`);
+  // The email's frame, whose words and place the page itself does not have.
+  const frame = page.frames().find((f) => f !== page.mainFrame());
+  const inFrame = await frame
+    ?.evaluate(() => ({ fields: document.querySelectorAll("[data-field]").length, tall: document.documentElement.scrollHeight, room: innerHeight, scrolled: scrollY, opened: document.documentElement.dataset.top }))
+    .catch((e) => String(e));
+  console.error(`walk: the email's frame showed ${JSON.stringify(inFrame ?? null)}`);
   if (errors.length > 0) console.error(`walk: the page threw: ${errors.join("; ")}`);
   const shot = join(tmpdir(), "brief-walk-failed.png");
   await page.screenshot({ path: shot }).then(() => console.error(`walk: the page is in ${shot}`), () => {});

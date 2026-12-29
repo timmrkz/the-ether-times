@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/memory"
 	"ethertimes/internal/quality"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -74,6 +75,19 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	s.StartLaboratory()
 	s.laboratory.runs.Wait()
 	sent = append(sent, s.Laboratory())
+	// A memory whose page nobody opened yet.
+	s.remembering.memory = &memory.Memory{Store: s.store.data}
+	sent = append(sent, s.Memory())
+	// And one of an app of its own, since it tells stories, with an answer.
+	learns, _, _ := todayWith(t)
+	aMemory(t, learns, theirPoints)
+	learns.OpenMemory()
+	learns.remembering.runs.Wait()
+	answered, err := learns.AnswerMemory("vote/end", memory.Yes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent = append(sent, answered)
 	sent = append(sent, licences, page, searches, tags, pasted, performance, timed, counted)
 	// A dashboard's row, with its map before the first walk.
 	s.kinds = collect.Readers(http.DefaultClient)

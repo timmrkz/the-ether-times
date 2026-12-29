@@ -62,6 +62,7 @@ func (l *leaving) shouldQuit() bool {
 	}
 	l.going = true
 	l.say("going")
+	// No recover: stop has its own, so a fault in it still quits, see main.
 	go func() {
 		l.stop()
 		l.mu.Lock()
@@ -111,6 +112,7 @@ func (s *EtherTimes) closeDown() bool {
 	s.collecting.stop()
 	s.finding.close()
 	s.laboratory.stop()
+	s.remembering.close()
 	s.CancelListening()
 	// A Collect writes what it read into the brief once a round of
 	// sources is read, and Find sources what it found as its run ends,

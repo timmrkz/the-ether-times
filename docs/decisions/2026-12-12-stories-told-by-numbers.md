@@ -1086,3 +1086,94 @@ notes".
   user had written a note on it and left it out. It was taken out before it
   was merged: they do not always write one, and a rule they cannot see and
   did not ask for is no rule of theirs.
+
+## Later: ETH held on exchanges
+
+The user on 28 December 2026, on Coin Metrics' count: "If you can hopefully
+verify and think this is reliable, then let's please build this."
+
+- **It is right about the level and the month, not about a day.** Checked on
+  28 December: every day since Ethereum began is there, 4,169 with no gap.
+  Of the 2,918 days since 2019, what moved in less what moved out is off from
+  the change of the day by over 1,000 ETH on 279, by over 5,000 on 11 and by
+  over 50,000 on 3: 1 October, 27 October and 4 November 2026, the last by
+  146,231 ETH. The gaps of 2026 add 202,212 ETH together, so they did not
+  make its lows. CryptoQuant's own count stands 4.6 % lower and
+  turns in the same months. DefiLlama's sum of 12 exchanges moves with it
+  over 30 days, 0.82 of 1. Which addresses are an exchange's is each
+  counter's own work, so two never give the same number, and Coin Metrics
+  corrects its past as it finds more. Every finding says whose count it is.
+- So it is read by `heldRules`: a whole million fallen under, a low or high
+  of a year, and a move of 30 days seen at most twice in the two years
+  before, `heldBar`. That is 7 times in 2026. Tried and left out: the week
+  a walk brings, a day's coins in and out, and the day it grew over 30 days
+  again, which came every second month and once for 1,687 ETH.
+- **The whole history is read**, 0.76 MB, 0.14 MB compressed, once a day and
+  kept at about 290 KB. Hardly any ETH was on exchanges in 2015. Read from
+  2019, the 14.8 million of November 2026 would be the lowest ever told,
+  where it was the lowest since February 2016.
+- Less is no worse news than more, `kind.either`: it is ETH people took into
+  their own hands or staked, so a low is never quiet.
+- A finding links Coin Metrics' chart of the very number, which takes what to
+  draw from the link. The link depends on version 7 of the chart's form. A
+  form it no longer knows opens an empty chart, and the number stays right.
+- The data is under CC BY-NC 4.0, free with its name on it for what earns no
+  money.
+
+## Later: tokens that swap places
+
+The user on 28 December 2026: "It would be cool to keep a snapshot of the top
+20 tokens by market cap and create data stories around the positional
+changes", the first place above all, "then the flippening has concluded", and
+"maybe different sources in order to double check so that the story is
+actually legit". It is the site CoinGecko, `ranks.go`.
+
+- **No snapshot is kept.** Coin Metrics has the market cap of nearly every
+  large token at every close since June 2019, free and with no key, so each
+  Collect works out who stood above whom on the 100 days before. A snapshot
+  would have known nothing until months of it were there, and nothing of the
+  days without a Collect.
+- **Three sources have to agree.** CoinGecko's list gives the places, since it
+  is the page a finding links. CoinMarketCap, which counts for itself, has to
+  have the two tokens in the same order at that moment, and Coin Metrics at
+  every close since the swap. Coin Metrics takes part of its supply from
+  CoinGecko, so it is no second opinion alone. Two sites that are over 25 %
+  apart on one token do not mean the same token, or one is wrong.
+- **The order of two tokens is checked, not their place.** CoinMarketCap lists
+  no USDS, WBT or tokenised funds, so ADA stood 19th on CoinGecko and 16th
+  there on the same day. At the edge of the top 10 or 20 a token is held
+  against the nearest on the other side that CoinMarketCap does list.
+- **What is news:** one token passing another inside the top ten, and one that
+  comes into the top 10 or 20 or falls out of it. Each is found by itself, so
+  ADA dropping out is told whoever takes its place. Places 11 to 20 change
+  among themselves all the time and are not told. The order must have stood
+  the other way round for 90 days, 30 for the first three places.
+- **It has to stand first:** three closes in the top ten or 5 % between the
+  two, five closes or 10 % at the edge of the top 20, and one close for the
+  first three places. A day or two ahead before that hides nothing. Replayed
+  day by day from 8 April to 27 December 2026 with all three checks: 15
+  stories, of which 9 still held on each of the next seven days. Waiting
+  seven or eight closes was tried and told no fewer that turned.
+- **One token is one story in these days.** BNB falling under XRP and SOL is
+  told of the higher of them, and one that falls out of the top 10 and the top
+  20 at once is told of the 10. Only the first three places are told whatever
+  was told before.
+- **How strongly:** the first place 4, the next two 3, a swap in the top ten
+  with ETH or a token that lives on Ethereum in it 2, and every other 1.5, so
+  ZEC passing HYPE does not go before Ethereum's own numbers.
+- USDC passing BNB is told on 5 December 2026, with why: over 30 days BNB fell
+  40 % and USDC did not grow. It was older than three days when this was
+  built, so no brief tells it.
+- **A token's first 90 days are left out.** Coin Metrics takes some in long
+  after they began, RAIN on 21 May 2026, and that reads like an entry.
+- **A token Coin Metrics does not have still holds its place,** Figure Heloc,
+  8th, and WBT, 16th on 28 December. No swap of it is told. It stands at its
+  market cap of now while the app looks for a swap, and once there is one its
+  own past is read from CoinGecko and the order is worked out again.
+- **It costs two calls a Collect**, about 110 KB as sent. While there is a swap
+  to check it asks CoinMarketCap once, CoinGecko once for each token Coin
+  Metrics does not have, two at present, and Coin Metrics once for each swap
+  told. CoinMarketCap's list takes no key at the address used, `public-api`,
+  and refuses calls that come fast. A swap that could not be checked is looked
+  at again at the next Collect while it is news, three days, and the log says
+  why it was not told. Coin Metrics' data is under CC BY-NC 4.0, as above.
