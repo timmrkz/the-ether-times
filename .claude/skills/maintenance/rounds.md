@@ -27,6 +27,7 @@ user feels:
 | it grew, and nobody designed it | [Design it again](prompts.md#design-it-again) |
 | I have lost sight of how it all fits | [Map what feeds what](prompts.md#map-what-feeds-what) |
 | what we learn here is lost there | [Close a loop](prompts.md#close-a-loop) |
+| it is no better than a month ago, and all we do is reword it | [Better by being used](prompts.md#better-by-being-used) |
 | somebody else does this better | [Compare with something stronger](prompts.md#compare-with-something-stronger) |
 | we polish what we have, and it is not enough | [Better inputs](prompts.md#better-inputs) |
 | I do this by hand every day | [Take my work away](prompts.md#take-my-work-away) |

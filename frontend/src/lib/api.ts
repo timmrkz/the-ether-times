@@ -544,8 +544,8 @@ export const api = {
   // copied from the preview. With Ghost off, Publish is Mark sent, which
   // finds the post on the publication's feed, see internal/publish's
   // handoff.go.
-  copySubject: () => call<Preview>("CopySubject"),
-  copyEmail: () => call<Preview>("CopyEmail"),
+  copySubject: (brief: string) => call<Preview>("CopySubject", brief),
+  copyEmail: (brief: string) => call<Preview>("CopyEmail", brief),
   markSent: (anyway: boolean) => call<Marked>("MarkSent", anyway),
   // postAgain posts what is left of the brief's threads, once its email
   // went out, and gives the preview at once, saying it is posting.

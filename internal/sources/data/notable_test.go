@@ -276,7 +276,8 @@ func FuzzLists(f *testing.F) {
 	var lists []list
 	for _, st := range sites {
 		for _, name := range slices.Sorted(maps.Keys(st.kinds)) {
-			if k := st.kinds[name]; !k.chart() {
+			// The order of the largest tokens has FuzzTokens.
+			if k := st.kinds[name]; !k.chart() && !st.ranks {
 				if k.pair == nil {
 					lists = append(lists, list{address: k.address("dexs"), boards: k.boards})
 					continue

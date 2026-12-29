@@ -77,7 +77,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |
 | `?manyfailing` | the brief is too long, in stories and in seconds, every story has links that do not answer and every other one no wording, the first with a long headline, as the Go side words them, so the box Publish asks in has to keep its lines short and its buttons in the window |
 | `?sent` | Today shows a brief that went out, read only but for Queue and Reject on a story it did not send, and the time it went out opens the panel of where it is out, its page on Ghost first |
-| `?substack` | Ghost is switched off and Substack on, so the subject and the email show a copy button under the pointer, and Publish marks the brief sent once the email was copied, with the post's page from the feed when `?onfeed` |
+| `?substack` | Ghost is switched off and Substack on, so a copy of the email hands the brief over, and Publish marks the brief sent once the email was copied, with the post's page from the feed when `?onfeed` |
 | `?xstopped` | with `?sent`, the brief's thread on X stopped at its fourth post, so the head of the preview says so, its panel holds that post in a field, and Publish offers Post the rest, which posts one post every 0.4 s |
 | `?xwaits` | with `?sent`, the brief's thread on X never posted, as a brief scheduled is not |
 | `?monday` | the send time is three days on, so the confirm box offers to send on that day and names both subjects |
@@ -252,6 +252,14 @@ focus, as the sidebar and New story do, never on `:hover` alone. A
 click that moves the thing out from under a still pointer is a leave
 too, which a browser need not tell: New story and Cmd+N put the slot away, since the
 row it adds takes its place.
+
+WebKit tells a frame nothing when the pointer goes from it onto something
+of the app that lies over it. The email's copy button lies over the
+email's frame, so the frame never said the pointer had left, and the
+button stayed on over the subject and the list. Where the pointer is, is
+read from the one thing under it, `pointerover` on the window, which names
+the frame too in both engines, never put together from what each part says
+of its own enter and leave.
 
 On macOS 27.3 a split button showed no icon: it stood a frame into its
 roll, clipped at the foot of its half. The page's own numbers were right
