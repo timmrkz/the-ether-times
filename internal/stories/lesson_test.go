@@ -42,7 +42,8 @@ func sentStory(t *testing.T) (*store.Store, string, store.Story) {
 func TestALessonIsWhatTheUserSent(t *testing.T) {
 	t.Parallel()
 	st, id, s := sentStory(t)
-	m := &model{}
+	// The check finds no source for a reason, which no number, name or day gives away.
+	m := &model{backed: func(a Ask) string { return ruled(a, map[string]ruling{"That is a lot": {unsaid: 0.9}}) }}
 	e := &Editor{Store: st, Model: m.ask, Embed: oneEvent}
 	anew, err := e.Anew(t.Context(), id, s)
 	if err != nil {
@@ -51,7 +52,7 @@ func TestALessonIsWhatTheUserSent(t *testing.T) {
 	if anew.News != "The storage network comes home to Ethereum." || len(anew.Research.NewsPages) != 1 || anew.Note != "" || anew.Drafts != nil || anew.HandEdit != nil {
 		t.Errorf("made anew the story is %+v", anew)
 	}
-	l, err := e.LessonOf(id, s, anew, day, 20000)
+	l, err := e.LessonOf(t.Context(), id, s, anew, day, 20000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,13 +76,13 @@ func TestALessonIsWhatTheUserSent(t *testing.T) {
 	if want := `{"aim":"","drafts":[{"angle":"before","headline":"A \"network\" comes home","blurb":"It holds 40 PB of files. So said Zelda. It once held 90 PB. It left on 3 May 2021. That is a lot."}]}`; all.String() != want {
 		t.Errorf("the lesson answers\n%s, want\n%s", all.String(), want)
 	}
-	if want := `A \"network\" comes home|It holds 40 PB of files.| That is a lot.|`; learned.String() != want {
+	if want := `A \"network\" comes home|It holds 40 PB of files.|`; learned.String() != want {
 		t.Errorf("it is learned from %q, want %q", learned.String(), want)
 	}
 	if drafts, _, err := parseRound(all.String(), 40); err != nil || len(drafts) == 0 {
 		t.Errorf("the app cannot read the answer of a lesson: %v", err)
 	}
-	short, err := e.LessonOf(id, s, anew, day, len(l.System)+len(l.User)-150)
+	short, err := e.LessonOf(t.Context(), id, s, anew, day, len(l.System)+len(l.User)-150)
 	if err != nil || strings.Contains(short.User, strings.TrimSpace(strings.Repeat("The storage network moves its files back. ", 5))) || !strings.Contains(short.User, "It holds 40 PB") {
 		t.Errorf("with less room it gave %v and asks\n%s", err, short.User)
 	}
@@ -94,7 +95,7 @@ func TestALessonIsWhatTheUserSent(t *testing.T) {
 		none := s
 		none.HandEdit = &edit
 		change(&none)
-		if _, err := e.LessonOf(id, none, anew, day, 20000); !errors.Is(err, ErrNoLesson) {
+		if _, err := e.LessonOf(t.Context(), id, none, anew, day, 20000); !errors.Is(err, ErrNoLesson) {
 			t.Errorf("%s: the lesson gave %v", name, err)
 		}
 	}

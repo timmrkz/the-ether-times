@@ -57,6 +57,10 @@ func sent(t *testing.T, days ...string) (*store.Store, []string) {
 // says answers for the language model, with a draft of head for a drafting.
 func says(head string) stories.Model {
 	return func(_ context.Context, a stories.Ask) (string, error) {
+		if a.Choices != nil {
+			// The headline and the one sentence of a story are right.
+			return `[[1,0,0,0],[1,0,0,0]]`, nil
+		}
 		if !strings.Contains(a.Schema, `"drafts"`) {
 			return `{"news":1}`, nil
 		}
@@ -111,8 +115,8 @@ func TestATrainingLearnsFromWhatWasSentAndNeverSeesTheLastDays(t *testing.T) {
 	if of(c.Learn) != "s2026-12-19 s2026-12-24" || of(c.Check) != "s2026-12-25" || of(c.Unseen) != "s2026-12-26 s2026-12-28" {
 		t.Errorf("it learns from %q, is watched on %q and never sees %q", of(c.Learn), of(c.Check), of(c.Unseen))
 	}
-	if asks != 5 {
-		t.Errorf("the lessons took %d asks, want one a story, once", asks)
+	if asks != 10 {
+		t.Errorf("the lessons took %d asks, want the news and the check of each story, once", asks)
 	}
 	if want := []string{"learn.py /t/course --until 24 --unseen 96", "learn.py /t/course --until 48 --unseen 96", "learn.py /t/course --until 24 --unseen 96 --mixed"}; !slices.Equal(ran, want) {
 		t.Errorf("the programs run were %q", ran)

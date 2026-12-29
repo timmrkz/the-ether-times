@@ -52,8 +52,10 @@ type Ask struct {
 	Choices []string
 	// Learned has it answered with what the model learned from the stories the
 	// user sent, where there is any, see internal/learning. Only the drafts of a
-	// story are, since that is what it learns.
+	// story are, since that is what it learns, see Editor.Learns. Wrote is told
+	// what it was answered with, "" for the model as it came, and nil tells nobody.
 	Learned bool
+	Wrote   func(layer string)
 	// yields are the parts of User that give way, in order, when the ask
 	// is bigger than the model as it is loaded, see fit.
 	yields []yield

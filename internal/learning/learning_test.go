@@ -2,6 +2,7 @@ package learning
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -22,6 +23,14 @@ type mac struct {
 	fs afero.Fs
 }
 
+// answers stands in for the language model: a lesson's two sentences are right.
+func answers(_ context.Context, a stories.Ask) (string, error) {
+	if a.Choices != nil {
+		return `[[1,0,0,0],[1,0,0,0]]`, nil
+	}
+	return `{"news":1}`, nil
+}
+
 // newMac has a brief of four stories sent on each of days.
 func newMac(t *testing.T, days ...string) *mac {
 	t.Helper()
@@ -33,7 +42,7 @@ func newMac(t *testing.T, days ...string) *mac {
 	}
 	m := &mac{fs: fs, Preparer: &Preparer{Folder: Folder{Store: s, Files: fs, Dir: dir, Model: model},
 		Turn:   func(context.Context) (func(), error) { return func() {}, nil },
-		Editor: &stories.Editor{Store: s, Model: func(context.Context, stories.Ask) (string, error) { return `{"news":1}`, nil }}}}
+		Editor: &stories.Editor{Store: s, Model: answers}}}
 	for _, day := range days {
 		m.sends(t, day)
 	}
@@ -196,23 +205,76 @@ func TestTheModelLearnsFromTheBriefsBeforeTheLast(t *testing.T) {
 	}
 }
 
-// While the user has sent more than it ever learned from, it is given more at once,
-// and what it never learned from always comes first.
+// What it never learned from always comes first, and what was sent before the app
+// learned comes a brief at a time.
 func TestWhatIsNewComesFirst(t *testing.T) {
 	t.Parallel()
 	var days []string
-	for d := range 12 {
+	for d := range 9 {
 		days = append(days, fmt.Sprintf("2026-12-%02d", 10+d))
 	}
 	m := newMac(t, days...)
-	if a := m.prepares(t); len(a.Learn) != 44 {
-		t.Fatalf("with 44 stories it never learned from it is given %d", len(a.Learn))
+	if a := m.prepares(t); len(a.Learn) != lessonsMost || a.Learn[0].Story != "2026-12-17-0" {
+		t.Fatalf("with 32 stories it never learned from it is given %d", len(a.Learn))
 	}
-	m.trains(t, 44, helped())
+	m.trains(t, lessonsMost, helped())
 	m.settles(t)
-	m.sends(t, "2026-12-22")
-	if a := m.prepares(t); len(a.Learn) != usually || !slices.Equal(told(a.Learn[:4]), []string{"2026-12-21"}) || !slices.Equal(told(a.Learn[4:8]), []string{"2026-12-20"}) {
-		t.Errorf("with 4 it is given %d, first those of %v", len(a.Learn), told(a.Learn))
+	m.sends(t, "2026-12-19")
+	if a := m.prepares(t); len(a.Learn) != lessonsMost || !slices.Equal(told(a.Learn), []string{"2026-12-18", "2026-12-11", "2026-12-10", "2026-12-17", "2026-12-16", "2026-12-15"}) {
+		t.Errorf("then it is given %d, those of %v", len(a.Learn), told(a.Learn))
+	}
+}
+
+// A story whose asks fail is passed over, and with none left that is a fault, so the
+// brief is tried again.
+func TestAStoryThatFailsStopsNoOther(t *testing.T) {
+	t.Parallel()
+	m := newMac(t, "2026-12-21", "2026-12-22")
+	gone, asks := errors.New("the model is gone"), 0
+	m.Editor.Model = func(ctx context.Context, a stories.Ask) (string, error) {
+		if asks++; asks == 1 {
+			return "", gone
+		}
+		return answers(ctx, a)
+	}
+	if a := m.prepares(t); len(a.Check) != 3 || len(a.Learn) != 4 {
+		t.Errorf("one story failed and it is measured on %d and learns from %d", len(a.Check), len(a.Learn))
+	}
+	m.sends(t, "2026-12-23")
+	m.Editor.Model = func(context.Context, stories.Ask) (string, error) { return "", gone }
+	if n, err := m.Prepare(t.Context()); n != 0 || err == nil || !m.left(t) {
+		t.Errorf("without a model it gives %d lessons, %v", n, err)
+	}
+}
+
+// A layer cut short, or gone, is not written with.
+func TestATornLayerIsNotUsed(t *testing.T) {
+	t.Parallel()
+	m := newMac(t, "2026-12-21", "2026-12-22")
+	m.prepares(t)
+	m.trains(t, 4, helped())
+	m.settles(t)
+	if m.Layer() == "" {
+		t.Fatal("it is written with no layer")
+	}
+	if err := afero.WriteFile(m.fs, m.Layer(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Layer(); got != "" {
+		t.Errorf("a layer of nothing is written with, %s", got)
+	}
+}
+
+// What a training of an earlier brief left behind is not taken for the next one's.
+func TestWhatAnEarlierTrainingLeftIsNotTaken(t *testing.T) {
+	t.Parallel()
+	m := newMac(t, "2026-12-21", "2026-12-22")
+	m.prepares(t)
+	m.trains(t, 4, helped())
+	m.sends(t, "2026-12-23")
+	m.prepares(t)
+	if look := m.settles(t); look != nil || !m.Waits() {
+		t.Errorf("the next brief came to %+v without a lesson", look)
 	}
 }
 

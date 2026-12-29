@@ -32,6 +32,11 @@ type Machine struct {
 	Said ProgramSaid
 	// Clock is the time kept for work that waits on its own.
 	Clock Clock
+	// Learned gives the layer a training made over the language model in the file
+	// model, a file llama-server takes with --lora, "" for none. It is asked at
+	// each load, and nil gives none. A question is answered with the layer only
+	// when it says so, see Question.Learned.
+	Learned func(model string) string
 
 	// host is the one local model this program keeps loaded, see
 	// modelhost.go.
@@ -138,10 +143,9 @@ type Options struct {
 	// when empty, and LLMModel the model's file, the only one in the
 	// models folder when empty. LLMURL is a server that runs already.
 	LLMServer, LLMModel, LLMURL string
-	// LLMLearned is a layer a training made over LLMModel, a file
-	// llama-server takes with --lora, none when empty. A question is answered
-	// with it only when it says so, see Question.Learned. The model started
-	// with it and the one started without are two models to the host.
+	// LLMLearned is a layer for LLMModel to wear in place of Machine.Learned's,
+	// for a test that compares two, none when empty. The model with it and the one
+	// without are two models to the host.
 	LLMLearned string
 	// MaxTokens is the most a model may answer.
 	MaxTokens int

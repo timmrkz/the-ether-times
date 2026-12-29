@@ -72,7 +72,7 @@ func (k *keeping) keep(st *store, said string) string {
 	// The engine says how long each load took and its parts, and what
 	// went wrong on the way.
 	e := engine.NewEngine(engineLog("model"), st.machine)
-	opts := st.options()
+	opts := st.Settings().options()
 	st.setUp(e, &opts)
 	models := []struct {
 		name string

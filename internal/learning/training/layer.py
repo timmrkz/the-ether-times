@@ -196,6 +196,8 @@ def adapter(model, path):
     head = b"GGUF" + struct.pack("<IQQ", 3, len(heads), len(facts)) + b"".join(facts) + b"".join(heads)
     with open(path + ".new", "wb") as f:
         f.write(head + bytes(-len(head) % 32) + b"".join(bodies))
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(path + ".new", path)
 
 

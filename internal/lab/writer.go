@@ -119,7 +119,7 @@ type course struct {
 }
 
 // lessonsMade tells lessons made another way apart, which are made again.
-const lessonsMade = 1
+const lessonsMade = 2
 
 func (l *Lab) lessonsPath() string { return filepath.Join(l.Course, "lessons.json") }
 
@@ -195,12 +195,13 @@ func (l *Lab) lessonsOf(ctx context.Context, id string) ([]stories.Lesson, error
 		if err != nil {
 			return nil, fmt.Errorf("a story of %s: %w", id, err)
 		}
-		lesson, err := l.Editor.LessonOf(id, s, anew, b.Window.To, lessonLetters)
-		if errors.Is(err, stories.ErrNoLesson) {
-			continue
+		lesson, err := l.Editor.LessonOf(ctx, id, s, anew, b.Window.To, lessonLetters)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
 		if err != nil {
-			return nil, err
+			// One story less teaches less, and none stops the rest.
+			continue
 		}
 		out = append(out, lesson)
 	}
@@ -277,7 +278,7 @@ func writeBothWays(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 		return Outcome{}, err
 	}
 	with := *l.Editor
-	with.Model = l.Taught(path)
+	with.Model, with.Learns = l.Taught(path), func(string) bool { return true }
 	o := Outcome{Came: Told}
 	var said []string
 	for _, w := range []struct {

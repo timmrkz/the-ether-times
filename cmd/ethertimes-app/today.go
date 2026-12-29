@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -29,7 +28,7 @@ import (
 // items are grouped by what they share and Today says why nothing is
 // judged.
 func (s *EtherTimes) editor() *stories.Editor {
-	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has, Slots: s.modelSlots}
+	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has, Slots: s.modelSlots, Learns: s.store.layers("").Writes()}
 	if s.askModel != nil {
 		e.Model, e.Embed, e.Hold = asksTimed(func(ctx context.Context, a stories.Ask) (string, engine.Answer, error) {
 			text, err := s.askModel(ctx, a)
@@ -37,7 +36,7 @@ func (s *EtherTimes) editor() *stories.Editor {
 		}), s.embed, s.holdEmbed
 		return e
 	}
-	opts := s.store.options()
+	opts := s.store.Settings().options()
 	eng := engine.NewEngine(engineLog("stories"), s.store.machine)
 	s.store.setUp(eng, &opts)
 	// The embedding model groups by meaning when it is on this Mac, with
@@ -79,9 +78,6 @@ func (s *EtherTimes) editor() *stories.Editor {
 		return e
 	}
 	e.Model = asksOf(eng, opts)
-	if opts.LLMLearned != "" {
-		e.Learned = filepath.Base(opts.LLMLearned)
-	}
 	return e
 }
 
@@ -93,6 +89,9 @@ func asksOf(eng *engine.Engine, opts engine.Options) stories.Model {
 			Schema:    []byte(a.Schema),
 			MaxTokens: a.MaxTokens, Think: a.Think, Seed: a.Seed, Temperature: a.Temperature, Choices: a.Choices, Learned: a.Learned,
 		})
+		if a.Wrote != nil {
+			a.Wrote(answer.Learned)
+		}
 		text := answer.Text
 		if err == nil && a.Choices != nil {
 			var odds []byte

@@ -7,6 +7,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -186,6 +187,9 @@ func TestAModelWithALayerIsAnotherModel(t *testing.T) {
 	}
 }
 
+// always lends the memory whatever else goes on.
+func always() bool { return true }
+
 // lendInHand is work that borrows the memory of e once its quiet, which the test
 // ends, is over. It gives how the work ended.
 func lendInHand(t *testing.T, e *Engine, idle *idleWait, need int64, work func(ctx context.Context) error) <-chan error {
@@ -195,7 +199,7 @@ func lendInHand(t *testing.T, e *Engine, idle *idleWait, need int64, work func(c
 	waits := host.news.WaitLocked()
 	host.mu.Unlock()
 	ended := make(chan error, 1)
-	go func() { ended <- e.Borrow(t.Context(), need, time.Minute, work) }()
+	go func() { ended <- e.Borrow(t.Context(), need, time.Minute, always, work) }()
 	<-waits
 	idle.up()
 	return ended
@@ -262,7 +266,7 @@ func TestTheMemoryIsLentOnlyAfterAQuiet(t *testing.T) {
 	begins := news()
 	began, ended := make(chan struct{}), make(chan error, 1)
 	go func() {
-		ended <- e.Borrow(t.Context(), 0, time.Minute, func(context.Context) error { close(began); return nil })
+		ended <- e.Borrow(t.Context(), 0, time.Minute, always, func(context.Context) error { close(began); return nil })
 	}()
 	<-begins
 	first := idle.last()
@@ -291,6 +295,99 @@ func TestTheMemoryIsLentOnlyAfterAQuiet(t *testing.T) {
 	}
 }
 
+// While the app is at work that asks no model the memory stays with the model, and
+// the quiet begins anew.
+func TestTheMemoryIsLentOnlyWhereItMayBe(t *testing.T) {
+	t.Parallel()
+	s := useStandIn(t)
+	e, idle := s.engine(), idleInHand(s.machine)
+	_, release, err := e.holdModel(t.Context(), gemma, 32768)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release(warmKeep)
+	asked, ended := make(chan int32), make(chan error, 1)
+	var busy atomic.Bool
+	busy.Store(true)
+	e.host.mu.Lock()
+	begins := e.host.news.WaitLocked()
+	e.host.mu.Unlock()
+	go func() {
+		ended <- e.Borrow(t.Context(), 0, time.Minute, func() bool {
+			asked <- s.running.Load()
+			return !busy.Load()
+		}, func(context.Context) error { return nil })
+	}()
+	<-begins
+	e.host.mu.Lock()
+	begins = e.host.news.WaitLocked()
+	e.host.mu.Unlock()
+	idle.up()
+	if n := <-asked; n != 1 {
+		t.Errorf("it is asked with %d models running", n)
+	}
+	<-begins
+	if n := s.running.Load(); n != 1 {
+		t.Errorf("while the app is at work %d models run", n)
+	}
+	busy.Store(false)
+	idle.up()
+	<-asked
+	if err := <-ended; err != nil || s.running.Load() != 0 {
+		t.Errorf("then it ended with %v, and %d models run", err, s.running.Load())
+	}
+}
+
+// The layer is looked up as the model is loaded and worn until the next load, so a
+// new one never has two asks throw each other's model out. One the server cannot
+// start with is left out, and not tried again.
+func TestALayerIsWornFromOneLoadToTheNext(t *testing.T) {
+	t.Parallel()
+	s := useStandIn(t)
+	var started []string
+	launch := s.machine.host.launch
+	s.machine.host.launch = func(e *Engine, ctx context.Context, m LocalModel, size int) (llamaServer, error) {
+		started = append(started, m.Learned)
+		if m.Learned == "/torn.gguf" {
+			return llamaServer{}, errors.New("the server ended")
+		}
+		return launch(e, ctx, m, size)
+	}
+	layer := "/write-1.gguf"
+	s.machine.Learned = func(string) string { return layer }
+	e := s.engine()
+	wears := func() string {
+		t.Helper()
+		url, release, err := e.holdModel(t.Context(), gemma, 32768)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release(warmKeep)
+		return e.host.wears(url)
+	}
+	if got := wears(); got != "/write-1.gguf" {
+		t.Errorf("it wears %q", got)
+	}
+	layer = "/torn.gguf"
+	if got := wears(); got != "/write-1.gguf" || len(started) != 1 {
+		t.Errorf("with a new layer it wears %q after %d starts", got, len(started))
+	}
+	for range 2 {
+		e.host.renew(gemma.Model)
+		if got := wears(); got != "" {
+			t.Errorf("with a layer that cannot be read it wears %q", got)
+		}
+	}
+	layer = "/write-3.gguf"
+	e.host.renew(gemma.Model)
+	if got := wears(); got != "/write-3.gguf" {
+		t.Errorf("then it wears %q", got)
+	}
+	if want := []string{"/write-1.gguf", "/torn.gguf", "", "", "/write-3.gguf"}; !slices.Equal(started, want) {
+		t.Errorf("the model was started with %q", started)
+	}
+}
+
 // Work ends as it ended by itself, one too big for the memory never begins, and
 // the app's end ends it.
 func TestWhatEndsBorrowedMemory(t *testing.T) {
@@ -305,8 +402,18 @@ func TestWhatEndsBorrowedMemory(t *testing.T) {
 	if err := <-lendInHand(t, e, idle, 11, func(context.Context) error { t.Error("it began"); return nil }); !errors.Is(err, ErrNoRoom) {
 		t.Errorf("too little memory: %v", err)
 	}
+	// Then the model there stays, since the work would only cost its load.
+	_, release, err := e.holdModel(t.Context(), gemma, 32768)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release(warmKeep)
+	needs := 11 + modelNeedsWith(gemma.Model, 32768, e.Slots(gemma.Model))
+	if err := <-lendInHand(t, e, idle, needs, func(context.Context) error { t.Error("it began"); return nil }); !errors.Is(err, ErrNoRoom) || s.running.Load() != 1 {
+		t.Errorf("too little memory beside a model: %v, %d models run", err, s.running.Load())
+	}
 	closed := make(chan struct{})
-	err := <-lendInHand(t, e, idle, 10, func(ctx context.Context) error {
+	err = <-lendInHand(t, e, idle, 10, func(ctx context.Context) error {
 		go func() { s.machine.CloseModels(); close(closed) }()
 		<-ctx.Done()
 		return ctx.Err()
@@ -315,7 +422,7 @@ func TestWhatEndsBorrowedMemory(t *testing.T) {
 		t.Errorf("the app closed: %v", err)
 	}
 	<-closed
-	if err := e.Borrow(t.Context(), 0, time.Minute, func(context.Context) error { return nil }); !errors.Is(err, ErrCancelled) {
+	if err := e.Borrow(t.Context(), 0, time.Minute, always, func(context.Context) error { return nil }); !errors.Is(err, ErrCancelled) {
 		t.Errorf("after the app closed: %v", err)
 	}
 }

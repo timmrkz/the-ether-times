@@ -4,8 +4,8 @@
 
 ## The problem
 
-The user rewords what the app drafts, every evening, and the next draft is
-written as if they had not. In the eight stories of a brief of 25 to 28 December
+The user rewords what the app drafts, every evening. All that comes of it is that
+20 of their blurbs stand in the next ask as examples. In the eight stories of a brief of 25 to 28 December
 they typed into six to eight. The language model is the file it came as on the
 first day.
 
@@ -49,11 +49,13 @@ A program of its own trains on once the window is gone.
 
 ### 3. Know before you change: keep the edits apart
 
-No training. What the user rewords becomes examples in the prompt.
+No training. What the user rewords becomes examples in the prompt, which is what the
+app does already, with more of them or better ones.
 
 - Layers: none new.
 - Good: works at once and is taken back at once.
-- Cost: each example makes every Write slower, and it is the prompt again.
+- Cost: each example makes every Write slower, and it is the prompt again. They have
+  been there since the first week, and the user still rewords.
 
 ### 4. One thing, one owner: a model of its own for the writer
 
@@ -85,25 +87,33 @@ whether it wants it.
 The fifth, with the first one's start: a Publish and a Collect are what begin it.
 
 - **A lesson** is a story as it went out, `stories.LessonOf`: the ask Write makes
-  for it today, from the pages kept, and the user's words. What no source holds is in
-  the lesson and not learned from, so it teaches no invention.
-- **Only Write's drafts use the layer.** `Ask.Learned` says it for each question.
-  Judging, research, links and the fact check ask the model as it came. So what
-  goes wrong can only be how a draft reads.
-- **It is used once it wins.** How far off the model's own words are from the user's
-  is measured on the brief that went out last, which it never learned from: as it
-  came, with the layer in use, with the one just taught. The closest on the whole and
-  on most of the stories is used, and that may be none. A layer worse than none is
+  for it today, for one draft, and the user's words. A sentence with a number, a name
+  or a day the sources lack is not learned from, and neither is one the fact check
+  doubts, like a reason nobody gives. The check is wrong now and then, so a made-up
+  reason can still slip through.
+- **Only Write's drafts use the layer.** `Question.Learned` says it for each question.
+  Judging, research, links and the fact check ask the model as it came.
+- **The model wears a layer from one load to the next.** The engine looks it up as it
+  loads the model, `Machine.Learned`, so a new layer never takes the model from work it
+  is doing. One the server cannot start with is left out, and the day goes on
+  without it.
+- **It is used once it comes closer.** How far off the model's own words are from the
+  user's is measured on the brief that went out last, which it never learned from: as it
+  came, with the layer in use, with the one just taught. A layer worse than none is
   begun anew.
-- **A brief is followed by 24 lessons,** its predecessors' eight new stories and
-  twice as many from before, lest it forgets them, 96 at most while stories are left
-  it never learned from. A lesson is a story of a brief before the last, so every
-  story is an exam first and a lesson after.
-- **It waits for five minutes in which nobody asked the model,** then borrows its
-  memory, `Machine.Borrow`. The first ask ends it at once and gets the memory back.
-  Every fourth lesson is safe, and no story is measured twice.
-- **Each draft says which layer wrote it,** `Draft.Learned`, so briefs can be
-  compared by it later.
+- **Then the user's own work decides,** `learning.Trial`. Closer is not liked better,
+  and a layer comes close to words it wrote itself. So half of the stories are written
+  with it, by lot, and the other half without. After 12 of each, out of the last eight
+  briefs, how much of the blurbs the user changed is compared: less with it, and three of
+  four stories are written with it. As much or more, and none is, until those briefs are
+  past and it is tried again with what it learned since. Nobody is asked anything.
+- **A brief is followed by 24 lessons,** the eight or so stories never learned from and
+  twice as many from before, lest it forgets them. What was sent before the app
+  learned comes a brief at a time. A story is an exam first and a lesson once the next
+  brief is out.
+- **It waits for five minutes in which nobody asked the model,** and for the app to be
+  at rest, then borrows its memory, `Machine.Borrow`. The first ask ends it at once and
+  gets the memory back. Every fourth lesson is safe, and no story is measured twice.
 
 ```
 cmd/ethertimes-app      learner: when, and what a user's press ends
@@ -120,11 +130,17 @@ fetched while the app holds no brief to learn from.
 
 ## What follows
 
-- **A press while it learns waits longer,** for the model to load, 10 to 20 seconds
-  on the user's Mac. They were told so when they chose, on 29 December.
-- **Some ten minutes of the graphics chip a brief,** by the times above.
+- **An ask of the language model while it learns waits longer,** for the model to load,
+  10 to 20 seconds on the user's Mac. They were told so when they chose, on 29
+  December. Typing and dictation go on beside a busy graphics chip.
+- **Some ten minutes of the graphics chip a brief,** by the times above, and before it
+  two short asks for each of some 32 stories, behind all other work.
+- **A draft with the layer and an ask without it take turns,** since the server answers
+  two at once only where both want the same. By the user's logs of three days that is
+  some 13 minutes a day of two answers side by side, for half of the stories. That
+  makes about 1 % more time of the model a day, reckoned and not timed.
 - **Page texts lie in one more place,** `learned/asked.json`, until that brief is
-  learned or the next one takes its place.
+  learned, the next one takes its place or 60 days are over.
 - **It teaches taste, not truth.** A trial with a small model showed the user's edits
   teach nothing about what is false. That is for the pages and links Write is given.
 

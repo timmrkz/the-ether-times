@@ -48,11 +48,11 @@ const (
 	// user's Mac on 29 December 2026.
 	Letters = 11000
 	Room    = 22_000_000_000
-	// usually is how many lessons a brief is followed by, some ten minutes of the
-	// user's Mac, and most how many while stories are left that it never learned
-	// from. A brief sends about eight, so it is those and twice as many from
-	// before, lest it forgets them.
-	usually, most = 24, 96
+	// lessonsMost is how many lessons a brief is followed by, some ten minutes of
+	// the user's Mac. A brief sends about eight, so it is those and twice as many
+	// from before, lest it forgets them. The stories sent before the app learned
+	// come a brief at a time too.
+	lessonsMost = 24
 	// fewest is how many stories a look needs to say anything.
 	fewest = 3
 	// looksKept is how many looks are kept to be read back.
@@ -80,9 +80,15 @@ type Learned struct {
 	Times map[string]int `json:"times,omitempty"`
 	// Of is the last brief it was prepared for, and Done says it is through with
 	// that one.
-	Of    string `json:"of,omitempty"`
-	Done  bool   `json:"done,omitempty"`
-	Looks []Look `json:"looks,omitempty"`
+	Of   string `json:"of,omitempty"`
+	Done bool   `json:"done,omitempty"`
+	// Taught is how many lessons it learned since then.
+	Taught int    `json:"taught,omitempty"`
+	Looks  []Look `json:"looks,omitempty"`
+	// Trial is how the drafts written with a layer did beside those without.
+	Trial Trial `json:"trial"`
+	// Size is how big the file Layer is, so one cut short is told apart.
+	Size int64 `json:"size,omitempty"`
 }
 
 // Look is what a training came to on a brief it had not learned from.
@@ -137,10 +143,19 @@ func (f Folder) Read() (Learned, error) {
 // came.
 func (f Folder) Layer() string {
 	had, err := f.Read()
-	if err != nil || had.Layer == "" || !f.has(had.Layer) {
+	if err != nil || had.Layer == "" || f.size(had.Layer) != had.Size {
 		return ""
 	}
 	return f.at(had.Layer)
+}
+
+// size is how big the file name is, -1 for none.
+func (f Folder) size(name string) int64 {
+	there, err := f.Files.Stat(f.at(name))
+	if err != nil {
+		return -1
+	}
+	return there.Size()
 }
 
 // asked is what evening.py reads: the lessons, the stories it is measured on, the
@@ -164,7 +179,6 @@ type result struct {
 	} `json:"looks"`
 	Off     map[string][]float64 `json:"off"`
 	Whole   bool                 `json:"whole"`
-	Lessons int                  `json:"lessons"`
 	Seconds float64              `json:"seconds"`
 	GB      float64              `json:"gb"`
 }
@@ -174,7 +188,7 @@ type result struct {
 // story measured so far. The last two are the layers it made and what it goes on
 // from.
 const (
-	askedFile, doneFile, resultFile, measuredFile = "asked.json", "done.json", "result.json", "measured.json"
+	askedFile, doneFile, resultFile, measuredFile = store.LessonsName, "done.json", "result.json", "measured.json"
 	taughtFiles, stateFiles                       = "now-*.gguf", "state*"
 )
 
@@ -205,6 +219,7 @@ func (f Folder) Settle() (*Look, error) {
 	for _, id := range taught {
 		had.Times[id]++
 	}
+	had.Taught += len(taught)
 	var a asked
 	if _, err := f.read(askedFile, &a); err != nil {
 		return nil, err
@@ -233,7 +248,7 @@ func (f Folder) Settle() (*Look, error) {
 // take puts the layer that comes closest into use, by came, and gives what is to be
 // read back of it.
 func (f Folder) take(had *Learned, came result) (*Look, error) {
-	look := Look{Brief: had.Of, At: f.Store.Now(), Stories: len(came.Best.Off), Lessons: came.Lessons, Seconds: came.Seconds, GB: came.GB,
+	look := Look{Brief: had.Of, At: f.Store.Now(), Stories: len(came.Best.Off), Lessons: had.Taught, Seconds: came.Seconds, GB: came.GB,
 		Off: map[string]float64{JustTaught: mean(came.Best.Off)}}
 	for which, off := range came.Off {
 		look.Off[which] = mean(off)
@@ -245,13 +260,14 @@ func (f Folder) take(had *Learned, came result) (*Look, error) {
 	look.Again = closer(came.Off[AsItCame], came.Looks[len(came.Looks)-1].Off)
 	switch look.Uses {
 	case AsItCame:
-		had.Layer = ""
+		had.Layer, had.Size = "", 0
 	case JustTaught:
 		had.Made++
 		had.Layer = fmt.Sprintf("write-%d.gguf", had.Made)
 		if err := f.Files.Rename(f.at(filepath.Base(came.Best.File)), f.at(had.Layer)); err != nil {
 			return nil, err
 		}
+		had.Size = f.size(had.Layer)
 	}
 	if look.Again {
 		had.Times = map[string]int{}
@@ -354,24 +370,17 @@ func (p *Preparer) Prepare(ctx context.Context) (int, error) {
 			return 0, err
 		}
 	}
-	from := p.stories(before, had.Times)
-	fresh := 0
-	for _, s := range from {
-		if had.Times[s.ID] == 0 && stories.Teaches(s.Story) {
-			fresh++
-		}
-	}
 	a := asked{Used: had.Layer}
-	if a.Check, err = p.lessons(ctx, p.stories([]string{of}, nil), usually); err != nil {
+	if a.Check, err = p.lessons(ctx, p.stories([]string{of}, nil)); err != nil {
 		return 0, err
 	}
-	if a.Learn, err = p.lessons(ctx, from, min(max(fresh, usually), most)); err != nil {
+	if a.Learn, err = p.lessons(ctx, p.stories(before, had.Times)); err != nil {
 		return 0, err
 	}
-	had.Of, had.Done = of, len(a.Check) < fewest || len(a.Learn) == 0
+	had.Of, had.Done, had.Taught, had.Trial = of, len(a.Check) < fewest || len(a.Learn) == 0, 0, p.trial(append([]string{of}, before...))
 	if had.Done {
 		a.Learn, err = nil, p.remove(askedFile)
-	} else if err = errors.Join(p.Files.MkdirAll(p.Dir, 0o700), p.remove(measuredFile)); err == nil {
+	} else if err = errors.Join(p.Files.MkdirAll(p.Dir, 0o700), p.remove(measuredFile), p.remove(doneFile), p.remove(resultFile)); err == nil {
 		err = p.write(askedFile, a)
 	}
 	return len(a.Learn), errors.Join(err, p.keep(had))
@@ -400,11 +409,13 @@ func (p *Preparer) stories(ids []string, times map[string]int) []sentStory {
 	return out
 }
 
-// lessons is the lessons of the first of from that give one, most at most.
-func (p *Preparer) lessons(ctx context.Context, from []sentStory, most int) ([]stories.Lesson, error) {
+// lessons is the lessons of the first of from that give one. A story whose asks fail
+// is passed over, and only where none gave one that is a fault.
+func (p *Preparer) lessons(ctx context.Context, from []sentStory) ([]stories.Lesson, error) {
 	var out []stories.Lesson
+	var wrong error
 	for _, s := range from {
-		if len(out) == most {
+		if len(out) == lessonsMost {
 			break
 		}
 		if !stories.Teaches(s.Story) {
@@ -414,21 +425,29 @@ func (p *Preparer) lessons(ctx context.Context, from []sentStory, most int) ([]s
 		if err != nil {
 			return nil, err
 		}
-		anew, err := p.Editor.Anew(ctx, s.brief.ID, s.Story)
+		lesson, err := p.lesson(ctx, s)
 		give()
-		if err != nil {
-			return nil, fmt.Errorf("a story of %s: %w", s.brief.ID, err)
+		switch {
+		case ctx.Err() != nil:
+			return nil, ctx.Err()
+		case err == nil:
+			out = append(out, lesson)
+		case !errors.Is(err, stories.ErrNoLesson):
+			wrong = fmt.Errorf("a story of %s: %w", s.brief.ID, err)
 		}
-		lesson, err := p.Editor.LessonOf(s.brief.ID, s.Story, anew, s.brief.Window.To, Letters)
-		if errors.Is(err, stories.ErrNoLesson) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, lesson)
+	}
+	if len(out) == 0 {
+		return nil, wrong
 	}
 	return out, nil
+}
+
+func (p *Preparer) lesson(ctx context.Context, s sentStory) (stories.Lesson, error) {
+	anew, err := p.Editor.Anew(ctx, s.brief.ID, s.Story)
+	if err != nil {
+		return stories.Lesson{}, err
+	}
+	return p.Editor.LessonOf(ctx, s.brief.ID, s.Story, anew, s.brief.Window.To, Letters)
 }
 
 func (f Folder) at(name string) string { return filepath.Join(f.Dir, name) }

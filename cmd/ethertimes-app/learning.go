@@ -94,35 +94,26 @@ func (l *learner) close() {
 	l.runs.Wait()
 }
 
-// layers is where what the language model learned lies.
-func (s *store) layers() learning.Folder {
-	model := s.Settings().LLMModel
+// layers is where what the language model in the file model learned lies, the one
+// of the settings for "".
+func (s *store) layers(model string) learning.Folder {
+	if model == "" {
+		model = s.Settings().LLMModel
+	}
 	if model == "" {
 		model, _ = engine.DefaultLocalModel()
 	}
 	return learning.Folder{Store: s.data, Files: s.files, Dir: filepath.Join(s.dir, istore.LearnedDir), Model: model}
 }
 
-// options is what the settings ask of the engine, with what the language model
-// learned, which only the drafts of a story are written with, see stories.Ask. All
-// that load the model go through here, so it is loaded one way.
-func (s *store) options() engine.Options {
-	opts := s.Settings().options()
-	opts.LLMLearned = s.layers().Layer()
-	return opts
-}
-
 // learnSoon has the language model learn from the briefs that went out, once
 // nobody needs it.
 func (s *EtherTimes) learnSoon() {
-	if s.askModel != nil || !s.hasModel(s.store.Settings().options()) {
+	if s.learner.trainer == nil && (s.askModel != nil || !s.hasModel(s.store.Settings().options())) {
 		return
 	}
 	s.learner.begin(s.learn)
 }
-
-// errBusy is a training not begun, since something else works.
-var errBusy = errors.New("the app is at work")
 
 // learn makes the lessons of the last brief and trains on them, for as long as
 // there is something to learn and the memory is free now and then.
@@ -141,9 +132,13 @@ func (s *EtherTimes) learn(ctx context.Context) {
 		}
 		t = training.Trainer{Fs: afero.NewOsFs(), Dir: folder, Run: tool.Runner{Group: true}.Run}
 	}
-	p := learning.Preparer{Folder: s.store.layers(), Editor: s.editor(), Turn: func(ctx context.Context) (func(), error) {
+	p := learning.Preparer{Folder: s.store.layers(""), Editor: s.editor(), Turn: func(ctx context.Context) (func(), error) {
 		return s.researchTurn.takeBehind(ctx, func(int) {})
 	}}
+	// What a training came to that the app did not live to take in.
+	if !s.takeIn(p, say) {
+		return
+	}
 	for {
 		left, err := p.Left()
 		if err != nil {
@@ -160,35 +155,39 @@ func (s *EtherTimes) learn(ctx context.Context) {
 			return
 		}
 		err = s.train(ctx, t, p)
-		look, unsettled := p.Settle()
-		if look != nil {
-			said := theLog.line(zerolog.InfoLevel, "learning").Str("brief", look.Brief).Int("lessons", look.Lessons).Int("stories", look.Stories).
-				Floats64("off", look.On).Str("uses", look.Uses).Bool("begins_anew", look.Again).Float64("lesson_seconds", look.Seconds).Float64("gb", look.GB)
-			for which, off := range look.Off {
-				said = said.Float64("off_"+which, off)
-			}
-			said.Msg("how close the language model comes to the last brief was measured")
+		if !s.takeIn(p, say) || ctx.Err() != nil {
+			return
 		}
 		switch {
-		case ctx.Err() != nil:
-			return
-		case unsettled != nil:
-			say(unsettled, "what the language model learned could not be taken in")
-			return
-		case errors.Is(err, engine.ErrGaveBack), errors.Is(err, errBusy):
+		case errors.Is(err, engine.ErrGaveBack):
 			continue
 		case err != nil:
 			say(err, "the language model could not learn")
 			return
-		}
-		// The training is through with what it was asked, or something is wrong
-		// with it that trying again would not mend.
-		s.keeping.ask()
-		if p.Waits() {
+		case p.Waits():
+			// The training is through with what it was asked, so something is
+			// wrong with it that trying again would not mend.
 			say(errors.New("the training ended before its end"), "the language model could not learn")
 			return
 		}
 	}
+}
+
+// takeIn takes in what a training came to, and says whether that went well.
+func (s *EtherTimes) takeIn(p learning.Preparer, say func(err error, msg string)) bool {
+	look, err := p.Settle()
+	if look != nil {
+		said := theLog.line(zerolog.InfoLevel, "learning").Str("brief", look.Brief).Int("lessons", look.Lessons).Int("stories", look.Stories).
+			Floats64("off", look.On).Str("uses", look.Uses).Bool("begins_anew", look.Again).Float64("lesson_seconds", look.Seconds).Float64("gb", look.GB)
+		for which, off := range look.Off {
+			said = said.Float64("off_"+which, off)
+		}
+		said.Msg("how close the language model comes to the last brief was measured")
+	}
+	if err != nil {
+		say(err, "what the language model learned could not be taken in")
+	}
+	return err == nil
 }
 
 // prepare makes the lessons, behind research, and has all the training needs, so
@@ -201,19 +200,28 @@ func (s *EtherTimes) prepare(ctx context.Context, t trainer, p learning.Preparer
 	}
 	n, err := p.Prepare(at)
 	run.Know(trace.Int("lessons", n))
+	if had, failed := p.Read(); failed == nil && had.Trial != (learning.Trial{}) {
+		theLog.line(zerolog.InfoLevel, "learning").Int("with", had.Trial.With).Int("without", had.Trial.Without).
+			Float64("changed_with", had.Trial.ChangedWith).Float64("changed_without", had.Trial.ChangedWithout).Msg("how much of the drafts the user changed was counted")
+	}
 	return err
 }
 
 // train is one stretch of a training, from the end of a quiet to the next ask of a
-// model.
+// model. The model is loaded again after it, by that ask or here.
 func (s *EtherTimes) train(ctx context.Context, t trainer, p learning.Preparer) error {
-	return s.store.machine.Borrow(ctx, cmp.Or(s.learner.room, learning.Room), cmp.Or(s.learner.quiet, quiet), func(ctx context.Context) (err error) {
-		if s.working() || s.laboratory.now().Running {
-			return errBusy
-		}
+	err := s.store.machine.Borrow(ctx, cmp.Or(s.learner.room, learning.Room), cmp.Or(s.learner.quiet, quiet), s.mayLearn, func(ctx context.Context) (err error) {
 		ctx, run := startTimed(ctx, "learn", false)
 		defer run.EndWith(&err)
 		_, err = t.Do(ctx, "evening.py", p.Model, p.Dir)
 		return err
 	})
+	if !errors.Is(err, engine.ErrGaveBack) {
+		s.keeping.ask()
+	}
+	return err
 }
+
+// mayLearn says that nothing the app does would soon ask the language model, so it may
+// give its memory away.
+func (s *EtherTimes) mayLearn() bool { return !s.working() && !s.laboratory.now().Running }

@@ -542,7 +542,7 @@ func TestARoundLosesNoCardToARule(t *testing.T) {
 			return c.again, nil
 		}}
 		r := &Result{}
-		drafts, err := e.round(context.Background(), settings{words: 40}, 4, r, nil, func([]Angle) Ask { return Ask{} })
+		drafts, err := e.round(context.Background(), "s", settings{words: 40}, 4, r, nil, func([]Angle) Ask { return Ask{} })
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 			continue
@@ -583,7 +583,7 @@ func TestAWordOfHypeStandsInLast(t *testing.T) {
 			return answer, nil
 		}}
 		r := &Result{}
-		drafts, err := e.round(context.Background(), settings{words: 40, house: parseHouseWords(store.DefaultHouseWords)}, 3, r, before, func([]Angle) Ask { return Ask{} })
+		drafts, err := e.round(context.Background(), "s", settings{words: 40, house: parseHouseWords(store.DefaultHouseWords)}, 3, r, before, func([]Angle) Ask { return Ask{} })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -790,7 +790,7 @@ func TestEveryAskAgainEndsWithTheNote(t *testing.T) {
 		asks = append(asks, a.User)
 		return answers[min(len(asks), len(answers))-1], nil
 	})
-	drafts, err := e.round(context.Background(), settings{words: 40}, 4, &Result{}, s.Drafts, func(angles []Angle) Ask {
+	drafts, err := e.round(context.Background(), "s", settings{words: 40}, 4, &Result{}, s.Drafts, func(angles []Angle) Ask {
 		return DraftAsk(s, "Brief.", "Style.", "", angles, 40, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC), items, nil, note, nil)
 	})
 	if err != nil || len(drafts) != 4 {
@@ -1063,7 +1063,7 @@ func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 		thought = append(thought, a.Think)
 		return answers[min(calls, len(answers))-1], nil
 	}}
-	drafts, err := e.round(context.Background(), settings{words: 40}, 4, &Result{}, nil, func(angles []Angle) Ask {
+	drafts, err := e.round(context.Background(), "s", settings{words: 40}, 4, &Result{}, nil, func(angles []Angle) Ask {
 		var keys []string
 		for _, a := range angles {
 			keys = append(keys, a.Key)

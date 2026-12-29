@@ -194,9 +194,7 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 		opts.LLMLearned = file
 		return asksOf(eng, opts)
 	}
-	if s.askModel == nil {
-		e.Model, e.Learned = taught(""), ""
-	}
+	e.Learns = nil
 	sleeps := keptAwake()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,

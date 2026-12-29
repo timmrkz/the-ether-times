@@ -1,4 +1,4 @@
-# What a training in the Laboratory runs on, each file by its hash, so pip
+# What the training of the language model runs on, each file by its hash, so pip
 # installs these and no others. Only the parts of mlx-lm that need nothing else
 # are used, so what else it asks for is left out.
 

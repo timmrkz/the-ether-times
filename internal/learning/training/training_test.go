@@ -44,12 +44,25 @@ func TestThePythonOfATrainingIsMadeOnce(t *testing.T) {
 		}
 	}
 	work := "/t/python/bin/python -s -E /t/learn.py /m.gguf /t/course"
-	if len(r.said) != 6 || r.said[2] != "/usr/local/bin/python3 -m venv /t/python" || r.said[4] != work || r.said[5] != work {
+	if len(r.said) != 7 || r.said[2] != "/usr/local/bin/python3 -m venv /t/python" || r.said[4] != work || r.said[6] != work {
 		t.Errorf("the programs run were %q", r.said)
 	}
 	if !strings.Contains(r.said[3], "--require-hashes") || !strings.Contains(r.said[3], "--only-binary=:all:") || !strings.Contains(r.said[3], "--no-deps") {
 		t.Errorf("the packages were installed by %q", r.said[3])
 	}
+	// Homebrew took away the Python it was made from.
+	starts := r.answer
+	r.answer = func(line string) tool.Result {
+		if strings.Contains(line, "import mlx") {
+			return tool.Result{Code: 127}
+		}
+		return starts(line)
+	}
+	r.said = nil
+	if _, err := tr.Do(t.Context(), "learn.py", "/m.gguf", "/t/course"); err != nil || !slices.Contains(r.said, "/usr/local/bin/python3 -m venv /t/python") {
+		t.Errorf("with its Python gone the programs run were %q, %v", r.said, err)
+	}
+	r.answer = starts
 	if err := afero.WriteFile(fs, "/t/built", []byte("numpy==1.0"), 0o600); err != nil {
 		t.Fatal(err)
 	}

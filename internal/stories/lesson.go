@@ -22,8 +22,9 @@ type Lesson struct {
 
 // Said is a part of a lesson's answer, one after the other. Learn is false for
 // what the model is not to learn from: the marks around the words, and a sentence
-// that states a number, a name or a day its sources, as the lesson holds them, do not.
-// Taught, it would teach the model to make things up.
+// its sources, as the lesson holds them, do not state: one with a number, a name or a
+// day they lack, or one the fact check doubts, like a reason nobody gives. Taught, it
+// would teach the model to make things up.
 type Said struct {
 	Text  string `json:"text"`
 	Learn bool   `json:"learn"`
@@ -63,8 +64,9 @@ func (e *Editor) Anew(ctx context.Context, id string, s store.Story) (store.Stor
 	s.Research, s.Note = &r, ""
 	s.Drafts, s.HandEdit, s.EditOf, s.Edits, s.Mine = nil, nil, nil, nil, false
 	if lines := newsLines(s, in.items); len(lines) > 1 && !slices.Contains(lines, s.News) {
-		if s.News, err = e.pointed(ctx, lines, DataStory(s, in.items)); err != nil {
-			return s, err
+		// Where the model points at none the story goes without, as in Settle.
+		if s.News, err = e.pointed(ctx, lines, DataStory(s, in.items)); ctx.Err() != nil {
+			return s, ctx.Err()
 		}
 	}
 	r.NewsPages, err = Nearest(ctx, e.Embed, b.Items, s, e.Store.PagesOf(s.ID))
@@ -77,8 +79,9 @@ func (e *Editor) Anew(ctx context.Context, id string, s store.Story) (store.Stor
 // LessonOf is the lesson of s, a story that went out with the brief id, asked for
 // on day. anew is s as Anew has it, and the ask holds at most letters. The user's
 // other blurbs are not in it: they stand in an ask to show how the user writes,
-// and here that is what is learned.
-func (e *Editor) LessonOf(id string, s, anew store.Story, day time.Time, letters int) (Lesson, error) {
+// and here that is what is learned. One the fact check did not answer for is
+// no lesson.
+func (e *Editor) LessonOf(ctx context.Context, id string, s, anew store.Story, day time.Time, letters int) (Lesson, error) {
 	b, err := e.Store.Brief(id)
 	if err != nil {
 		return Lesson{}, err
@@ -106,9 +109,15 @@ func (e *Editor) LessonOf(id string, s, anew store.Story, day time.Time, letters
 	for _, w := range Words(a.User) {
 		holds[w] = true
 	}
+	said := sentencesOfDrafts([]store.Draft{{Headline: sent.Headline, Blurb: sent.Blurb}})
+	rulings, ok := e.look(ctx, &Result{}, wordsCheck(read, said, sent.Blurb, items, in.names, nil))
+	if !ok {
+		return Lesson{}, cmp.Or(ctx.Err(), errUnchecked)
+	}
 	learns := false
 	say := func(text string, before string) {
-		made := stated(store.Draft{Blurb: text}) != "" || slices.ContainsFunc(Paged{}.namesTold(text), func(name []string) bool {
+		at := slices.IndexFunc(said, func(s sentence) bool { return s.text == text })
+		made := at < 0 || rulings[at].doubted() || stated(store.Draft{Blurb: text}) != "" || slices.ContainsFunc(Paged{}.namesTold(text), func(name []string) bool {
 			return slices.ContainsFunc(name, func(w string) bool { return !holds[w] })
 		}) || slices.ContainsFunc(allDays(text), func(d time.Time) bool { return !slices.Contains(days, d) })
 		learns = learns || !made
@@ -161,7 +170,7 @@ func (e *Editor) WriteAnew(ctx context.Context, id string, anew store.Story, day
 	set := e.settings()
 	read, items := whole(anew, in.items, e.Store.PagesOf(anew.ID), nil)
 	var r Result
-	return e.round(ctx, set, set.variants, &r, nil, func(angles []Angle) Ask {
+	return e.round(ctx, anew.ID, set, set.variants, &r, nil, func(angles []Angle) Ask {
 		return DraftAsk(read, set.brief, set.style, in.blurbs, angles, set.words, day, items, in.names, "", nil)
 	})
 }

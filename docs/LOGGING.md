@@ -321,7 +321,8 @@ What the steps are, each inside the one before it:
   the end of a quiet to the next ask of a model, which says it stopped where it
   was ended by one. The log's line `how close the language model comes to the last
   brief was measured`, of the part `learning`, has the `off` of each layer, lower is
-  closer, and the one in use from then on.
+  closer, and the one in use from then on. `how much of the drafts the user changed
+  was counted` has the share of the words changed with a layer and without.
 - **ask**, in all of them: wait for a slot, with how many asks had one
   before it, `after`, the runs they were part of, `behind`, by their
   `span`, and `held_back` when a Collect's judging or a Write held it

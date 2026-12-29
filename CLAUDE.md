@@ -1087,9 +1087,10 @@ messages, pull request text, code comments and chat replies.
 - **The writer learns from what was sent.** As the last step of a Collect or a
   Publish the language model is trained on the briefs that went out, once nobody
   asked it for five minutes and only while the app is open, as the user chose on 29
-  December 2026. Any press ends that and waits 10 to 20 seconds longer. Only the
-  drafts are written with what it learned, and only while that comes closer to a
-  brief it never learned from. See [docs/LEARNING.md](docs/LEARNING.md).
+  December 2026. An ask of the model ends that and waits 10 to 20 seconds longer. Only
+  drafts use what it learned, half of the stories at first, and how much the user
+  changes in either half says whether more or none are. See
+  [docs/LEARNING.md](docs/LEARNING.md).
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. The Laboratory is the one exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their

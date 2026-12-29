@@ -485,8 +485,12 @@ func TestAQuestionSaysWhetherItWantsTheLayer(t *testing.T) {
 		{gemma, true, "[]"},
 	} {
 		q := Question{Messages: []Message{{Role: "user", Content: "Write."}}, MaxTokens: 20, Learned: c.learned}
-		if _, err := s.engine().askLocal(t.Context(), c.model, q); err != nil {
+		a, err := s.engine().askLocal(t.Context(), c.model, q)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if by := map[bool]string{true: "write-3.gguf"}[c.learned && c.model == taught]; a.Learned != by {
+			t.Errorf("%d: the answer is by %q, want %q", i, a.Learned, by)
 		}
 		if got := fmt.Sprint(asked.Lora); got != c.want {
 			t.Errorf("%d: the server was told %s, want %s", i, got, c.want)

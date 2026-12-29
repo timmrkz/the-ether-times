@@ -30,6 +30,9 @@ var pythons = []string{"/opt/homebrew/bin/python3", "/usr/local/bin/python3", "p
 // newEnough fails for a Python the pinned packages are not made for.
 const newEnough = "import sys; sys.exit(not (3, 12) <= sys.version_info[:2] <= (3, 14))"
 
+// works fails where a package is gone.
+const works = "import mlx.core, numpy"
+
 // Trainer runs the programs.
 type Trainer struct {
 	Fs afero.Fs
@@ -76,8 +79,13 @@ func (t Trainer) ready(ctx context.Context) (string, error) {
 	}
 	env, built := filepath.Join(t.Dir, "python"), filepath.Join(t.Dir, "built")
 	python := filepath.Join(env, "bin", "python")
-	if had, err := afero.ReadFile(t.Fs, built); err == nil && string(had) == string(pins) {
+	// It is started once before it is relied on, since it goes with the Python it
+	// was made from, which Homebrew takes away with an update.
+	if had, err := afero.ReadFile(t.Fs, built); err == nil && string(had) == string(pins) && t.Run(ctx, "", python, "-s", "-E", "-c", works).Code == 0 {
 		return python, nil
+	}
+	if ctx.Err() != nil {
+		return "", ctx.Err()
 	}
 	from := ""
 	for _, p := range pythons {

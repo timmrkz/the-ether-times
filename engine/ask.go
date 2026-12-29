@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -60,8 +61,8 @@ type Question struct {
 	// model was of, wherever the answer holds one of them, see
 	// Answer.Odds, nil for none.
 	Choices []string
-	// Learned has the model answer with the layer Options.LLMLearned names,
-	// where there is one. Every other question is answered without it.
+	// Learned has the model answer with the layer it wears, see
+	// Machine.Learned, where there is one. Every other question is answered without it.
 	Learned bool
 	// layer is how much of that layer the answer is made with, nil where the
 	// server has none, see askLocal.
@@ -80,6 +81,8 @@ type Answer struct {
 	// MaxTokens.
 	Finish string
 	Took   time.Duration
+	// Learned is the file name of the layer it was answered with, "" for none.
+	Learned string
 	// Guessed is how many of the tokens the model's helper guessed, Right
 	// how many of those the model kept, both 0 without one, see helper.go.
 	Guessed, Right int
@@ -171,7 +174,8 @@ func (e *Engine) askLocal(ctx context.Context, m LocalModel, q Question) (Answer
 		return Answer{}, err
 	}
 	defer release(askKeep)
-	if m.Learned != "" {
+	worn := e.host.wears(url)
+	if worn != "" {
 		layer := 0
 		if q.Learned {
 			layer = 1
@@ -179,6 +183,9 @@ func (e *Engine) askLocal(ctx context.Context, m LocalModel, q Question) (Answer
 		q.layer = &layer
 	}
 	a, err := e.askAt(ctx, url, q)
+	if worn != "" && q.Learned {
+		a.Learned = filepath.Base(worn)
+	}
 	if errors.Is(err, ErrStalled) {
 		e.host.stalled(url)
 	}

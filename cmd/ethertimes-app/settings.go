@@ -80,8 +80,10 @@ func openStoreIn(files afero.Fs, dir string, now func() time.Time) (*store, erro
 	machine := engine.NewMachine(files)
 	machine.Said = theLog.said
 	data.Decisions().Tell(theLog.kept)
-	return &store{dir: dir, files: files, data: data, machine: machine,
-		keys: keys.New(files, dir, theLog.slog("keys", zerolog.InfoLevel))}, nil
+	st := &store{dir: dir, files: files, data: data, machine: machine,
+		keys: keys.New(files, dir, theLog.slog("keys", zerolog.InfoLevel))}
+	machine.Learned = func(model string) string { return st.layers(model).Layer() }
+	return st, nil
 }
 
 // load reads one of the small files of the app's folder into into, and
