@@ -234,7 +234,7 @@ export function columnsOf(tab: Tab): Column<SourceRow, SortKey>[] {
 // What the info mark in the corner of the table says about its numbers.
 export const numbersSaid = "Items and In briefs count the last 30 days. Cost is what the source cost this month so far.";
 
-// How Find sources found a source, said under its name with its kind.
+// How Find found a source, said under its name with its kind.
 const foundBy: Record<string, string> = {
   Exa: "found by Exa",
   Briefs: "found in your briefs",
@@ -266,7 +266,7 @@ export function placesSaid(p: SourcePlaces): string {
 
 // When Sources reads its list again: as a collection reads each source
 // and as it starts or ends, so the rows say what happened while it
-// happens, and as Find sources starts or ends, since it writes what it
+// happens, and as Find starts or ends, since it writes what it
 // found only then. The Go side tells a running job about once a second
 // and once for each story judged, each time a new object, so Sources
 // reads on a change of this and not of the job, see #228.

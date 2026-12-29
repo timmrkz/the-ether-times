@@ -44,14 +44,35 @@ type Working struct {
 	Began time.Time `json:"began"`
 }
 
-// atWork is the runs at work now, the one begun first first.
+// Worked is a run that ended, so whoever heard the fan a moment ago finds
+// what it was.
+type Worked struct {
+	Working
+	Took    int64         `json:"took"` // milliseconds
+	Outcome trace.Outcome `json:"outcome"`
+}
+
+// Works is what the window shows of the app at work: the runs at work now,
+// the one begun first first, and those of this start of the app that ended,
+// the latest first.
+type Works struct {
+	Now    []Working `json:"now"`
+	Before []Worked  `json:"before"`
+}
+
+// worksKept is how many ended runs of one name are kept, as many as a panel
+// of the sidebar shows, see shownBefore in frontend/src/lib/working.ts. It
+// counts by name, so twenty researches leave the one Collect before them.
+const worksKept = 4
+
+// atWork is what the app works on, now and before.
 type atWork struct {
 	mu   sync.Mutex
-	runs []Working
+	runs Works
 	// told hears the runs each time one begins or ends, one call at a
 	// time and in that order, under telling: the last it heard is how
 	// things stand, or work long over would show for good.
-	told    func([]Working)
+	told    func(Works)
 	telling sync.Mutex
 }
 
@@ -66,37 +87,52 @@ func (a *atWork) heard(e trace.Told) {
 	a.telling.Lock()
 	defer a.telling.Unlock()
 	a.mu.Lock()
-	a.runs = slices.DeleteFunc(a.runs, func(w Working) bool { return w.ID == e.ID })
-	if e.Outcome == trace.Running {
-		w := Working{ID: e.ID, Name: e.Name, Began: e.Began}
-		for _, f := range e.Fields {
-			if id, ok := f.Value.(string); ok && f.Key == "story" {
-				w.Story = id
-			}
+	w := Working{ID: e.ID, Name: e.Name, Began: e.Began}
+	for _, f := range e.Fields {
+		if id, ok := f.Value.(string); ok && f.Key == "story" {
+			w.Story = id
 		}
-		a.runs = append(a.runs, w)
 	}
-	now, told := slices.Clone(a.runs), a.told
+	a.runs.Now = slices.DeleteFunc(a.runs.Now, func(w Working) bool { return w.ID == e.ID })
+	if e.Outcome == trace.Running {
+		a.runs.Now = append(a.runs.Now, w)
+	} else {
+		a.runs.Before = slices.Insert(a.runs.Before, 0, Worked{Working: w, Took: e.Took.Milliseconds(), Outcome: e.Outcome})
+		same := 0
+		a.runs.Before = slices.DeleteFunc(a.runs.Before, func(w Worked) bool {
+			if w.Name == e.Name {
+				same++
+			}
+			return w.Name == e.Name && same > worksKept
+		})
+	}
+	now, told := a.runs.copied(), a.told
 	a.mu.Unlock()
 	if told != nil {
 		told(now)
 	}
 }
 
-// now is the runs at work, never nil, since the window reads a list.
-func (a *atWork) now() []Working {
+// copied is w for whoever keeps it, with no list nil, since the window
+// reads lists.
+func (w Works) copied() Works {
+	return Works{Now: append([]Working{}, w.Now...), Before: append([]Worked{}, w.Before...)}
+}
+
+// now is how things stand.
+func (a *atWork) now() Works {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]Working{}, a.runs...)
+	return a.runs.copied()
 }
 
 // tell has fn told of the runs from here on.
-func (a *atWork) tell(fn func([]Working)) {
+func (a *atWork) tell(fn func(Works)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.told = fn
 }
 
-// Working is what the app works on now, for a window that opens while it
+// Working is what the app works on, for a window that opens while it
 // does. After that it is told, see workingEvent.
-func (s *EtherTimes) Working() []Working { return theWork.now() }
+func (s *EtherTimes) Working() Works { return theWork.now() }

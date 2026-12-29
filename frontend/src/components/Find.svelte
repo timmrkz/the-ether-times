@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Find sources, on every tab of Sources, where what it finds lands, on
+  // Find, on every tab of Sources, where what it finds lands, on
   // Suggested, and nowhere else, as the user chose on 27 December 2026
   // when it stood on Searches too, and, with line, how the run goes or
   // how the last one ended, under it, read from the one state in

@@ -74,7 +74,7 @@ const (
 	sendStoppedEvent      event[string]         = "send-stopped"
 	sendNewsEvent         event[string]         = "send-news"
 	timedEvent            cue                   = "timed"
-	workingEvent          event[[]Working]      = "working"
+	workingEvent          event[Works]          = "working"
 )
 
 // tellWindow hands every part of the Go side that tells the window by
@@ -102,7 +102,7 @@ func (s *EtherTimes) tellWindow(w emitter) {
 	// A run began or ended, for Performance, see timings.go.
 	theLog.hearRuns(func() { timedEvent.to(w) })
 	// What the app works on now, whatever it is, see working.go.
-	theWork.tell(func(now []Working) { workingEvent.to(w, now) })
+	theWork.tell(func(works Works) { workingEvent.to(w, works) })
 }
 
 // quietly is fn, or nothing when fn is nil, so a part of the app made

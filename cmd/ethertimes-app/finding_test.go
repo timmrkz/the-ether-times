@@ -425,8 +425,8 @@ func TestTheBatchBeginsOnceItsTurnComes(t *testing.T) {
 		s.finding.after()
 		<-waits
 		s.finding.after()
-		if st := s.finding.now(); st.Running {
-			t.Fatalf("while the research runs, Find sources says %+v, want no run", st)
+		if st := s.finding.now(); st.Running || !st.Waiting {
+			t.Fatalf("while the research runs, Find says %+v, want no run and one waiting", st)
 		}
 		return s, press, batched, idle, give
 	}
@@ -434,14 +434,14 @@ func TestTheBatchBeginsOnceItsTurnComes(t *testing.T) {
 		s, _, batched, idle, give := queued(t)
 		close(batched.let)
 		give()
-		if st := over(t, s, idle); st.Last.Suggested != 2 || len(batched.began) != 1 {
+		if st := over(t, s, idle); st.Last.Suggested != 2 || st.Waiting || len(batched.began) != 1 {
 			t.Errorf("%d batches ran and the last ended as %+v, want one", len(batched.began), st.Last)
 		}
 	})
 	t.Run("a press covers it", func(t *testing.T) {
 		s, press, batched, idle, give := queued(t)
-		if st := s.FindSources(); !st.Running || st.After {
-			t.Errorf("pressed while the batch waits, Find sources says %+v, want a run of its own", st)
+		if st := s.FindSources(); !st.Running || st.After || st.Waiting {
+			t.Errorf("pressed while the batch waits, Find says %+v, want a run of its own", st)
 		}
 		<-press.began
 		close(press.let)
@@ -457,7 +457,7 @@ func TestTheBatchBeginsOnceItsTurnComes(t *testing.T) {
 		s.finding.line = func(context.Context) (func(), error) { panic("the line broke") }
 		s.finding.after()
 		s.finding.runs.Wait()
-		if s.finding.waiting != nil {
+		if s.finding.waiting != nil || s.finding.now().Waiting {
 			t.Error("a batch still waits, so none after a later collection would")
 		}
 	})

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -64,7 +65,7 @@ func TestEveryRunIsSaidOnTheScreen(t *testing.T) {
 		t.Fatalf("reading %s: %v", path, err)
 	}
 	var said []string
-	for _, m := range regexp.MustCompile(`(?m)^  (?:"([^"]+)"|([a-z]+)): \{ says: "[^"]+", why: "[^"]+" \},$`).FindAllStringSubmatch(string(body), -1) {
+	for _, m := range regexp.MustCompile(`(?m)^  (?:"([^"]+)"|([a-z]+)): \{ page: "[a-z]+", says: "[^"]+", why: "[^"]+" \},$`).FindAllStringSubmatch(string(body), -1) {
 		said = append(said, m[1]+m[2])
 	}
 	runs := append(jobNames(t), "load the language model", "load the speech model", "open the app", "ask")
@@ -86,9 +87,9 @@ func TestTheWindowIsToldWhatTheAppWorksOn(t *testing.T) {
 	t.Parallel()
 	var a atWork
 	var told [][]string
-	a.tell(func(now []Working) {
+	a.tell(func(works Works) {
 		names := []string{}
-		for _, w := range now {
+		for _, w := range works.Now {
 			names = append(names, w.Name+w.Story)
 		}
 		told = append(told, names)
@@ -99,13 +100,36 @@ func TestTheWindowIsToldWhatTheAppWorksOn(t *testing.T) {
 	_, research := trace.Start(ctx, "research", trace.Word("story", " s1"), trace.Word("by", "a press"))
 	step.End(nil)
 	finding.End(nil)
-	research.End(nil)
+	research.End(errors.New("no answer"))
 	want := [][]string{{"find sources"}, {"find sources", "research s1"}, {"research s1"}, {}}
 	if !slices.EqualFunc(told, want, slices.Equal[[]string]) {
 		t.Errorf("the window was told %q, want %q", told, want)
 	}
-	if now := a.now(); now == nil || len(now) != 0 {
+	if now := a.now().Now; now == nil || len(now) != 0 {
 		t.Errorf("at rest the app works on %#v, want an empty list and no null", now)
+	}
+	var before []string
+	for _, w := range a.now().Before {
+		before = append(before, w.Name+w.Story+" "+string(w.Outcome))
+	}
+	if want := []string{"research s1 failed", "find sources done"}; !slices.Equal(before, want) {
+		t.Errorf("the app says it worked on %q, want %q", before, want)
+	}
+}
+
+// What the app worked on before is kept by its name, so a morning of
+// research leaves the one Collect before it.
+func TestManyRunsOfOneKindLeaveTheOthers(t *testing.T) {
+	t.Parallel()
+	var a atWork
+	ctx := trace.NewRecorder(noTime, a.heard).On(context.Background())
+	for _, name := range append([]string{"collect"}, slices.Repeat([]string{"research"}, 3*worksKept)...) {
+		_, run := trace.Start(ctx, name)
+		run.End(nil)
+	}
+	before := a.now().Before
+	if len(before) != worksKept+1 || before[worksKept].Name != "collect" {
+		t.Errorf("after a Collect and %d researches %+v is kept, want %d researches and the Collect", 3*worksKept, before, worksKept)
 	}
 }
 
@@ -115,7 +139,7 @@ func TestWorkThatEndedNeverStaysOnTheScreen(t *testing.T) {
 	t.Parallel()
 	var a atWork
 	var last []Working
-	a.tell(func(now []Working) { last = now })
+	a.tell(func(works Works) { last = works.Now })
 	ctx := trace.NewRecorder(noTime, a.heard).On(context.Background())
 	var all sync.WaitGroup
 	for range 50 {
@@ -138,7 +162,7 @@ func TestWorkThatEndedNeverStaysOnTheScreen(t *testing.T) {
 func TestTheLanguageModelNeverWorksUnseen(t *testing.T) {
 	var seen []string
 	model := asksTimed(func(context.Context, stories.Ask) (string, engine.Answer, error) {
-		for _, w := range theWork.now() {
+		for _, w := range theWork.now().Now {
 			seen = append(seen, w.Name)
 		}
 		return "", engine.Answer{}, nil

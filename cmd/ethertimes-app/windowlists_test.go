@@ -27,7 +27,7 @@ import (
 func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	s := &EtherTimes{store: memoryStore(), keeping: newKeeping()}
-	sent := []any{s.Models(), s.ReportDraft(), Dictation{Said: copySaid(nil)}}
+	sent := []any{s.Models(), s.ReportDraft(), Dictation{Said: copySaid(nil)}, Works{}.copied()}
 	licences, err := s.Licences()
 	if err != nil {
 		t.Fatal(err)

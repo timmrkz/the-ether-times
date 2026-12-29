@@ -2,16 +2,18 @@
   import { onMount } from "svelte";
   import { keymap } from "./lib/keymap.svelte";
   import { toasts } from "./lib/toast.svelte";
-  import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit, onKeys, onDamaged, onSendStopped, onSendNews } from "./lib/api";
+  import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit, onDamaged, onSendStopped, onSendNews } from "./lib/api";
   import { nav, shell } from "./lib/state.svelte";
   import { shows } from "./lib/shows";
   import { opened } from "./lib/opening";
   import { buildName, updatesDot, updates } from "./lib/updates.svelte";
-  import { models, settingsDot } from "./lib/downloads.svelte";
+  import { models } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
+  import AtWork from "./components/AtWork.svelte";
   import Bar from "./components/Bar.svelte";
   import { titleBar } from "./lib/chrome.svelte";
   import Page from "./components/Page.svelte";
+  import StopWork from "./components/StopWork.svelte";
   import Toasts from "./components/Toasts.svelte";
   import { reporting } from "./lib/reporting.svelte";
   import Today from "./screens/Today.svelte";
@@ -28,10 +30,8 @@
   import { hand } from "./lib/hand";
   import { followTheme } from "./lib/theme";
   import { today } from "./lib/today.svelte";
-  import { collecting } from "./lib/collecting.svelte";
-  import { pulses } from "./lib/collecting";
-  import { finding } from "./lib/finding.svelte";
-  import { findShows } from "./lib/finding";
+  import { working } from "./lib/working.svelte";
+  import { atWork, type WorkPage } from "./lib/working";
   import { laboratory } from "./lib/laboratory.svelte";
   import { tags } from "./lib/tags.svelte";
 
@@ -198,14 +198,14 @@
   // docs/UPDATES.md.
   const update = $derived(updates.shown);
   const updateDot = $derived(updatesDot(update));
-  // Whether a sign-in to X waits for X, heard from the start like the
-  // models, see xsignin.go.
-  let xConnecting = $state(false);
-  const settingsMark = $derived(settingsDot(models.state, xConnecting));
-  // Work running out of sight, as Settings shows a model downloading:
-  // Sources while Find sources runs, Today while a collection runs or the
-  // stories are worked on, see pulses.
-  const pulsing = $derived(pulses(collecting.now, findShows(finding.now), today.redrafting.length + today.researching.length));
+  // The dot on a page's icon while the app works on something of that page,
+  // whoever started it, so nothing works unseen, see lib/working.ts. Open,
+  // the sidebar has the ring at the end of the row in its place, see
+  // AtWork.svelte.
+  const pulsing = $derived.by(() => {
+    const on = (page: WorkPage) => atWork(working.works.filter((w) => w.page === page));
+    return { today: on("today"), sources: on("sources"), settings: on("settings"), laboratory: on("laboratory") };
+  });
 
   // Cmd+Q heard: the app dims at once and says what happens next. See
   // quit.go for why the first press only asks while work runs.
@@ -277,7 +277,8 @@
     // The models and their downloads, heard from the start, so Settings
     // opened during a download picks it up, see lib/downloads.svelte.ts.
     const noModels = models.listen();
-    const noKeys = onKeys((k) => (xConnecting = k.some((key) => key.connecting)));
+    // What the app works on, for the dots and the rings of the sidebar.
+    const noWorking = working.listen();
     const noDamaged = onDamaged((text) => toasts.say("app", text, { report: true }));
     const noStopped = onSendStopped((text) => toasts.say("app", text, { report: true }));
     const noNews = onSendNews((text) => toasts.say("app", text));
@@ -310,7 +311,7 @@
       noUndo();
       noUpdates();
       noModels();
-      noKeys();
+      noWorking();
       noDamaged();
       noStopped();
       noNews();
@@ -318,6 +319,11 @@
     };
   });
 </script>
+
+<!-- Beside the row's button and not in it, since it is a button too. -->
+{#snippet ring(page: WorkPage, label: string)}
+  <span class="ring"><AtWork {page} {label} holds={hold} /></span>
+{/snippet}
 
 <svelte:window onpointermove={pointerMoved} onkeydowncapture={escape} onblur={away} />
 
@@ -346,6 +352,7 @@
     <!-- The pages of the daily work, at the top. -->
     <nav class="pages">
       {#each pages as page (page.name)}
+        <div class="item">
         <button
           class="quiet nav"
           class:current={nav.view.name === page.name}
@@ -364,9 +371,12 @@
           </span>
           <span class="label">{page.label}</span>
         </button>
+        {#if page.name === "today" || page.name === "sources"}{@render ring(page.name, page.label)}{/if}
+        </div>
       {/each}
     </nav>
     <div class="foot">
+      <div class="item">
       <button
         class="quiet nav"
         class:current={nav.view.name === "settings"}
@@ -375,12 +385,12 @@
       >
         <span class="mark">
           <Icon name="sliders" />
-          <!-- What the Settings page has in hand, marked the way Updates
-               marks its own work: a model downloading, with the pulse. -->
-          {#if settingsMark}<span class="dot {settingsMark}"></span>{/if}
+          {#if pulsing.settings}<span class="dot busy"></span>{/if}
         </span>
         <span class="label">Settings</span>
       </button>
+      {@render ring("settings", "Settings")}
+      </div>
       <!-- How the app is doing, "at a glance when I want to", as the user
            said on 25 December 2026, so it marks nothing here, whatever
            stands out on it. -->
@@ -397,6 +407,7 @@
            they asked on 27 December 2026. A build without any has no such
            page. -->
       {#if laboratory.now?.tests.length}
+        <div class="item">
         <button
           class="quiet nav"
           class:current={nav.view.name === "laboratory"}
@@ -405,10 +416,12 @@
         >
           <span class="mark">
             <Icon name="laboratory" />
-            {#if laboratory.now.running}<span class="dot busy"></span>{/if}
+            {#if pulsing.laboratory}<span class="dot busy"></span>{/if}
           </span>
           <span class="label">Laboratory</span>
         </button>
+        {@render ring("laboratory", "Laboratory")}
+        </div>
       {/if}
       <!-- Report a Problem, in a window of its own, one at a time, so a
            person can talk about a problem while going through it here.
@@ -421,6 +434,7 @@
            It names the pull request or branch the build came from, so a
            report from testing names what was tested. The commit is at the
            head of the Updates page, with the whole version. -->
+      <div class="item">
       <button
         class="quiet nav"
         class:current={nav.view.name === "updates"}
@@ -438,6 +452,8 @@
         <span class="label">Updates</span>
         <span class="label muted small num build">{buildName(update)}</span>
       </button>
+      {@render ring("updates", "Updates")}
+      </div>
     </div>
   </aside>
 
@@ -482,6 +498,9 @@
       <p>{leaving === "ask" ? `Press ${quitKey} again to quit` : "Quitting"}</p>
     </div>
   {/if}
+
+  <!-- Asked for on Today and from the panel of what runs, on any page. -->
+  <StopWork />
 
   <!-- What went wrong with nothing on screen about it, over the app. -->
   <Toasts />
@@ -663,6 +682,23 @@
 
   .nav .label {
     flex: 1;
+  }
+
+  /* A page's row, and over its end the ring of what the app works on
+     there, for which the row leaves room while it is there. */
+  .item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .item:has(.ring > :global(*)) .nav {
+    padding-right: calc(var(--control-h) + 4px);
+  }
+
+  aside:not(.open) .ring,
+  aside.open .dot.busy {
+    display: none;
   }
 
   .mark {

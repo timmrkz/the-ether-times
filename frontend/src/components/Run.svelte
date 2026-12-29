@@ -1,6 +1,6 @@
 <script lang="ts">
   // A run the user starts with a button and stops with the same one,
-  // Collect and Find sources alike: the button with its rule, or, with
+  // Collect and Find alike: the button with its rule, or, with
   // line, the words that say where the run stands, which each gives as
   // its children. The button stands in the bar, and the line under it, at
   // the right of the row under the bar, as Tim picked on 13 December

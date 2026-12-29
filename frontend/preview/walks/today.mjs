@@ -59,7 +59,7 @@ const menu = async (what) => {
   await page.evaluate((what) => fetch(`/menu/${what}`, { method: "POST" }), what);
 };
 
-// Presses the button of a run, Collect on Today or Find sources on
+// Presses the button of a run, Collect on Today or Find on
 // Sources, and says what it showed in the frame of the press, before the
 // Go side said anything: its words, and whether its rule drew what is
 // done, which lies along the button's foot from its left edge, rather
@@ -207,7 +207,7 @@ try {
   await press("Enter");
   await page.getByLabel(`Name of ${sourceLink}`, { exact: true }).waitFor();
 
-  say("Collect, on Today, double-clicked, starts the run and the second click does not stop it, issue 227. It says Collecting with what is done on its rule from its left edge, then Judging while the stories are judged, and Today pulses in the sidebar from the press on and Sources never, as Tim asked on 17 December 2026, and neither once the run ends. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
+  say("Collect, on Today, double-clicked, starts the run and the second click does not stop it, issue 227. It says Collecting with what is done on its rule from its left edge, then Judging while the stories are judged, and Today pulses in the sidebar from the press on and Sources only once Find follows, and neither once all ended. In the open sidebar a ring at the end of Today's row takes the place of the dot, and a click on it opens what runs there, with how to stop it, and never leaves the page, as Tim asked on 29 December 2026. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
   // The model held, so the run waits in the work on the stories, where
   // Today still pulses alone.
   await fetch(new URL("/model/hold-all", url), { method: "POST" });
@@ -223,6 +223,22 @@ try {
   // Held in judging, Collect says the step in a word, with no count, as
   // Tim chose on 17 December 2026.
   await until(() => document.querySelector(".today .bar .acts button")?.textContent.trim() === "Judging");
+  const ring = page.getByRole("button", { name: "Today, at work", exact: true });
+  expect(!(await ring.isVisible()), "the ring stands on the rail, where the dot is");
+  await page.mouse.move(4, 120);
+  await ring.waitFor();
+  expect(!(await page.locator('aside [aria-label="Today"] .dot').isVisible()), "the open sidebar shows the dot and the ring");
+  await ring.click();
+  const panel = page.getByLabel("What Today works on", { exact: true });
+  await panel.getByText("Judging", { exact: true }).waitFor();
+  await panel.getByRole("button", { name: "Stop", exact: true }).waitFor();
+  // Over the panel the pointer has left the sidebar, which stays for it.
+  await page.mouse.move(400, 300);
+  expect(await ring.isVisible(), "the sidebar closed under its panel");
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "detached" });
+  await page.mouse.move(700, 300);
+  await ring.waitFor({ state: "hidden" });
   await fetch(new URL("/model/release", url), { method: "POST" });
   await pulsingIs(false);
   await countIs("left out", 6);
@@ -3905,7 +3921,7 @@ try {
   });
   expect(quiet.says === "OK" && /\bok\b/.test(quiet.dot) && (quiet.failing === "" || quiet.failing === "0"), `with nothing new for weeks a source shows ${JSON.stringify(quiet)}`);
 
-  say("In a window 390 px wide, Sources cuts no column short but scrolls the table sideways under the source's name, which stays at the left, and the row's buttons are in the table at its end. The tabs wrap, and the search and Find sources take a row of their own under them, inside the window, as Tim chose on 19 December 2026. A click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
+  say("In a window 390 px wide, Sources cuts no column short but scrolls the table sideways under the source's name, which stays at the left, and the row's buttons are in the table at its end. The tabs wrap, and the search and Find take a row of their own under them, inside the window, as Tim chose on 19 December 2026. A click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 390, height: wide.height });
   await settled();
@@ -3913,7 +3929,7 @@ try {
     const at = (e) => e.getBoundingClientRect();
     const tabs = [...document.querySelectorAll('[aria-label="Sources"] .bar .tabs button')].map(at);
     const field = at(document.querySelector('[aria-label="Sources"] .bar .field'));
-    const find = at([...document.querySelectorAll('[aria-label="Sources"] .bar button')].find((b) => b.textContent.trim() === "Find sources"));
+    const find = at([...document.querySelectorAll('[aria-label="Sources"] .bar button')].find((b) => b.textContent.trim() === "Find"));
     return {
       out: Math.max(...[...tabs, field, find].map((r) => r.right)) - innerWidth,
       under: field.top - Math.max(...tabs.map((r) => r.bottom)),
@@ -3921,7 +3937,7 @@ try {
     };
   });
   expect(bar.out <= 0, `the head of Sources runs ${bar.out} px past the window at 390 px`);
-  expect(bar.under > 0 && bar.level === 0, `the search and Find sources are not on a row of their own under the tabs at 390 px: ${JSON.stringify(bar)}`);
+  expect(bar.under > 0 && bar.level === 0, `the search and Find are not on a row of their own under the tabs at 390 px: ${JSON.stringify(bar)}`);
   // Nothing in a column but a name is cut short: a number, a time, a
   // kind or a health is whole, its head too.
   const cut = await page.$$eval('[aria-label="Sources"] thead tr:first-child th:not(:first-child):not(.act) .words, [aria-label="Sources"] tbody td:not(.name):not(.act):not([colspan])', (cells) =>
@@ -4064,19 +4080,19 @@ try {
   expect((await sought.inputValue()) === "https://github.com/ethereum/go-ethereum", `the field holds ${await sought.inputValue()}`);
   await page.keyboard.press("Escape");
 
-  say("Find sources is on every tab of Sources and Collect on none, as Tim asked on 16 December 2026, Find sources says Finding with what is done on its rule in the frame it is pressed in, and says how it ended beside it on Suggested");
-  const find = page.getByRole("button", { name: "Find sources", exact: true });
+  say("Find is on every tab of Sources and Collect on none, as Tim asked on 16 December 2026, Find says Finding with what is done on its rule in the frame it is pressed in, and says how it ended beside it on Suggested");
+  const find = page.getByRole("button", { name: "Find", exact: true });
   for (const tab of ["sources", "failing", "wires", "retired", "suggested"]) {
     await page.locator(`[aria-label="Sources"] .tabs [data-tab="${tab}"]`).click();
     await find.waitFor();
     expect((await page.getByRole("button", { name: "Collect", exact: true }).count()) === 0, `Collect is still on ${tab} of Sources`);
   }
-  // The Collects of this walk each ran Find sources' batch after them,
+  // The Collects of this walk each ran Find' batch after them,
   // which Suggested says, so Tim knows the line is not his press.
   const batchLine = await page.evaluate(() => document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? "");
   expect(/after Collect at \d\d:\d\d/.test(batchLine), `before a press, Suggested says ${JSON.stringify(batchLine)}, want the batch after Collect`);
-  const finding = await pressRun("Find sources");
-  expect(finding.words === "Finding" && finding.done && !finding.waiting && finding.sources, `pressed, Find sources showed ${JSON.stringify(finding)}`);
+  const finding = await pressRun("Find");
+  expect(finding.words === "Finding" && finding.done && !finding.waiting && finding.sources, `pressed, Find showed ${JSON.stringify(finding)}`);
   // The walk's app has no brief and no key, so the run has nothing to
   // ask, and says that rather than None found.
   await until(() => /^Nothing new to ask at \d\d:\d\d$/.test(document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? ""));
@@ -4090,7 +4106,7 @@ try {
   await page.evaluate(() => window.__hold("Sources"));
   await page.getByRole("button", { name: "Sources", exact: true }).click();
   await find.waitFor();
-  await pressRun("Find sources");
+  await pressRun("Find");
   await find.waitFor();
   expect((await listAsks()) === asksBefore + 1, `${(await listAsks()) - asksBefore} asks for the list are out at once`);
   await page.evaluate(() => window.__release("Sources"));
@@ -4104,7 +4120,7 @@ try {
   const onRow = (word) => firstRow.getByRole("button", { name: new RegExp(`^${word} `) });
   const askedThen = await listAsks();
   await page.evaluate(() => (window.__hold("Sources"), window.__hold("PauseSource")));
-  await pressRun("Find sources");
+  await pressRun("Find");
   await until((n) => window.__calls.filter((c) => c.name === "Sources").length === n, askedThen + 1);
   await firstRow.hover();
   await onRow("Pause").click();

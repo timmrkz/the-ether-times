@@ -304,7 +304,7 @@ const srcLife = (r: ReturnType<typeof srcRow>, state: string, life: string) => (
   life,
   moved: state === "retired" || state === "wire" ? new Date(Date.now() - 4 * 24 * 3600 * 1000).toISOString() : null,
 });
-// A source Find sources found, the way it found it and its newest item,
+// A source Find found, the way it found it and its newest item,
 // days ago.
 const srcFound = (r: ReturnType<typeof srcRow>, by: string, newest: string, days: number) => ({
   ...r,
@@ -380,7 +380,7 @@ function colStart() {
   return { ...col };
 }
 
-// Find sources, the way finding.go tells it: Exa asked where six stories
+// Find, the way finding.go tells it: Exa asked where six stories
 // started, the sites found asked
 // and what was found read, one after another, a quarter of a second
 // each, then how it ended, with what Exa cost.
@@ -405,6 +405,39 @@ function findStart() {
   }, 250);
   return { ...found };
 }
+
+// What the app works on, see working.go: with ?atwork the language model
+// loads, the words of a draft are checked and research runs on two stories
+// of the brief while one waits, and a run of Find waits behind them. With
+// ?afterfind the run of Find after a Collect goes. window.__working sets
+// what runs.
+const workListeners = new Set<(ev: unknown) => void>();
+const ago = (s: number) => new Date(Date.now() - s * 1000).toISOString();
+const atWork = location.search.includes("atwork");
+let works: any = {
+  now: atWork
+    ? [
+        { id: "1", name: "research", story: "s2", began: ago(150) },
+        { id: "2", name: "research", story: "s3", began: ago(40) },
+        { id: "3", name: "research", story: "s4", began: ago(30) },
+        { id: "4", name: "check the user's words", story: "s1", began: ago(2) },
+        { id: "5", name: "load the language model", story: "", began: ago(3) },
+      ]
+    : [],
+  before: atWork || location.search.includes("afterfind")
+    ? [
+        { id: "a", name: "collect", story: "", began: ago(900), took: 184000, outcome: "done" },
+        { id: "b", name: "find sources", story: "", began: ago(4000), took: 241000, outcome: "stopped" },
+        { id: "c", name: "load the language model", story: "", began: ago(5000), took: 6000, outcome: "done" },
+      ]
+    : [],
+};
+if (atWork) found = { ...found, waiting: true };
+(window as any).__working = (w: any) => {
+  works = w;
+  workListeners.forEach((fn) => fn({ data: w }));
+};
+if (location.search.includes("afterfind")) setTimeout(() => (findStart(), (found.after = true)));
 
 // The Laboratory with ?laboratory, the way laboratory.go tells it: a test of
 // seven stories, one every quarter of a second, and none without it, so no page.
@@ -538,7 +571,7 @@ const stubSuggested: TagRow[] = [
   { id: 0, name: "Austin Griffith", x: "austingriffith", farcaster: "", handle: "austingriffith", link: "https://x.com/austingriffith", tagged: null, free: true, again: null, from: "A wallet adds passkeys for new accounts", met: "Posted" },
   { id: 0, name: "Lido", x: "LidoFinance", farcaster: "", handle: "LidoFinance", link: "https://x.com/LidoFinance", tagged: null, free: true, again: null, from: "DAO votes to hold part of its treasury in stablecoins", met: "Named" },
 ];
-// The searches of Find sources, see searches.go, in the order Go sends
+// The searches of Find, see searches.go, in the order Go sends
 // them: what the next run asks, those asked, the newest first, those
 // never asked, then the paused.
 const searchRow = (key: string, words: string, way: SearchRow["way"], from: string, r: Partial<SearchRow> = {}): SearchRow => ({
@@ -1148,6 +1181,8 @@ const Answers = {
         return { ...found };
       case "SourceFinding":
         return { ...found };
+      case "Working":
+        return works;
       case "Laboratory":
         return labNow();
       case "StartLaboratory":
@@ -2055,6 +2090,11 @@ export const Events = {
     // see Researching in api.ts.
     if (name === "research") {
       (window as any).__research = (r: unknown) => fn({ data: r });
+      if (atWork) {
+        const brief = todayNow().brief;
+        [0.6, 0.15].forEach((fraction, i) => fn({ data: { brief, story: `s${i + 2}`, fraction, room: 2, usual: 230 } }));
+        fn({ data: { brief, story: "s4", fraction: -1, place: 1, room: 2, usual: 230 } });
+      }
       return () => delete (window as any).__research;
     }
     if (name === "dictation") {
@@ -2076,6 +2116,10 @@ export const Events = {
     if (name === "finding") {
       findListeners.add(fn);
       return () => findListeners.delete(fn);
+    }
+    if (name === "working") {
+      workListeners.add(fn);
+      return () => workListeners.delete(fn);
     }
     if (name === "laboratory") {
       labListeners.add(fn);
