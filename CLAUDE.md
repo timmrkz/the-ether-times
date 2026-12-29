@@ -817,7 +817,8 @@ messages, pull request text, code comments and chat replies.
   nowhere else, as the user asked on 15 December 2026. It cannot be pressed
   while a Collect, research or writing runs or waits its turn, on a story
   in any list, as they asked on 25 December 2026. A press asks nothing: the
-  button says Undo for five seconds, Z takes it back too, and nothing leaves
+  button says Undo for five seconds, Z, Escape and any key typed into the
+  brief take it back too, and nothing leaves
   the app before they are over, nor when the app quits in them. Then it says
   Sending, its rule running until the email and every post are out, and then
   Sent, as they asked on 29 December 2026. Mark sent and Post the rest of a

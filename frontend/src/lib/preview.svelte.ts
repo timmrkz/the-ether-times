@@ -16,16 +16,30 @@ export type SendTo = "test" | "all";
 
 const TO_KEY = "send-to";
 
+// Where the brief a press waits on is kept, so an app that closed in its
+// countdown says so as it is opened again, see closedOn.
+const HELD_KEY = "publish-held";
+
+function keepHeld(brief: string) {
+  try {
+    if (brief) localStorage.setItem(HELD_KEY, brief);
+    else localStorage.removeItem(HELD_KEY);
+  } catch {
+    // A webview without storage says nothing of it.
+  }
+}
+
 // How long a press on Publish can be taken back, in seconds: the button
 // says Undo meanwhile, its time running down along its foot, and nothing
 // reaches anybody before it is over, as Tim asked on 29 December 2026 in
 // place of the box that asked first.
 export const undoLasts = 5;
 
-// How late the end of that time may come, in milliseconds. A Mac put to
-// sleep stops the countdown and wakes it hours later, and what goes out in
-// Tim's name goes out when he pressed for it or not at all.
-const lateMost = 60_000;
+// How late the end of that time may come, in milliseconds: enough for the
+// slow timers of an app out of sight. A Mac put to sleep stops the
+// countdown and wakes it hours later, and what goes out in Tim's name goes
+// out when he pressed for it or not at all.
+const lateMost = 15_000;
 
 // Held is a press that cannot be taken back once it is done, waiting out
 // its countdown: Publish, Mark sent with Ghost off, or Post the rest.
@@ -76,8 +90,10 @@ class PreviewState {
 
   // held is what was pressed and waits out its countdown, null for nothing.
   // It is kept here and not on the button, so it goes on, and can be taken
-  // back, with the preview closed or on another page. Nothing has reached
-  // the Go side while it lasts, so to quit then sends nothing.
+  // back, with the preview closed or on another page, where the dot and the
+  // ring of Today show it, see lib/working.ts. The Go side knows only that
+  // something waits, so closing the window asks first, see quit.go. To quit
+  // sends nothing.
   held = $state.raw<Held | null>(null);
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -99,8 +115,14 @@ class PreviewState {
         return version;
       }),
     };
-    this.held = held;
+    this.hold(held);
     this.timer = setTimeout(() => void this.due(held), undoLasts * 1000);
+  }
+
+  private hold(held: Held | null) {
+    this.held = held;
+    keepHeld(held?.brief ?? "");
+    void api.publishWaits(!!held).catch(() => {});
   }
 
   private async asPressed(): Promise<string | null> {
@@ -112,8 +134,36 @@ class PreviewState {
   undo(): boolean {
     if (!this.held) return false;
     clearTimeout(this.timer);
-    this.held = null;
+    this.hold(null);
     return true;
+  }
+
+  // typed takes the press back at the first key typed into the brief, since
+  // whoever corrects a word does not want the brief to go out without it.
+  // The button says so where it is in sight, and a toast where it is not.
+  typed() {
+    if (this.undo() && !today.previewing) toasts.say("today", "You changed the brief before it went out, so nothing was sent. Press Publish again when it is ready.");
+  }
+
+  // quits is the app on its way out. What waits is not sent any more, and
+  // what is kept of it says so as the app opens again.
+  quits() {
+    clearTimeout(this.timer);
+    this.held = null;
+  }
+
+  // closedOn says once, as the app opens, that it was closed or ended
+  // before a brief pressed for went out, so nobody believes it did.
+  closedOn() {
+    let brief = "";
+    try {
+      brief = localStorage.getItem(HELD_KEY) ?? "";
+    } catch {
+      // As keepHeld.
+    }
+    if (!brief) return;
+    keepHeld("");
+    toasts.say("today", "The app was closed before the brief went out, so nothing was sent. Press Publish again to send it.");
   }
 
   // due does what was pressed, its countdown over. It is on its way from
@@ -121,7 +171,7 @@ class PreviewState {
   // between.
   private async due(held: Held) {
     if (this.held !== held) return;
-    this.held = null;
+    this.hold(null);
     if (Date.now() - held.at > undoLasts * 1000 + lateMost) {
       toasts.say("today", "The Mac was asleep before the brief went out, so nothing was sent. Press again to send it now.");
       return;
@@ -129,8 +179,11 @@ class PreviewState {
     if (held.act === "mark") this.marking = true;
     else if (held.act === "publish") this.publishing = true;
     const version = await held.ready;
+    // Words changed since without a key, like a sentence dropped on a card,
+    // reach the Go side first, which then refuses this version.
+    const lost = version !== null && (await today.unsaved("nothing was sent"));
     this.marking = this.publishing = false;
-    if (version === null) return;
+    if (version === null || lost) return;
     // The Go side sends the brief Today shows, so another one opened
     // meanwhile sends nothing.
     if (today.now?.brief !== held.brief) {

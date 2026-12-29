@@ -15,7 +15,7 @@ vi.mock("./api", () => ({
     editDone: async (brief: string) => void go.asked.push(`${brief} logged`),
   },
 }));
-vi.mock("./preview.svelte", () => ({ preview: { load: async () => {} } }));
+vi.mock("./preview.svelte", () => ({ preview: { load: async () => {}, typed: () => {} } }));
 vi.mock("./today.svelte", () => ({ today: go.today }));
 
 import { Saves } from "./saves.svelte";

@@ -29,7 +29,7 @@
   import { onDestroy, onMount, untrack } from "svelte";
   import { Popover } from "bits-ui";
   import { api, errorText, onUndo, type TagRow } from "../lib/api";
-  import { live, out, places, placeWords, socialWords, stepWords, SUBSTACK, testWords, toCheck, wentWords, type Place } from "../lib/brief";
+  import { live, out, places, stepWords, SUBSTACK, testWords, toCheck, checking, wentWords, type Place } from "../lib/brief";
   import { reporting } from "../lib/reporting.svelte";
   import { preview } from "../lib/preview.svelte";
   import type { Where, Wording } from "../lib/saves.svelte";
@@ -375,14 +375,9 @@
   });
 
   // How far publishing got, and once the brief went out, when, which
-  // Publish no longer says on the button, see Publish.svelte. From the
-  // press on Publish until all of it is out it says where the brief goes
-  // instead, since the button says Undo and then Sending. The app only marks
-  // what the user sent on Substack, so with Ghost off it names the social
-  // networks alone.
-  const goes = $derived(p && (preview.going || preview.held?.brief === p.brief) && !preview.thread ? (p.places.ghost ? placeWords(p.places) : socialWords(p.places)) : "");
+  // Publish no longer says on the button, see Publish.svelte.
   const went = $derived(
-    goes ? `To ${goes}` : !p?.step || p.stopped ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
+    !p?.step || p.stopped ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
   );
   // Which of the two the pointer is on, for its copy button, read from the
   // one thing under the pointer, so never both and never one it left. The
@@ -415,7 +410,7 @@
   // An email Ghost stopped is said here for as long as it is, in the
   // colour of what went wrong, and so is a test the inbox refused.
   const halted = $derived([p?.stopped ? "Ghost stopped the email" : "", refused ? tested : ""].filter(Boolean).join(" · "));
-  const said = $derived([went, refused ? "" : tested].filter(Boolean).join(" · "));
+  const said = $derived([checking(p) ? "Checking" : "", went, refused ? "" : tested].filter(Boolean).join(" · "));
 
   // How the brief's thread on X stands, after the time it went out, and
   // only while a post of it is not out, as Tim chose on 17 December 2026

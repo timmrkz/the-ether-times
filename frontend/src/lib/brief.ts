@@ -216,13 +216,6 @@ export function stepWords(step: Step): string {
 // them.
 type Places = { ghost: boolean; substack: boolean; x?: boolean; farcaster?: boolean };
 
-// placeWords names the places switched on, in the order of their tiles
-// in Settings, as the head of the preview says them while the brief goes
-// out: "Ghost", "Ghost and X", "Ghost, Substack, X and Farcaster".
-export function placeWords(places: Places): string {
-  return listed([places.ghost && "Ghost", places.substack && "Substack", places.x && "X", places.farcaster && "Farcaster"]);
-}
-
 // socialWords names the social networks switched on, which the brief is
 // posted on once its email went out, or alone with no email: "X", "X
 // and Farcaster", "" for none.
@@ -451,6 +444,10 @@ export function toCheck(p: Preview | null): { headline: string; wrong: string }[
   const twice = p.places.ghost && p.places.substack ? [{ headline: "Ghost and Substack", wrong: "Both email, so a reader on both lists gets it twice" }] : [];
   return [...failedStories(failing(p).failed), ...twice];
 }
+
+// checking says a check of the brief still runs, a link still asked, so
+// what there is to check may grow yet. The box said so too.
+export const checking = (p: Preview | null): boolean => !!p && !out(p.step, p.link) && failing(p).waiting.length > 0;
 
 // threadOne is how one network's thread stands, t one with a post left.
 function threadOne(t: PreviewThread, pressed: boolean): ThreadOne {

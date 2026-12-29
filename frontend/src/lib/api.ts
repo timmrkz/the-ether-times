@@ -567,6 +567,9 @@ export const api = {
   redoAct: () => call<Today>("RedoAct"),
   // The question Cmd+Q asked, taken away, see quit.go.
   stayOpen: () => call<void>("StayOpen"),
+  // Whether a Publish waits out its countdown, so closing the window asks
+  // first, see quit.go.
+  publishWaits: (on: boolean) => call<void>("PublishWaits", on),
   openCommit: () => call<void>("OpenCommit"),
   // Puts text on the clipboard, what the system said when an update check
   // failed, for a report.

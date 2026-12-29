@@ -13,7 +13,9 @@ const go = vi.hoisted(() => ({
   // waits for.
   asked: [] as string[],
   keep: Promise.resolve() as Promise<unknown>,
-  shown: { now: { brief: "b" } as { brief: string } | null, load: () => {}, unsaved: async () => go.lost },
+  waits: [] as boolean[],
+  kept: new Map<string, string>(),
+  shown: { previewing: true, now: { brief: "b" } as { brief: string } | null, load: () => {}, unsaved: async () => go.lost },
   toasts: [] as string[],
   // Whether what was typed last could not be saved, and how Publish ends.
   lost: false,
@@ -35,6 +37,7 @@ vi.mock("./api", () => ({
       go.asked.push(`publish ${at || "now"} ${version}`);
       return go.sent!();
     },
+    publishWaits: async (on: boolean) => void go.waits.push(on),
     markSent: async () => {
       go.asked.push("mark");
       return { preview: { brief: "b", step: "sent", threads: [] }, missing: "" };
@@ -209,8 +212,11 @@ describe("Publish, taken back or on its way", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    go.asked.length = go.toasts.length = 0;
+    vi.stubGlobal("localStorage", { getItem: (k: string) => go.kept.get(k) ?? null, setItem: (k: string, v: string) => go.kept.set(k, v), removeItem: (k: string) => go.kept.delete(k) });
+    go.kept.clear();
+    go.asked.length = go.toasts.length = go.waits.length = 0;
     go.shown.now = { brief: "b" };
+    go.shown.previewing = true;
     go.lost = false;
     go.answer = null;
     go.sent = () => new Promise((done) => (answer = (p) => done({ ...open, ...p })));
@@ -222,6 +228,7 @@ describe("Publish, taken back or on its way", () => {
     answer({ step: "sent" });
     await wait(0);
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   test("nothing is asked of the Go side for five seconds, and then the very brief shown goes out once", async () => {
@@ -320,6 +327,66 @@ describe("Publish, taken back or on its way", () => {
     await wait(5000);
     expect(go.asked).toEqual([]);
     expect(go.toasts).toEqual([expect.stringContaining("nothing was sent")]);
+  });
+
+  // One asleep for less than a minute sent it, review of pull request 724.
+  test("a timer a little late still sends, and one half a minute late does not", async () => {
+    for (const [late, sent] of [[10_000, 1], [30_000, 0]]) {
+      go.asked.length = 0;
+      vi.setSystemTime("2026-12-29T23:10:00Z");
+      await press("publish");
+      vi.setSystemTime(Date.parse("2026-12-29T23:10:00Z") + late);
+      await wait(5000);
+      expect(go.asked.length).toBe(sent);
+      answer({});
+      await wait(0);
+    }
+  });
+
+  // Review of pull request 724: words are saved 300 ms after the last key,
+  // so typed as the time ran out they were left out of what went.
+  test("a key typed into the brief takes the press back, and says so where the button is out of sight", async () => {
+    await press("publish");
+    preview.typed();
+    expect(preview.held).toBeNull();
+    expect(go.toasts).toEqual([]);
+    go.shown.previewing = false;
+    await press("publish");
+    preview.typed();
+    preview.typed();
+    expect(go.toasts).toEqual([expect.stringContaining("You changed the brief before it went out")]);
+    await wait(60_000);
+    expect(go.asked).toEqual([]);
+  });
+
+  test("words that could not be saved as the time ends keep the brief from going out", async () => {
+    await press("publish");
+    go.lost = true;
+    await wait(5000);
+    expect(go.asked).toEqual([]);
+    expect(preview.going).toBe(false);
+  });
+
+  // So the window closed in the five seconds asks first, see quit.go, and
+  // an app that ended in them says it as it opens again.
+  test("Go hears for how long a press waits, and an app that closed meanwhile says nothing was sent, once", async () => {
+    await press("publish");
+    expect(go.waits).toEqual([true]);
+    preview.quits();
+    await wait(60_000);
+    expect(go.asked).toEqual([]);
+    preview.closedOn();
+    preview.closedOn();
+    expect(go.toasts).toEqual([expect.stringContaining("The app was closed before the brief went out")]);
+    // Taken back or sent, there is nothing to say.
+    await press("publish");
+    preview.undo();
+    preview.closedOn();
+    await press("publish");
+    await wait(5000);
+    preview.closedOn();
+    expect(go.toasts.length).toBe(1);
+    expect(go.waits).toEqual([true, true, false, true, false]);
   });
 
   test("Mark sent and Post the rest wait the same way", async () => {

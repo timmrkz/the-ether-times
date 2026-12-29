@@ -271,8 +271,12 @@
     const noUndo = onUndo((what) => {
       if (typing()) document.execCommand(what);
       else if (mailTyping.story) return;
-      else if (nav.view.name === "today" && !shell.asking && !(what === "undo" && preview.undo())) void today.step(what);
-      else if (nav.view.name === "memory" && !shell.asking && what === "undo") guiding.undo();
+      else if (shell.asking) return;
+      // Publish, waiting out its countdown, is the last thing done, on
+      // whatever page.
+      else if (what === "undo" && preview.undo()) return;
+      else if (nav.view.name === "today") void today.step(what);
+      else if (nav.view.name === "memory" && what === "undo") guiding.undo();
     });
     // The keys Today's acts have, chosen in Settings, see lib/shortcuts.ts.
     void keymap.load();
@@ -294,6 +298,7 @@
     const noNews = onSendNews((text) => toasts.say("app", text));
     // Check for Updates in the app menu shows the answer where it is kept.
     const noShowUpdates = onShowUpdates(() => nav.go({ name: "updates" }));
+    preview.closedOn();
     // The question lasts as long as the Go side waits for the second
     // press, quitAgain in quit.go.
     let asked: ReturnType<typeof setTimeout> | undefined;
@@ -307,10 +312,8 @@
     const noQuit = onQuit((what) => {
       clearTimeout(asked);
       leaving = what;
-      // On the way out nothing is sent any more: what waits out its
-      // countdown is taken back, and Publish stands there again when the
-      // app is opened.
-      if (what === "going") preview.undo();
+      // On the way out nothing is sent any more.
+      if (what === "going") preview.quits();
       if (what === "ask") asked = setTimeout(() => (leaving = null), 3000);
     });
     window.addEventListener("pointerdown", handOverFocus);
@@ -515,7 +518,8 @@
       onpointerdown={stayOpen}
     >
       <!-- Publish pressed a moment ago has sent nothing while it can be
-           taken back, and quitting takes it back, see lib/preview.svelte.ts. -->
+           taken back, and quitting sends nothing, see lib/preview.svelte.ts.
+           Closing the window then asks here too, see quit.go. -->
       <p>
         {leaving === "ask" ? `Press ${quitKey} again to quit` : "Quitting"}{#if leaving === "ask" && preview.held}<span>The brief has not gone out yet</span>{/if}
       </p>

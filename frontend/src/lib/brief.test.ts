@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
 // The cases Go's internal/review reads too, so both count and name alike.
 import shared from "../../../internal/review/testdata/typed.json";
-import { cardNames, cashtagsHold, joined, numberedCard, place, spans, without, sentences, slots, taken, failedStories, failing, live, meter, out, paneChecks, places, placeWords, publishWords, seconds, sendWords, shareOut, socialWords, stepWords, testWords, threadState, toCheck, wentWords } from "./brief";
+import { cardNames, cashtagsHold, checking, joined, numberedCard, place, spans, without, sentences, slots, taken, failedStories, failing, live, meter, out, paneChecks, places, publishWords, seconds, sendWords, shareOut, socialWords, stepWords, testWords, threadState, toCheck, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "", unstated: [], was: null });
 
@@ -74,12 +74,6 @@ describe("the brief", () => {
   // A brief copied for Substack is never out, since only Substack
   // knows whether it went, and the box names the places switched on.
   test("names the places and keeps a copied brief open", () => {
-    expect(placeWords({ ghost: true, substack: false })).toBe("Ghost");
-    expect(placeWords({ ghost: true, substack: true })).toBe("Ghost and Substack");
-    expect(placeWords({ ghost: false, substack: true })).toBe("Substack");
-    expect(placeWords({ ghost: true, substack: false, x: true })).toBe("Ghost and X");
-    expect(placeWords({ ghost: true, substack: true, x: true })).toBe("Ghost, Substack and X");
-    expect(placeWords({ ghost: true, substack: false, x: true, farcaster: true })).toBe("Ghost, X and Farcaster");
     expect(socialWords({ ghost: true, substack: false, x: true, farcaster: true })).toBe("X and Farcaster");
     expect(socialWords({ ghost: true, substack: false, farcaster: true })).toBe("Farcaster");
     expect(socialWords({ ghost: true, substack: true })).toBe("");
@@ -267,6 +261,8 @@ describe("the brief's thread", () => {
     expect(toCheck(at("draft", true, []))).toEqual([{ headline: "Ghost and Substack", wrong: "Both email, so a reader on both lists gets it twice" }]);
     expect(toCheck(at("sending", true, [length]))).toEqual([]);
     expect(toCheck(null)).toEqual([]);
+    // A check still running is no finding yet, and is said as one running.
+    expect([at("", false, [length, runs]), at("", false, [length]), at("sending", false, [runs]), null].map(checking)).toEqual([true, false, false, false]);
   });
 
   // Once the brief is out, the panel under the time it went out lists

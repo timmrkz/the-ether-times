@@ -19,6 +19,7 @@
   import TagPop from "./TagPop.svelte";
   import { shows } from "../lib/shows";
   import { oneLine } from "../lib/today";
+  import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import { unstated } from "../lib/unstated";
@@ -178,6 +179,7 @@
   // with the switch back to its Original, as Go says it once it is kept.
   let follows = $state.raw<{ at: number; headline: string; blurb: string; seconds: number } | null>(null);
   function follow(at: number, h: string, b: string) {
+    preview.typed();
     const time = seconds(h, b);
     follows = { at, headline: headline?.textContent ?? h, blurb: blurb?.textContent ?? b, seconds: time };
     today.typing(id, { headline: h, seconds: time });

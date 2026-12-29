@@ -670,7 +670,7 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 		// Sending was asked for longer ago than a send can take, and the
 		// service has the post as a draft with no send time, and no publish
 		// line says it took the send: the ask never arrived. Nobody got it,
-		// so the brief is open again, and Publish can ask first and send it.
+		// so the brief is open again, and Publish sends it once pressed.
 		// Left as it was, it said Sending for good: Publish refuses a brief
 		// that is out, and so does every act on it.
 		if b, err = p.reopened(id); err != nil {

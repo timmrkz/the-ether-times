@@ -886,8 +886,6 @@ function stubPreview() {
       : location.search.includes("failing")
         ? [{ kind: "links", story: rows[0]?.id, headline: rows[0]?.headline, says: "https://example.org/gone answers 404 Not Found" }]
         : [],
-    // ?monday sends three days on, as a brief scheduled by hand for later
-    // does.
     send_at: new Date(Date.now() + 3 * 3600_000).toISOString(),
     step: stubBrief.step,
     link: stubBrief.link,
@@ -1758,6 +1756,7 @@ const Answers = {
         return null;
       }
       case "StayOpen":
+      case "PublishWaits":
         (window as any).__stayed = ((window as any).__stayed ?? 0) + 1;
         return null;
       case "OpenCommit":

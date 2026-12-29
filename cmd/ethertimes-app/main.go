@@ -320,8 +320,13 @@ func main() {
 	svc.opening.watch(svc.window)
 	late := time.After(drawnWithin)
 	go behind("window", "waiting for Today", func() { svc.opening.waitAtMost(late) })
+	// A hook, since only one can keep the window open.
+	svc.window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if !leave.closing() {
+			e.Cancel()
+		}
+	})
 	svc.window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
-		leave.closing()
 		svc.report.closeWindow("app")
 	})
 	svc.report.make = func(closed func()) (front, shut func()) {
@@ -604,6 +609,14 @@ func (s *EtherTimes) OpenCommit() error {
 func (s *EtherTimes) StayOpen() {
 	if s.leave != nil {
 		s.leave.stay()
+	}
+}
+
+// PublishWaits is the window saying that a Publish waits out its countdown,
+// or no more, so closing the window meanwhile asks first.
+func (s *EtherTimes) PublishWaits(on bool) {
+	if s.leave != nil {
+		s.leave.publishWaits(on)
 	}
 }
 

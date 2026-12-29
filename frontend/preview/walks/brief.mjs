@@ -830,7 +830,7 @@ try {
     });
   const askedToPublish = () => page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").length);
 
-  say("Publish asks nothing: it turns to Undo in the frame of the press, its time running down along the foot of both halves under the pointer, says where the brief goes, and a click on it, a Z or a double click never sends, as Tim asked on 29 December 2026");
+  say("Publish asks nothing: it turns to Undo in the frame of the press, its time running down along the foot of both halves under the pointer, and a click on it, a Z or a double click never sends, as Tim asked on 29 December 2026");
   const publish = page.locator(".pane .head .split > button:not(.flip)");
   const undone = () => page.evaluate(() => window.__calls.filter((c) => c.name === "UndoAct").length);
   const undoneBefore = await undone();
@@ -845,7 +845,6 @@ try {
   await until(() => (document.querySelector(".pane .head .split .rundown i")?.getAnimations() ?? []).some((a) => a.playState === "running"));
   const going = await undoFoot();
   expect(going.left > 0 && going.left <= 1 && going.whole && !going.runs, `the foot of Undo is ${JSON.stringify(going)}`);
-  expect((await status.textContent()).includes("To Ghost"), `beside Undo stands ${await status.textContent()}`);
   await publish.click();
   await wordIs("Publish");
   expect((await undoFoot()).left === null, "the time runs on after Undo");
@@ -861,17 +860,80 @@ try {
   // Cmd+Q asks, and says that nothing went out.
   await publish.click();
   await wordIs("Undo");
-  await page.evaluate(() => fetch("/quit", { method: "POST" }));
+  await page.evaluate(() => fetch("/quit/ask", { method: "POST" }));
   await until(() => document.querySelector(".leaving")?.textContent.includes("The brief has not gone out yet"));
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".leaving"));
   await wordIs("Undo");
-  // The preview closed and opened again, the time went on, and Undo is
-  // still there.
+
+  say("Escape takes a Publish that waits back and leaves the preview, as it cancelled the box before, and a key typed into the subject or into the email takes it back too, so a word put right in the five seconds is never left out");
+  await press("Escape");
+  await wordIs("Publish");
+  const subjectField = page.locator(".pane .subject input");
+  const mailWords = page.frameLocator(".pane iframe.email").locator('[data-field="blurb"]').first();
+  for (const field of [subjectField, mailWords]) {
+    await publish.click();
+    await wordIs("Undo");
+    await field.click();
+    await page.keyboard.type("x");
+    await wordIs("Publish");
+    await page.keyboard.press("Escape");
+    await settled();
+    // The typing is an act, and Z takes it back as ever.
+    await press("z");
+  }
+  // On a story's card, where Publish is out of sight, a toast says it.
+  await publish.click();
+  await wordIs("Undo");
+  await page.locator(".today .rows .row").first().click();
+  await page.locator(".pane .card.on .blurb").click();
+  await page.keyboard.type("x");
+  await until(() => document.querySelector(".toast")?.textContent.includes("You changed the brief before it went out"));
+  await page.keyboard.press("Escape");
+  await settled();
+  await press("z");
+  await page.locator(".toasts .toast").first().getByRole("button", { name: "Close" }).click();
+  await until(() => !document.querySelector(".toasts .toast"));
+  await settled();
+  await passes(6);
+  expect((await askedToPublish()) === 0, "a brief typed into went out");
   await press("p");
+  await wordIs("Publish");
+
+  say("With the preview closed or on another page the time runs on, and Today's dot in the sidebar pulses for as long, since nothing works unseen, and Undo in the Edit menu takes it back from there");
+  const pulses = () => until(() => !!document.querySelector('aside [aria-label="Today"] .dot.busy'));
+  const rests = () => until(() => !document.querySelector('aside [aria-label="Today"] .dot.busy'));
+  await rests();
+  const undoneSoFar = await undone();
+  await publish.click();
+  await wordIs("Undo");
+  await press("p");
+  await pulses();
   await press("p");
   await wordIs("Undo");
+  await page.locator("aside").getByRole("button", { name: "Sources", exact: true }).click();
+  await until(() => !document.querySelector(".today"));
+  await pulses();
+  await fetch(new URL("/menu/undo", url), { method: "POST" });
+  await rests();
+  await passes(6);
+  expect((await askedToPublish()) === 0 && (await undone()) === undoneSoFar, "Undo on another page left the brief to go out, or took back an act");
+
+  say("The app closed while a Publish waits sends nothing, and says so as it is opened again");
+  await page.locator("aside").getByRole("button", { name: "Today", exact: true }).click();
+  await page.locator(".today .bar .preview").waitFor();
+  if (!(await page.locator(".pane .subject").count())) await press("p");
   await publish.click();
+  await wordIs("Undo");
+  await page.evaluate(() => fetch("/quit/going", { method: "POST" }));
+  await until(() => document.querySelector(".leaving")?.textContent.includes("Quitting"));
+  await passes(6);
+  expect((await askedToPublish()) === 0, "a brief went out while the app closed");
+  await page.reload();
+  await until(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("The app was closed before the brief went out")));
+  await page.locator(".toasts .toast").first().getByRole("button", { name: "Close" }).click();
+  await until(() => !document.querySelector(".toasts .toast"));
+  await press("p");
   await wordIs("Publish");
 
   say("A brief that changes while it can still be taken back is not sent: the toast says why, and the preview shows the brief as it is now");
@@ -973,8 +1035,7 @@ try {
   await ghostSwitch(false);
   await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
   await publish.click();
-  await until(() => document.querySelector(".pane .head .status")?.textContent.includes("To X"));
-  expect(!(await status.textContent()).includes("Ghost"), `with no email the head says ${await status.textContent()}`);
+  await wordIs("Undo");
   await publish.click();
   await wordIs("Publish");
   await ghostSwitch(true);
@@ -1072,7 +1133,7 @@ try {
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Publish");
   say("Its time over, Publish says Sending in the frame Undo goes, its rule running until the email and every post of the thread are out or one stopped, never the word alone: the rule ended as Ghost took the email, Tim found on 29 December 2026");
   await publish.click();
-  await until(() => document.querySelector(".pane .head .status")?.textContent.includes("To Ghost and X"));
+  await wordIs("Undo");
   await settled();
   // Every frame from Undo on: what the button says, and whether time runs
   // down or the rule of its work runs along its foot.
@@ -1089,7 +1150,6 @@ try {
   await page.evaluate(() => window.__hold("Publish"));
   await passes(5);
   await wordIs("Sending");
-  expect((await status.textContent()).includes("To Ghost and X"), `while it goes out the head says ${await status.textContent()}`);
   await page.evaluate(() => window.__release("Publish"));
   await wordIs("Post the rest");
   const foots = await page.evaluate(() => window.__foot);

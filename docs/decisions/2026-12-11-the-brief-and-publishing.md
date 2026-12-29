@@ -630,19 +630,29 @@ took the email, and not the brief.
   side before its end, so there is no send to call back, no state of a brief
   that is neither open nor out, and a crash or a quit in it sends nothing. It
   is in the store and not on the button, so it goes on, and can be taken
-  back, with the preview closed.
+  back, with the preview closed. Today's dot and ring in the sidebar show it
+  then, with a stop. To take it back on leaving was the other way, and
+  whoever presses Publish and turns to something else believes it went.
+- **A correction takes it back.** A key typed into the subject, the email or
+  a card takes the press back at once, since words are saved a moment after
+  the last key and would be left out. Escape in the preview does too, as it
+  cancelled the box.
+- **Closing the app says so.** Go hears that something waits, so closing the
+  window asks first as Cmd+Q does. Closed all the same, on a Relaunch or by a
+  crash, the app says as it opens that nothing was sent. It never sends on
+  the way out.
 - **What goes out is the brief of the press.** Its version is read then, and
   the Go side refuses one that changed since, as it did for the box.
 - **A Mac that slept sends nothing as it wakes,** since the hour of a send is
-  the user's to choose. More than a minute late, the countdown ends in a
+  the user's to choose. More than 15 seconds late, the countdown ends in a
   toast.
 - **What the box said is on screen before the press:** the checks that fail,
-  counted beside Publish, and where the brief goes, once it is pressed.
+  counted beside Publish, and Checking while one still runs. Where the brief
+  goes is not said: the places are the user's own switches in Settings.
 - **The preview shows the email dated today,** `brief.GoesOut`. It showed the
   day of the send time in Settings, which past that hour is the next one,
   while Publish sent today's.
 - **Sending at a set time is gone from the window** with the box, whose second
-  button it was. No log of the user's shows it pressed. The Go side still
-  takes a time.
+  button it was. The Go side still takes a time.
 - What would show it wrong: a brief sent by a press the user did not mean,
   noticed only after the five seconds.

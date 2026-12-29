@@ -405,8 +405,9 @@
         // story whose note is still being written down is put away: the
         // first Escape ended the dictation, and its words are to be seen
         // landing. On an earlier brief opened from what research did it
-        // goes back to the story left.
-        if (today.previewing) today.preview(false);
+        // goes back to the story left. In the preview it takes back a Publish
+        // that waits first, as it cancelled the box that asked before.
+        if (today.previewing) preview.undo() || today.preview(false);
         else if (pane?.talking()) return;
         else if (today.left.length > 0) void today.back();
         else if (id) today.close();
