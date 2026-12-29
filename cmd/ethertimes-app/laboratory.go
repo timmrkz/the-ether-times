@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strconv"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -184,9 +185,10 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	if err != nil {
 		return nil, err
 	}
+	sleeps := keptAwake()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
-		Embed: embed, Close: stop,
+		Embed: embed, Close: func() { sleeps(); stop() },
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},
@@ -202,6 +204,20 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 			return asksOf(eng, opts)
 		},
 	}, nil
+}
+
+// keptAwake keeps the Mac from going to sleep until sleeps, since a training goes
+// on for hours with nobody at the keyboard. It is macOS's own program for it, and
+// where that is missing nothing happens. It ends with the app too.
+func keptAwake() (sleeps func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	// No recover: Run runs one program and gives how it ended.
+	go func() {
+		defer close(done)
+		tool.Runner{}.Run(ctx, "", "/usr/bin/caffeinate", "-i", "-w", strconv.Itoa(os.Getpid()))
+	}()
+	return func() { cancel(); <-done }
 }
 
 // trainingFolder is where a training of the Laboratory keeps its programs and what
