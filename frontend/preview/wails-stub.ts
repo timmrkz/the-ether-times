@@ -450,78 +450,6 @@ function labStart() {
   return labNow();
 }
 
-// What the app learns with ?memory, the way remembering.go tells it: three
-// pairs of stories to answer, and with =done what 60 answers came to. Without
-// it there is nothing to ask.
-const memListeners = new Set<(ev: unknown) => void>();
-const memStory = (day: number, headline: string, blurb: string) => ({ brief: `2026-12-${day}`, story: headline, headline, blurb });
-const memEnd = memStory(23, "The lender closes its bridge", "Deposits stop today, and whoever still has money on the other side has until March to bring it back.");
-const memReady = [
-  {
-    key: "vote/end",
-    earlier: memStory(21, "A lender votes on closing its bridge", "Holders of its token decide until Tuesday whether the bridge to a smaller chain closes. The team says hardly anybody uses it, and that each month costs more than it brings in."),
-    later: memEnd,
-    app: 1,
-    by: "",
-    kept_out: "",
-  },
-  { key: "end/paid", earlier: memEnd, later: memStory(26, "Users of the closed bridge are paid back", "The first of them have their money, and the team wants to be done by March."), app: 1, by: "A lender votes on closing its bridge", kept_out: "" },
-  {
-    key: "fork/name",
-    earlier: memStory(20, "Two clients test the next fork together", "The two ran the same blocks for a week and came to the same end each time."),
-    later: memStory(24, "A client has a new name and a new logo", "The team says the old name was mixed up with a wallet too often."),
-    app: 2,
-    by: "",
-    kept_out: "A wallet has a new name",
-  },
-];
-const memSaid = new Map<string, number>();
-// The stories the app read of 40, a few at a time once Grow is pressed.
-let memRead = 0;
-let memGrows: ReturnType<typeof setInterval> | undefined;
-function memGrow(on: boolean) {
-  clearInterval(memGrows);
-  memGrows = on
-    ? setInterval(() => {
-        memRead = Math.min(40, memRead + 1);
-        if (memRead === 40) memGrow(false);
-        memSend();
-      }, 250)
-    : undefined;
-  return memNow();
-}
-const memSend = () => memListeners.forEach((fn) => fn({ data: memNow() }));
-function memNow() {
-  const there = location.search.includes("memory");
-  const done = location.search.includes("memory=done");
-  const next = there ? memReady.find((a) => !memSaid.has(a.key)) : undefined;
-  const last = [...memSaid].at(-1);
-  const of = last && memReady.find((a) => a.key === last[0]);
-  const yes = [...memSaid.values()].filter((n) => n === 1).length;
-  const way = { right: yes, found: yes, let_in: 0 };
-  return {
-    read: true,
-    next: next ? { key: next.key, earlier: next.earlier, later: next.later } : null,
-    last: of && last ? { key: of.key, you: last[1], app: of.app, by: of.by, kept_out: of.kept_out } : null,
-    lines: done ? 14 : yes,
-    stories: done ? 37 : yes * 2,
-    own: done ? 11 : Math.round(memRead / 4),
-    new: done ? 2 : Math.round(memRead / 8),
-    yours: done ? 24 : yes,
-    score: done
-      ? { said: 60, yes: 27, taught: { right: 49, found: 22, let_in: 6 }, own: { right: 41, found: 19, let_in: 11 }, today: { right: 36, found: 14, let_in: 11 }, differ: 16, won: 14, verdict: "better" }
-      : { said: memSaid.size, yes, taught: way, own: way, today: way, differ: 0, won: 0, verdict: "" },
-    left: there && !done ? 40 - memRead : 0,
-    all: there ? 40 : 0,
-    running: !!memGrows,
-    growing: !!memGrows,
-    stopping: false,
-    waiting: false,
-    seconds: 40 - memRead,
-    error: "",
-  };
-}
-
 // Today, the way internal/review tells it: stories in the brief, queued
 // and left out, and every act undone and done again from a stack of what
 // was before it. The headlines are made up.
@@ -1228,22 +1156,6 @@ const Answers = {
         if (labRun.running) labRun = { ...labRun, stopping: true };
         labSend();
         return labNow();
-      case "Memory":
-        return memNow();
-      case "OpenMemory":
-        memSend();
-        return memNow();
-      case "GrowMemory":
-      case "StopMemory": {
-        const m = memGrow(method === "GrowMemory");
-        memSend();
-        return m;
-      }
-      case "AnswerMemory":
-        memSaid.delete(String(args[0]));
-        if (args[1]) memSaid.set(String(args[0]), Number(args[1]));
-        memSend();
-        return memNow();
       case "Today":
         return todayNow();
       case "Story": {
@@ -2168,10 +2080,6 @@ export const Events = {
     if (name === "laboratory") {
       labListeners.add(fn);
       return () => labListeners.delete(fn);
-    }
-    if (name === "memory") {
-      memListeners.add(fn);
-      return () => memListeners.delete(fn);
     }
     if (name === "today") {
       todayListeners.add(fn);

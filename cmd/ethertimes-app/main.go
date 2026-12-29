@@ -195,8 +195,8 @@ func main() {
 	svc.collecting.find = svc.finding.after
 	// The tests of this build, for the Laboratory, see laboratory.go.
 	svc.laboratory.tests, svc.laboratory.make = lab.Tests, svc.newLab
-	svc.remembering.memory, svc.remembering.embedder = &memory.Memory{Store: st.data}, svc.memoryEmbedder
-	svc.remembering.model, svc.remembering.turn = svc.memoryModel, finder.Behind
+	// What the app learns from its own work, see remembering.go.
+	svc.memory = &memory.Memory{Store: st.data}
 	svc.searches = finder.Searches
 	svc.seeker = finder
 	svc.ghostAt = func(ctx context.Context, host string) (string, error) {
@@ -485,9 +485,9 @@ type EtherTimes struct {
 	searches func() (discover.Listed, error)
 	// laboratory runs the tests this build has, see laboratory.go.
 	laboratory laboratory
-	// remembering is what the app learns in the Laboratory, see
-	// remembering.go.
-	remembering remembering
+	// memory is what the app learns from its own work, nil in a test without
+	// one, see remembering.go.
+	memory *memory.Memory
 	// seeker searches the web for a question research left open and
 	// counts what that brought, the discover.Finder, nil to search for
 	// none, see seek.

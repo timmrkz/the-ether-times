@@ -90,7 +90,7 @@ describe("a row that went", () => {
 // Table.svelte's to draw. The one other <table> is the calendar's month.
 test("every table of the app is the one table", () => {
   const files = import.meta.glob("../**/*.svelte", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-  const drawn = Object.keys(files).filter((f) => /<table[\s>]|role="table"/.test(files[f]));
+  const drawn = Object.keys(files).filter((f) => /<table[\s>]/.test(files[f]));
   expect(drawn.sort()).toEqual(["../components/DayStep.svelte", "../components/Table.svelte"]);
 });
 

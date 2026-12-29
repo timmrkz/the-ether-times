@@ -1054,7 +1054,7 @@ messages, pull request text, code comments and chat replies.
   search shows every kind again, as the user asked that day.
 - The sidebar is a rail until the pointer reaches it: Today, Sources,
   Searches and Tags at the top, Settings, Performance, Bugs and Updates at
-  the foot, with the Laboratory over Bugs in a build that tries something. Open, it
+  the foot, with the Laboratory over Bugs in a build that has tests. Open, it
   lies over the screen rather than pushing it about. It stays open when
   it is pinned.
 - Performance says how the app is doing, inside the app, as the user asked
@@ -1074,19 +1074,19 @@ messages, pull request text, code comments and chat replies.
   stood empty for a second or two. The window comes into sight only once
   Today is drawn in it, five seconds after the start at the latest, and the
   models load only then.
+- **The app learns from its own choices, and shows none of it.** Which posts tell
+  one event, which earlier story one goes on from, and what a reader needs from
+  before are choices it keeps with the brief and learns from, `internal/memory/`,
+  as the user asked on 28 and 29 December 2026: "the app can actually get better
+  by being used by me". What they merge, split, connect or take out stands over
+  each. The earlier sentence is handed to Write in the words of its page, with
+  its day.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app. The Laboratory is the one exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their
   Mac with its model, keys and connection, and sent back with Report a
-  Problem. A test, `lab.Tests`, goes once it is answered. Beside them it holds
-  what is tried in daily use, as the user asked on 28 December 2026: a
-  memory of which stories belong together. It makes its links from the pages
-  research read for their stories, and Grow has the language model link the
-  rest, since the Laboratory is to do the work itself, as they asked that day.
-  Their Yes or No to one question adds to the links. It learns in the number space, never by
-  examples in a prompt, which they called tinkering. The app says what it had
-  guessed only after their answer, and the page says whether it learns. It is
-  proven or goes. Publish is the action that matters.
+  Problem. It is in the app only while a build has tests, `lab.Tests`, and a
+  test goes once it is answered. Publish is the action that matters.
   Removing a story is a product action, not a verdict to record by hand:
   the decision log reads what it means by itself.
 - Everything saves at once. No save buttons on a screen.

@@ -2,10 +2,8 @@
 // cmd/ethertimes-app/bridge_test.go, which gives this walk alone a test of two
 // stories: how long it takes and what it costs is said before the first
 // press, a run stopped goes on where it was, and what came of each story is
-// in its row, after the page is opened again too. Then the tasks the app
-// learns from: each asks its one question, an answer says what the app had
-// guessed, is taken back and given again. What a case is worth is tested in
-// internal/lab, and what the answers prove in internal/memory. See The walks in docs/TESTING.md.
+// in its row, after the page is opened again too. What a case is worth is
+// tested in internal/lab. See The walks in docs/TESTING.md.
 //
 //   node preview/walks/laboratory.mjs http://127.0.0.1:PORT
 //
@@ -84,66 +82,6 @@ try {
   await page.evaluate(() => window.__listening);
   await goTo("Laboratory");
   await here.getByText("2 of 2 tried").waitFor();
-
-  say("Storylines says the app reads the briefs, and then asks one question of two stories");
-  await model("hold-all");
-  await button("Storylines").click();
-  await here.getByText("The app reads your briefs").waitFor();
-  await button("What it learned").click();
-  await here.getByText("The app reads your briefs").waitFor();
-  await button("Storylines").click();
-  await model("release");
-  await here.getByText("Does the later story continue the earlier one?").waitFor();
-  const cards = here.getByRole("article");
-  const shown = () => cards.locator("h2").allInnerTexts();
-  const pair = await shown();
-  expect(pair.length === 2 && (await here.innerText()).includes("Earlier, 1"), `the pair is ${JSON.stringify(pair)}`);
-  expect(!(await here.innerText()).includes("guessed"), "the page tells what the app guessed before the answer");
-
-  say("An answer brings the next two, says what the app had guessed, and Undo brings back the two before");
-  await button("No").click();
-  await here.getByText("You said No, so a story more like the later one is kept out. The app had guessed Yes.").waitFor();
-  expect((await here.locator(".guess.same").count()) === 0 && (await here.locator(".guess").count()) === 1, "a guess that was wrong does not stand out as one");
-  expect(JSON.stringify(await shown()) !== JSON.stringify(pair), "the same two stories are asked of again");
-  await button("Undo").click();
-  await cards.filter({ hasText: pair[1] }).first().waitFor();
-  await here.getByText("You said No").waitFor({ state: "detached" });
-
-  say("Both answered with Yes, there is nothing left to ask, and What it learned counts them, after the app is opened again too");
-  await button("Yes").click();
-  await here.getByText("You said Yes, so the two are linked. The app had guessed Yes too.").waitFor();
-  await cards.filter({ hasText: pair[1] }).waitFor({ state: "detached" });
-  await button("Yes").click();
-  await here.getByText("Nothing to answer right now").waitFor();
-  await page.reload();
-  await page.evaluate(() => window.__listening);
-  await goTo("Laboratory");
-  await button("What it learned").click();
-  await here.getByText("It knows 2 storylines of 4 stories. It made 0 links itself, 0 of them new to Today, and 2 came from you.").waitFor();
-  await here.getByRole("row").filter({ hasText: "With your answers too" }).getByText("0 of 1").first().waitFor();
-  await here.getByText("Not proven yet").waitFor();
-
-  say("Grow has the app link the stories itself, says how far it is, stops at a press and goes on at the next");
-  await here.getByText("2 to read, about 2 s, costs nothing").waitFor();
-  await model("hold-all");
-  await button("Grow").click();
-  await button("Growing").waitFor();
-  await here.getByText("0 of 2 stories, 0 links, about 2 s left").waitFor();
-  await button("Growing").click();
-  await button("Grow").waitFor();
-
-  say("The two stories being read stay on the page while Grow links others, as Tim asked on 29 December 2026, and at its end the page says what it made");
-  await button("Storylines").click();
-  await button("Undo").click();
-  await here.getByText("Does the later story continue the earlier one?").waitFor();
-  const reading = JSON.stringify(await shown());
-  await model("release");
-  await button("Grow").click();
-  await here.getByText("Done, 2 stories read, 2 links made, 1 new to Today").waitFor();
-  expect(JSON.stringify(await shown()) === reading, "Grow changed the two stories under the eyes of the one who reads them");
-  await button("What it learned").click();
-  await here.getByText("It made 2 links itself, 1 of them new to Today, and 1 came from you.").waitFor();
-  expect(await button("Grow").isDisabled(), "Grow can be pressed with nothing left to read");
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
 } catch (e) {

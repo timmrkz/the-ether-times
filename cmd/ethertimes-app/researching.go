@@ -17,7 +17,6 @@ import (
 	"ethertimes/engine"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/discover"
-	"ethertimes/internal/memory"
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
@@ -380,48 +379,6 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	return s.worked(err)
 }
 
-// before has the memory link the story id of brief to what it goes on from and
-// pick what of that its reader needs, for its drafts to say, see memory.Before.
-// Without it the story is written all the same.
-func (s *EtherTimes) before(ctx context.Context, brief, id string, e *stories.Editor) {
-	m := s.remembering.memory
-	if m == nil {
-		return
-	}
-	ctx, step := trace.Start(ctx, "find what came before")
-	began := time.Now()
-	story, items, err := s.storyOf(brief, id)
-	var found memory.Before
-	if err == nil {
-		embed, done := e.Asking()
-		found, err = m.Before(ctx, s.remembering.points.Embed(embed, e.Embedder), e.Model, toldAs(s.store.data.Home(brief, id), &story, items), s.store.data.Now)
-		done()
-	}
-	step.End(err)
-	if err == nil {
-		err = s.review.Knew(brief, id, found.Known)
-	}
-	level := zerolog.InfoLevel
-	if err != nil && !stopped(ctx) {
-		level = zerolog.WarnLevel
-	}
-	line := theLog.line(level, "memory").Err(err).Str("story", id).Bool("asked", found.Asked).Int("from", len(found.From)).Int("line", len(found.Line)).Int("facts", found.Of).Int64("ms", time.Since(began).Milliseconds())
-	if k := found.Known; k != nil {
-		line = line.Str("known", k.ID())
-	}
-	line.Msg("what came before the story was looked for")
-}
-
-// toldAs is story as its brief would tell it, and one with no draft yet by what
-// it starts from: its headline and what its first items say.
-func toldAs(brief string, story *istore.Story, items []istore.Item) istore.Told {
-	t := istore.ToldAs(brief, story)
-	if t.Headline == "" {
-		t.Headline, t.Blurb = story.Headline, stories.Begins(*story, items)
-	}
-	return t
-}
-
 // goesOn keeps which stories of earlier the story id of brief goes on from, by
 // the draft it has now, see memory.From, and the closest ones, for the user to
 // connect one the app missed. Without the answer the drafts stand all the same,
@@ -435,8 +392,8 @@ func (s *EtherTimes) goesOn(ctx context.Context, brief, id string, e *stories.Ed
 		embed, done := e.Asking()
 		near, err = research.Closest(ctx, s.earlierPoints.Embed(embed, e.Embedder), d, earlier)
 		var told []istore.Told
-		if m := s.remembering.memory; err == nil && m != nil {
-			told, err = m.From(ctx, s.remembering.points.Embed(embed, e.Embedder), toldAs(s.store.data.Home(brief, id), &story, items))
+		if m := s.memory; err == nil && m != nil {
+			told, err = m.From(ctx, s.earlierPoints.Embed(embed, e.Embedder), toldAs(s.store.data.Home(brief, id), &story, items))
 		}
 		for _, t := range told {
 			from = append(from, istore.Continued{Brief: t.Brief, Story: t.Story, Headline: t.Headline, Sent: t.Sent})
