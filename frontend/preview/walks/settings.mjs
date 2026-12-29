@@ -206,10 +206,22 @@ try {
   const about = page.getByRole("button", { name: "About Links open in", exact: true });
   await about.click();
   await page.locator(".bubble").waitFor();
-  await page.mouse.move(4, 400);
+  // The pointer stays on the mark, as it does after a click.
   await page.keyboard.press("Escape");
   await page.locator(".bubble").waitFor({ state: "detached" });
   expect((await search.inputValue()) === "chrome", "the Escape that closed the bubble emptied the search");
+  // Opened again, and then the sidebar by the pointer, which lies over it.
+  await about.click();
+  await page.locator(".bubble").waitFor();
+  await page.mouse.move(20, 300);
+  await until(() => document.querySelector("aside").classList.contains("open"));
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector("aside").classList.contains("open"));
+  expect((await page.locator(".bubble").count()) === 1, "one Escape closed the sidebar and the bubble together");
+  await page.mouse.move(700, 400);
+  await page.keyboard.press("Escape");
+  await page.locator(".bubble").waitFor({ state: "detached" });
+  expect((await search.inputValue()) === "chrome", "the Escape that closed the bubble after the sidebar emptied the search");
   await page.getByRole("textbox", { name: "Links open in", exact: true }).click();
   await page.keyboard.press("Escape");
   await until(() => document.activeElement === document.body);

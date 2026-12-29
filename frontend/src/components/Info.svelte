@@ -80,7 +80,9 @@
   // Escape. The text inside can be read and copied for as long as it does,
   // so a click in the bubble is not a click somewhere else. Escape takes the
   // bubble alone, so it is heard before the page, which would close the
-  // story or clear the search with the same press.
+  // story or clear the search with the same press. It closes with the
+  // pointer still on the mark too, and opens again once the pointer has left
+  // and come back. A press something else took leaves it open.
   $effect(() => {
     if (!open) return;
     const away = (event: PointerEvent) => {
@@ -88,8 +90,8 @@
       if (!root.contains(on) && !bubble?.contains(on)) open = false;
     };
     const key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      open = false;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      open = nearMark = nearBubble = false;
       event.preventDefault();
     };
     window.addEventListener("pointerdown", away);

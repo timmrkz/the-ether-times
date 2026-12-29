@@ -290,7 +290,7 @@
     // press, quitAgain in quit.go.
     let asked: ReturnType<typeof setTimeout> | undefined;
     const dismiss = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || leaving !== "ask") return;
+      if (e.key !== "Escape" || e.defaultPrevented || leaving !== "ask") return;
       e.preventDefault();
       stayOpen();
     };
