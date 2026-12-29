@@ -54,6 +54,8 @@ again. `updates.mjs` walks Check and the channels on
 Updates. `performance.mjs` walks Performance from nothing timed to a
 Collect it ran, step by step, to the memory the app held meanwhile, to a
 part that got faster with a newer build, and to its brief once that went out.
+`memory.mjs` walks Memory: a card pressed and brought back, each tab its own
+kind, and a storyline put right that shows on its story.
 `laboratory.mjs` walks the Laboratory, a run stopped and one that ended. `report.mjs` walks Report a Problem, from the first words to
 the report made.
 
