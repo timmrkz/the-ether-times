@@ -75,7 +75,7 @@ func ids(of []store.Told) string {
 // asked of once.
 func TestAStoryIsHandedWhatWasKnownBefore(t *testing.T) {
 	w := newWorld(t)
-	vote, end := told{id: "vote", words: "lender Acme asks holders vote"}, told{id: "end", words: "bridge holders vote closes early"}
+	vote, end := told{id: "vote", words: "lender Acme asks holders vote"}, told{id: "end", words: "holders of Acme bridge vote closes early"}
 	first := w.day(vote)
 	second := w.day(end)
 	w.facts(first, "vote",
@@ -83,9 +83,11 @@ func TestAStoryIsHandedWhatWasKnownBefore(t *testing.T) {
 		store.Fact{ID: 2, Quote: "Another team, which the page never names, lost money too.", Page: pageOf("vote"), Unnamed: []string{"Acme"}},
 		store.Fact{ID: 3, Quote: "Too short.", Page: pageOf("vote")},
 		store.Fact{ID: 4, Quote: "Holders vote on the bridge until the first of March.", Page: pageOf("vote")},
+		store.Fact{ID: 5, Quote: "The team had to outbid the attacker twice first.", Page: pageOf("zeta")},
+		store.Fact{ID: 6, Quote: "Nobody kept the page this one was read on.", Page: pageOf("gone")},
 	)
 	published := noon.Add(-time.Hour)
-	if err := w.Store.AddPages(first, "vote", []store.ResearchPage{{Link: pageOf("vote"), Text: "The vote", Day: published}}); err != nil {
+	if err := w.Store.AddPages(first, "vote", []store.ResearchPage{{Link: pageOf("vote"), Text: "Holders of Acme vote.", Day: published}, {Link: pageOf("zeta"), Text: "Zeta votes."}}); err != nil {
 		t.Fatal(err)
 	}
 	// The new story's own page says the last of them already. Research read the
@@ -111,6 +113,9 @@ func TestAStoryIsHandedWhatWasKnownBefore(t *testing.T) {
 	}
 	// Taken out by the user, it is of its storyline no more.
 	w.today("vote", "end", store.SaidApart)
+	if apart, err := w.Apart("end", "vote"); err != nil || !apart {
+		t.Errorf("the two are apart %v, %v", apart, err)
+	}
 	if got := w.before(k, second, end); len(got.Line) != 0 {
 		t.Errorf("the user took it out, and it goes on from %s still", ids(got.Line))
 	}
@@ -120,12 +125,15 @@ func TestAStoryIsHandedWhatWasKnownBefore(t *testing.T) {
 // near its second alone, and is handed what was found on the first.
 func TestALinkMakesTheNextStoryEasierToPlace(t *testing.T) {
 	w := newWorld(t)
-	vote, end := told{id: "vote", words: "lender Acme asks holders vote"}, told{id: "end", words: "bridge holders vote closes early"}
-	third := told{id: "third", words: "bridge closes early for good"}
+	vote, end := told{id: "vote", words: "lender Acme asks holders vote"}, told{id: "end", words: "holders of Acme bridge vote closes early"}
+	third := told{id: "third", words: "users of Acme bridge closes early for good"}
 	first := w.day(vote)
 	second := w.day(end)
 	last := w.day(third)
 	w.facts(first, "vote", store.Fact{ID: 1, Quote: "The vote was opened after the bridge lost its keys.", Page: pageOf("vote")})
+	if err := w.Store.AddPages(first, "vote", []store.ResearchPage{{Link: pageOf("vote"), Text: "Holders of Acme vote on the bridge."}}); err != nil {
+		t.Fatal(err)
+	}
 	k := &knower{reader: reader{on: map[string]string{end.words: vote.words, third.words: end.words}}, needs: "lost its keys"}
 	w.before(k, second, end)
 	got := w.before(k, last, third)
@@ -142,7 +150,7 @@ func TestALinkMakesTheNextStoryEasierToPlace(t *testing.T) {
 // What a story is handed is held to what the model answers: none, an answer that
 // does not fit and a model that is gone hand nothing on.
 func TestNothingIsHandedOnWithoutAnAnswer(t *testing.T) {
-	vote, end := told{id: "vote", words: "lender Acme asks holders vote"}, told{id: "end", words: "bridge holders vote closes early"}
+	vote, end := told{id: "vote", words: "lender Acme asks holders vote"}, told{id: "end", words: "holders of Acme bridge vote closes early"}
 	w := newWorld(t)
 	w.day(vote)
 	second := w.day(end)

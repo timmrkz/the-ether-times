@@ -52,15 +52,15 @@ func ChapterAsk(later Chapter, earlier []Chapter) Ask {
 		Schema: `{"type":"object","additionalProperties":false,"required":["story"],"properties":{"story":{"enum":["` + strings.Join(of, `","`) + `"]}}}`}
 }
 
-// chapterAt is how sure the model has to be of one.
+// chapterAt is how sure the model has to be, of one and of none.
 const chapterAt = 0.9
 
 // ParseChapter reads the answer to ChapterAsk of n earlier stories: the place
-// of the one it is sure of, and -1 for none, and how sure the model was.
+// of the one it is sure of, -1 for none, or Unsure, and how sure the model was.
 func ParseChapter(answer string, n int) (int, float64, error) { return parsePick(answer, n, chapterAt) }
 
 // GoesOnFrom has the model say which of earlier, ChaptersMost at most, later
-// goes on from, -1 for none, and how sure it is of that.
+// goes on from, -1 for none, or Unsure, and how sure it is of that.
 func GoesOnFrom(ctx context.Context, m Model, later Chapter, earlier []Chapter) (int, float64, error) {
 	var sure float64
 	at, err := askFor(ctx, m, ChapterAsk(later, earlier), func(answer string) (int, error) {

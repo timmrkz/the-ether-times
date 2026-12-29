@@ -42,7 +42,7 @@ func AnswerAsk(news, question string, sentences []string) Ask {
 		Schema: `{"type":"object","additionalProperties":false,"required":["sentence"],"properties":{"sentence":{"enum":["` + strings.Join(of, `","`) + `"]}}}`}
 }
 
-// AnswerOf has the model say which of sentences answers question, -1 for none,
+// AnswerOf has the model say which of sentences answers question, -1 for none, or Unsure,
 // and how sure it is of that.
 func AnswerOf(ctx context.Context, m Model, news, question string, sentences []string) (int, float64, error) {
 	var sure float64

@@ -344,19 +344,53 @@ func freeID(taken map[string]bool, it store.Item) string {
 // both their items.
 func ties(items []store.Item, tells []happening, meant func(i, j int) float32) (tied [][]int, keyed []map[int]bool) {
 	n := len(items)
+	keyed = keyTies(items)
 	pairs := make([]map[int]bool, n)
-	tie := func(i, j int) {
-		if i == j || items[i].Code != items[j].Code {
-			return
-		}
-		if pairs[i] == nil {
-			pairs[i] = map[int]bool{}
-		}
-		if pairs[j] == nil {
-			pairs[j] = map[int]bool{}
-		}
-		pairs[i][j], pairs[j][i] = true, true
+	for i, p := range keyed {
+		pairs[i] = maps.Clone(p)
 	}
+	vecs := weighed(items)
+	var told []incident
+	if meant != nil {
+		told = incidentsOf(items)
+	}
+	for i := range n {
+		for j := i + 1; j < n; j++ {
+			if tells[i].apartFrom(tells[j]) || meant != nil && meant(i, j) == apartNews {
+				continue
+			}
+			if cosine(vecs[i], vecs[j]) >= wordTie || meant != nil && (meant(i, j) >= sameNews || meant(i, j) >= meaningTie && oneIncident(told, i, j)) {
+				tie(items, pairs, i, j)
+			}
+		}
+	}
+	out := make([][]int, n)
+	for i, p := range pairs {
+		for j := range p {
+			out[i] = append(out[i], j)
+		}
+		slices.Sort(out[i])
+	}
+	return out, keyed
+}
+
+// tie ties items i and j in pairs, but never code to news, see ties.
+func tie(items []store.Item, pairs []map[int]bool, i, j int) {
+	if i == j || items[i].Code != items[j].Code {
+		return
+	}
+	for _, p := range [][2]int{{i, j}, {j, i}} {
+		if pairs[p[0]] == nil {
+			pairs[p[0]] = map[int]bool{}
+		}
+		pairs[p[0]][p[1]] = true
+	}
+}
+
+// keyTies is the ties a key both items have makes, by both, see ties.
+func keyTies(items []store.Item) []map[int]bool {
+	n := len(items)
+	pairs := make([]map[int]bool, n)
 	hub := max(hubLeast, int(math.Ceil(hubShare*float64(n))))
 	byKey := map[string][]int{}
 	lists := listPages(items)
@@ -371,37 +405,11 @@ func ties(items []store.Item, tells []happening, meant func(i, j int) float32) (
 		}
 		for x := range at {
 			for y := x + 1; y < len(at); y++ {
-				tie(at[x], at[y])
+				tie(items, pairs, at[x], at[y])
 			}
 		}
 	}
-	keyed = make([]map[int]bool, n)
-	for i, p := range pairs {
-		keyed[i] = maps.Clone(p)
-	}
-	vecs := weighed(items)
-	var told []incident
-	if meant != nil {
-		told = incidentsOf(items)
-	}
-	for i := range n {
-		for j := i + 1; j < n; j++ {
-			if tells[i].apartFrom(tells[j]) || meant != nil && meant(i, j) == apartNews {
-				continue
-			}
-			if cosine(vecs[i], vecs[j]) >= wordTie || meant != nil && (meant(i, j) >= sameNews || meant(i, j) >= meaningTie && oneIncident(told, i, j)) {
-				tie(i, j)
-			}
-		}
-	}
-	out := make([][]int, n)
-	for i, p := range pairs {
-		for j := range p {
-			out[i] = append(out[i], j)
-		}
-		slices.Sort(out[i])
-	}
-	return out, keyed
+	return pairs
 }
 
 // weighed is each item's words, each weighed by how rare it is among the

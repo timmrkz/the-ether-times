@@ -44,6 +44,28 @@ func (s *EtherTimes) before(ctx context.Context, brief, id string, e *stories.Ed
 	line.Msg("what came before the story was looked for")
 }
 
+// stillKnown takes from the story id of brief what an earlier story lent it, see
+// before, once the user took that one out of its storyline, so no draft of a later
+// Write or Polish says it.
+func (s *EtherTimes) stillKnown(brief, id string) error {
+	if s.memory == nil {
+		return nil
+	}
+	story, _, err := s.storyOf(brief, id)
+	if err != nil {
+		return err
+	}
+	found := story.Found()
+	if found == nil || found.Known == nil {
+		return nil
+	}
+	apart, err := s.memory.Apart(id, found.Known.Story)
+	if err != nil || !apart {
+		return err
+	}
+	return s.review.Knew(brief, id, nil)
+}
+
 // toldAs is story as its brief would tell it, and one with no draft yet by what
 // it starts from: its headline and what its first items say.
 func toldAs(brief string, story *istore.Story, items []istore.Item) istore.Told {

@@ -261,7 +261,11 @@ func knownText(s store.Story) string {
 		return ""
 	}
 	k := found.Known
-	return "\n" + knownHead + "\n" + saidBy(k.Page, k.Day, k.Quote)
+	before := ""
+	if k.Before != "" {
+		before = fmt.Sprintf("  Right before it the page says: %q\n", k.Before)
+	}
+	return "\n" + knownHead + "\n" + saidBy(k.Page, k.Day, k.Quote) + before
 }
 
 // knownHead is what stands over it.

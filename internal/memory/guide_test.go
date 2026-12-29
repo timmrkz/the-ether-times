@@ -217,3 +217,76 @@ func TestAPressOfNoCardIsRefused(t *testing.T) {
 		t.Errorf("the log has %v, %v, want nothing", pressed, err)
 	}
 }
+
+// Right connects two stories as Connect on Today does, Wrong takes the one out,
+// and what was said by hand before comes back with the press.
+func TestAPressOnAStorylineSaysWhatConnectSays(t *testing.T) {
+	for _, by := range []store.Said{store.SaidNothing, store.SaidOne} {
+		w := newWorld(t)
+		w.day(told{id: "a", words: "The upgrade has a date"})
+		brief := w.day(told{id: "b", words: "The upgrade is live"})
+		if err := w.Keep(brief, []store.Choice{{Kind: store.ChoiceGoesOn, About: "b", Of: []string{"a"}, Best: 1, Sure: 0.95, By: store.ChosenByModel}}); err != nil {
+			t.Fatal(err)
+		}
+		w.today("a", "b", by)
+		c := w.next(store.ChoiceGoesOn)
+		for _, step := range []struct {
+			grade int
+			want  store.Said
+		}{{store.GradeRight, store.SaidOne}, {store.GradeWrong, store.SaidApart}, {store.GradeCloser, by}, {store.GradeWrong, store.SaidApart}} {
+			w.press(c, step.grade)
+			if got := w.saidOf("a", "b"); got != step.want {
+				t.Errorf("said %q before, pressed %d they are %q, want %q", by, step.grade, got, step.want)
+			}
+		}
+		if err := w.Unpress(brief, c.On()); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.saidOf("a", "b"); got != by {
+			t.Errorf("taken back they are %q, want %q", got, by)
+		}
+	}
+}
+
+func (w *world) saidOf(a, b string) (said store.Said) {
+	w.Store.Read(func(d *store.Data) { said = d.Said(a, b) })
+	return said
+}
+
+// A post is held against several others, each a card of its own, and a pair the
+// weights were sure of is none.
+func TestEveryPairInDoubtIsACard(t *testing.T) {
+	w := newWorld(t)
+	brief := w.day(told{id: "s", words: "The upgrade is live"})
+	if err := w.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		for _, id := range []string{"p", "o", "q", "r"} {
+			b.Items = append(b.Items, store.Item{ID: id, Title: "It is live, says " + id})
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Keep(brief, []store.Choice{
+		{Kind: store.ChoiceEvent, About: "p", Of: []string{"o"}, Best: 1, Sure: 0.9, By: store.ChosenByModel},
+		{Kind: store.ChoiceEvent, About: "p", Of: []string{"q"}, Sure: 0.6, By: store.ChosenByWeights},
+		{Kind: store.ChoiceEvent, About: "p", Of: []string{"r"}, Sure: 0.99, By: store.ChosenByWeights},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := w.next(store.ChoiceEvent)
+	if c == nil || c.Of != "q" {
+		t.Fatalf("the first card is %+v, want the pair in most doubt", c)
+	}
+	w.press(c, store.GradeWrong)
+	if c = w.next(store.ChoiceEvent); c == nil || c.Of != "o" {
+		t.Fatalf("the second card is %+v, want the other pair", c)
+	}
+	chosen, err := w.choices(brief)
+	if err != nil || chosen[1].By != store.ChosenByUser || chosen[1].Best != 0 {
+		t.Errorf("the pair is %+v, %v, want the user's no", chosen, err)
+	}
+	w.press(c, store.GradeRight)
+	if c = w.next(store.ChoiceEvent); c != nil {
+		t.Errorf("a pair the weights are sure of is asked: %+v", c)
+	}
+}

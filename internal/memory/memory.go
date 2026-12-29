@@ -27,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 
 	"ethertimes/internal/research"
 	"ethertimes/internal/store"
@@ -37,6 +38,9 @@ import (
 type Memory struct {
 	Store *store.Store
 	pages store.PerBrief[map[string]pages]
+	stood store.PerBrief[map[string]standing]
+	// pressing is held while a press is kept and its story settled, see guide.go.
+	pressing sync.Mutex
 }
 
 // newest is how many stories are compared, the newest: about two months of
@@ -93,17 +97,20 @@ func (m *Memory) pagesOf(told []store.Told) (map[string]pages, error) {
 
 // told is the stories every brief tells that have words, the newest first, and
 // the newest telling of one that waited in Queued alone. One merged into another
-// is told by that one.
-func (m *Memory) told() ([]store.Told, error) {
+// is told by that one, which into names.
+func (m *Memory) told() (_ []store.Told, into map[string]string, _ error) {
 	all, err := m.Store.Told()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var out []store.Told
 	seen := map[string]bool{}
+	into = map[string]string{}
 	for _, s := range all {
 		for _, id := range s.Merged {
-			seen[id] = seen[id] || id != s.Story
+			if id != s.Story {
+				seen[id], into[id] = true, s.Story
+			}
 		}
 	}
 	for _, s := range slices.Backward(all) {
@@ -112,11 +119,47 @@ func (m *Memory) told() ([]store.Told, error) {
 			out = append(out, s)
 		}
 	}
-	return out, nil
+	return out, into, nil
 }
 
-// judged is what the user said of every two stories.
-func (m *Memory) judged() (judged []store.Connected) {
-	m.Store.Read(func(d *store.Data) { judged = slices.Clone(d.Judged) })
-	return judged
+// home is where the story id is told, by into.
+func home(into map[string]string, id string) string {
+	for range len(into) {
+		next, ok := into[id]
+		if !ok {
+			break
+		}
+		id = next
+	}
+	return id
+}
+
+// said is what the user said of every two stories, those they connected or took
+// out on Today over what they answered in the Laboratory. A story merged into
+// another since counts as that one.
+func (m *Memory) said(into map[string]string) (out []store.Connected) {
+	var all []store.Connected
+	m.Store.Read(func(d *store.Data) { all = slices.Concat(d.Connected, d.Judged) })
+	seen := map[[2]string]bool{}
+	for _, c := range all {
+		a, b := home(into, c.A), home(into, c.B)
+		if pair := [2]string{min(a, b), max(a, b)}; a != b && !seen[pair] {
+			seen[pair] = true
+			out = append(out, store.Connected{A: pair[0], B: pair[1], Apart: c.Apart})
+		}
+	}
+	return out
+}
+
+// Apart says the user took one of the stories a and b out of the storyline of
+// the other.
+func (m *Memory) Apart(a, b string) (bool, error) {
+	_, into, err := m.told()
+	if err != nil {
+		return false, err
+	}
+	a, b = home(into, a), home(into, b)
+	return slices.ContainsFunc(m.said(into), func(c store.Connected) bool {
+		return c.Apart && c.A == min(a, b) && c.B == max(a, b)
+	}), nil
 }

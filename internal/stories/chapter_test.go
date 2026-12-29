@@ -17,11 +17,11 @@ func chapters() (Chapter, []Chapter) {
 }
 
 // The model picks one of the earlier stories by its letter, or none, and one it
-// is not sure of is none.
+// is not sure of, of an earlier one or of none, says nothing.
 func TestTheEarlierStoryOneGoesOnFrom(t *testing.T) {
 	later, earlier := chapters()
 	var asked Ask
-	for answer, want := range map[string]int{`[[0.01,0.98,0.01]]`: 0, `[[0,0,1]]`: 1, `[[1,0,0]]`: -1, `[[0.3,0.6,0.1]]`: -1} {
+	for answer, want := range map[string]int{`[[0.01,0.98,0.01]]`: 0, `[[0,0,1]]`: 1, `[[1,0,0]]`: -1, `[[0.3,0.6,0.1]]`: Unsure, `[[0.6,0.4,0]]`: Unsure} {
 		got, _, err := GoesOnFrom(context.Background(), func(_ context.Context, a Ask) (string, error) { asked = a; return answer, nil }, later, earlier)
 		if err != nil || got != want {
 			t.Errorf("%s is read as %d, %v, want %d", answer, got, err, want)
@@ -55,7 +55,7 @@ func FuzzParseChapter(f *testing.F) {
 	f.Add(`[[2,-1]]`)
 	f.Add(`{}`)
 	f.Fuzz(func(t *testing.T, answer string) {
-		if at, _, err := ParseChapter(answer, 2); at < -1 || at > 1 || err != nil && at != -1 {
+		if at, _, err := ParseChapter(answer, 2); at < Unsure || at > 1 || err != nil && at != -1 {
 			t.Errorf("%q is read as %d, %v", answer, at, err)
 		}
 	})

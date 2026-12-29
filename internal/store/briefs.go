@@ -496,6 +496,9 @@ type Story struct {
 	// Merged is the stories Tim merged into this one by hand, see
 	// review.Merge. A story that took another in counts as touched.
 	Merged []string `json:"merged,omitempty"`
+	// Came is the items a merge by hand brought, so what the app learns of a
+	// merge is of posts that stood on either side of it, see internal/memory.
+	Came []string `json:"came,omitempty"`
 	// Default is what the simulations' votes decided of the story in a
 	// build before they were removed, only ever read: Brief.fill turns
 	// "picked" into the brief, so a past brief keeps the stories it ran.

@@ -31,6 +31,8 @@ type space struct {
 	// apart every two it said do not go on from one another, see Reading.
 	took  [][2]int
 	apart map[[2]int]bool
+	// said is what the user said of every two, see Memory.said.
+	said []store.Connected
 }
 
 // spaceOf places told at points, pages being what each was told from and what
@@ -125,14 +127,14 @@ type lines struct {
 }
 
 // linked is the storylines that links make of the stories told: those the user
-// made, judged, and the app's, where the user kept nothing apart.
-func (s *space) linked(judged []store.Connected) *lines {
+// made, and the app's, where the user kept nothing apart.
+func (s *space) linked() *lines {
 	l := &lines{space: s, in: make([]int, len(s.told)), of: make([][]int, len(s.told))}
 	for i := range s.told {
 		l.in[i], l.of[i] = i, []int{i}
 	}
 	var one [][2]int
-	for _, c := range judged {
+	for _, c := range s.said {
 		a, ok := s.at[c.A]
 		b, ok2 := s.at[c.B]
 		switch {
@@ -196,9 +198,8 @@ func (l *lines) join(a, b int) {
 }
 
 // Reading is what the language model made of a story: of the earlier ones it
-// was shown, Of, the one the story goes on from, On, "" for none. It is a link
-// as good as one of a page, and none of them is a no to each, which the app
-// goes by where Today's rule would join them.
+// was shown, Of, the one the story goes on from, On, "" for none. None is a no to
+// each, which the app goes by where Today's rule would join them.
 type Reading struct {
 	Story string   `json:"story"`
 	Of    []string `json:"of"`

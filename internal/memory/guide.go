@@ -96,7 +96,7 @@ func (m *Memory) Deck(kind string) (Deck, error) {
 	for p := range graded {
 		d.Pressed[p.Kind]++
 	}
-	told, err := m.told()
+	told, _, err := m.told()
 	if err != nil {
 		return d, err
 	}
@@ -128,7 +128,7 @@ func (m *Memory) Deck(kind string) (Deck, error) {
 		for _, c := range cardsOf(w, slices.Concat(linked[id], chosen), graded) {
 			// A story that waited in Queued was asked of in two briefs, and the
 			// newest counts.
-			if key := c.Kind + "\n" + c.About; !have[key] {
+			if key := asksOf(c.Kind, c.About, c.Of); !have[key] {
 				have[key] = true
 				all = append(all, c)
 			}
@@ -230,12 +230,26 @@ func next(c store.Choice, graded map[store.Press]int) (of, round int) {
 	return of, round
 }
 
-// chosenLast is the last choice made of each thing asked.
+// asksOf names what a card asks. A post is held against several others, each a
+// question of its own, and anything else against a few at once.
+func asksOf(kind, about, of string) string {
+	if kind == store.ChoiceEvent {
+		about += "\n" + of
+	}
+	return kind + "\n" + about
+}
+
+// chosenLast is the last choice made of each thing asked, those the weights were
+// sure of left out.
 func chosenLast(chosen []store.Choice) []store.Choice {
 	var out []store.Choice
 	seen := map[string]bool{}
 	for _, c := range slices.Backward(chosen) {
-		if key := c.Kind + "\n" + c.About; !seen[key] && c.By != store.ChosenByWeights {
+		key := c.Kind + "\n" + c.About
+		if len(c.Of) == 1 {
+			key = asksOf(c.Kind, c.About, c.Of[0])
+		}
+		if !seen[key] && (c.By != store.ChosenByWeights || 1-c.Sure >= inDoubt) {
 			seen[key] = true
 			out = append(out, c)
 		}
@@ -313,7 +327,7 @@ func (w words) fill(c *Card) bool {
 		if s == nil || s.Found() == nil {
 			return false
 		}
-		q, of, ok := asked(s.Found(), id, c.Of)
+		q, of, ok := questionOf(s.Found(), id, c.Of)
 		if !ok {
 			return false
 		}
@@ -373,9 +387,9 @@ func post(it *store.Item) Side {
 	return s
 }
 
-// asked is the question id of found and the sentence of it was held against or
+// questionOf is the question id of found and the sentence of it was held against or
 // closed by.
-func asked(found *store.Research, id, of string) (store.Question, store.Sentence, bool) {
+func questionOf(found *store.Research, id, of string) (store.Question, store.Sentence, bool) {
 	at := slices.IndexFunc(found.Questions, func(q store.Question) bool { return fmt.Sprint(q.ID) == id })
 	if at < 0 {
 		return store.Question{}, store.Sentence{}, false
@@ -407,7 +421,7 @@ func (m *Memory) factOf(id string, earlier map[string]store.Told) (store.Known, 
 	}
 	for _, f := range b.Stories[at].Found().Facts {
 		if fmt.Sprint(f.ID) == no {
-			k := store.Known{Brief: t.Brief, Story: story, Fact: f.ID, Quote: f.Quote, Page: f.Page}
+			k := store.Known{Brief: t.Brief, Story: story, Fact: f.ID, Quote: f.Quote, Before: f.Before, Page: f.Page}
 			k.Day = m.dayOf(k)
 			return k, true
 		}
@@ -430,6 +444,17 @@ func (m *Memory) Press(brief string, p store.Press) error {
 	if !slices.Contains(Kinds(), p.Kind) || p.About == "" || p.Of == "" || p.Grade < store.GradeWrong || p.Grade > store.GradeRight {
 		return fmt.Errorf("a press of the kind %q and the grade %d is none of the page's", p.Kind, p.Grade)
 	}
+	m.pressing.Lock()
+	defer m.pressing.Unlock()
+	before, err := m.standing(p)
+	if err != nil {
+		return err
+	}
+	if p.Was = store.SaidNothing; p.Kind == store.ChoiceGoesOn {
+		if p.Was, err = m.sayStories(before, p); err != nil {
+			return err
+		}
+	}
 	after, err := json.Marshal(p)
 	if err != nil {
 		return err
@@ -442,19 +467,55 @@ func (m *Memory) Press(brief string, p store.Press) error {
 
 // Unpress takes the press on the card p is of back.
 func (m *Memory) Unpress(brief string, p store.Press) error {
-	pressed, err := m.Store.Decisions().Presses()
-	if err != nil {
+	m.pressing.Lock()
+	defer m.pressing.Unlock()
+	was, err := m.standing(p)
+	if err != nil || was.Seq == 0 {
 		return err
 	}
-	for _, was := range pressed {
-		if was.On() == (store.Pressed{Press: p}).On() {
-			if _, err := m.Store.Decisions().Undo(was.Seq, ""); err != nil {
-				return err
-			}
-			return m.settle(brief, p)
-		}
+	if _, err := m.Store.Decisions().Undo(was.Seq, ""); err != nil {
+		return err
 	}
-	return nil
+	if p.Kind == store.ChoiceGoesOn {
+		_, err := m.sayStories(was, store.Press{About: p.About, Of: p.Of})
+		return err
+	}
+	return m.settle(brief, p)
+}
+
+// standing is the press that stands on what p is of, with no Seq for none.
+func (m *Memory) standing(p store.Press) (store.Pressed, error) {
+	pressed, err := m.Store.Decisions().Presses()
+	if err != nil {
+		return store.Pressed{}, err
+	}
+	at := slices.IndexFunc(pressed, func(was store.Pressed) bool { return was.On() == p.On() })
+	if at < 0 {
+		return store.Pressed{}, nil
+	}
+	return pressed[at], nil
+}
+
+// sayStories has the two stories p is of go by it as they go by Connect and Take
+// this story out on Today, in place of the press before, and gives what the user
+// had said of them by hand. What they said there since a press stands.
+func (m *Memory) sayStories(before store.Pressed, p store.Press) (was store.Said, err error) {
+	err = m.Store.Update(func(d *store.Data) error {
+		now := d.Said(p.About, p.Of)
+		was = now
+		if before.Seq != 0 && before.Says() != store.SaidNothing && now == before.Says() {
+			was = before.Was
+		}
+		to := p.Says()
+		if to == store.SaidNothing {
+			to = was
+		}
+		if to != now {
+			d.Say(p.About, p.Of, to)
+		}
+		return nil
+	})
+	return was, err
 }
 
 // choices is what was chosen for brief with what the user pressed over it: what
@@ -477,16 +538,21 @@ func (m *Memory) choices(brief string) ([]store.Choice, error) {
 }
 
 func pressedOver(c store.Choice, graded map[store.Press]int) store.Choice {
+	wrong := 0
 	for i, of := range c.Of {
 		switch graded[store.Press{Kind: c.Kind, About: c.About, Of: of}] {
 		case store.GradeRight:
 			c.Best, c.Sure, c.By = i+1, 1, store.ChosenByUser
 			return c
 		case store.GradeWrong:
+			wrong++
 			if c.Best == i+1 {
 				c.Best, c.Sure, c.By = 0, 1, store.ChosenByUser
 			}
 		}
+	}
+	if wrong > 0 && wrong == len(c.Of) {
+		c.Sure, c.By = 1, store.ChosenByUser
 	}
 	return c
 }
@@ -525,7 +591,7 @@ func (m *Memory) settle(brief string, p store.Press) error {
 	}
 	var known *store.Known
 	if over := pressedOver(c, graded); p.Kind == store.ChoiceKnown && over.Best > 0 {
-		told, err := m.told()
+		told, _, err := m.told()
 		if err != nil {
 			return err
 		}
@@ -627,7 +693,7 @@ func (m *Memory) Page(brief string, p store.Press) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	told, err := m.told()
+	told, _, err := m.told()
 	if err != nil {
 		return "", err
 	}

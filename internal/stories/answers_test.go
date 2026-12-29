@@ -12,7 +12,7 @@ import (
 func TestTheSentenceThatAnswersIsPicked(t *testing.T) {
 	t.Parallel()
 	sentences := []string{"The vote opened in March.", "The bridge lost\nits keys."}
-	for answer, want := range map[string]int{"[[0.1,0.2,0.7]]": 1, "[[0.35,0.2,0.45]]": -1, "[[0.9,0.1,0.0]]": -1} {
+	for answer, want := range map[string]int{"[[0.1,0.2,0.7]]": 1, "[[0.35,0.2,0.45]]": Unsure, "[[0.9,0.1,0.0]]": -1} {
 		var asked Ask
 		at, sure, err := AnswerOf(t.Context(), func(_ context.Context, a Ask) (string, error) { asked = a; return answer, nil }, "The bridge\nopens again", "What did the\nbridge lose?", sentences)
 		if err != nil || at != want || sure <= 0 {

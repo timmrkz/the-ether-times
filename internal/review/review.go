@@ -543,9 +543,6 @@ func (r *Review) log(d store.Decision, prop proposed, before, after mark) error 
 		return err
 	}
 	d = logged
-	if !isAct(d.Act) {
-		return nil
-	}
 	bk.done = append(bk.done, d)
 	if forgetsUndone(d.Act) {
 		bk.undone = nil

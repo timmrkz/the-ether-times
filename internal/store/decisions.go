@@ -81,10 +81,6 @@ const (
 	// the IDs, and its After how the app saw the two.
 	ActConnect    = "connect"
 	ActDisconnect = "disconnect"
-	// ActJudge is an answer about two stories alone, which the Laboratory asked
-	// for on 29 December 2026, its Before and After as those of ActConnect. Undo
-	// on Today passes over it.
-	ActJudge = "judge"
 	// ActGuide is a press on Memory, how near one thing comes to another, see
 	// Press, which is its After. The line names no story, since the user did
 	// nothing with the story itself. Undo on Today passes over it: the page has
