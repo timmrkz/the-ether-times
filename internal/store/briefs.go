@@ -1610,10 +1610,14 @@ func (b *Brief) OldItem(it Item) bool {
 // on 21 December 2026. An item with no time says nothing, so a story of
 // Tim's own, whose links are no items, ages only in Queued. So is one whose
 // items are new and whose news is not, by the pages research read, see
-// Story.HappenedOn.
+// Story.HappenedOn. A post that a bookmark answers ages no story that tells
+// the reply too: the reply is what is new, and Tim picked it today.
 func (b *Brief) Aged() map[string]bool {
-	old := make(map[string]bool, len(b.Items))
+	old, answered := make(map[string]bool, len(b.Items)), map[string]bool{}
 	for _, it := range b.Items {
+		if it.Answered {
+			answered[it.ID] = true
+		}
 		if b.OldItem(it) {
 			old[it.ID] = true
 		}
@@ -1624,8 +1628,10 @@ func (b *Brief) Aged() map[string]bool {
 			out[s.ID] = true
 			continue
 		}
-		for _, id := range s.Told() {
-			if old[id] {
+		told := s.Told()
+		alone := !slices.ContainsFunc(told, func(id string) bool { return !answered[id] })
+		for _, id := range told {
+			if old[id] && (alone || !answered[id]) {
 				out[s.ID] = true
 				break
 			}

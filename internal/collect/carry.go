@@ -2,6 +2,7 @@ package collect
 
 import (
 	"errors"
+	"path"
 	"slices"
 
 	"ethertimes/internal/store"
@@ -59,12 +60,14 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 			done[it.ID] = true
 			if it.Bookmarked && !it.Forgotten() {
 				left, bookmarked = append(left, it), bookmarked+1
-				answered[it.Continues] = true
+				answered[path.Base(it.Continues)] = true
 			}
 		}
-		// The post a bookmark answers goes along with it.
+		// The post a bookmark answers goes along with it. The two are held
+		// against each other by the post's number: a link to a post read a
+		// Collect later than its reply names no account.
 		for _, it := range b.Items {
-			if it.Answered && answered[it.URL] && !it.Forgotten() {
+			if it.Answered && answered[path.Base(it.URL)] && !it.Forgotten() {
 				left = append(left, it)
 			}
 		}

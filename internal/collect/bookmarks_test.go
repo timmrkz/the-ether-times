@@ -99,7 +99,10 @@ func TestThePostABookmarkAnswersComesWithIt(t *testing.T) {
 	}
 	st, c := open(t)
 	feed := &shelf{posts: []store.Item{item("ran", start)}}
-	marks := &shelf{posts: []store.Item{answered("first"), to(bookmarked("late"), "first")}}
+	// The post it answers was read a Collect later, so its link names no account.
+	late := bookmarked("late")
+	late.Continues = "https://x.com/i/status/first"
+	marks := &shelf{posts: []store.Item{answered("first"), late}}
 	add(t, st, store.KindFeed, "blog")
 	add(t, st, store.KindBookmarks, "https://x.com/i/bookmarks")
 	col := &Collector{Store: st, Parallel: 1, Kinds: Kinds{store.KindFeed: {Reader: feed}, store.KindBookmarks: {Reader: marks, Picked: true, Quiet: true}}}

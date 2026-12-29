@@ -405,6 +405,16 @@ func TestThePostABookmarkAnswersIsTheLead(t *testing.T) {
 	if got := pickedIn(store.Story{Items: []string{"reply", "post"}}, items); got != "post" {
 		t.Errorf("the item the event is taken from is %q, want the post answered", got)
 	}
+	// X gave the post a Collect later: it joins the story of its reply.
+	late := reply
+	late.Continues = "https://x.com/i/status/1"
+	b = &store.Brief{Items: []store.Item{late}}
+	Apply(b, Plan(b, nil, nil).Joinings)
+	b.Items = append(b.Items, post)
+	Apply(b, Plan(b, nil, nil).Joinings)
+	if len(b.Stories) != 1 || len(b.Stories[0].Items) != 2 {
+		t.Errorf("with the post read later the stories are %+v, want one of both", b.Stories)
+	}
 	marks := func(int64) bool { return true }
 	if one, both := KindOf(&b.Stories[0], []*store.Item{&post}, marks), KindOf(&b.Stories[0], []*store.Item{&post, &reply}, marks); one != KindNews || both != KindBookmark {
 		t.Errorf("the post alone is %s and with its reply %s, want news and a bookmark", one, both)

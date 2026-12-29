@@ -2934,3 +2934,42 @@ func TestDraftsGoWithTheSourceTheyWereToldFrom(t *testing.T) {
 		})
 	}
 }
+
+// A source taken out of a story of a busy day, Today read, and the act undone,
+// which a person waits for as they let go of the source.
+func BenchmarkSplitAndUndo(b *testing.B) {
+	st, _ := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	br, err := st.OpenBrief(now)
+	if err != nil {
+		b.Fatal(err)
+	}
+	err = st.UpdateBrief(br.ID, func(br *store.Brief) error {
+		for i := range 400 {
+			id := fmt.Sprintf("s%d", i)
+			s := store.Story{ID: id, Headline: "Story " + id, State: store.StateBrief, Judged: "j", Score: 3}
+			for k := range 4 {
+				it := store.Item{ID: fmt.Sprintf("i%d-%d", i, k), URL: fmt.Sprintf("https://a.example/%s/%d", id, k), Title: "Story " + id, Text: "What the item says, in a sentence or two of plain text.", At: now}
+				br.Items = append(br.Items, it)
+				s.Items = append(s.Items, it.ID)
+			}
+			br.Stories = append(br.Stories, s)
+		}
+		br.Stories[1].Drafts = []store.Draft{{Headline: "One thing", Blurb: "It says one thing of the story in plain text."}, {Headline: "Another", Blurb: "It says another."}, {Headline: "Third", Blurb: "It says a third."}, {Headline: "Fourth", Blurb: "Fourth."}}
+		return nil
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	r := &Review{Store: st}
+	for b.Loop() {
+		if _, err := r.Split(br.ID, "s1", "i1-2", "", false); err != nil {
+			b.Fatal(err)
+		}
+		if _, err := r.Today(br.ID); err != nil {
+			b.Fatal(err)
+		}
+		if _, err := r.Undo(br.ID); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

@@ -43,6 +43,8 @@ type shelf struct {
 	// bookmarked, by its number, and looked which posts were asked for.
 	others map[string]string
 	looked []string
+	// down is how many asks for posts by their numbers it refuses yet.
+	down int
 }
 
 type shelved struct {
@@ -100,6 +102,11 @@ func serveShelf(t *testing.T) *shelf {
 // with errors for those it has not.
 func (s *shelf) tweets(w http.ResponseWriter, ids string) {
 	s.looked = append(s.looked, ids)
+	if s.down > 0 {
+		s.down--
+		http.Error(w, `{"title":"Service Unavailable"}`, http.StatusServiceUnavailable)
+		return
+	}
 	out := map[string]any{}
 	var data []map[string]any
 	for id := range strings.SplitSeq(ids, ",") {
@@ -430,7 +437,7 @@ func TestABookmarkedReplyBringsThePostItAnswers(t *testing.T) {
 		{"a reply to a post he bookmarked too", []shelved{{id: 901}, {id: 902, to: "901"}}, nil, nil,
 			map[string]string{"901": "", "902": "901"}, reply + PostCost, false},
 		{"a reply to a post that is gone", []shelved{{id: 901, by: "70", to: "800"}}, nil, []string{"800"}, map[string]string{"901": ""}, reply, false},
-		{"a reply with no money left for the post", []shelved{{id: 901, by: "70", to: "800"}}, map[string]string{"800": "7"}, nil, map[string]string{"901": ""}, reply, true},
+		{"a reply with no money left for the post", []shelved{{id: 901, by: "70", to: "800"}}, map[string]string{"800": "7"}, nil, map[string]string{"901": "800"}, reply, true},
 	} {
 		s := serveShelf(t)
 		s.authors = map[string]string{"7": "someone"}
@@ -473,6 +480,55 @@ func TestABookmarkedReplyBringsThePostItAnswers(t *testing.T) {
 		}
 		if n := Picks(store.Source{Cursor: res.Cursor}); len(n) != 1 || n["https://x.com/someone"] < 4 {
 			t.Errorf("%s: the posts bookmarked are counted as %v", c.name, n)
+		}
+	}
+}
+
+// A post answered that X could not be asked for is asked for once more, at the
+// next read of the same day, and one that is gone never again.
+func TestAPostAnsweredIsAskedForOnceMore(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		others map[string]string
+		// down is how many asks for it X refuses, and later when the reads
+		// after the first are.
+		down  int
+		later time.Duration
+		// looked is how often each read after the first asked for it, and
+		// given how often it came.
+		looked, given []int
+	}{
+		{"X down once", map[string]string{"800": "70"}, 1, time.Hour, []int{1, 0}, []int{1, 0}},
+		{"X down twice", map[string]string{"800": "70"}, 2, time.Hour, []int{1, 0}, []int{0, 0}},
+		{"a post that is gone", nil, 0, time.Hour, []int{0, 0}, []int{0, 0}},
+		{"the next day", map[string]string{"800": "70"}, 1, 24 * time.Hour, []int{0, 0}, []int{0, 0}},
+	} {
+		s := serveShelf(t)
+		s.others, s.down = c.others, c.down
+		s.posts = []shelved{{id: 901, by: "70", to: "800", at: night}}
+		res, err := s.read(t, "", &budget{room: store.Micros})
+		if err != nil || len(res.Items) != 1 || !slices.Equal(s.looked, []string{"800"}) {
+			t.Fatalf("%s: the first read gave %+v, %v, and asked for %v", c.name, res.Items, err, s.looked)
+		}
+		on, _, _ := Post(res.Items[0].Continues)
+		if want := c.down > 0; (on == "800") != want {
+			t.Errorf("%s: the reply names the post it answers as %q", c.name, on)
+		}
+		for i := range c.looked {
+			s.now = s.now.Add(c.later)
+			b := &budget{room: store.Micros}
+			if res, err = s.read(t, res.Cursor, b); err != nil {
+				t.Fatal(c.name, err)
+			}
+			if len(s.looked) != c.looked[i] || len(res.Items) != c.given[i] {
+				t.Errorf("%s: read %d asked for it %d times and gave %+v, want %d and %d", c.name, i+2, len(s.looked), res.Items, c.looked[i], c.given[i])
+			}
+			for _, it := range res.Items {
+				if id, _, _ := Post(it.URL); id != "800" || !it.Answered || it.Bookmarked || it.Author != "@a_source" {
+					t.Errorf("%s: it gave %+v, want the post answered", c.name, it)
+				}
+			}
 		}
 	}
 }

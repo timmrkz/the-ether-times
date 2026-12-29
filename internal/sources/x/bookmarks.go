@@ -82,7 +82,9 @@ func RecogniseBookmarks(text string) (string, error) {
 // posts of each author were bookmarked, the newest last, see Picks, by
 // the author's user ID, so one whose name X did not give counts too. An
 // account looked up by a build before it kept them was looked up for
-// one, which stands there with no number.
+// one, which stands there with no number. Owed is the posts bookmarks answer
+// that X could not be asked for on Day, each asked for once more on it: on
+// a later day the bookmark is in a brief of its own already.
 type kept struct {
 	User    string              `json:"user"`
 	Known   []string            `json:"known,omitempty"`
@@ -90,6 +92,7 @@ type kept struct {
 	Paid    []string            `json:"paid,omitempty"`
 	Authors map[string]Author   `json:"authors,omitempty"`
 	Posts   map[string][]string `json:"posts,omitempty"`
+	Owed    []string            `json:"owed,omitempty"`
 }
 
 func parseKept(s string) kept {
@@ -98,6 +101,8 @@ func parseKept(s string) kept {
 		return kept{}
 	}
 	k.Known = slices.DeleteFunc(k.Known, func(id string) bool { return !number.MatchString(id) })
+	k.Owed = slices.DeleteFunc(k.Owed, func(id string) bool { return !number.MatchString(id) })
+	k.Owed = k.Owed[:min(len(k.Owed), most)]
 	maps.DeleteFunc(k.Authors, func(id string, a Author) bool { return !handle.MatchString(a.Handle) })
 	if k.Posts == nil {
 		k.Posts = map[string][]string{}
@@ -130,7 +135,7 @@ func (b Bookmarks) Read(ctx context.Context, req sources.Request) (sources.Resul
 		was, n = kept{User: owner.User, Authors: was.Authors, Posts: was.Posts}, most
 	}
 	if day := b.now().UTC().Format(time.DateOnly); was.Day != day {
-		was.Day, was.Paid = day, nil
+		was.Day, was.Paid, was.Owed = day, nil, nil
 	}
 	var page Posts
 	for ; ; n++ {
@@ -161,7 +166,12 @@ func (b Bookmarks) Read(ctx context.Context, req sources.Request) (sources.Resul
 	}
 	for i := range page.Items {
 		page.Items[i].Source = req.Source.ID
-		if at := slices.IndexFunc(page.Items, func(it store.Item) bool { return it.ID == to[page.Items[i].ID] }); at >= 0 {
+		id := to[page.Items[i].ID]
+		if id == "" {
+			continue
+		}
+		page.Items[i].Continues = "https://x.com/i/status/" + id
+		if at := slices.IndexFunc(page.Items, func(it store.Item) bool { return it.ID == sources.ItemID("x", id) }); at >= 0 {
 			page.Items[i].Continues = page.Items[at].URL
 		}
 	}
@@ -214,21 +224,24 @@ func (b Bookmarks) ask(ctx context.Context, budget sources.Budget, owner Owner, 
 // answered reads the posts that posts of page answer, those of a bookmark
 // alone, and adds them to page, each marked Answered. A reply often says
 // nothing without the post it answers: "that can lose you everything". It
-// gives which item answers which, by their IDs. X charges for each like for
-// any post, so one is read only for a bookmark, and only one step up. A
-// post X does not give, a deleted one or one the month has no room for,
-// leaves the reply by itself, since the bookmark was paid for and matters
-// more.
+// gives the number of the post each item answers, by the item's ID. X charges
+// for each like for any post, so one is read only for a bookmark, and only
+// one step up. A post that is gone leaves the reply by itself. One X could
+// not be asked for, down for a moment or with no room in the budget, does so
+// until the next read, see kept.Owed, which finds the reply by that number: the
+// bookmark was paid for and matters more.
 func (b Bookmarks) answered(ctx context.Context, budget sources.Budget, owner Owner, page *Posts, was *kept) (map[string]string, error) {
 	to := map[string]string{}
-	var ask []string
+	again := was.Owed
+	was.Owed = nil
+	ask := slices.Clone(again)
 	for _, it := range page.Items {
 		id := answers(page.By[it.ID].refs)
 		if id == "" {
 			continue
 		}
-		to[it.ID] = sources.ItemID("x", id)
-		if at := slices.IndexFunc(page.Items, func(other store.Item) bool { return other.ID == to[it.ID] }); at >= 0 {
+		to[it.ID] = id
+		if at := slices.IndexFunc(page.Items, func(other store.Item) bool { return other.ID == sources.ItemID("x", id) }); at >= 0 {
 			page.Items[at].Answered = true
 		} else if !slices.Contains(ask, id) {
 			ask = append(ask, id)
@@ -240,9 +253,12 @@ func (b Bookmarks) answered(ctx context.Context, budget sources.Budget, owner Ow
 	at, reading := trace.Start(ctx, "read the posts bookmarks answer", trace.Int("posts", len(ask)))
 	found, err := b.posts(at, budget, owner, "/2/tweets", url.Values{"ids": {strings.Join(ask, ",")}}, len(ask), was)
 	reading.End(err)
-	if err != nil {
+	// An answer with no post in it says all of them are gone.
+	if err != nil && !errors.Is(err, ErrNotX) {
+		was.Owed = slices.DeleteFunc(ask, func(id string) bool { return slices.Contains(again, id) })
 		return to, ctx.Err()
 	}
+	maps.DeleteFunc(to, func(_, id string) bool { return slices.Contains(ask, id) && !slices.Contains(found.IDs, id) })
 	for _, it := range found.Items {
 		it.Answered = true
 		page.Items, page.By[it.ID] = append(page.Items, it), found.By[it.ID]

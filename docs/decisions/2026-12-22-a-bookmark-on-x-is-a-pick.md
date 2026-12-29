@@ -12,7 +12,8 @@ of its own, marked `Answered`, so it leads the story and research starts from
 it, and it is no pick: it counts for no author and takes no story into a
 brief. X's free endpoint for showing a post in a page was the other way. It
 was left, since it gives neither a post's links nor the post that one
-answers. Of the 22 posts bookmarked from 23 to 29 December one was a reply.
+answers. Where X could not be asked, the next Collect of the day asks once
+more, `kept.Owed`, and the post joins the story of its reply. Of the 22 posts bookmarked from 23 to 29 December one was a reply.
 
 22 December 2026, for the user's ask to get posts from their phone into
 the next brief.

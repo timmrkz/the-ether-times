@@ -14,9 +14,10 @@ import (
 // Research read on from both, so what it found says nothing of either.
 //
 // It says so of all four drafts written with the wrong source in the story of 29
-// December 2026 that this was made for, and of none of the six written without
-// it. Asked of items no draft was written from, on six briefs of 19 to 29
-// December, it said so of 21 drafts in 1717.
+// December 2026 that this was made for, and of none of the six in its two other
+// rounds. On 20 briefs of 10 to 29 December it said so of 3912 of 4181 drafts
+// held against the one item they were told from, and of 115 of 6574 held
+// against an item of another story.
 func ToldFrom(s store.Story, gone store.Item, items []store.Item) func(d store.Draft) bool {
 	left := []string{s.Note}
 	for _, it := range items {
