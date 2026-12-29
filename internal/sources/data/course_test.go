@@ -75,7 +75,7 @@ func TestAFindingIsReadWithTheDayThatMadeIt(t *testing.T) {
 				}
 				return 0, string(b), true
 			}
-			got := Breakdown(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: tc.place, URL: tc.url, Title: tc.title, At: tc.at})
+			got := breakdownOf(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: tc.place, URL: tc.url, Title: tc.title, At: tc.at})
 			if got.Course.Shape != CourseDay || !got.Course.Day.Equal(tc.day) || got.Course.Text != tc.want {
 				t.Errorf("its course is %s on %s:\n%s\nwant one day, %s:\n%s", got.Course.Shape, got.Course.Day, got.Course.Text, tc.day, tc.want)
 			}
@@ -131,7 +131,7 @@ func TestARowOfAListIsReadAsItsProtocol(t *testing.T) {
 		a.instead = func(address string) (int, string, bool) {
 			return 0, tc.answer, address == tc.address || address == tc.split
 		}
-		got := Breakdown(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: tc.place, URL: "https://defillama.com/fees/chain/ethereum", Title: tc.title, At: courseDay})
+		got := breakdownOf(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: tc.place, URL: "https://defillama.com/fees/chain/ethereum", Title: tc.title, At: courseDay})
 		if len(got.Pages) != tc.pages || got.Course.Shape != "" {
 			t.Errorf("%s: %d pages and the course %q, want %d and none", tc.name, len(got.Pages), got.Course.Shape, tc.pages)
 		}
@@ -265,7 +265,7 @@ func TestOnlyChainsThatBrokeTheSameDayAreNamed(t *testing.T) {
 func TestAChainsProjectIsTheOneItsNameBeginsWith(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
-	got := Breakdown(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: "market_cap/fraxtal", URL: "https://www.growthepie.com/fundamentals/market-cap"})
+	got := breakdownOf(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: "market_cap/fraxtal", URL: "https://www.growthepie.com/fundamentals/market-cap"})
 	if got.Project != "Frax Finance" {
 		t.Errorf("Fraxtal is of %q, want Frax Finance", got.Project)
 	}

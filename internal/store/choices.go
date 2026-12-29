@@ -51,7 +51,8 @@ const (
 	// ChoiceEvent is whether a post tells the same event as another.
 	ChoiceEvent = "same event"
 	// ChoiceAsks is which tool's sentence was taken as the answer to a question,
-	// Of the tools asked, each with whom it was asked about.
+	// Of the names of the tools asked, never whom they were asked about, which may
+	// be an address somebody posted.
 	ChoiceAsks = "asks"
 	// ChoiceGoesOn is which earlier story a story goes on from, and ChoiceKnown
 	// which sentence found for its storyline before its reader needs, each of Of a

@@ -84,6 +84,9 @@ func handleSays(ctx context.Context, client *http.Client, q Question, now time.T
 	defer stop()
 	r := newNamedReader(within, client)
 	r.from, r.among = q.From, map[string]bool{}
+	if r.from.IsZero() {
+		r.from = q.To
+	}
 	for _, o := range handlesOf(q.Words) {
 		r.among[o.id] = true
 	}

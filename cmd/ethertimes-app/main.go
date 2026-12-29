@@ -34,6 +34,7 @@ import (
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/data"
 	srcevents "ethertimes/internal/sources/events"
 	"ethertimes/internal/sources/page"
 	istore "ethertimes/internal/store"
@@ -440,6 +441,9 @@ type EtherTimes struct {
 	// toolPoints keeps what it said of what each tool of research can answer and
 	// of the questions before, see research.Toolbox.
 	toolPoints stories.Memo
+	// lookups is what research looks numbers and the chain up with, one for the
+	// whole life of the app, see data.Lookups.
+	lookups data.Lookups
 	// shelf keeps the parts of research's archive of every brief but the
 	// one researched, so a run reads only its own, see research.Shelf.
 	shelf research.Shelf

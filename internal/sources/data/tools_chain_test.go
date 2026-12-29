@@ -79,7 +79,7 @@ func TestAnyStoryCanAskWhatItNamesOnTheChain(t *testing.T) {
 	}
 	now := func() time.Time { return inDecember(28, 12) }
 	ask := func(l ledger, of Thing) Answer {
-		all := Tools(l.serve(t), Names{}, now)
+		all := toolsOf(l.serve(t), Names{}, now)
 		i := slices.IndexFunc(all, func(x Tool) bool { return x.Of == of.Kind })
 		return all[i].Ask(t.Context(), Question{Words: words, About: of, From: inDecember(1, 0)})
 	}

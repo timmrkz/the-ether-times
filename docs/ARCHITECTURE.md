@@ -341,7 +341,7 @@ Code that breaks this map today. Each has an open issue, found by
 searching the issues for its path. A session copies what it finds
 nearby, so these are not the pattern for new code.
 
-- `data.Breakdown` in `internal/sources/data/breakdown.go`: it looks things up for
+- `Lookups.Breakdown`, `internal/sources/data/breakdown.go`: it looks things up for
   a finding of a dashboard and gives nothing for any other story. What research
   is to look up is a `Tool` in `internal/sources/data/tools.go`.
 

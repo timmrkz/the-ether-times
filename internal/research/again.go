@@ -31,6 +31,9 @@ type again struct {
 	// pressed is how near the user said it comes to the question, 0 for nothing
 	// said, see store.Press.
 	pressed int
+	// looked says a tool gave it for this very question, so it is shown whatever
+	// words the two share: how many users Arbitrum has is told as its addresses.
+	looked bool
 }
 
 // mayAnswer says of a passage whether it is about what q asks, and of the same

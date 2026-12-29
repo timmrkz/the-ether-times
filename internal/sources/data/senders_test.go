@@ -188,7 +188,7 @@ func usual(n int64) madeTx {
 func readChain(t *testing.T, c madeUp, place, title string) (store.Linked, string) {
 	t.Helper()
 	it := store.Item{Kind: "finding", Place: place + "/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: title, At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
-	b := Breakdown(context.Background(), breakdownClient(serveChain(t, c)), it)
+	b := breakdownOf(context.Background(), breakdownClient(serveChain(t, c)), it)
 	if len(b.Pages) == 0 {
 		return store.Linked{}, b.Senders
 	}
@@ -389,7 +389,7 @@ func TestWhoMovedANumberIsSaidForTheDrafts(t *testing.T) {
 				}
 				return says(address)
 			}
-			b := Breakdown(context.Background(), breakdownClient(a), it)
+			b := breakdownOf(context.Background(), breakdownClient(a), it)
 			if (b.Nobody != "") != tc.nobody || (b.Who != "") != (len(tc.want) > 0 && !tc.nobody) || num.CutAddresses(b.Who+b.Nobody) != b.Who+b.Nobody {
 				t.Errorf("it ended %q, nobody %q, and says %q", b.Senders, b.Nobody, b.Who)
 			}
@@ -528,7 +528,7 @@ func TestReceiptsComeFromANodeThatKeepsThem(t *testing.T) {
 		return append(txs, slices.Repeat([]madeTx{{from: account("a", 1), to: account("b", 1), input: "0x7ccc3ebc", failed: true}}, 10)...)
 	}}
 	it := store.Item{Kind: "finding", Place: "txcount/ethereum", URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: "Weekly transactions on Ethereum Mainnet up 100 % in a week", At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
-	b := Breakdown(context.Background(), breakdownClient(serveChain(t, c)), it)
+	b := breakdownOf(context.Background(), breakdownClient(serveChain(t, c)), it)
 	if len(b.Pages) == 0 || !strings.Contains(b.Pages[0].Text, " more failed, against none of the earlier ones read") {
 		t.Errorf("it ended %q with %+v", b.Senders, b.Pages)
 	}

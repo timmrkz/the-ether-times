@@ -37,7 +37,7 @@ func TestAChainsFindingIsReadWithTheAppsBehindIt(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
 	it := store.Item{Kind: "finding", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count"}
-	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it).Pages)
+	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it).Pages)
 	if !ok {
 		t.Fatal("no breakdown of Fraxtal")
 	}
@@ -87,7 +87,7 @@ func TestDefiLlamaIsAskedForAChainByItsOwnName(t *testing.T) {
 		t.Run(c.place, func(t *testing.T) {
 			t.Parallel()
 			a := serve(t)
-			Breakdown(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: c.place, URL: c.url})
+			breakdownOf(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: c.place, URL: c.url})
 			for _, want := range []string{fmt.Sprintf(llamaChainFees, c.want), fmt.Sprintf(llamaChainDexs, c.want)} {
 				if !slices.Contains(a.asked, want) {
 					t.Errorf("DefiLlama was not asked for %s, but %q", want, a.asked)
@@ -105,7 +105,7 @@ func TestAProtocolsFindingIsReadWithWhatItIs(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
 	it := store.Item{Kind: "finding", Place: "protocol-fees/compound-v3", URL: "https://defillama.com/protocol/compound-v3"}
-	page, ok := lastPage(Breakdown(context.Background(), breakdownClient(a), it).Pages)
+	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it).Pages)
 	if !ok {
 		t.Fatal("no breakdown of Compound V3")
 	}
@@ -137,7 +137,7 @@ func TestAFindingDefiLlamaDoesNotKnowHasNoBreakdown(t *testing.T) {
 		{Kind: "finding", Place: "txcount/a%2Fb?c", URL: "https://www.growthepie.com/fundamentals/transaction-count"},
 		{Kind: "post", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count"},
 	} {
-		if pages := Breakdown(context.Background(), breakdownClient(a), it).Pages; len(pages) > 0 {
+		if pages := breakdownOf(context.Background(), breakdownClient(a), it).Pages; len(pages) > 0 {
 			t.Errorf("%s has a breakdown: %+v", it.Place, pages)
 		}
 	}

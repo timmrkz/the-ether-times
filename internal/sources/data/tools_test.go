@@ -12,7 +12,7 @@ import (
 
 func toolNamed(t *testing.T, a *apis, name string, now time.Time) Tool {
 	t.Helper()
-	all := Tools(breakdownClient(a), someNames(t), func() time.Time { return now })
+	all := toolsOf(breakdownClient(a), someNames(t), func() time.Time { return now })
 	i := slices.IndexFunc(all, func(x Tool) bool { return x.Name == name })
 	if i < 0 {
 		t.Fatalf("there is no tool %q", name)
@@ -117,7 +117,7 @@ func TestEveryToolSaysWhatItAnswers(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
 	seen := map[string]bool{}
-	for _, tool := range Tools(breakdownClient(a), someNames(t), func() time.Time { return time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC) }) {
+	for _, tool := range toolsOf(breakdownClient(a), someNames(t), func() time.Time { return time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC) }) {
 		if !slices.Contains([]string{Chain, App, Transaction, Address}, tool.Of) || !strings.HasSuffix(tool.Answers, ".") || seen[tool.Name] || seen[tool.Answers] {
 			t.Errorf("the tool %+v", tool)
 		}
@@ -130,3 +130,47 @@ func TestEveryToolSaysWhatItAnswers(t *testing.T) {
 		}
 	}
 }
+
+// What a tool said of a chain is held for an hour, so Research pressed again asks
+// nobody, but for another day, and one that was not read is asked again.
+func TestWhatAToolSaidIsHeldForAnHour(t *testing.T) {
+	t.Parallel()
+	a := serve(t)
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	calls := 0
+	client := breakdownClient(a)
+	next := client.Transport
+	client.Transport = through(func(r *http.Request) (*http.Response, error) { calls++; return next.RoundTrip(r) })
+	l := &Lookups{Client: client}
+	ask := func(q Question) (Answer, int) {
+		calls = 0
+		q.About = Thing{Chain, "ethereum", "Ethereum"}
+		all := l.Tools(someNames(t), func() time.Time { return now })
+		got := all[slices.IndexFunc(all, func(x Tool) bool { return x.Name == "transactions of a chain" })].Ask(t.Context(), q)
+		return got, calls
+	}
+	address := growthepieKinds["txcount"].address("ethereum")
+	a.broken = map[string]int{address: http.StatusInternalServerError}
+	if got, n := ask(Question{}); got.Outcome != NotRead || n == 0 {
+		t.Fatalf("it said %+v after %d calls", got, n)
+	}
+	a.broken = nil
+	first, n := ask(Question{})
+	if first.Outcome != Said || n == 0 {
+		t.Fatalf("it said %+v after %d calls", first, n)
+	}
+	if again, n := ask(Question{}); n != 0 || !slices.Equal(again.Says, first.Says) {
+		t.Errorf("asked again it said %+v after %d calls", again, n)
+	}
+	if _, n := ask(Question{To: time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)}); n == 0 {
+		t.Error("another day was answered with today's")
+	}
+	now = now.Add(heardFor)
+	if _, n := ask(Question{}); n == 0 {
+		t.Error("it was held for longer than an hour")
+	}
+}
+
+type through func(*http.Request) (*http.Response, error)
+
+func (f through) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

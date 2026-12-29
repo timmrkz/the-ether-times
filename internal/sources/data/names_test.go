@@ -54,6 +54,7 @@ func TestAStoryNamesItsChainsAndApps(t *testing.T) {
 	for _, tc := range []struct{ text, want string }{
 		{"Arbitrum One passes a record", "arbitrum"},
 		{"Ethereum's upgrade. Users of Ethereum on Aave V3", "ethereum aave-v3"},
+		{"Arbitrum's Nova and Arbitrum’s Nova, not Arbitrum’s novel", "arbitrum_nova arbitrum"},
 		{"Metric now does 80% of the volume on @Arbitrum", "arbitrum"},
 		{"Metric does 80%, says https://metric.xyz/blog.", "metric"},
 		{"The Metric protocol", "metric"},
