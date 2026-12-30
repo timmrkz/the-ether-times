@@ -4,6 +4,7 @@ import (
 	"context"
 	"regexp"
 	"strings"
+	"time"
 
 	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
@@ -49,7 +50,7 @@ func posedText(question string) string { return oneLine(question, 300) }
 
 func poseOf(text string) posed {
 	text = posedText(text)
-	return posed{text: text, fact: graph.Ask("", text), marks: marksOf(text), words: saidWords.FindAllString(text, -1)}
+	return posed{text: text, fact: graph.Ask("", text, time.Time{}), marks: marksOf(text), words: saidWords.FindAllString(text, -1)}
 }
 
 var (

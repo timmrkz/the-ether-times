@@ -13,7 +13,7 @@ import (
 var (
 	listMark = regexp.MustCompile(`^\s*(?:R?\d+[.)]|R\d+:?)\s+`)
 	factMark = regexp.MustCompile(`(?i)\s*\((?:see )?facts? [\d, and&-]+\)`)
-	plain    = map[rune]string{'’': "'", '‘': "'", '“': `"`, '”': `"`, '\u00a0': " ", '—': " — ", '–': " – "}
+	plain    = map[rune]string{'’': "'", '‘': "'", '“': `"`, '”': `"`, '\u00a0': " ", '—': " — ", '–': " – ", '*': ""}
 	enders   = []string{"n't", "'s", "'re", "'ve", "'ll", "'d", "'m"}
 )
 
@@ -73,7 +73,7 @@ func whole(w []word) []word {
 			out[last] = x
 			continue
 		}
-		if x.text == "." && last >= 0 && !x.spaced && len(out[last].text) < 7 && i+1 < len(w) && w[i+1].spaced &&
+		if x.text == "." && last >= 0 && !x.spaced && out[last].to == x.from && len(out[last].text) < 7 && i+1 < len(w) && w[i+1].spaced &&
 			strings.ContainsFunc(out[last].text[:1], unicode.IsLetter) && strings.ContainsFunc(w[i+1].text[:1], func(r rune) bool { return unicode.IsDigit(r) || unicode.IsLower(r) }) {
 			out[last].to = x.to
 			continue
@@ -116,6 +116,9 @@ func plainWords(w []word) []string {
 }
 
 func cut(out []string, w string) []string {
+	if at := strings.Index(w, "http"); at > 0 && strings.Contains(w[at:], "://") {
+		return append(cut(out, w[:at]), w[at:]) // "on 2 May.https://"
+	}
 	if strings.Contains(w, "://") {
 		return append(out, w)
 	}

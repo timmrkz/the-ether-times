@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,41 @@ import (
 )
 
 func day(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
+
+// TestWhatElseAQuestionSaysHasToAgree: Aave raised money twice, and the question is of
+// one of the two.
+func TestWhatElseAQuestionSaysHasToAgree(t *testing.T) {
+	t.Parallel()
+	ask := Ask("q", "When did Aave raise $20 million?", day(22))
+	right := Compare(ask, fact("a", "Aave raised $20 million from Paradigm on Dec. 3.", 22), nil)
+	other := Compare(ask, fact("b", "Aave raised $5 million from Paradigm on Dec. 9.", 22), nil)
+	if right.Is != Fills || right.Filled != "Dec. 3" {
+		t.Errorf("the $20 million: %v with %q", right.Is, right.Filled)
+	}
+	if other.Is == Fills || other.Fit >= right.Fit {
+		t.Errorf("the $5 million: %v, fit %.2f beside %.2f", other.Is, other.Fit, right.Fit)
+	}
+}
+
+// TestAQuestionPicksTheFactOfItsTime: two months stand side by side, neither takes the
+// other's place, and each answers for itself.
+func TestAQuestionPicksTheFactOfItsTime(t *testing.T) {
+	t.Parallel()
+	november, december := fact("a", "Kraken processed $24 million in November.", 22), fact("b", "Kraken processed $31 million in December.", 22)
+	for question, want := range map[string]string{
+		"How much did Kraken process in November?":      "$24 million",
+		"How much did Kraken process in December 2026?": "$31 million",
+		"What did Kraken do in November?":               "processed $24 million",
+	} {
+		ask := Ask("q", question, day(22))
+		for _, f := range []Fact{november, december} {
+			got := Compare(ask, f, nil)
+			if right := strings.Contains(f.Words, want); right && got.Filled != want || !right && (got.Filled != "" || got.Is == Fills) {
+				t.Errorf("%q of %q: %v with %q", question, f.Words, got.Is, got.Filled)
+			}
+		}
+	}
+}
 
 // TestWhatHappenedIsAnAct: a question that asks for no place but for what was done.
 func TestWhatHappenedIsAnAct(t *testing.T) {
@@ -28,7 +64,7 @@ func TestWhatHappenedIsAnAct(t *testing.T) {
 		{"What happened to Aave?", "Aave is a lending market.", "", Unknown},
 		{"What happened to Aave?", "Curve paused withdrawals.", "", Unknown},
 	} {
-		got := Compare(Ask("q", c.question), fact("a", c.words, 22), nil)
+		got := Compare(Ask("q", c.question, day(22)), fact("a", c.words, 22), nil)
 		if got.Is != c.is || got.Filled != c.filled {
 			t.Errorf("%q of %q: %v with %q, not %v with %q", c.question, c.words, got.Is, got.Filled, c.is, c.filled)
 		}
@@ -127,7 +163,7 @@ func TestAFactFillsWhatAQuestionAsksFor(t *testing.T) {
 		{"Who bought Deribit?", "Deribit was bought in May.", Unknown},
 		{"Who audited Panoptic?", "CertiK audited Euler.", Unknown},
 	} {
-		if got := Compare(Ask("q", c.question), Take(Fact{Words: c.fact}), nil).Is; got != c.is {
+		if got := Compare(Ask("q", c.question, day(22)), Take(Fact{Words: c.fact}), nil).Is; got != c.is {
 			t.Errorf("%q by %q: %v, not %v", c.question, c.fact, got, c.is)
 		}
 	}
@@ -165,23 +201,23 @@ func TestFindGivesTheFactsOnTheRarestNamesFirst(t *testing.T) {
 		fact("4", "Kraken bought NinjaTrader.", 22),
 	})
 	var ids []string
-	for _, n := range g.Find(Ask("q", "Who does Coinbase and Deribit belong to?"), 9) {
+	for _, n := range g.Find(Ask("q", "Who does Coinbase and Deribit belong to?", day(22)), 9) {
 		ids = append(ids, n.Fact.ID)
 	}
 	if !slices.Equal(ids, []string{"2", "3", "1"}) {
 		t.Errorf("the one on Deribit, then the newest on Coinbase, and none on Kraken: %v", ids)
 	}
-	if got := g.Find(Ask("q", "what did coinbase open in paris?"), 1); len(got) != 1 || got[0].Fact.ID != "3" || got[0].Is != Fills {
+	if got := g.Find(Ask("q", "what did coinbase open in paris?", day(22)), 1); len(got) != 1 || got[0].Fact.ID != "3" || got[0].Is != Fills {
 		t.Errorf("asked in small letters: %+v", got)
 	}
 	// Nothing in "Echo has a new owner" tells a name, but the question does.
 	owned := New([]Fact{fact("5", "Echo has a new owner.", 23), fact("6", "An echo was heard in the call of Kraken.", 23)})
-	if got := owned.Find(Ask("q", "Which exchange now owns Echo?"), 9); len(got) != 1 || got[0].Fact.ID != "5" {
+	if got := owned.Find(Ask("q", "Which exchange now owns Echo?", day(22)), 9); len(got) != 1 || got[0].Fact.ID != "5" {
 		t.Errorf("a name found in the question alone: %+v", got)
 	}
 	// One name in two spellings, whichever of them is asked for.
 	for _, c := range [][2]string{{"Up Shift looks after $412 million.", "How much does Upshift manage?"}, {"By then Aave and Upshift held $412 million.", "How much does Up Shift manage?"}} {
-		if got := New([]Fact{fact("7", c[0], 23), fact("8", c[0], 23), fact("9", c[0], 23)}).Find(Ask("q", c[1]), 9); len(got) != 3 {
+		if got := New([]Fact{fact("7", c[0], 23), fact("8", c[0], 23), fact("9", c[0], 23)}).Find(Ask("q", c[1], day(22)), 9); len(got) != 3 {
 			t.Errorf("%q is not found by %q", c[0], c[1])
 		}
 	}
@@ -242,7 +278,7 @@ func TestHowMuchOfAQuestionAFactHas(t *testing.T) {
 		{"When does Glamsterdam activate?", "", "Glamsterdam activates on 26 January 2027.", 1},
 		{"Who bought Deribit?", "", "It rained.", 0},
 	} {
-		got := Compare(Ask("", c.question), Take(Fact{Title: c.title, Words: c.fact}), nil)
+		got := Compare(Ask("", c.question, day(22)), Take(Fact{Title: c.title, Words: c.fact}), nil)
 		if math.Abs(got.Fit-c.fit) > 0.1 || (got.Is == Fills) != (c.fit == 1) {
 			t.Errorf("%q has %.2f of %q and is %v, want %.2f", c.fact, got.Fit, c.question, got.Is, c.fit)
 		}
@@ -263,7 +299,7 @@ func TestAGapIsFilledByTheThingItselfWhateverItsKind(t *testing.T) {
 		{"Who runs Ink?", "Ink runs on the OP Stack.", ""},
 		{"Why did Aave raise $20 million?", "Aave raised $20 million from Paradigm.", ""},
 	} {
-		got := Compare(Ask("", c.question), Take(Fact{Words: c.fact}), nil)
+		got := Compare(Ask("", c.question, day(22)), Take(Fact{Words: c.fact}), nil)
 		if c.want != "" && got.Filled != c.want || c.want == "" && got.Is == Fills {
 			t.Errorf("%q is filled by %q of %q and is %v, want %q", c.question, got.Filled, c.fact, got.Is, c.want)
 		}
@@ -325,8 +361,29 @@ func TestAQuestionSaysWhomItIsAbout(t *testing.T) {
 		"Who voted for the DAO?":            false,
 		"How much did Ink pay on Ethereum?": true,
 	} {
-		if got := g.Whom(Ask("q", question)); got != want {
+		if got := g.Whom(Ask("q", question, day(22))); got != want {
 			t.Errorf("%q says whom: %v, want %v", question, got, want)
 		}
+	}
+}
+
+// Who the CEO is and whom the CEO is are one question, and as sure as it gets of one that
+// has no act to compare is less than whole.
+func TestWhatSomethingIsReadsBothWays(t *testing.T) {
+	t.Parallel()
+	ask := Ask("q", "Who is the CEO of Consensys?", day(22))
+	for words, want := range map[string]bool{
+		"Jane Doe is the CEO of Consensys.":     true,
+		"The CEO of Consensys is Jane Doe.":     true,
+		"Jane Doe is the counsel of Consensys.": false,
+		"MetaMask is a wallet of Consensys.":    false,
+	} {
+		got := Compare(ask, fact("a", words, 22), nil)
+		if share := got.Fit / got.Most; share >= 0.7 != want || got.Most != 0.75 || share > 1 {
+			t.Errorf("%q fits %.2f of %.2f, want it to fit: %v", words, got.Fit, got.Most, want)
+		}
+	}
+	if got := Compare(Ask("q", "Who runs Ink?", day(22)), fact("a", "Ink runs Kraken.", 22), nil); got.Is == Fills {
+		t.Errorf("who runs it is whom it runs: %+v", got)
 	}
 }

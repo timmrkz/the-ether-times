@@ -11,6 +11,10 @@ type tree struct {
 	kids [][]int
 	// names is how likely each word is part of a name, where a caller gave it.
 	names []float64
+	// times are the times its words name, each hung as a whole. Later says that they
+	// are put into the claims once all of them are read, see dated.
+	times []stretch
+	later bool
 }
 
 func grow(s sentence) *tree {

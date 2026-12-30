@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
@@ -396,9 +397,9 @@ func (st *state) raisedID(text string, at int) int {
 // raisedHints is what is known of q before anybody looks for its answer, the place
 // at which the plan raised it: whether it asks for a forecast or an opinion, how far the
 // story answers it already, how many words it shares with a question asked anyway, its
-// place, whether it names nobody it is about, see graph.Whom, and how often questions of its kind paid
-// off. One that names nobody, "How much was stolen?", finds no page by its words, and no
-// later story can tell that it was asked before.
+// place, whether it names nobody it is about, see graph.Whom, and how often questions of
+// its kind paid off. One that names nobody, "How much was stolen?", finds no page by its
+// words, and no later story can tell that it was asked before.
 func (st *state) raisedHints(r Run, q store.Question, at int) []float64 {
 	foresees, near, nameless := 0.0, 0.0, 0.0
 	if asksToForesee(q.Text) {
@@ -407,10 +408,10 @@ func (st *state) raisedHints(r Run, q store.Question, at int) []float64 {
 	for _, o := range st.res.Questions {
 		near = max(near, sharedWords(o.Text, q.Text))
 	}
-	if !r.Archive.Knows().Whom(graph.Ask("", q.Text)) {
+	if !r.Archive.Knows().Whom(graph.Ask("", q.Text, time.Time{})) {
 		nameless = 1
 	}
-	return []float64{foresees, st.knows(q), near, float64(at), nameless, r.Raising.kind(kindAsked(q))}
+	return []float64{foresees, st.knows(q, r.now()), near, float64(at), nameless, r.Raising.kind(kindAsked(q))}
 }
 
 // The words by which a question asks for what no page states as a fact: what will
@@ -429,9 +430,10 @@ func asksToForesee(question string) bool {
 }
 
 // knows is how far the story answers q already, 0 to 1: whole where one of its facts
-// holds the part q asks for, see graph.Fills, else as far as it states the guess.
-func (st *state) knows(q store.Question) float64 {
-	asked := graph.Ask("", q.Text)
+// holds the part q asks for, see graph.Fills, else as far as it states the guess. It was
+// asked on day.
+func (st *state) knows(q store.Question, day time.Time) float64 {
+	asked := graph.Ask("", q.Text, day)
 	if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool {
 		return graph.Compare(asked, graph.Take(graph.Fact{Words: f.Words(), Numbers: f.Numbers}), nil).Is == graph.Fills
 	}) {

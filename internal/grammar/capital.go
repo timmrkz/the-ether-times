@@ -20,13 +20,13 @@ const (
 
 // capitals is what the capitals say of each word. text is only words, so a sentence
 // opens behind a full stop, a question mark or a colon.
-func capitals(w []word) []hint {
+func capitals(w []string) []hint {
 	out := make([]hint, len(w))
 	up, all := 0, 0
 	for _, x := range w {
-		if i := strings.IndexFunc(x.text, unicode.IsLetter); i >= 0 {
+		if i := strings.IndexFunc(x, unicode.IsLetter); i >= 0 {
 			all++
-			if unicode.IsUpper([]rune(x.text[i:])[0]) {
+			if unicode.IsUpper([]rune(x[i:])[0]) {
 				up++
 			}
 		}
@@ -36,13 +36,13 @@ func capitals(w []word) []hint {
 	}
 	opens := true
 	for i, x := range w {
-		if !strings.ContainsFunc(x.text, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
-			opens = opens && i > 0 || strings.ContainsAny(x.text, ".!?:")
+		if !strings.ContainsFunc(x, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+			opens = opens && i > 0 || strings.ContainsAny(x, ".!?:")
 			continue
 		}
 		switch {
-		case !strings.ContainsFunc(x.text, unicode.IsLetter):
-		case strings.ContainsFunc(x.text, unicode.IsUpper):
+		case !strings.ContainsFunc(x, unicode.IsLetter):
+		case strings.ContainsFunc(x, unicode.IsUpper):
 			if !opens {
 				out[i] = capital
 			}
@@ -60,7 +60,7 @@ func capitals(w []word) []hint {
 func Uncapped(text string) map[int]bool {
 	out := map[int]bool{}
 	w := words(text)
-	for i, says := range capitals(w) {
+	for i, says := range capitals(plainWords(w)) {
 		if says == uncapped {
 			out[w[i].from] = true
 		}

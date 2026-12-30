@@ -299,7 +299,7 @@ func TestWhatResearchFoundOnAnItemsPageIsFoundAgain(t *testing.T) {
 	if len(got) != 1 || got[0].words != found || got[0].title != "The devnet 3 audit" {
 		t.Errorf("memory gives %+v", got)
 	}
-	if f := a.Knows().Find(graph.Ask("", "Who audited devnet 3 for Acme Labs?"), 5); len(f) != 1 || f[0].Fact.Words != found || !f[0].Fact.Day.Equal(on) {
+	if f := a.Knows().Find(graph.Ask("", "Who audited devnet 3 for Acme Labs?", time.Time{}), 5); len(f) != 1 || f[0].Fact.Words != found || !f[0].Fact.Day.Equal(on) {
 		t.Errorf("the graph gives %+v", f)
 	}
 	// Not one word of the question is in it, the name is written as two.
@@ -350,7 +350,7 @@ func TestAFactIsFoundByWhomItsPageIsAbout(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := a.Knows().Find(graph.Ask("", "How many clients does Upshift have?"), 5)
+		got := a.Knows().Find(graph.Ask("", "How many clients does Upshift have?", time.Time{}), 5)
 		if len(got) == 0 || got[0].Fact.Words != res.Facts[at].Quote || got[0].Fact.Title != of.Title || !got[0].Fact.Day.Equal(day) {
 			t.Errorf("%s: the graph gives %+v, want %q", name, got, res.Facts[at].Quote)
 		}

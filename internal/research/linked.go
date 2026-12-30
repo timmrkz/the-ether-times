@@ -29,9 +29,12 @@ const (
 	linkedAsks, linkedShown = 4, 2
 
 	// doubtFit is how well a later fact has to fit a question to speak against the answer
-	// kept: whom it is about, the kind of thing asked for, two thirds, and something of
-	// what is done. It is a guess, no measured bar.
+	// kept, as a share of the best fit there can be: whom it is about, the kind of thing
+	// asked for, two thirds, and something of what is done. It is a guess, no measured bar.
 	doubtFit = 0.7
+
+	// happensAgain is after how long what was done may have been done once more.
+	happensAgain = 5 * 24 * time.Hour
 )
 
 // Answered is one question a story had answered, and the sentence picked as its answer.
@@ -42,6 +45,8 @@ type Answered struct {
 	// away since, and Short what answers it in a few words, empty where nobody cut it.
 	Page, Words, Short string
 	Numbers            []store.Number
+	// On is until when the news of its brief runs.
+	On time.Time
 	// Same names the question this one took its answer from, see store.Question.Same,
 	// and copies those that took theirs from it.
 	Same   string
@@ -57,8 +62,9 @@ var (
 	soFar = regexp.MustCompile(`(?i)\b(?:has|have)\b`)
 	// fromAnother is a time told from another one that stands in the story alone.
 	fromAnother = regexp.MustCompile(`(?i)\bthe (?:day|week|month|quarter|year) (?:before|earlier|after|since)\b`)
-	// ranks is a word that puts one before all others, as it is today.
-	ranks = regexp.MustCompile(`(?i)\b(?:most|least|current|currently|now|\w{3,}est)\b`)
+	// ranks is a word that puts one before all others, as it is today, or asks how it
+	// stands today.
+	ranks = regexp.MustCompile(`(?i)\b(?:most|least|current|currently|now|status|\w{3,}est)\b`)
 )
 
 // moves says that what asks asks for may be another by now, by its words alone: an
@@ -95,7 +101,7 @@ func AnsweredOf(b store.Brief) []Answered {
 			if q.Reason || !q.Own && !q.Note || q.Text == stories.WhenQuestion {
 				continue
 			}
-			a := Answered{Story: s.ID, About: store.AskedOf(s.ID, q), Text: q.Text, Same: q.Same}
+			a := Answered{Story: s.ID, About: store.AskedOf(s.ID, q), Text: q.Text, Same: q.Same, On: b.Window.To}
 			at := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return f.ID == q.Best })
 			if q.State == store.QuestionAnswered && q.Best > 0 && !q.Unsaid && at >= 0 {
 				if f := found.Facts[at]; f.Page != "" && !strings.HasPrefix(f.Page, earlierScheme) {
@@ -162,7 +168,15 @@ func (r Run) wrong(a Answered) bool {
 			return false
 		}
 		graded := r.Graded(about)
-		return graded[""] == store.GradeWrong || graded[a.id()] == store.GradeWrong
+		if graded[""] == store.GradeWrong || graded[a.id()] == store.GradeWrong {
+			return true
+		}
+		for of, grade := range graded {
+			if of != "" && grade == store.GradeRight && graded[a.id()] != store.GradeRight {
+				return true // Another sentence is.
+			}
+		}
+		return false
 	})
 }
 
@@ -280,7 +294,7 @@ func (r Run) settles(l led, q store.Question) bool {
 	if l.hints[hintLinked] < sameSure {
 		return false
 	}
-	asks, known := graph.Ask("", q.Text), graph.Ask("", l.Text)
+	asks, known := graph.Ask("", q.Text, r.now()), graph.Ask("", l.Text, r.now())
 	kept := r.Archive.Knows()
 	if gapOf(asks) == nil || !kept.Whom(asks) || !kept.Whom(known) {
 		return false
@@ -291,6 +305,11 @@ func (r Run) settles(l led, q store.Question) bool {
 		short = cmp.Or(a.Text, l.words)
 	}
 	if moves(asks, short) {
+		return false
+	}
+	// "How much ETH did BitMine buy?" is of the last time it did, unless it says when.
+	if asks.Asks.Act.Time == grammar.Done && r.now().Sub(l.On) > happensAgain &&
+		len(stories.TimesIn(q.Text, r.now(), grammar.Done)) == 0 {
 		return false
 	}
 	for _, a := range []graph.Fact{asks, known} {
@@ -314,7 +333,7 @@ func (r Run) otherwise(asks graph.Fact, f found, facts []graph.Fact) bool {
 	kept := graph.Compare(asks, graph.Take(graph.Fact{Words: f.words, Title: f.title}), r.Verbs).Filled
 	return slices.ContainsFunc(facts, func(o graph.Fact) bool {
 		says := graph.Compare(asks, o, r.Verbs)
-		return says.Fit >= doubtFit && !graph.OneAnswer(says.Filled, kept)
+		return says.Fit >= doubtFit*says.Most && !graph.OneAnswer(says.Filled, kept)
 	})
 }
 
@@ -329,5 +348,5 @@ func (r Run) overtaken(st *state, a remembering) bool {
 		}
 	}
 	took := graph.TakeAll(facts)
-	return r.otherwise(graph.Ask("", a.q.Text), a.of[0], took) || r.otherwise(graph.Ask("", a.same.Text), a.of[0], took)
+	return r.otherwise(graph.Ask("", a.q.Text, r.now()), a.of[0], took) || r.otherwise(graph.Ask("", a.same.Text, r.now()), a.of[0], took)
 }

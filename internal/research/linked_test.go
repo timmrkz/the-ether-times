@@ -19,6 +19,9 @@ const (
 	knownPage  = "https://kraken.example"
 	knownWords = "Kraken operates it."
 	unnamedAsk = "Who runs the rollup?"
+	ceo        = "Who is the CEO of Consensys?"
+	bought     = "How much ETH did BitMine buy?"
+	boughtThen = "How much ETH did BitMine buy in November 2026?"
 	leads      = "Who leads the Ethereum Foundation?"
 	laterAsk   = "Which firm is behind Ink's rollup?"
 )
@@ -30,7 +33,7 @@ func briefWithAnswer(change func(*store.Question)) store.Brief {
 	if change != nil {
 		change(&q)
 	}
-	return store.Brief{ID: "2026-12-01", Stories: []store.Story{{ID: "before", Research: &store.Research{
+	return store.Brief{ID: "2026-12-01", Window: store.Window{To: day}, Stories: []store.Story{{ID: "before", Research: &store.Research{
 		Questions: []store.Question{q},
 		Trail:     []store.Read{{Link: knownPage, Title: "Kraken in 2026", Day: day}},
 		Facts: []store.Fact{
@@ -104,6 +107,7 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 		story  string
 		graded map[string]map[string]int
 		other  *store.Brief
+		after  int // days
 		want   bool
 	}{
 		"in other words":                    {want: true},
@@ -131,6 +135,8 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 		"not one of last week":                          {change: func(q *store.Question) { q.Text = "Who drained Ink last week?" }, asked: "Who drained Ink last week?", words: "Lazarus drained Ink last week."},
 		"not one of the week before":                    {change: func(q *store.Question) { q.Text = "Who drained Ink the week before?" }, asked: "Who drained Ink the week before?", words: "Lazarus drained Ink."},
 		"not who comes first":                           {change: func(q *store.Question) { q.Text = "Who holds the most tokens of Ink?" }, asked: "Who holds the most tokens of Ink?", words: "Kraken holds the most tokens of Ink."},
+		"not an amount told in no number": {change: func(q *store.Question) { q.Text = "How many clients does Ink have?" }, asked: "How many clients does Ink have?", words: "Ink has hardly any clients."},
+		"not how something stands":                      {change: func(q *store.Question) { q.Text = "What is the status of the Izar fork?" }, asked: "What is the status of the Izar fork?", words: "The Izar fork is delayed."},
 		"not one of a kind of thing":                    {change: func(q *store.Question) { q.Text = "Who audits the L2?" }, asked: "Who audits the L2?", words: "Kraken audits the L2.", other: new(fact("Many L2s are cheap.", day.AddDate(0, 0, -3)))},
 		"but with a copy nobody minded":                 {other: new(copied), want: true},
 		"not an amount as it is now":                    {change: func(q *store.Question) { q.Text = "What is Ink's TVL?" }, asked: "What is Ink's TVL?", words: "Ink holds $40 million."},
@@ -144,8 +150,17 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 		"nor where it differs by the known one":         {other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, 3)))},
 		"nor where that is only likely": {
 			change: func(q *store.Question) { q.Text = leads }, asked: leads, words: "Sam Roe leads the Ethereum Foundation.", other: new(fact("Jane Doe leads the Ethereum Foundation.", day.AddDate(0, 0, 3)))},
-		"but with nothing later":        {change: func(q *store.Question) { q.Text = leads }, asked: leads, words: "Sam Roe leads the Ethereum Foundation.", want: true},
-		"but an earlier one may differ": {asked: knownAsk, other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, -3))), want: true},
+		"nor for who has a post": {
+			change: func(q *store.Question) { q.Text = ceo }, asked: ceo, words: "Joe Lubin is the CEO of Consensys.", other: new(fact("Jane Doe is the CEO of Consensys.", day.AddDate(0, 0, 3)))},
+		"but where that is of another post": {
+			change: func(q *store.Question) { q.Text = ceo }, asked: ceo, words: "Joe Lubin is the CEO of Consensys.", other: new(fact("Jane Doe is the counsel of Consensys.", day.AddDate(0, 0, 3))), want: true},
+		"not what may have been done again":    {change: func(q *store.Question) { q.Text = bought }, asked: bought, words: "BitMine bought 30,000 ETH.", after: 30},
+		"but what was done these days":         {change: func(q *store.Question) { q.Text = bought }, asked: bought, words: "BitMine bought 30,000 ETH.", want: true},
+		"and what was done on a day it names":  {change: func(q *store.Question) { q.Text = boughtThen }, asked: boughtThen, words: "BitMine bought 30,000 ETH.", after: 30, want: true},
+		"and long after what is so":            {after: 30, want: true},
+		"not where another sentence was right": {graded: map[string]map[string]int{about: {"another": store.GradeRight}}},
+		"but with nothing later":               {change: func(q *store.Question) { q.Text = leads }, asked: leads, words: "Sam Roe leads the Ethereum Foundation.", want: true},
+		"but an earlier one may differ":        {asked: knownAsk, other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, -3))), want: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -172,7 +187,8 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			run := Run{Embed: embed, Known: embed, Archive: archive, Graded: func(about string) map[string]int { return c.graded[about] }}
+			now := day.AddDate(0, 0, max(4, c.after))
+			run := Run{Now: func() time.Time { return now }, Embed: embed, Known: embed, Archive: archive, Graded: func(about string) map[string]int { return c.graded[about] }}
 			got, calls := remembers(t, run, newState(&store.Research{}, s, items, nil, nil), asked)
 			if (got.same != nil) != c.want {
 				t.Fatalf("it was asked before: %+v, want %v, %+v", got.same, c.want, got.of)

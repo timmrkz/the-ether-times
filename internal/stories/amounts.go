@@ -53,7 +53,11 @@ type written struct {
 }
 
 // amountsIn is amounts with the words each is written in.
-func amountsIn(text string) []written {
+func amountsIn(text string) []written { return amountsWritten(text, false) }
+
+// amountsWritten is amountsIn, and with every the small ones and those like a year
+// too, for a text known to be an amount.
+func amountsWritten(text string, every bool) []written {
 	var out []written
 	for _, m := range amountPattern.FindAllStringSubmatchIndex(text, -1) {
 		start := m[0]
@@ -86,6 +90,7 @@ func amountsIn(text string) []written {
 		case unit != "":
 			a.value *= sizes[unit]
 		case m[2] >= 0:
+		case every:
 		case v < 32 || (v >= 1900 && v <= 2100 && m[6] < 0 && !strings.Contains(text[m[4]:m[5]], ",")):
 			continue
 		}

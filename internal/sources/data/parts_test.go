@@ -2,6 +2,7 @@ package data
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,16 +39,21 @@ func keptApart(t *testing.T, text string, numbers []store.Number) {
 func TestWhatIsWrittenIsKept(t *testing.T) {
 	t.Parallel()
 	var p parts
-	c := p.of("Ink", "transactions on Ink")
+	c := p.of("Ink", "Weekly transactions on Ink")
 	if c.on("5 million", askedOn, week) != "5 million" || (counter{}).on("4 million", askedOn, week) != "4 million" {
 		t.Error("a number is not written as it was given")
 	}
-	c.as(onAUsualDay).on("1 million", askedOn, 0)
+	c.as(aUsualDay).on("1 million", askedOn, 0)
 	want := []store.Number{
 		{Of: "Ink", What: "transactions on Ink", Much: "5 million", To: askedOn, Days: week},
-		{Of: "Ink", What: "transactions on Ink, on a usual day of the four weeks before", Much: "1 million", To: askedOn},
+		{Of: "Ink", What: "transactions on Ink", Much: "1 million", To: askedOn, As: aUsualDay},
 	}
-	if len(p.numbers) != 2 || p.numbers[0] != want[0] || p.numbers[1] != want[1] {
+	// A mean says so beside what is counted, and one day of it does not.
+	means := p.of("Ink", "Throughput of Ink, weekly average")
+	means.on("3 Mgas/s", askedOn, 0)
+	means.as("").on("4 Mgas/s", askedOn, 0)
+	want = append(want, store.Number{Of: "Ink", What: "Throughput of Ink", Much: "3 Mgas/s", To: askedOn, As: aWeeksMean}, store.Number{Of: "Ink", What: "Throughput of Ink", Much: "4 Mgas/s", To: askedOn})
+	if !slices.Equal(p.numbers, want) {
 		t.Errorf("kept %+v, want %+v", p.numbers, want)
 	}
 }

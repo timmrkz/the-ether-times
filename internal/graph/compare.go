@@ -48,8 +48,10 @@ type Says struct {
 	Amounts stories.Agreement
 	Days    float64
 	// Fit is how well the fact fills the gap of a question, from 0 to 1, and Filled what
-	// fills it, see fill. 0 and empty between two facts.
+	// fills it, see fill. 0 and empty between two facts. Most is the best fit any fact can
+	// have, less than 1 for a question that only asks what something is.
 	Fit    float64
+	Most   float64
 	Filled string
 }
 
@@ -83,7 +85,7 @@ func Compare(a, b Fact, verbs *Verbs) Says {
 	switch {
 	case a.Asks != nil:
 		in := fill(a, b, verbs)
-		if out.Fit, out.Filled = in.fit, in.words; in.whole {
+		if out.Fit, out.Most, out.Filled = in.fit, in.most, in.words; in.whole {
 			out.Is = Fills
 		}
 	case numbers == stories.AgreeNot:

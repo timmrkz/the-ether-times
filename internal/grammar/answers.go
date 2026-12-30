@@ -172,6 +172,9 @@ func (t *tree) pieces() []piece {
 		}
 		add(from, to, i)
 	}
+	for _, x := range t.times {
+		add(x.from, x.to, x.head)
+	}
 	for _, l := range t.lists() {
 		add(l.from, l.to, l.head)
 	}

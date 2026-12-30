@@ -100,8 +100,10 @@ fact says something else by now.
   eight. No list of words, the facts say which these are.
 - **And only where the answer can't have moved**, `Run.settles`. What is asked for is a
   place of a fact, not whether something is so. Looked up as before are an amount or a day
-  of what isn't over, a total up to now, who comes first, and anything told from the day of
-  asking, "last week". And no later fact seems to say otherwise, for either of the two
+  of what isn't over, a total up to now, who comes first, how something stands, and
+  anything told from the day of asking, "last week". What was done, with no day in the
+  question, may have been done again, so "How much ETH did BitMine buy?" gives the kept
+  answer for five days. And no later fact seems to say otherwise, for either of the two
   wordings, nor one the story found itself. Doubt is enough there, since it costs only the
   look the app took before.
 - **Otherwise it is one more candidate.** The sentences of the two likest stand beside
@@ -202,8 +204,8 @@ link two of its own, where here one both found counts as the search's.
   age, and an amount as it is now is always looked up. It can be counted once the graph
   fills more. The 10 are in the project's files, `experiments/question-gaps/holds.json`.
 - Who leads or runs something changes seldom, and no page may say so on that day. The kept
-  answer stands until a later fact differs. How well such a fact has to fit, 0.7, is a
-  guess.
+  answer stands until a later fact differs. How well such a fact has to fit, 0.7 of the best there can be, is a
+  guess, and so are the five days.
 - Whether it knows real questions of the app again, since 4 are too few to say.
 - Whether the language model picks as well from six sentences as from four.
 - Questions from gaps, a place most facts of a kind have filled and this one has not. A

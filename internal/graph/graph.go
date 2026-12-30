@@ -52,6 +52,13 @@ type Fact struct {
 	// empty. It has no place at all where the question asks for none, why or whether. It is nil
 	// for every other fact.
 	Asks *grammar.Fact
+	// about is, of a question, the days it asks about, "in November", none where it names
+	// none.
+	//
+	// Every fact is kept with its own days, and the question picks among them. Of 80 pairs
+	// told of one act with another value, the later one replaced the earlier for 7, and for
+	// 46 both stayed true, so no fact is taken away because a later one says otherwise.
+	about stories.Span
 	// said and titled are the words of Words and of Title, to look a name up in.
 	said, titled spelled
 }
@@ -104,11 +111,11 @@ func TakeAll(facts []Fact) []Fact {
 	return out
 }
 
-// Ask takes a question apart.
-func Ask(id, question string) Fact {
-	f := take(Fact{ID: id, Words: question})
+// Ask takes a question apart that was asked on day, which its "yesterday" counts from.
+func Ask(id, question string, day time.Time) Fact {
+	f := take(Fact{ID: id, Words: question, Day: day})
 	asks, _ := grammar.Ask(question)
-	f.Asks = &asks
+	f.Asks, f.about = &asks, stories.SpanOf(stories.TimesIn(question, day, asks.Act.Time))
 	return f
 }
 

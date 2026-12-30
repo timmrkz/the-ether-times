@@ -21,16 +21,9 @@ func (f Fact) When(i int) stories.Span {
 	}))
 }
 
-// dates says that p is where a small fact has the time t. The parser misses some, "On
-// October 8th", so a place of the act whose every word is of the time is one too, but not
-// "the April 2026 exploit", which happened then while the fact need not have.
+// dates says that p is where a small fact has the time t.
 func dates(p grammar.Place, t stories.Time) bool {
-	words := slices.Concat(p.Words, p.Amount)
-	if p.When {
-		return slices.ContainsFunc(words, func(w grammar.Word) bool { return t.Meets(w.From, w.To) })
-	}
-	return (p.On == grammar.Whole || p.Part == "on") && len(words) > 0 &&
-		!slices.ContainsFunc(words, func(w grammar.Word) bool { return !t.Meets(w.From, w.To) })
+	return p.When && slices.ContainsFunc(p.Words, func(w grammar.Word) bool { return t.Meets(w.From, w.To) })
 }
 
 // whenOf is when what f tells by act was or will be so.

@@ -11,6 +11,9 @@ import (
 // half is from where on something is likelier so than not.
 const half = 0.5
 
+// sure is from where on the grammar leaves little doubt.
+const sure = 0.95
+
 // filled is what stands in the place a question asks for.
 type filled struct {
 	words string
@@ -18,6 +21,8 @@ type filled struct {
 	// all the question says.
 	fit   float64
 	whole bool
+	// most is the best fit there can be for the question.
+	most float64
 }
 
 // fill is what b says in the place the question a asks for. Who, what, when and how
@@ -26,8 +31,10 @@ type filled struct {
 //
 // Why is no place of a fact but another fact it goes back to, so no gap here is one.
 //
-// A third of the fit each is for whom and what the question names, anywhere b names
-// them, for an act that means the same, and for a place that takes what is asked for.
+// The fit has an equal share for whom and what the question names, anywhere b names
+// them, for an act that means the same, for a place that takes what is asked for, and
+// where the question says more, for that, see held. Which place of b is the answer goes
+// by the first three alone.
 // A question that names nobody has that third of no fact, and one that only asks what
 // something is or has none for the act: a fact about anything says that much.
 func fill(a, b Fact, verbs *Verbs) filled {
@@ -36,7 +43,7 @@ func fill(a, b Fact, verbs *Verbs) filled {
 	if len(a.Nodes) > 0 {
 		about = float64(count(a.Nodes, b.Names)) / float64(len(a.Nodes))
 	}
-	best := filled{fit: about / parts}
+	best := filled{fit: about / parts, most: 1}
 	if a.Asks.Act.Asked != "" {
 		return happened(a, b, best)
 	}
@@ -45,9 +52,18 @@ func fill(a, b Fact, verbs *Verbs) filled {
 		return best
 	}
 	asked, verb := a.Asks.Places[at], grammar.Lemma(a.Asks.Act.Word)
-	sure := !slices.ContainsFunc(a.Asks.Places, func(p grammar.Place) bool { return p.Unsure })
+	clear := !slices.ContainsFunc(a.Asks.Places, func(p grammar.Place) bool { return p.Unsure })
+	// Whom it names counts already, so this is what else it says.
+	says := slices.DeleteFunc(slices.Clone(a.Asks.Places), func(p grammar.Place) bool {
+		return p.Asked != "" || slices.ContainsFunc(a.Nodes, spelledOf(p.Words).has)
+	})
+	whole := float64(parts + min(len(says), 1))
+	top := about / whole
 	names := 0 // of the question in the small fact itself, where two fit alike
-	for _, f := range b.Small {
+	for i, f := range b.Small {
+		if a.about.Known() && a.about.Apart(b.When(i)) {
+			continue // What was so in December answers nothing about November.
+		}
 		act := 0.0
 		if !bare[verb] {
 			act = grammar.SameAct(verb, f.Act.Word, verbs.near(verb, f.Act.Word))
@@ -55,20 +71,50 @@ func fill(a, b Fact, verbs *Verbs) filled {
 		in := count(a.Nodes, func(node string) bool {
 			return slices.ContainsFunc(f.Places, func(p grammar.Place) bool { return spelledOf(p.Words).has(node) })
 		})
-		for _, p := range f.Places {
-			words := phrase(b.Words, p)
-			if p.Back || words == "" || asks(a, words) {
-				continue
-			}
-			takes := takes(asked, p)
-			fit := (about + act + takes) / parts
-			if order := cmp.Or(cmp.Compare(fit, best.fit), cmp.Compare(in, names)); order > 0 && takes > 0 {
-				best = filled{words, fit, sure && !p.Unsure && about == 1 && act >= half && takes >= half}
-				names = in
+		for _, places := range bothWays(a.Asks.Act, f) {
+			held, against := held(says, places)
+			for _, p := range places {
+				words := phrase(b.Words, p)
+				if p.Back || words == "" || asks(a, words) {
+					continue
+				}
+				takes := takes(asked, p)
+				fit := (about + act + takes) / parts
+				if takes > 0 {
+					top = max(top, (about+act+takes+held)/whole)
+				}
+				if order := cmp.Or(cmp.Compare(fit, best.fit), cmp.Compare(in, names)); order > 0 && takes > 0 {
+					best = filled{words, fit, clear && !p.Unsure && !against && about == 1 && act >= half && takes >= half, 1}
+					names = in
+				}
 			}
 		}
 	}
+	best.fit, best.most = top, 1
+	if bare[verb] {
+		best.most = (whole - 1) / whole
+	}
 	return best
+}
+
+// bothWays is the places of f, and where f and the question's act asks both only say what
+// something is, those turned round too: "The CEO is Jane Doe" and "Jane Doe is the CEO"
+// are one fact.
+func bothWays(asks grammar.Act, f grammar.Fact) [][]grammar.Place {
+	out := [][]grammar.Place{f.Places}
+	if grammar.Lemma(asks.Word) != "be" || grammar.Lemma(f.Act.Word) != "be" {
+		return out
+	}
+	turned := slices.Clone(f.Places)
+	for i, p := range turned {
+		switch p.Part {
+		case grammar.Doer:
+			turned[i].Part = grammar.Object
+		case grammar.Object:
+			turned[i].Part = grammar.Doer
+		}
+	}
+	return append(out, turned)
 }
 
 // happened is what b says came of whom the question a names, "What happened to X?", or
@@ -81,18 +127,18 @@ func happened(a, b Fact, best filled) filled {
 		return best
 	}
 	who, about := a.Asks.Places[of], best.fit
-	for _, f := range b.Small {
-		if bare[grammar.Lemma(f.Act.Word)] || f.To == 0 {
+	for i, f := range b.Small {
+		if bare[grammar.Lemma(f.Act.Word)] || f.To == 0 || a.about.Known() && a.about.Apart(b.When(i)) {
 			continue
 		}
-		from, to, in, sure := f.From, f.To, false, !who.Unsure
+		from, to, in, clear := f.From, f.To, false, !who.Unsure
 		for _, p := range f.Places {
-			if p.On != grammar.Whole || p.Part != grammar.Doer && p.Part != grammar.Object || len(p.Words) == 0 {
+			if p.On != grammar.Whole || p.Part != grammar.Doer && p.Part != grammar.Object {
 				continue
 			}
-			if theSame(a, who, p) {
+			if len(p.Words) > 0 && theSame(a, who, p) {
 				in = in || who.Part == "" || who.Part == p.Part
-				sure = sure && !p.Unsure
+				clear = clear && !p.Unsure
 				continue
 			}
 			for _, w := range slices.Concat(p.Words, p.Amount) {
@@ -101,7 +147,7 @@ func happened(a, b Fact, best filled) filled {
 		}
 		// The first of two that fit alike is what the sentence tells.
 		if fit := about + 2.0/parts; in && fit > best.fit {
-			best = filled{b.Words[from:to], fit, sure && about*parts == 1 && settled(f.Act.Time)}
+			best = filled{b.Words[from:to], fit, clear && about*parts == 1 && settled(f.Act.Time), 1}
 		}
 	}
 	return best
@@ -168,4 +214,29 @@ func spelledOf(words []grammar.Word) spelled {
 		out.words, out.chance = append(out.words, key(w.Text)), append(out.chance, 1)
 	}
 	return out
+}
+
+// held is how much of what a question says of the event, the $20 million of "When did Aave
+// raise $20 million?", stands in the same places of a fact, from 0 to 1, and against says
+// that one of them surely is another there. A place the fact leaves open is neither.
+func held(says, in []grammar.Place) (share float64, against bool) {
+	places := 0
+	for _, a := range says {
+		var best grammar.Alike
+		found := false
+		for _, b := range in {
+			if a.Part != "" && b.Part != a.Part {
+				continue
+			}
+			if is := grammar.SamePlace(a, b, nil); !found || is.Same-is.Other > best.Same-best.Other {
+				best, found = is, true
+			}
+		}
+		if found {
+			places++
+			share += best.Same - best.Other
+			against = against || best.Other >= sure
+		}
+	}
+	return max(0, share) / float64(max(places, 1)), against
 }

@@ -32,6 +32,10 @@ type Number struct {
 	// which is told of a day rightly. To is zero where nobody told the day.
 	To   time.Time `json:"to,omitzero"`
 	Days int       `json:"days,omitempty"`
+	// As is how it was worked out where it is no reading of those days, "the mean of
+	// 7 days" or "a usual day of the four weeks before", empty for a reading. Two of
+	// one thing are never held against each other where it differs.
+	As string `json:"as,omitempty"`
 }
 
 // When is the days the number is of, in words: "in the 30 days to 28 December
@@ -48,18 +52,6 @@ func (n Number) When() string {
 		return fmt.Sprintf("in the %d days to %s", n.Days, day)
 	}
 	return "on " + day
-}
-
-// Words is the whole of it in a line.
-func (n Number) Words() string {
-	var of []string
-	for _, w := range []string{n.Of, n.What} {
-		// A chart's own name says whose it is: "Weekly transactions on Ink".
-		if w != "" && (w == n.What || !strings.Contains(n.What, w)) {
-			of = append(of, w)
-		}
-	}
-	return strings.TrimSpace(strings.TrimPrefix(strings.Join(of, ", ")+": ", ": ") + n.Much + " " + n.When())
 }
 
 // NumbersIn is those of numbers that text writes.
