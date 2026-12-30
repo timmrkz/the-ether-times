@@ -416,7 +416,7 @@ func TestThePlansQuestionsAreHeldToTheFacts(t *testing.T) {
 	m := &model{answer: func(engine.Question) (engine.Answer, error) {
 		n++
 		return engine.Answer{Text: []string{
-			`{"open":[],"own":[{"text":"Has the fork a date?","serves":1,"from":1,"guess":"g","links":[]},{"text":"Which day does it start?","serves":1,"from":1,"guess":"g","links":[]}]}`,
+			`{"open":[],"own":[{"text":"Has the fork a date?","serves":1,"from":1,"guess":"g","links":[]},{"text":"Which day does the fork start?","serves":1,"from":1,"guess":"g","links":[]}]}`,
 			`{"open":[{"question":2,"says":"a date","facts":[1]},{"question":3,"says":"","facts":[]}]}`,
 			`{"open":[{"question":3,"says":"3 May","facts":[2]}]}`,
 		}[n-1]}, nil
@@ -439,7 +439,7 @@ func TestThePlansQuestionsAreHeldToTheFacts(t *testing.T) {
 		}
 	}
 	shown := Show(set, nil, answers)
-	for _, want := range []string{"Has the fork a date?: had read it already", "Which day does it start?: a later page answered it"} {
+	for _, want := range []string{"Has the fork a date?: had read it already", "Which day does the fork start?: a later page answered it"} {
 		if !strings.Contains(shown, want) {
 			t.Errorf("what is shown does not say %q:\n%s", want, shown)
 		}

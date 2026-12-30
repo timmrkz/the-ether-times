@@ -67,7 +67,8 @@
   // gives only the mark the hand is on, see markAct in lib/today.ts: the flask of the
   // pane's Research, or in its ring the square an app coming from the App
   // Store is stopped with. A press on it is the row's, see Today: it is
-  // no button of its own, as the icon at the row's end is none.
+  // no button of its own, as the icon at the row's end is none. In the panel
+  // of the sidebar, AtWork.svelte, it is the same ring in a button.
   //
   // The tick and the dot wear the ground of the card's rows, --ink-1, as
   // if cut out of the disc, light in light and dark in dark, as Tim asked
@@ -203,7 +204,7 @@
       stops: does === "stop",
     },
   ]}
-  data-log={presses ? "Mark" : undefined}
+  data-log={presses && !bare ? "Mark" : undefined}
   role={label ? "img" : undefined}
   aria-label={label || undefined}
   {@attach ends}

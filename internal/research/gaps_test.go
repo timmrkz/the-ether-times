@@ -170,6 +170,7 @@ func TestWhyItHappenedNamesTheNews(t *testing.T) {
 		"not another thing":       {headline: "Goodbye to the old market", said: "Goodbye to the old market\nLido raised its fee.", want: ""},
 		"a number":                {headline: "Fees on Ink up 24 % in a week", core: "Fees on Ink up 24 % in a week", said: "Fees on Ink up 24 % in a week\nFees on Ink was $12 million on 13 December 2026.", want: "What moved Fees on Ink?"},
 		"a number of nobody":      {headline: "Up 24 % in a week", core: "Up 24 % in a week", said: "Up 24 % in a week"},
+		"a coin off its peg":      {headline: "USDX lost its peg to the dollar", core: "USDX lost its peg to the dollar", said: "USDX lost its peg to the dollar.", want: "Why did USDX lose its peg to the dollar?"},
 		"a number of one day":     {headline: "Ink enters the top 10", core: "Ink enters the top 10", day: day, said: "Ink: $294 million now, 9th of 54.", want: "What moved Ink so much on " + day.Format("2 January 2006") + "?"},
 	} {
 		st := &state{res: &store.Research{}, headline: c.headline, said: c.said, core: c.core, day: c.day}

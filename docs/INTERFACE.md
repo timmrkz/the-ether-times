@@ -211,7 +211,12 @@ are not.
   of the row in place of the pulse, and a click on it opens the panel of
   what that page works on. Nobody has to hit it on the rail, since the
   pointer that comes for the dot opens the sidebar. The sidebar stays open
-  while the panel is, `hold` in `App.svelte`. A new kind of run is a line in
+  while the panel is, `hold` in `App.svelte`, and Escape closes both. How
+  long the work of a page still takes is one number, `leftOf`, at the head of
+  the panel and beside the ring, from what is usual for each kind of run,
+  `timings.Usual`, or from what the Laboratory, a download or a build says of
+  itself. What stops work there is its ring, `Mark.svelte` in a button. A row
+  that leads nowhere is no button and is not lit. A new kind of run is a line in
   `runsSaid`, with the page it belongs to.
 - New work is started with `startTimed` and a `job`,
   `cmd/ethertimes-app/working.go`, and then shows by itself. Work in a plain

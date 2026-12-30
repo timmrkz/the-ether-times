@@ -29,7 +29,8 @@ type Earlier struct {
 	Given []store.Given
 	// Facts are the facts of its research off pages of the web, which a sentence of the
 	// file is traced back to, see state.factOf. A dashboard's number is left out: it was
-	// news on its day alone.
+	// news on its day alone. So is one whose page never names whom that story was about,
+	// see itsOwn.
 	Facts []store.Known
 	// Sent says the brief went out.
 	Sent bool
@@ -105,15 +106,26 @@ func StoriesRan(b store.Brief) []Earlier {
 			e.File = stories.ResearchFile(&own)
 			for _, f := range own.Facts {
 				e.Given = append(e.Given, f.Given...)
-				if len(f.Given) == 0 && f.Quote != "" && strings.HasPrefix(f.Page, "https://") {
-					read := found.ReadOf(f.Page)
-					e.Facts = append(e.Facts, store.Known{Brief: b.ID, Story: st.ID, Fact: f.ID, Quote: f.Quote, Before: f.Before, Page: f.Page, Title: read.Title, Day: read.Day})
+				if len(f.Given) == 0 && f.Quote != "" && strings.HasPrefix(f.Page, "https://") && itsOwn(f, d) {
+					title, day := found.PageOf(f.Page)
+					e.Facts = append(e.Facts, store.Known{Brief: b.ID, Story: st.ID, Fact: f.ID, Quote: f.Quote, Before: f.Before, Page: f.Page, Title: title, Day: day})
 				}
 			}
 		}
 		out = append(out, e)
 	}
 	return out
+}
+
+// itsOwn says that f, a fact of the story d told, is off a page that names whom that
+// story was about. Where nobody looked, before 28 December 2026, the sentence has to name
+// them itself. Any other was not the story's own when it was found, and the story that
+// kept it names them, so nothing would tell any more.
+func itsOwn(f store.Fact, d store.Draft) bool {
+	if f.Unnamed == nil {
+		return NamesAll(f.Before+" "+f.Quote, d.Headline, d.Blurb)
+	}
+	return len(f.Unnamed) == 0
 }
 
 // link is where research keeps e.

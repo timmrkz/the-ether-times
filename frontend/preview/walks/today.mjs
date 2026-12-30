@@ -235,10 +235,22 @@ try {
   // Over the panel the pointer has left the sidebar, which stays for it.
   await page.mouse.move(400, 300);
   expect(await ring.isVisible(), "the sidebar closed under its panel");
+  // Escape closes the panel and the sidebar at once, with no move of the
+  // pointer, as the user asked on 30 December 2026.
+  const barOpen = () => page.locator("aside").evaluate((a) => a.classList.contains("open"));
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "detached" });
-  // A row of the panel goes to its page, and closes it.
+  await ring.waitFor({ state: "hidden" });
+  expect(!(await barOpen()), "the sidebar stayed open after Escape closed its panel");
+  // A second click on the ring closes the panel alone, since the pointer is
+  // on the sidebar.
   await page.mouse.move(4, 120);
+  await ring.click();
+  await panel.waitFor();
+  await ring.click();
+  await panel.waitFor({ state: "detached" });
+  expect(await barOpen(), "the sidebar closed under the pointer as its panel did");
+  // A row of the panel goes to its page, and closes it.
   await page.getByRole("button", { name: "Sources", exact: true }).click();
   await page.mouse.move(700, 300);
   await page.mouse.move(4, 120);
@@ -2957,6 +2969,9 @@ try {
     ofNote.includes("Who runs the devnet? | The foundation, with six client teams | Who pays for the devnet? | Not found") && told.every(([, high]) => high === 24),
     `the list says of the note ${JSON.stringify(told)}`,
   );
+  // The headline names something, so why it happened was asked in its words, and
+  // the walk's model finds no reason.
+  expect(ofNote.includes("Why do Execution clients ship their fork-ready releases? | Not found"), `the list says of the reason ${JSON.stringify(told)}`);
   // Nothing the model writes of its own over the facts is made any more, as the
   // user chose on 28 December 2026, so the list has no row of it.
   expect(!ofNote.includes("Background for a newcomer") && !ofNote.includes("How do the facts connect?"), `the list says what is no longer made: ${JSON.stringify(told)}`);
@@ -3708,6 +3723,53 @@ try {
   const twoInLine = await tabsNow();
   expect(twoInLine.says[0].left > 40 && twoInLine.says[0].left <= 80 && twoInLine.says[1].count === "", `with two in the line the tabs say ${JSON.stringify(twoInLine.says)}`);
   expect(stands(twoInLine, noLine), `with two in the line the tabs stand at ${JSON.stringify(twoInLine)}, and stood at ${JSON.stringify(noLine)}`);
+  // The panel of the sidebar has a row for each of them and says the same
+  // minutes once, as the user chose on 30 December 2026. Its rings are the
+  // buttons: under the pointer they show the square, the one at work asks in
+  // the box, and the one in line leaves it at once and says so everywhere.
+  await page.mouse.move(4, 120);
+  const works = page.getByRole("button", { name: "Today, at work", exact: true });
+  await works.click();
+  const inPanel = page.getByLabel("What Today works on", { exact: true });
+  await inPanel.waitFor();
+  const minutes = `${twoInLine.says[0].left} min`;
+  const panelHeads = await inPanel.locator("h3").allInnerTexts();
+  expect(panelHeads[0].replace(/\s+/g, " ") === `Now About ${minutes} left` && panelHeads[1] === "Next", `the panel is headed ${JSON.stringify(panelHeads)}, want ${minutes} once`);
+  expect((await works.innerText()).startsWith(minutes), `beside the ring stands ${await works.innerText()}, want ${minutes}`);
+  const atWork = inPanel.getByRole("button", { name: "Stop", exact: true });
+  const waits = inPanel.getByRole("button", { name: "Take out of the line", exact: true });
+  const squares = () => inPanel.locator(".square").count();
+  expect((await atWork.count()) === 1 && (await waits.count()) === 1 && (await squares()) === 0, "at rest a ring of the panel shows its square, or a story has no row of its own");
+  expect(await inPanel.evaluate((p) => p === document.activeElement), "the keyboard went to a button of the panel as it opened, whose Return stops work");
+  // A panel that closes under the pointer leaves no square for the next time.
+  await waits.hover();
+  await page.keyboard.press("Escape");
+  await inPanel.waitFor({ state: "detached" });
+  await page.mouse.move(4, 120);
+  // A button of the sidebar that has the focus loses it to the press on the
+  // ring: the sidebar has to stay under the pointer for the click to land.
+  await page.evaluate(() => document.querySelector("aside .glyph").focus());
+  await works.click();
+  await inPanel.waitFor();
+  expect((await squares()) === 0, "the square of the panel closed before stands in a ring with no pointer on it");
+  await atWork.hover();
+  expect((await atWork.locator(".square").count()) === 1 && (await squares()) === 1, "the ring under the pointer shows no square");
+  await atWork.click();
+  const keeps = page.locator("dialog[open] button", { hasText: "Keep researching" });
+  await keeps.click();
+  await inPanel.waitFor({ state: "detached" });
+  await page.mouse.move(700, 300);
+  await page.mouse.move(4, 120);
+  await works.click();
+  await waits.click();
+  await waits.waitFor({ state: "detached" });
+  expect((await atWork.count()) === 1, "taking a story out of the line ended the research at work");
+  await page.keyboard.press("Escape");
+  await inPanel.waitFor({ state: "detached" });
+  await page.mouse.move(700, 300);
+  await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "Research");
+  await page.keyboard.press("r");
+  await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "1st in line");
   // Narrow, the pane's acts are squares, and Research's says the place
   // in place of its icon, as Tim chose on 17 December 2026.
   const paneEdge = page.getByRole("separator", { name: "Width of the story" });
@@ -3773,16 +3835,14 @@ try {
   await page.locator('.pane [aria-label="Research"] button').click();
   const opened = await researchBox();
   expect(opened.rows[0] === "row drafted" && opened.rows.at(-1) === "row start" && opened.rows.includes("row start"), `the research line opened on ${JSON.stringify(opened)}`);
-  // The walk's model finds no reason of the story, which the history says, and
-  // nothing else on the screen does. What joins its facts is no row any more.
-  const reason = await page.evaluate(() => {
-    const all = [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')];
-    const row = all[all.findIndex((r) => r.querySelector(".words").textContent === "Why did it happen?") + 1];
-    const elsewhere = document.body.cloneNode(true);
-    for (const h of elsewhere.querySelectorAll(".history")) h.remove();
-    return { says: row?.querySelector(".words").textContent, elsewhere: elsewhere.textContent.includes("Why did it happen?"), joins: all.some((r) => r.textContent.includes("How do the facts connect?")) };
-  });
-  expect(reason.says === "Not found" && !reason.elsewhere && !reason.joins, `a story with no reason showed ${JSON.stringify(reason)}`);
+  // The news of this story names nothing to ask why of, so nobody asked it and
+  // nothing says that it was not found, as the user asked on 30 December 2026.
+  // What joins its facts is no row any more.
+  const reason = await page.evaluate(() => ({
+    asked: document.body.textContent.includes("Why did") || document.body.textContent.includes("Why do"),
+    joins: [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')].some((r) => r.textContent.includes("How do the facts connect?")),
+  }));
+  expect(!reason.asked && !reason.joins, `a story whose news names nothing to ask why of showed ${JSON.stringify(reason)}`);
   // A page it read opens in the browser.
   await page.locator('.pane [aria-label="Research"] .history .page').first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenReadPage"));

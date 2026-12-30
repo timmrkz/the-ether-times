@@ -1242,6 +1242,9 @@ export interface Worked extends Working {
 export interface Works {
   now: Working[];
   before: Worked[];
+  // How long each kind of run usually takes, in ms by its name, see
+  // timings.Usual in Go. A kind that never ran is not in it.
+  usual: Record<string, number>;
 }
 
 // The Performance page, see performance.go and internal/timings: the runs,
@@ -2021,8 +2024,6 @@ export interface Researching {
   place?: number;
   // How many researches run at once.
   room?: number;
-  // How many seconds one usually takes, once enough have run to say.
-  usual?: number;
   // The research ended and the drafts from it are written.
   drafting?: boolean;
   // The run as it goes, its pages the newest first, the step it is at

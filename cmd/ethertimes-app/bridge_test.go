@@ -27,7 +27,7 @@ package main
 // sources until POST /sources/release. POST /brief/new opens a brief after the
 // newest, with the stories of the one before, so the newest is an
 // earlier brief that never went out, and the stories queued there are in
-// both. POST /usual/{minutes} says the last researches took that long each.
+// both. POST /usual/{minutes} has the 20 researches before the walk take that long each.
 // GET /report/made says what each
 // report Report a Problem made holds. GET /outside lists what was asked
 // of the outside. POST /github/down makes GitHub's API answer 503 to the
@@ -58,7 +58,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -75,8 +74,20 @@ import (
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
+	"ethertimes/internal/timings"
 	"ethertimes/updates/github"
 )
+
+// freshWork has the app know of no run but what usual says, since every walk
+// runs in one process and the quick runs of one would say what is usual in
+// the next.
+func freshWork(usual timings.Usual) {
+	theWork.mu.Lock()
+	theWork.usual = timings.Usual{}
+	theWork.runs.Before = nil
+	theWork.mu.Unlock()
+	theWork.learns(usual)
+}
 
 // bus is what the Go side tells the interface, Wails's app.Event.Emit,
 // for every browser listening.
@@ -296,7 +307,7 @@ type walkItems struct{}
 
 var walkTitles = []string{
 	"Devnet for the next fork live",
-	"Execution clients ship fork-ready releases",
+	"Execution clients ship their fork-ready releases",
 	"Rollup cuts fees after blob change",
 	"Close call: DAO votes on its treasury",
 	"Close call: wallet adds passkeys",
@@ -687,6 +698,7 @@ func TestWalks(t *testing.T) {
 	for _, walk := range walks {
 		name := strings.TrimSuffix(filepath.Base(walk), ".mjs")
 		t.Run(name, func(t *testing.T) {
+			freshWork(timings.Usual{})
 			// Performance is read back from the timings, which the other
 			// walks keep none of. On the real disk, as testLog says.
 			if name == "performance" {
@@ -697,9 +709,6 @@ func TestWalks(t *testing.T) {
 			}
 			s := bridgeService(t)
 			b := newBus()
-			// What POST /usual says, in seconds, over what the walk's own
-			// researches took, which are over in no time.
-			var usual atomic.Int64
 			o := &outside{models: walkModels()}
 			s.setup.models = func() ModelsState { return o.models }
 			// What a Collect needs is there from the start, but in the walk of
@@ -709,13 +718,7 @@ func TestWalks(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s.tellWindow(emitterFunc(func(name string, data ...any) bool {
-				if r, ok := firstOf[Researching](data); ok && usual.Load() > 0 {
-					r.Usual = int(usual.Load())
-					data = []any{r}
-				}
-				return b.Emit(name, data...)
-			}))
+			s.tellWindow(b)
 			var cs *channelServer
 			published := [][3]string{{"main", "0.4.0-main.1111111", "main"}, {"pr-20", "0.4.0-pr20.2222222", "twenty"}}
 			// The walk of Updates follows channels read from a server
@@ -954,7 +957,11 @@ func TestWalks(t *testing.T) {
 					http.Error(w, err.Error(), http.StatusBadRequest)
 					return
 				}
-				usual.Store(int64(took / time.Second))
+				var before timings.Usual
+				for range 20 {
+					before.Took(jobResearch.name, took)
+				}
+				freshWork(before)
 				w.WriteHeader(http.StatusNoContent)
 			})
 			// A story made one of another kind, as if its first item came

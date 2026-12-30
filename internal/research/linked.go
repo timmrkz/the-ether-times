@@ -93,7 +93,8 @@ func moves(asks graph.Fact, short string) bool {
 
 // AnsweredOf is the questions of the stories of b that have an answer, those a story
 // raised and those of the user's notes. One closed without a pick has none anybody
-// stands for. Why and when a story happened are questions of that one alone, and one of
+// stands for, and one whose answer is the very sentence it was made of has none, see
+// madeOf, unless the user called it right. Why and when a story happened are questions of that one alone, and one of
 // Settings is asked of every story in the same words.
 func AnsweredOf(b store.Brief) []Answered {
 	var out []Answered
@@ -109,7 +110,7 @@ func AnsweredOf(b store.Brief) []Answered {
 			a := Answered{Story: s.ID, About: store.AskedOf(s.ID, q), Text: q.Text, Same: q.Same, On: b.Window.To}
 			at := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return f.ID == q.Best })
 			if q.State == store.QuestionAnswered && q.Best > 0 && !q.Unsaid && at >= 0 {
-				if f := found.Facts[at]; f.Page != "" && !strings.HasPrefix(f.Page, earlierScheme) {
+				if f := found.Facts[at]; f.Page != "" && !strings.HasPrefix(f.Page, earlierScheme) && (q.Confirmed() || !madeOf(q, f.Words())) {
 					a.Page, a.Words, a.Given, a.Sure, a.Right = f.Page, f.Quote, f.Given, q.Sure, q.Confirmed()
 					if q.Short.Fact == q.Best {
 						a.Short = q.Short.Answer

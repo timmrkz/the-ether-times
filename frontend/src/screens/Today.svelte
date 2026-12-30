@@ -42,6 +42,7 @@
   import { today } from "../lib/today.svelte";
   import { onePress } from "../lib/press";
   import { lineSaid } from "../lib/researchline";
+  import { working as inHand } from "../lib/working.svelte";
   import { keysMean, said } from "../lib/said";
   import { shows } from "../lib/shows";
   import { onMount } from "svelte";
@@ -84,12 +85,9 @@
   // How many stories of each tab are in the line of research, and the
   // minutes until the last of them is ready. The time runs on by itself,
   // so the minutes count down while no news of a research comes.
-  let clock = $state(Date.now());
-  onMount(() => {
-    const tick = setInterval(() => (clock = Date.now()), 15_000);
-    return () => clearInterval(tick);
-  });
-  const line = $derived(lineSaid(t, today.line, today.usual, today.room, clock));
+  // They are the sidebar's minutes too, so both go by its clock.
+  onMount(() => inHand.tick(15_000));
+  const line = $derived(lineSaid(t, today.line, inHand.usual("research"), today.room, inHand.clock));
   const tabs = $derived(
     TABS.map(([value, label]) => ({
       value,

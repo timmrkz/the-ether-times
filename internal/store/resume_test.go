@@ -6,7 +6,7 @@ import (
 )
 
 // The research a Relaunch ended is marked on its stories, outlives the
-// app's quitting, and is given back once, in the brief's order, as the
+// app's quitting, and is given back once, in the order it was begun, as the
 // app comes back, issue 392. A story removed meanwhile is left out.
 func TestResearchARelaunchEndedIsGivenBackOnce(t *testing.T) {
 	t.Parallel()
@@ -21,7 +21,7 @@ func TestResearchARelaunchEndedIsGivenBackOnce(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	marks := map[string]Resume{"c": {Taken: true, ByApp: true}, "a": {}, "gone": {}}
+	marks := map[string]Resume{"c": {Taken: true, ByApp: true, Nth: 2}, "a": {Nth: 3}, "gone": {}}
 	if err := s.MarkResume(b.ID, marks); err != nil {
 		t.Fatal(err)
 	}
@@ -33,12 +33,37 @@ func TestResearchARelaunchEndedIsGivenBackOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(ids, []string{"a", "c"}) || !slices.Equal(got, []Resume{{}, {Taken: true, ByApp: true}}) {
-		t.Errorf("given %v %+v, want a, then c the app's own", ids, got)
+	if !slices.Equal(ids, []string{"c", "a"}) || !slices.Equal(got, []Resume{{Taken: true, ByApp: true, Nth: 2}, {Nth: 3}}) {
+		t.Errorf("given %v %+v, want c the app's own, then a", ids, got)
 	}
 	ids, _, err = reopened.TakeResumes(b.ID)
 	if err != nil || len(ids) != 0 {
 		t.Errorf("given again %v %v, want nothing", ids, err)
+	}
+}
+
+// Stories taken in one after another while something the app needs is missing
+// are researched in that order, and after those marked before them.
+func TestResearchThatWaitedKeepsItsOrder(t *testing.T) {
+	t.Parallel()
+	s, _, c := open(t)
+	b, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateOpen(b.ID, func(b *Brief) error {
+		b.Stories = []Story{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, marks := range []map[string]Resume{{"d": {Nth: 1}}, {"c": {Waited: true, Nth: 1}}, {"b": {Waited: true, Nth: 1}, "a": {Waited: true, Nth: 2}}} {
+		if err := s.MarkResume(b.ID, marks); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ids, _, err := s.TakeResumes(b.ID); err != nil || !slices.Equal(ids, []string{"d", "c", "b", "a"}) {
+		t.Errorf("given %v, %v, want them as they were taken in", ids, err)
 	}
 }
 

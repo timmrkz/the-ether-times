@@ -7,7 +7,9 @@ that story is a story now, or in data stories why there are now more
 active addresses during the week. The app has to be able to autonomously
 figure out why something happened." Of what was measured and laid out for
 them they chose that every story gets a question for its reason, numbers
-and news alike.
+and news alike. Since 30 December 2026 a story whose news names nothing to ask
+why of has none, and its pages are asked all the same, see
+[a question is made of a gap](2026-12-30-a-question-is-made-of-a-gap.md).
 
 ## The problem
 

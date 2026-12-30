@@ -128,8 +128,8 @@ const DefaultHouseWords = "onchain\noffchain\nL2: layer 2, layer-2\nL1: layer 1,
 // read from what his own rewrites of the first briefs said and the
 // model's drafts did not, 15 December 2026, and the first is his. Why a
 // story happened is none of them since 24 December 2026: "Why is it this
-// way" named nothing, so any fact closed it, and every story has a
-// question of its own for it, see Question.Reason.
+// way" named nothing, so any fact closed it, and a story whose news names
+// something to ask why of has a question of its own for it, see Question.Reason.
 const DefaultResearchQuestions = `What is actually new about this?
 What exactly happened: who did it, with which numbers and on which date?
 What does the key term or number mean, in plain words?

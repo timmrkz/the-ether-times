@@ -162,7 +162,7 @@ func (st *state) toShorten() []toShorten {
 		if !ok || b.Fact != why.ID || b.Short != "" {
 			continue
 		}
-		question, noted := reasonWords, ""
+		question, noted := st.whyWords(), ""
 		q := st.reason()
 		if q != nil && q.Asked() {
 			question, noted = q.Text, q.Words
