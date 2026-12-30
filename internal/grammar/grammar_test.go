@@ -622,6 +622,29 @@ func TestATimeStandsOnWhatWasThen(t *testing.T) {
 	}
 }
 
+func TestWhatNoFactHoldsIsLeft(t *testing.T) {
+	for text, want := range map[string]string{
+		"Bond funds have lost a net $5.1 billion so far.":       "5.1",
+		"Aave froze two pools on May 2, 2025.":                  "",
+		"Aave paid $3 million to 40 banks.":                     "",
+		"12 of the 20 largest banks closed.":                    "12",
+		"The March 3 balance was $5 million.":                   "March 3",
+		"Kraken runs Ink.":                                      "",
+		"Raise the cap for ETH on the hub from ~300M to ~400M.": "",
+	} {
+		var got []string
+		for _, w := range Left(text, Facts(text)) {
+			got = append(got, w.Text)
+		}
+		if s := strings.Join(got, ", "); s != want {
+			t.Errorf("%s\n left %q, want %q", text, s, want)
+		}
+	}
+	if left := Left("Aave paid $3 million on May 2, 2025.", nil); len(left) != 2 || left[1].Text != "May 2, 2025" {
+		t.Errorf("no fact holds the amount or the day: %+v", left)
+	}
+}
+
 func TestBracketsSayWhatAThingIs(t *testing.T) {
 	if f := Facts("ACE (Aave Credit Engine) is a rollup."); len(f) != 2 {
 		t.Errorf("%d facts, want what it stands for once and that it is a rollup: %+v", len(f), f)
@@ -803,6 +826,11 @@ func FuzzFacts(f *testing.F) {
 				t.Fatalf("%q asks for %d places", s, empty)
 			}
 			facts = append(facts, q)
+		}
+		for _, w := range Left(s, facts) {
+			if w.From >= w.To || w.To > len(s) {
+				t.Fatalf("%q: left %+v", s, w)
+			}
 		}
 		for _, x := range facts {
 			if x.From > x.To || x.To > len(s) {
