@@ -521,6 +521,7 @@ var filledWhereBuilt = map[string]bool{
 	"main.Laboratory.tests":         true,
 	"main.ModelsState.downloads":    true,
 	"main.ModelsState.embedding":    true,
+	"main.ModelsState.reading":      true,
 	"main.ModelsState.language":     true,
 	"main.ModelsState.speech":       true,
 	"main.ReportDraft.pictures":     true,
