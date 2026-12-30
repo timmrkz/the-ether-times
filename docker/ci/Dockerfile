@@ -17,7 +17,7 @@
 # The images below are pinned to a digest, so the same file always means
 # the same image. Moving them is a change to this file, which builds anew,
 # and Dependabot moves them once a week, see .github/dependabot.yml.
-FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS go
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS go
 
 # Node, the one pin of it. Every job that needs Node takes this version,
 # see .github/actions/node, and make builds the interface only with its
@@ -31,7 +31,7 @@ FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e63
 # the same program as the release on GitHub, and is the smaller one.
 FROM golangci/golangci-lint:v2.16.0-alpine@sha256:6f57a3cf4ec1cfcfc6d7f17eaf42b139372d760baa4b4ef11323d72d0be28ad5 AS golangci
 
-FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac AS base
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS base
 
 # Every package comes from Ubuntu's archive of the day the image is
 # built. The image is built once for each sum of this file and kept in
