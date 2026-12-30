@@ -39,8 +39,8 @@ import (
 // what it found: the sources, the searches and how its last run ended,
 // since Tim's report of 14 December 2026 could not say where a source
 // came from. laboratory.json is what the tests of a build gave, where the user
-// ran them, with the questions they asked and the sentences found, since
-// they are run to be sent, see laboratory.go. memory.json is the
+// ran them, with the questions they asked and the sentences found, and laboratory/ the
+// pages they opened, since they are run to be sent, see laboratory.go. memory.json is the
 // links between stories it made on 29 December 2026, IDs alone, see
 // internal/memory. goroutines.txt and the process in about.json say what
 // the app's own process ran and used, since his report of 15 December
@@ -193,6 +193,21 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 				if err := add(of.name, tried); err != nil {
 					return "", err
 				}
+			}
+		}
+		// What those tests kept beside it, the pages they opened.
+		kept, err := f.store.data.LabFiles()
+		if err != nil {
+			theLog.line(zerolog.WarnLevel, "report").Err(err).Msg("the report goes without the pages the Laboratory opened")
+		}
+		for _, name := range kept {
+			body, err := f.store.data.LabFile(name)
+			if err != nil {
+				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("file", name).Msg("the report goes without a page the Laboratory opened")
+				continue
+			}
+			if err := add(istore.LabFilesName+"/"+name+".json", body); err != nil {
+				return "", err
 			}
 		}
 		withPages := pagesOf(briefs)

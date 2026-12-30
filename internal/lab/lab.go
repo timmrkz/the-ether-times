@@ -13,14 +13,17 @@
 package lab
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"ethertimes/engine/trace"
+	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -59,6 +62,10 @@ type Words struct {
 type Case struct {
 	No           int
 	Brief, Story string
+	// Nth is, where Story is empty, which of the researched stories of the day Brief is meant,
+	// counted from 1 in the order of their IDs and without those another case names:
+	// one of a day after the build.
+	Nth int
 }
 
 // What came of a case.
@@ -123,11 +130,19 @@ type Lab struct {
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
+	// Read opens a page as research does.
+	Read research.Read
+	// Wait waits, nil by the clock.
+	Wait func(ctx context.Context, d time.Duration) error
+	// failed is why the links of this run that gave no page gave none.
+	failed map[string]string
 }
 
 // Asked is the story of a case.
 type Asked struct {
 	Case Case
+	// Brief is the one that holds the story now.
+	Brief string
 	// Day is when the collection of its brief ended.
 	Day   time.Time
 	Story store.Story
@@ -183,7 +198,7 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	}
 	ctx, step := trace.Start(ctx, "try a case", trace.Word("test", t.Key), trace.Int("case", c.No))
 	began := l.Store.Now()
-	s, err := l.find(c)
+	s, err := l.find(t, c)
 	o := Outcome{Came: Gone}
 	if err == nil {
 		if o, err = t.Try(ctx, l, s); err != nil {
@@ -203,7 +218,14 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 
 // find is the story of c in the user's briefs. A story carried on since is
 // looked for where it went.
-func (l *Lab) find(c Case) (Asked, error) {
+func (l *Lab) find(t Test, c Case) (Asked, error) {
+	if c.Story == "" {
+		is, err := l.nth(t, c)
+		if err != nil {
+			return Asked{}, err
+		}
+		c.Brief, c.Story = is.Brief, is.Story
+	}
 	home := l.Store.Home(c.Brief, c.Story)
 	b, err := l.Store.Brief(home)
 	if err != nil {
@@ -213,7 +235,76 @@ func (l *Lab) find(c Case) (Asked, error) {
 	if i < 0 || b.Stories[i].Found() == nil {
 		return Asked{}, errors.New("no brief has this story's research any more")
 	}
-	return Asked{Case: c, Day: b.Window.To, Story: b.Stories[i], Items: b.Items}, nil
+	return Asked{Case: c, Brief: home, Day: b.Window.To, Story: b.Stories[i], Items: b.Items}, nil
+}
+
+// place is where a story is found.
+type place struct{ Brief, Story string }
+
+// nth is the story c means by its place alone, among those of its day no case of t
+// names. The list is kept and only ever added to, so research that ends while the
+// test runs moves no story, and one that ended since is there at the next press.
+func (l *Lab) nth(t Test, c Case) (place, error) {
+	name := "day-" + c.Brief
+	var all []place
+	body, err := l.Store.LabFile(name)
+	if err != nil {
+		return place{}, err
+	}
+	if json.Unmarshal(body, &all) != nil {
+		all = nil
+	}
+	now, err := l.researched(t, c.Brief)
+	if err != nil {
+		return place{}, err
+	}
+	had := len(all)
+	for _, p := range now {
+		if !slices.ContainsFunc(all, func(o place) bool { return o.Story == p.Story }) {
+			all = append(all, p)
+		}
+	}
+	if len(all) > had {
+		if body, err = json.Marshal(all); err != nil {
+			return place{}, err
+		}
+		if err := l.Store.KeepLabFile(name, body); err != nil {
+			return place{}, err
+		}
+	}
+	if c.Nth < 1 || c.Nth > len(all) {
+		return place{}, errors.New("that day has no more researched stories")
+	}
+	return all[c.Nth-1], nil
+}
+
+// researched are the stories research read pages for in the briefs of day, one of
+// which may have a number after it, by their IDs.
+func (l *Lab) researched(t Test, day string) ([]place, error) {
+	briefs, err := l.Store.Briefs()
+	if err != nil {
+		return nil, err
+	}
+	var all []place
+	for _, id := range briefs {
+		if id != day && !strings.HasPrefix(id, day+"-") {
+			continue
+		}
+		b, err := l.Store.Brief(id)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range b.Stories {
+			had := func(o string) bool { return o == s.ID }
+			if f := s.Found(); f != nil && len(f.Trail) > 0 &&
+				!slices.ContainsFunc(t.Cases, func(o Case) bool { return had(o.Story) }) &&
+				!slices.ContainsFunc(all, func(o place) bool { return had(o.Story) }) {
+				all = append(all, place{id, s.ID})
+			}
+		}
+	}
+	slices.SortFunc(all, func(a, b place) int { return cmp.Compare(a.Story, b.Story) })
+	return all, nil
 }
 
 // Left is how many cases of tests kept has nothing of.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -63,6 +64,8 @@ func laboratoryWith(t *testing.T, answer stories.Model) *EtherTimes {
 
 // The tests run once pressed for, and what came of them is there after a
 // restart and goes into a report as it is kept.
+//
+// On the real disk, since a report is a file the user finds in the Finder.
 func TestTheLaboratoryKeepsWhatCameOfATest(t *testing.T) {
 	s := laboratoryWith(t, answersAnything)
 	if st := s.Laboratory(); st.Running || st.Total != 2 || st.Done != 0 || st.Seconds != 2*65 {
@@ -78,6 +81,18 @@ func TestTheLaboratoryKeepsWhatCameOfATest(t *testing.T) {
 	}
 	if came := st.Tests[0].Came; came[0].Came != lab.Told || came[0].Said != "1 fact" || came[1].Came != lab.Whole {
 		t.Errorf("the stories came to %+v", came)
+	}
+	// The pages a test opened go into a report beside it.
+	if err := s.store.data.KeepLabFile("page-1", []byte(`{"links":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	s.reportFolder, s.showReport = t.TempDir, func(string) error { return nil }
+	path, err := s.ReportProblem("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in := unzipped(t, path); in["laboratory/page-1.json"] != `{"links":[]}` || !strings.Contains(in["laboratory.json"], `"1 fact"`) {
+		t.Errorf("the report has %q and %q of the tests", in["laboratory.json"], in["laboratory/page-1.json"])
 	}
 	again := &EtherTimes{store: s.store}
 	again.laboratory.tests = s.laboratory.tests

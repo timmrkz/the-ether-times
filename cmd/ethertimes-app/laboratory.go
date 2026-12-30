@@ -179,6 +179,7 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},
+		Read: s.readPage,
 	}, nil
 }
 

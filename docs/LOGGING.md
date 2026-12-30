@@ -78,7 +78,8 @@ enough. The report is one zip file on the Desktop, shown in Finder:
 - the links between stories the Laboratory made on 29 December 2026,
   `memory.json`, where there are any. IDs alone
 - what the Laboratory's tests gave, `laboratory.json`, once they were run:
-  each story tried and what came of it, of the last run and the four before it
+  each story tried and what came of it, of the last run and the four before it.
+  The pages a test opened stand beside it in `laboratory/`, a file each
 
 Every name inside the zip is written one way, in small letters with a
 hyphen between words. Only the zip and the folder in it are called

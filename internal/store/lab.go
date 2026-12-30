@@ -50,17 +50,30 @@ func (s *Store) KeepLab(body []byte) error {
 	return fileio.WriteUnflushed(s.files, s.labPath(), body)
 }
 
-// forgetLab takes the file away once it was written before before, since it
-// quotes the pages it read.
+// forgetLab takes the file away once it was written before before, and each file of a
+// test, since they are other people's words. Those go by their own age: a run stopped
+// in its first case leaves them alone.
 func (s *Store) forgetLab(before time.Time) error {
 	s.lab.Lock()
 	defer s.lab.Unlock()
-	info, err := s.files.Stat(s.labPath())
+	paths := []string{s.labPath()}
+	dir := filepath.Join(s.dir, LabFilesName)
+	all, err := afero.ReadDir(s.files, dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		err = nil
 	}
-	if err != nil || !info.ModTime().Before(before) {
-		return err
+	errs := []error{err}
+	for _, f := range all {
+		paths = append(paths, filepath.Join(dir, f.Name()))
 	}
-	return s.files.Remove(s.labPath())
+	for _, path := range paths {
+		info, err := s.files.Stat(path)
+		if err == nil && info.ModTime().Before(before) {
+			err = s.files.Remove(path)
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }

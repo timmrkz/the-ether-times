@@ -25,6 +25,15 @@ func clean(link string) string {
 	return store.PageLink(link)
 }
 
+// LinkToRead is link as research keeps it, empty for one it never opens, such as a
+// button to share a page.
+func LinkToRead(link string) string {
+	if link = store.PageLink(link); link == "" || shareLink(link) {
+		return ""
+	}
+	return link
+}
+
 // shareLink says a cleaned link is a button to share a page or a stock
 // photo, which research never reads: 42 of the 676 pages research read
 // from 16 to 19 December 2026 were twitter.com/intent, facebook.com/

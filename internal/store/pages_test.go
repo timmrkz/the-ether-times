@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -198,9 +199,14 @@ func TestForgetTakesWhatTheLaboratoryGave(t *testing.T) {
 	if err := s.KeepLab([]byte(`{"build":"b"}`)); err != nil {
 		t.Fatal(err)
 	}
-	written := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
-	if err := files.Chtimes("/app/"+LabName, written, written); err != nil {
+	if err := s.KeepLabFile("page-1", []byte(`[{"link":"https://a.example"}]`)); err != nil {
 		t.Fatal(err)
+	}
+	written := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	for _, name := range []string{LabName, LabFilesName + "/page-1.json"} {
+		if err := files.Chtimes("/app/"+name, written, written); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, c := range []struct {
 		before time.Time
@@ -212,6 +218,30 @@ func TestForgetTakesWhatTheLaboratoryGave(t *testing.T) {
 		if got, err := s.Lab(); err != nil || string(got) != c.want {
 			t.Errorf("before %s the file is %q, %v, want %q", c.before, got, err, c.want)
 		}
+		if got, err := s.LabFile("page-1"); err != nil || (len(got) > 0) != (c.want != "") {
+			t.Errorf("before %s the pages of its test are %q, %v", c.before, got, err)
+		}
+	}
+}
+
+// A run stopped in its first case leaves pages and no file of what came of it, and
+// they go all the same.
+func TestForgetTakesPagesTheLaboratoryLeftAlone(t *testing.T) {
+	s, files, _ := open(t)
+	written := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	for name, at := range map[string]time.Time{"old": written, "new": written.Add(time.Hour)} {
+		if err := s.KeepLabFile(name, []byte(`{}`)); err != nil {
+			t.Fatal(err)
+		}
+		if err := files.Chtimes("/app/"+LabFilesName+"/"+name+".json", at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Forget(written.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := s.LabFiles(); err != nil || !slices.Equal(left, []string{"new"}) {
+		t.Errorf("left are %q, %v, want the new one", left, err)
 	}
 }
 
