@@ -156,7 +156,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	all := st.passages()
 	asked := 0
 	for _, q := range st.toLookFor() {
-		if q.Reason && !st.takes || asked >= most && !st.waits(q) || ctx.Err() != nil {
+		if q.Reason || asked >= most && !st.waits(q) || ctx.Err() != nil {
 			continue
 		}
 		// One answered before needs no page, unless one of this run says otherwise.
@@ -169,17 +169,17 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 		}
 		may := st.mayAnswer(q)
 		since := st.looked[q.ID]
-		fresh := slices.DeleteFunc(slices.Clone(all), func(p again) bool { return p.at < since || !may(p) || q.Reason && st.refused(p.words) })
+		fresh := slices.DeleteFunc(slices.Clone(all), func(p again) bool { return p.at < since || !may(p) })
 		// What the story's own items say already is no answer to what they left open, but
 		// the user's note may ask for just that.
-		if st.takes && !q.Note && !q.Reason {
+		if st.takes && !q.Note {
 			fresh = slices.DeleteFunc(fresh, func(p again) bool { return st.saidAlready(p.words) })
 		}
 		// A second source is one beside the first, so a likely answer is held against all
 		// again, but only once there is something new.
 		if q.Likely && len(fresh) > 0 {
 			fresh = slices.DeleteFunc(slices.Clone(all), func(p again) bool {
-				return !may(p) || q.Reason && st.refused(p.words) || st.takes && !q.Note && !q.Reason && st.saidAlready(p.words)
+				return !may(p) || st.takes && !q.Note && st.saidAlready(p.words)
 			})
 		}
 		st.looked[q.ID] = len(st.had) + 1
@@ -194,10 +194,11 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 		places := [][]again{slices.DeleteFunc(slices.Clone(fresh), func(p again) bool { return !own(p) }), tools, slices.DeleteFunc(fresh, own)}
 		looked, answered := false, false
 		for _, place := range places {
-			of := r.nearQuestion(ctx, st, c, q, place)
+			of := r.closest(ctx, st, q, place)
 			if len(of) == 0 {
 				continue
 			}
+			c.Unread = c.Unread || r.Mark != nil && ctx.Err() == nil && !slices.ContainsFunc(of, func(f found) bool { return f.read })
 			looked = true
 			if answered = r.answered(ctx, st, c, q, of); answered {
 				break
@@ -213,23 +214,6 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 			asked++
 		}
 	}
-}
-
-// nearQuestion is what of place lies closest to q. Where the news gave its why no words of
-// its own, whyAtAll, they are those closest to the news.
-func (r Run) nearQuestion(ctx context.Context, st *state, c *Counts, q store.Question, place []again) []found {
-	by := q
-	if q.Reason && q.Text == whyAtAll {
-		by.Text = st.news()
-	}
-	of := r.closest(ctx, st, by, place)
-	if by.Text != q.Text {
-		r.mark(ctx, q.Text, of)
-	}
-	if r.Mark != nil && ctx.Err() == nil && len(of) > 0 && !slices.ContainsFunc(of, func(f found) bool { return f.read }) {
-		c.Unread = true
-	}
-	return of
 }
 
 // confirm holds the questions that count as answered against the sentences
@@ -351,9 +335,6 @@ func (r Run) take(st *state, c *Counts, q store.Question, of []found, choice sto
 	}
 	if st.takes && !settled(of[pick], choice) {
 		c.Likely += st.likely(now, of[pick], choice)
-		if q.Reason {
-			st.reasonsFrom(of, pick)
-		}
 		return true
 	}
 	now.Likely = false
@@ -363,9 +344,6 @@ func (r Run) take(st *state, c *Counts, q store.Question, of []found, choice sto
 	now.Same = ""
 	now.Best, now.Sure, now.Day = st.answeredBy(q.ID, of[pick].again), choice.Sure, st.published(of[pick].page)
 	now.Goes = OfAnother(choice)
-	if q.Reason {
-		st.reasonsFrom(of, pick)
-	}
 	return true
 }
 

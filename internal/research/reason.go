@@ -103,7 +103,17 @@ func (r Run) findReason(ctx context.Context, st *state, c *Counts) error {
 	if c.Facts+c.NoteSplits+c.NoteFailed == 0 && len(had) > 0 && !st.unchecked() {
 		return nil
 	}
-	why, err := r.tie(ctx, st, c)
+	var why []store.Bridge
+	var err error
+	for _, of := range st.triedTogether() {
+		tied, failed := r.tie(ctx, st, of, c)
+		if why, err = tied, cmp.Or(failed, err); len(why) > 0 || failed != nil && !errors.Is(failed, ErrNoFit) {
+			break
+		}
+	}
+	if len(why) > 0 {
+		c.ReasonLost, err = "", nil
+	}
 	switch {
 	case errors.Is(err, ErrNoFit):
 		// The sentences stay as the pages gave them, for the next run.
@@ -185,9 +195,9 @@ func answerReason(res *store.Research) {
 		switch q := &res.Questions[i]; {
 		case !q.Reason:
 		case ok:
-			q.Answer, q.State, q.Likely = []int{why.ID}, store.QuestionAnswered, false
-		case q.State == store.QuestionAnswered, q.Likely && slices.ContainsFunc(res.Facts, func(f store.Fact) bool { return f.ID == q.Best && f.Refused }):
-			q.Answer, q.State, q.Likely, q.Best, q.Sure = nil, store.QuestionUnfound, false, 0, 0
+			q.Answer, q.State = []int{why.ID}, store.QuestionAnswered
+		case q.State == store.QuestionAnswered:
+			q.Answer, q.State = nil, store.QuestionUnfound
 		}
 	}
 }
@@ -200,8 +210,7 @@ func (st *state) refused(words string) bool {
 // tie gives why the news happened, one or none. Only a page's own words are a
 // reason, see store.JoinsReason, so a story none was found for asks nothing.
 // Where the pages gave one and none is held, c says what became of it.
-func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, error) {
-	reasons := st.reasonsKept()
+func (r Run) tie(ctx context.Context, st *state, reasons []store.Fact, c *Counts) ([]store.Bridge, error) {
 	if len(reasons) == 0 {
 		return nil, nil
 	}
@@ -267,6 +276,22 @@ func (r Run) tie(ctx context.Context, st *state, c *Counts) ([]store.Bridge, err
 		return nil, nil
 	}
 	return []store.Bridge{{Words: says[held], Page: reasons[i].Page, Reason: true, Fact: reasons[i].ID}}, nil
+}
+
+// triedTogether is the reasons kept in the lots tie looks at. A page's note gave each with
+// care, so they are read beside each other. Those picked by their number alone, see
+// sortPages, are tried one after the other, the best first, until one holds: shown three, of
+// which two told the news again, the model took its cause from none of them.
+func (st *state) triedTogether() [][]store.Fact {
+	kept := st.reasonsKept()
+	if !st.takes {
+		return [][]store.Fact{kept}
+	}
+	var out [][]store.Fact
+	for _, f := range kept {
+		out = append(out, []store.Fact{f})
+	}
+	return out
 }
 
 // reasonsKept are the facts of the file whose pages give them as why the
@@ -438,7 +463,7 @@ func reads(says, from string) bool {
 
 // steps is what a run came to that is no page, for the history of research:
 // why the story happened, in the words of the page that says so, that none
-// says it, or that the look failed. It stands there and nowhere
+// says it where that was asked, or that the look failed. It stands there and nowhere
 // else, as the user asked on 25 December 2026.
 func (st *state) steps(c Counts) []store.Step {
 	var steps []store.Step
@@ -450,7 +475,7 @@ func (st *state) steps(c Counts) []store.Step {
 	if !slices.ContainsFunc(st.res.Questions, func(q store.Question) bool { return q.Reason && q.Asked() }) {
 		if why, ok := stories.ReasonToTell(st.res); ok {
 			add(store.StepReason, reasonWords, why.Words(), st.res.Bridges[slices.IndexFunc(st.res.Bridges, func(b store.Bridge) bool { return b.Reason && b.Fact == why.ID })].Short, why.Page, false)
-		} else {
+		} else if st.reason() != nil || c.ReasonFailed {
 			add(store.StepReason, reasonWords, "", "", "", c.ReasonFailed)
 		}
 	}

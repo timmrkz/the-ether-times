@@ -94,16 +94,22 @@ dozen places, all by `Run.takesIn`. The old one goes once every Mac has it.
   December 2026 two readers found 7 whole, 10 in part and 3 wrong. So
   the question stays open, research looks on, and no later story takes the answer over.
   It is closed once a second source says the same and neither has it from the other, or
-  the user says it is right. Write is handed the sentence either way, word for word with
-  its page and day, since that the page says it is true. The web, which is paid for, is
+  the user says it is right. Write is handed it only then. The web, which is paid for, is
   not asked for one.
-  A likely answer leaves the question open, so `Question.HasAnswer` is what a search, Write
-  and the searches' count ask.
+  A likely answer leaves the question open, so `Question.HasAnswer` is what a search and
+  the searches' count ask.
 - **The same sentences are held against a question once.** Only a page read since brings
   another look.
-- **A reason** is found the same way, by the news itself where the headline gives no
-  question why. One the check refuses is not taken again, `Fact.Refused`. Up to three sentences go on to the check that ties
-  one to the news, which is as strict as before.
+- **The pages are sorted once for Write**, `Run.sortPages`, before the web is paid and as
+  the run ends. The language model is shown up to 28 sentences of all pages, page by page:
+  the 16 the reading model surest finds a reason in and the 12 closest to the news that say
+  more than the items. It gives the numbers of up to three that say why the news happened,
+  and of up to two that say something new about this very news, `store.JoinsAdds`.
+- **A reason** is one of those three. They go on to the check that ties one to the news,
+  which is as strict as before. One the check refuses is not taken again, `Fact.Refused`.
+- **Write is handed the two that add to the news**, word for word with their page and day,
+  after the answers two sources give. The questions still find what memory keeps, but an
+  answer to a question the app made of a sentence is mostly that sentence again.
 
 The language model is still asked for questions and letters, whose work the news is, to split the user's note, for the
 sentence that ties the reason to the news and its check, and for the
@@ -153,6 +159,20 @@ That was made after looking at these 14 stories, so they can't show whether it w
 What is compared next is finished drafts, in the [Laboratory](2026-12-27-a-laboratory-in-the-app.md):
 the user's own model writes the drafts of a story from both researches, and the user says
 which are better, not knowing which is which.
+
+## The second trial, and what it changed
+
+On 30 December the user compared the finished drafts of 8 stories, written by the model of
+their Mac, not knowing which research each came from. The old was better 4 times, the new
+never, and 4 times there was no difference, twice since both had the same material.
+
+What Write had been handed was read by one session and checked by nobody. The old side had
+a reason for 2 of the 8, the new for none: the question why was held against the four
+sentences closest to it, and those tell the news again. The sentences handed over as likely
+answers told the news again twice, something general three times and older news five times.
+So the reason is looked for among more sentences and by the reading model, and what Write
+is handed is picked for the news and no longer for a question. Whether that is better the
+user says of other stories, the same way.
 
 ## What follows
 

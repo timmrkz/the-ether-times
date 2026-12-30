@@ -3633,7 +3633,7 @@ func TestResearchGoesByWhatCameOfOtherQuestions(t *testing.T) {
 			if from == nil {
 				return `{"open":[],"own":[]}`, nil
 			}
-			return fmt.Sprintf(`{"open":[],"own":[{"text":"Who runs the sequencer?","serves":1,"from":%s,"guess":"","links":[]}]}`, from[1]), nil
+			return fmt.Sprintf(`{"open":[],"own":[{"text":"Who runs the sequencer of the rollup?","serves":1,"from":%s,"guess":"","links":[]}]}`, from[1]), nil
 		}
 		return ask(ctx, a)
 	}

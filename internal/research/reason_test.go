@@ -75,7 +75,7 @@ func TestAReasonGivesNobodyWhatAPageTellsOfAnother(t *testing.T) {
 		st := newState(&res, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
 		m := &model{tied: tiedBy(reason, "downloaded infected repositories", "The Facehawk theft lasted a year because victims downloaded infected repositories.")}
 		c := new(Counts)
-		why, err := Run{Model: m.ask}.tie(t.Context(), st, c)
+		why, err := Run{Model: m.ask}.tie(t.Context(), st, st.reasonsKept(), c)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -276,8 +276,13 @@ func TestTheReasonOfAStoryIsWhatAPageSays(t *testing.T) {
 				t.Errorf("the fact is kept as the reason %v, want %v", joins, c.kept)
 			}
 			why.At = res.At
-			if !slices.Equal(res.Ran[0].Steps, []store.Step{why}) {
-				t.Errorf("the history says %+v, want %+v", res.Ran[0].Steps, why)
+			// That it was not found is said only where the news names what to ask why of.
+			steps := []store.Step{why}
+			if !c.kept && !slices.ContainsFunc(res.Questions, func(q store.Question) bool { return q.Reason }) {
+				steps = nil
+			}
+			if !slices.Equal(res.Ran[0].Steps, steps) {
+				t.Errorf("the history says %+v, want %+v", res.Ran[0].Steps, steps)
 			}
 		})
 	}
@@ -435,7 +440,7 @@ func TestAReasonExplainsOnlyWhatItsPageSaysItDoes(t *testing.T) {
 			m := &model{odds: c.odds, tied: func(user string) string {
 				return strings.TrimSuffix(tiedBy(c.reason, c.reason, c.says)(user), "}") + `,"short":"` + c.short + `"}`
 			}}
-			got, err := Run{Model: m.ask}.tie(context.Background(), st, &Counts{})
+			got, err := Run{Model: m.ask}.tie(context.Background(), st, st.reasonsKept(), &Counts{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -648,7 +653,7 @@ func TestTheDaysOfANumberStayWhenTheDashboardIsDown(t *testing.T) {
 	t.Parallel()
 	const told, course, who = "Active addresses of Starknet up 78 % in a week", "One day made most of this rise.", "The account 0xde36…e537 sent most."
 	broke := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
-	it := store.Item{ID: "f", Kind: "finding", URL: "https://www.growthepie.com/fundamentals/daily-active-addresses", Title: told, At: day, Text: told + "."}
+	it := store.Item{ID: "f", Kind: "finding", URL: "https://www.growthepie.com/fundamentals/daily-active-addresses", Title: told, At: day, Text: told + ".\nActive addresses of Starknet was 78,000 on 13 December 2026."}
 	for core, want := range map[string]string{told: course, "Active addresses of Starknet up 40 % in a week": ""} {
 		s := store.Story{ID: "s", Items: []string{"f"}, Headline: told, Research: &store.Research{Core: core, Course: course, CourseDay: broke, Who: who}}
 		m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":""}` }}

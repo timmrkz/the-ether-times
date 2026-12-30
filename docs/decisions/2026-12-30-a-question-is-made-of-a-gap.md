@@ -108,6 +108,27 @@ round is how it is asked: beside the plan's, in the one choice there is.
   of 1,377 such words and took 20 others for one. A word it never met it knows less often.
   Made again with `go run ./internal/grammar/teach -degrees -out internal/grammar/degrees.bin
   ewt-train.conllu`.
+- **The sentence a question was made of never answers it,** `madeOf`, nor does one that says
+  no word more, on whatever page. It lies nearest to its question of all, and the language
+  model took it for 12 of the 31 answers kept with such a sentence on 29 and 30 December,
+  mostly surer than 0.98: which 17 accounts sent the transactions was answered by the line
+  that 17 accounts did. This holds for the questions the language model raised too. The
+  sentence stays a fact for the drafts, and the question stays open for something else. A
+  few asked what their sentence says already, "When will the reviews be completed?", so the
+  drafts are not told that no page answers such a question. What tells the same in other
+  words is still taken at times.
+- **A question names what it is about, or it is not asked,** `state.pointed`, as the user
+  asked on 30 December 2026 of "Why did it happen?": "Like anyone could ask it, but you can't
+  really expect a good answer for this." It holds for every question research raises, whoever
+  made it: it has a name, or a thing the story, its facts or the sentence it was made of tells
+  of. Of 306 such questions kept with the briefs of 24 to 30 December it leaves out 4, each
+  read by hand, and none of the 4 had an answer. Asked for a name alone, it would have left
+  out 362 of 1,112, 101 of them answered, so a thing the story tells of is enough.
+- **A story whose news names nothing to ask why of has no question for its reason.** Of 18
+  stories of 29 December that asked "Why did this happen, and why now?" 2 had an answer. A
+  page or a tool that says why the news happened is heard all the same, and its sentence is
+  kept as the reason and told to Write. Only the web is not searched for it, and no history
+  says that it was not found. The questions of Settings stay as the user wrote them.
 - **What fails costs only its own.** Without the embedding model the plan's stand alone,
   and where the plan did not fit, those made of gaps are asked all the same.
 
@@ -145,8 +166,9 @@ round is how it is asked: beside the plan's, in the one choice there is.
   can't stand alone yet.** The setup was checked by an agent twice, but not the change to
   the parser and the mends of the review made after it.
 - **Why names its news for 94 of 134** stories the code was not tuned on, 54 by a fact and
-  40 by whose number it is. The others keep "Why did this happen, and why now?", where the
-  headline has no act the grammar reads. That an answer is found more often by it is not
+  40 by whose number it is. The others are asked none, where the
+  headline has no act the grammar reads. Where the parser is in doubt the question is asked
+  last and not left out, since it names its news all the same. That an answer is found more often by it is not
   tried yet. Of the 20 made of a fact on the practice stories some five read oddly.
 - **It never asks how,** nor compared to what. How something works is no place of a fact,
   and what an amount was before read oddly when tried on the practice stories.

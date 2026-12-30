@@ -160,13 +160,12 @@ func whySchema(n int) string {
 // answer that does not fit is none, and loses nothing the note found. The
 // ask reads nothing of st, as the note's does.
 func (r Run) why(st *state, lead store.Lead, lines int, read string) func(context.Context) (joined, error) {
-	q := st.reason()
 	numbers := st.given[lead.Link] || st.findings[lead.Link]
 	stray := st.subject.none() && !st.near[lead.Link] && !st.first[lead.Link] && !st.cited(lead)
-	if q == nil || !st.asksWhy || lead.Why != FromTool && (numbers || stray) {
+	if !st.asksWhy || lead.Why != FromTool && (numbers || stray) {
 		return nil
 	}
-	a := stories.Ask{System: noteSystem, User: read, Then: fmt.Sprintf(whyAsk, st.happened(), q.Text), Schema: whySchema(lines), MaxTokens: 500}
+	a := stories.Ask{System: noteSystem, User: read, Then: fmt.Sprintf(whyAsk, st.happened(), st.whyWords()), Schema: whySchema(lines), MaxTokens: 500}
 	return func(ctx context.Context) (joined, error) {
 		got, err := ask[joined](ctx, r.Model, "why the story happened", a)
 		if errors.Is(err, ErrNoFit) {

@@ -7,6 +7,7 @@ import (
 	"hash/fnv"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -78,6 +79,7 @@ const (
 const (
 	truebitWhy   = "An attacker drained Truebit's contract because a check for overflow was missing."
 	truebitMaker = "Truebit was built by the firm Acme Labs."
+	items0       = "An attacker drained Truebit's contract on Monday."
 	truebitWho   = "The attacker of Truebit's contract was the group Lazarus."
 )
 
@@ -99,6 +101,26 @@ func standsIn() map[string]string {
 	return map[string]string{"Why did": "a check for overflow was missing", "Which attacker": "the group Lazarus", "Who built": "the firm Acme Labs"}
 }
 
+// lineWith is the number of the sentence of an ask that has words, 0 for none.
+func lineWith(user, words string) int {
+	for l := range strings.Lines(user) {
+		if n, said, ok := strings.Cut(l, ". "); ok && strings.Contains(said, words) {
+			i, _ := strconv.Atoi(n)
+			return i
+		}
+	}
+	return 0
+}
+
+// whyTied stands in for the language model where it says which sentence tells why.
+func whyTied(user string) string {
+	n := lineWith(user, "a check for overflow was missing")
+	if n == 0 {
+		return `{"fact":0,"cause":"","says":"","short":""}`
+	}
+	return fmt.Sprintf(`{"fact":%d,"cause":"a check for overflow was missing","says":%q,"short":%[2]q}`, n, truebitWhy)
+}
+
 // takingIn is a run that takes pages into memory, with a language model that keeps the
 // names of what else it was asked and says nothing but which sentence answers.
 func takingIn(read Read, asked *[]string) Run {
@@ -109,6 +131,16 @@ func takingIn(read Read, asked *[]string) Run {
 				return letterOf(a.User, standsIn()), nil
 			}
 			*asked = append(*asked, a.Name)
+			switch {
+			case a.Schema == tiedSchema:
+				return whyTied(a.User), nil
+			case a.Schema == sortSchema:
+				return fmt.Sprintf(`{"why":[%d],"add":[%d]}`, lineWith(a.User, "a check for overflow was missing"), lineWith(a.User, truebitMaker)), nil
+			case a.Name == "the check of the reason":
+				return "[[1,0,0,0],[1,0,0,0]]", nil
+			case a.System == stories.WhoseAsk("", nil).System:
+				return `{"whose":["` + strings.Repeat(`","`, strings.Count(a.User, "Whose is")-1) + `"]}`, nil
+			}
 			if a.Name == raisesQuestions {
 				return `{"own":[{"from":2,"lacks":"the maker","text":"Who built Truebit?","serves":1,"guess":"","links":[]}]}`, nil
 			}
@@ -146,8 +178,8 @@ func TestResearchAsksMemoryAndNoLanguageModelReadsAPage(t *testing.T) {
 		}
 		return ""
 	}
-	if got := answer("Why did"); got != truebitWhy {
-		t.Errorf("why it happened is answered by %q, want %q", got, truebitWhy)
+	if why, _ := res.Why(); why.Quote != truebitWhy {
+		t.Errorf("why it happened is answered by %q, want %q", why.Quote, truebitWhy)
 	}
 	if got := answer("Which attacker"); got != truebitWho {
 		t.Errorf("who it was is answered by %q, want %q", got, truebitWho)
@@ -322,29 +354,79 @@ func TestTheSameSentencesAreAskedOfOnce(t *testing.T) {
 	}
 }
 
-// Where the headline gives no question why, the reason is looked for by the news.
+// Where the news gives no question why, the reason is looked for all the same.
 func TestAStoryWithNoWhyOfItsOwnIsLookedThroughForOne(t *testing.T) {
 	t.Parallel()
 	s, items, read := drained()
 	s.Headline, items[0].Title, items[0].Text = "Truebit: the $26 million hack", "Truebit: the $26 million hack", "Truebit: the $26 million hack."
 	var asked []string
-	run := takingIn(read.read, &asked)
-	run.Model = func(_ context.Context, a stories.Ask) (string, error) {
-		if a.Name == picksAnswer {
-			return letterOf(a.User, map[string]string{"Why did this happen": "a check for overflow was missing"}), nil
-		}
-		return "", nil
-	}
-	res, _, err := run.Research(t.Context(), s, items)
+	res, _, err := takingIn(read.read, &asked).Research(t.Context(), s, items)
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Text == whyAtAll })
-	if i < 0 {
-		t.Fatalf("questions %+v, want the one that names nothing", res.Questions)
+	if slices.ContainsFunc(res.Questions, func(q store.Question) bool { return q.Reason }) {
+		t.Fatalf("questions %+v, want none why", res.Questions)
 	}
-	if !slices.ContainsFunc(res.Facts, func(f store.Fact) bool { return f.Quote == truebitWhy }) {
-		t.Errorf("facts %+v, want the one that says why", res.Facts)
+	if why, _ := res.Why(); why.Quote != truebitWhy {
+		t.Errorf("the reason is %q, want the sentence that says it", why.Quote)
+	}
+}
+
+// The reason may stand far from the news in words, past the few sentences that tell the
+// news again, and is found by what the reading model marks.
+func TestTheReasonIsFoundBehindTheNewsToldAgain(t *testing.T) {
+	t.Parallel()
+	s, items, read := drained()
+	var again strings.Builder
+	for i := range 3 * whyNews {
+		fmt.Fprintf(&again, "Truebit's contract was drained by an attacker, outlet %d says. ", i)
+	}
+	const why = "The code let anybody mint TRU since a check for overflow was missing."
+	read["https://first.example/p"] = Page{Title: "Truebit", Text: again.String() + why}
+	var asked []string
+	res, _, err := takingIn(read.read, &asked).Research(t.Context(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := res.Why(); got.Quote != why {
+		t.Errorf("the reason is %q, want %q", got.Quote, why)
+	}
+}
+
+// What the pages say beyond the news is picked for Write beside it, and a sentence the
+// story's own items have is none of it.
+func TestWhatAddsToTheNewsIsPickedForWrite(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		pick string
+		want int
+	}{"new": {truebitMaker, 1}, "said already": {items0, 0}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items, read := drained()
+			var asked []string
+			run := takingIn(read.read, &asked)
+			model := run.Model
+			run.Model = func(ctx context.Context, a stories.Ask) (string, error) {
+				if a.Schema == sortSchema {
+					return fmt.Sprintf(`{"why":[],"add":[%d]}`, lineWith(a.User, c.pick)), nil
+				}
+				return model(ctx, a)
+			}
+			res, counts, err := run.Research(t.Context(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := 0
+			for _, f := range res.Facts {
+				if f.Joins == store.JoinsAdds {
+					n++
+				}
+			}
+			if n != c.want || counts.Adds != c.want {
+				t.Errorf("%d sentences are picked and %d counted, want %d", n, counts.Adds, c.want)
+			}
+		})
 	}
 }
 

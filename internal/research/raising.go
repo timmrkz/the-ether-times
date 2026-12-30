@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
@@ -201,8 +202,40 @@ func inHand(q store.Question, best store.Fact) bool {
 	if q.Grew.Words == "" {
 		return false
 	}
-	return strings.Contains(best.Quote, q.Grew.Words) || strings.Contains(q.Grew.Words, best.Quote) ||
+	return strings.Contains(best.Quote, q.Grew.Words) || madeOf(q, best.Words()) ||
 		graph.Compare(graph.Take(graph.Fact{Words: q.Grew.Words}), graph.Take(graph.Fact{Words: best.Words(), Given: best.Given}), nil).Is == graph.Same
+}
+
+// madeOf says words tell nothing beyond the sentence q was made of: every word of them
+// that says anything stands in it. A question asks for what that sentence leaves open, so
+// it cannot answer it, on whatever page it stands, and what does has to say more. Yet it
+// lies nearest to the question of all: of the 6 questions of two stories of 30 December
+// 2026 the language model picked it for 4, each surer than 0.99. It stays a fact of the
+// file, for the drafts.
+func madeOf(q store.Question, words string) bool {
+	if q.Grew.Words == "" {
+		return false
+	}
+	// Nearly every passage of a run ends here, at a word or two: a look at the whole of
+	// each takes over twenty times as long.
+	grew := strings.ToLower(q.Grew.Words)
+	for rest := words; ; {
+		at := saidWords.FindStringIndex(rest)
+		if at == nil {
+			break
+		}
+		if w := strings.ToLower(rest[at[0]:at[1]]); !little[w] && !strings.Contains(grew, stem(w)) {
+			return false
+		}
+		rest = rest[at[1]:]
+	}
+	in := telling(grew)
+	for w := range telling(words) {
+		if !in[w] {
+			return false
+		}
+	}
+	return true
 }
 
 // unanswered is c where nobody had the answer.
@@ -344,11 +377,39 @@ type raisedOne struct {
 	hints []float64
 }
 
+// pointed says that q names whom or what it asks about: a name, or beside what it asks
+// for a thing the story tells of, its posts, its facts or the sentence q was made of. "Why
+// did this happen?" and "How much was stolen?" could be asked of any story, so no page is
+// found by their words and no answer can be held to them. No question the app makes is
+// asked without it, whoever made it.
+func (st *state) pointed(q store.Question) bool {
+	if len(graph.Ask("", q.Text, time.Time{}).Nodes) > 0 {
+		return true
+	}
+	var story strings.Builder
+	story.WriteString(st.headline + "\n" + st.said + "\n" + q.Grew.Words)
+	for _, f := range st.res.Facts {
+		story.WriteString("\n" + f.Words())
+	}
+	told, p := telling(story.String()), grammar.Apart(q.Text)
+	for _, part := range append([]string{p.Of, p.Doer, p.Object}, p.Rest...) {
+		if len(stories.Days(part)) > 0 {
+			continue
+		}
+		for w := range telling(part) {
+			if told[w] && strings.ContainsFunc(w, unicode.IsLetter) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // raise takes of what the plan raises, own, the best there is room for, and keeps
-// the others and the choice itself. link gives the link the plan numbered so.
+// the others and the choice itself, but for those that name nothing, see pointed. link gives the link the plan numbered so.
 func (r Run) raise(st *state, own []raisedOne, link func(n int) (string, bool)) {
 	free := ownOpen - st.ownOpen()
-	if len(own) == 0 {
+	if own = slices.DeleteFunc(slices.Clone(own), func(o raisedOne) bool { return !st.pointed(o.Question) }); len(own) == 0 {
 		return
 	}
 	for i := range own {

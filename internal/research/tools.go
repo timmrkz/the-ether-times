@@ -591,16 +591,20 @@ const toolsMost = 4
 // question lies nearer to every tool of fees, whose numbers only tell the change
 // again.
 func (r Run) lookUpWhy(ctx context.Context, st *state) int {
-	q := st.whyOpen()
-	if r.Tools == nil || r.Embed == nil || q == nil || ctx.Err() != nil {
+	if r.Tools == nil || r.Embed == nil || !st.whyOpen() || ctx.Err() != nil {
 		return 0
 	}
-	picks := r.whyAsks(ctx, st, q.Text)
+	why := st.whyWords()
+	picks := r.whyAsks(ctx, st, why)
 	if len(picks) == 0 {
 		return 0
 	}
 	r.doing(StepPlanning, "")
-	r.hearWhy(ctx, st, q.Text, picks)
+	r.hearWhy(ctx, st, why, picks)
+	var serves []int
+	if q := st.reason(); q != nil {
+		serves = []int{q.ID}
+	}
 	n := 0
 	for _, p := range picks {
 		st.tools.placed[p.name()] = true
@@ -619,19 +623,18 @@ func (r Run) lookUpWhy(ctx context.Context, st *state) int {
 			}
 			st.items[link] = Page{Link: link, Title: t.By, Text: t.Text, Given: t.Given}
 			st.given[link] = true
-			st.lead(store.Lead{Link: link, Why: FromTool, Step: 0, For: []int{q.ID}})
+			st.lead(store.Lead{Link: link, Why: FromTool, Step: 0, For: serves})
 			n++
 		}
 	}
 	return n
 }
 
-// whyOpen is the question for why the story happened while nobody answered it.
-func (st *state) whyOpen() *store.Question {
-	if q := st.reason(); q != nil && q.State != store.QuestionAnswered && !st.settled(q.Answer) {
-		return q
-	}
-	return nil
+// whyOpen says nobody said yet why the story happened, whether or not a question asks it,
+// see askReason.
+func (st *state) whyOpen() bool {
+	q := st.reason()
+	return (q == nil || q.State != store.QuestionAnswered) && !st.reasonStands()
 }
 
 // hearWhy asks picks question, those not asked in this run yet.
@@ -743,8 +746,8 @@ func (r Run) askToolsAhead(ctx context.Context, st *state) (heard, stop func()) 
 	}
 	// The questions change as the pages come in, so they are taken down first.
 	why := ""
-	if q := st.whyOpen(); q != nil {
-		why = q.Text
+	if st.whyOpen() {
+		why = st.whyWords()
 	}
 	var open []string
 	for _, q := range st.wanted() {
@@ -775,7 +778,7 @@ func (r Run) askToolsAhead(ctx context.Context, st *state) (heard, stop func()) 
 		hear()
 	}()
 	heard = func() {
-		if st.whyOpen() == nil {
+		if !st.whyOpen() {
 			known()
 		}
 		hear()

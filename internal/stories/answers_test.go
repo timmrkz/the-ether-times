@@ -67,15 +67,15 @@ func TestWriteIsHandedWhatAnswersAnOpenQuestion(t *testing.T) {
 	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "\nfirst.example on 17 December 2026, under the title \"Who runs it\": \"Acme runs it.\"\n") {
 		t.Errorf("an answer an earlier brief kept does not reach Write:\n%s", text)
 	}
-	// A likely answer reaches it though its question stays open, but takes no sure one's
-	// place.
-	s.Research.Questions[6].Likely = true
-	if text, _ := sourcesText(s, items, nil, true); strings.Contains(text, "Not checked.") {
-		t.Errorf("a likely answer takes the place of a sure one:\n%s", text)
-	}
+	// A likely answer stays out, and what was picked for this news comes after the answers.
 	s.Research.Questions = s.Research.Questions[6:]
-	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "Not checked.") {
-		t.Errorf("a likely answer does not reach Write:\n%s", text)
+	s.Research.Questions[0].Likely = true
+	if text, _ := sourcesText(s, items, nil, true); strings.Contains(text, "Not checked.") {
+		t.Errorf("an answer of one source reaches Write:\n%s", text)
+	}
+	s.Research.Facts[2].Joins = store.JoinsAdds
+	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "It opened in 2024.") {
+		t.Errorf("what adds to the news does not reach Write:\n%s", text)
 	}
 	if len(give) == 0 || !strings.Contains(give[0].text, "Acme runs it") {
 		t.Errorf("what gives way first is %+v", give)

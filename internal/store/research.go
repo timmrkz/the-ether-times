@@ -434,6 +434,9 @@ const (
 	JoinsReason = "reason"
 	// JoinsLed is an earlier event that led up to it.
 	JoinsLed = "led"
+	// JoinsAdds is what a page says of this very news beyond what its items do, picked for
+	// Write beside them. No question asked for it.
+	JoinsAdds = "adds"
 )
 
 // Words is what the fact states: the model's words for it when it has
@@ -533,8 +536,8 @@ type Question struct {
 	Goes bool `json:"goes,omitempty"`
 	// Likely says Best is a guess: one source says so, and neither a second one nor the
 	// user has. The question stays open, so research looks on,
-	// and no later question takes the answer over. Write is handed the sentence all the
-	// same, since its page says it.
+	// and no later question takes the answer over. Write is handed it only
+	// once the user says it is right, see Confirmed.
 	Likely bool `json:"likely,omitempty"`
 	// Same names the question of another story it was surely the same as, see AskedOf,
 	// whose answer it took with nobody asked, empty for every other. It stays when the

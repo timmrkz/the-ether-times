@@ -30,7 +30,8 @@ type state struct {
 	// though their line of the trail comes once their notes are made.
 	under []store.Read
 	// asksWhy says this turn asks its pages why the story happened, decided
-	// as it begins, so its pages are the same however many are noted at once.
+	// as it begins, so its pages are the same however many are noted at once. They are
+	// asked whether or not a question of the story asks it, see askReason.
 	asksWhy bool
 	items   map[string]Page
 	deadAt  map[string]int
@@ -170,8 +171,13 @@ type state struct {
 	gapsAsked, gapsFailed int
 	// toldBy is the words the story's own items say, see state.saidAlready.
 	toldBy map[string]bool
-	// takes is Run.takesIn.
-	takes bool
+	// takes is Run.takesIn, and sorted how many pages were read as sortPages last looked
+	// through them.
+	takes  bool
+	sorted int
+	// whySure is how sure the reading model is of each sentence that it says why the news
+	// happened, see sureOfWhy.
+	whySure map[string]float64
 	// tools is what the run asked the tools, see Run.askTools, and chose which
 	// sentences were said to answer its questions, see Run.answered.
 	tools toolsAsked
@@ -569,35 +575,40 @@ func (st *state) toLookFor() []store.Question {
 	return out
 }
 
-// whyAtAll asks why of a story whose news no question could be made of. It names nothing,
-// so no sentence is found by it, and they are looked for by the news in its place, see
-// lookAgain.
-const whyAtAll = "Why did this happen, and why now?"
-
 // askReason gives the story its question for why it happened, once, in
 // the words of what is known now: a number one day moved is asked about
-// that day. Before 24 December 2026 one question of Settings asked "Why
-// is it this way", which named nothing: any fact of how a thing works
-// closed it, and 22 of 39 stories went out without a reason. It names whom and what it is
-// about where the news says so, see newsWhy: "Why did this happen?" shares no word with any
-// answer, so nothing kept could be found by it.
+// that day. It names whom and what it is about, see newsWhy. A story whose news names
+// nothing to ask about gets none, as the user asked on 30 December 2026 of "Why did this
+// happen, and why now?": "Like anyone could ask it, but you can't really expect a good
+// answer for this." Of 18 stories of the day before that were asked it 2 had an answer. A
+// page that says why the news happened is heard all the same, see asksWhy.
 func (st *state) askReason() {
-	text := cmp.Or(st.newsWhy(), whyAtAll)
-	switch {
-	case st.core != "" && !st.day.IsZero():
-		text = "What moved " + st.numberMoved() + " so much on " + st.day.Format("2 January 2006") + "?"
-	case st.core != "":
-		text = "What moved " + st.numberMoved() + "?"
+	text := st.newsWhy()
+	if st.core != "" {
+		text = ""
+		if of := st.numberMoved(); of != "" {
+			text = "What moved " + of
+			if !st.day.IsZero() {
+				text += " so much on " + st.day.Format("2 January 2006")
+			}
+			text += "?"
+		}
 	}
-	if q := st.reason(); q != nil {
+	q := st.reason()
+	switch {
+	case q != nil && q.Note:
 		// Asked by the user's note, it keeps the note's words, which name
 		// what they are about, unless one day says better where to look.
-		if !q.Note || !st.day.IsZero() {
+		if text != "" && !st.day.IsZero() {
 			q.Text = text
 		}
-		return
+	case text == "":
+		st.res.Questions = slices.DeleteFunc(st.res.Questions, func(q store.Question) bool { return q.Reason })
+	case q != nil:
+		q.Text = text
+	default:
+		st.res.Questions = append(st.res.Questions, store.Question{ID: st.nextQuestion(), Text: text, Reason: true, State: store.QuestionOpen})
 	}
-	st.res.Questions = append(st.res.Questions, store.Question{ID: st.nextQuestion(), Text: text, Reason: true, State: store.QuestionOpen})
 }
 
 // happened is what the question for the story's reason is about: its
@@ -609,8 +620,32 @@ func (st *state) happened() string {
 	return oneLine(strings.TrimSpace(st.core+". "+st.res.Course), 700)
 }
 
+// reasonStands says the pages gave enough on why the story happened, see settled.
+func (st *state) reasonStands() bool {
+	if q := st.reason(); q != nil {
+		return st.settled(q.Answer)
+	}
+	var ids []int
+	for _, f := range st.res.Facts {
+		if f.Joins == store.JoinsReason {
+			ids = append(ids, f.ID)
+		}
+	}
+	return st.settled(ids)
+}
+
+// whyWords is how a page and a tool are asked why the story happened: in the words of the
+// question for it, and where the news names nothing to ask about, in plain ones beside the
+// news itself.
+func (st *state) whyWords() string {
+	if q := st.reason(); q != nil {
+		return q.Text
+	}
+	return reasonWords
+}
+
 // reason is the story's question for why it happened, nil before it is
-// asked.
+// asked and where nothing can be asked, see askReason.
 func (st *state) reason() *store.Question {
 	for i := range st.res.Questions {
 		if st.res.Questions[i].Reason {
@@ -858,7 +893,7 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 	}
 	if why >= 0 {
 		if st.reason() == nil {
-			st.askReason()
+			st.res.Questions = append(st.res.Questions, store.Question{ID: st.nextQuestion(), Reason: true, State: store.QuestionOpen})
 		}
 		q := st.reason()
 		if !q.Note && q.State != store.QuestionAnswered {
@@ -911,11 +946,14 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // and for the one of the story's reason, only a fact its page gives as one.
 // One that asks how much is answered by no fact without a number, see
 // countless, and one that asks which of them by none without a name, see
-// nameless. A question with no subject takes every
-// other fact.
+// nameless, and the sentence q was made of answers none, see madeOf. A question with
+// no subject takes every other fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
-	if q.Reason && !st.takes {
+	if q.Reason {
 		return f.Joins == store.JoinsReason
+	}
+	if madeOf(q, f.Words()) {
+		return false
 	}
 	if q.Text == stories.HackQuestion {
 		return len(stories.ChainsNamed(f.Quote+"\n"+st.titles[f.Page])) > 0
@@ -1727,14 +1765,17 @@ func (st *state) fromNotes(answers map[int][]int) int {
 
 // attach gives each question the facts in the file found for it, closes
 // none and says which each was given. A fact of other news answers only what
-// asks for it, see takesOther.
+// asks for it, see takesOther, and the one a question was made of never answers
+// it, see madeOf.
 func (st *state) attach(answers map[int][]int) map[int][]int {
 	given := map[int][]int{}
 	for i := range st.res.Questions {
 		p := &st.res.Questions[i]
 		var kept []int
 		for _, id := range answers[p.ID] {
-			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && (f.Beside == "" || takesOther(*p)) }) {
+			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool {
+				return f.ID == id && (f.Beside == "" || takesOther(*p)) && !madeOf(*p, f.Words())
+			}) {
 				kept = append(kept, id)
 			}
 		}

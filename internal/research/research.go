@@ -267,6 +267,9 @@ type Counts struct {
 	// Unread says the reading model was there and could not be asked of a question's
 	// sentences, so they stood in the order their words gave.
 	Unread bool
+	// Adds is how many sentences of the pages were picked for what they say beyond the
+	// news, see sortPages.
+	Adds int
 	// Left is how likely the best link of the turn not taken was to pay off,
 	// where the run stopped for that, StopWeak.
 	Left float64
@@ -462,6 +465,11 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		r.lookUpOpen(ctx, st, againQuestions)
 		r.remember(ctx, st, &c, st.wanted())
 		r.lookAgain(ctx, st, &c, againQuestions)
+		if r.takesIn() && r.Seek != nil && len(st.forWeb(r.Archive)) > 0 {
+			// Nobody pays for a reason one of the pages has. What goes wrong is asked again
+			// as the run ends.
+			_ = r.reasonOnPages(ctx, st, &c)
+		}
 		n := r.seek(ctx, st)
 		c.Sought = n
 		if n > 0 {
@@ -487,19 +495,21 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		// The last turn reads what the search found, so a run takes no turn
 		// more than it did, and its drafts are written once, from all of it.
 		// The turn before it reads what is near, in the place of links.
+		waits := 0
 		switch c.Turns {
 		case maxTurns - 2:
-			near()
+			waits = near()
 		case maxTurns - 1:
 			seek()
 		}
 		if st.open() == 0 {
 			// Research again with every question answered still reads
 			// further once, from the leads left, so pressing it again
-			// always adds a turn while there is somewhere to go.
+			// always adds a turn while there is somewhere to go. Why the news
+			// happened may be asked by no question, and what is near is read for it.
 			if c.Turns == 0 && len(st.res.Frontier) > 0 {
 				explore = true
-			} else if !seek() {
+			} else if waits == 0 && !seek() {
 				c.Stopped = StopComplete
 				break
 			}
@@ -582,7 +592,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		if r.Told != nil {
 			r.Told(t)
 		}
-		if t.Facts+t.Closed > 0 {
+		// Pages taken in brought memory what they say, whether or not it was asked for, and
+		// how many a run reads is held already, see takenMost.
+		if t.Facts+t.Closed+t.Taken > 0 {
 			explore, zero = false, 0
 			continue
 		}
@@ -619,7 +631,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	whole = clone(res)
 	c.Closed += st.end()
 	at, step = trace.Start(ctx, "find the reason")
-	err := r.findReason(at, st, &c)
+	err := r.reasonOnPages(at, st, &c)
 	step.End(err)
 	if err != nil {
 		return cut(c, err)
@@ -775,8 +787,7 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 	// each gave enters the state in the order they were picked, so the file
 	// is the same however many are noted at once.
 	st.under = nil
-	why := st.reason()
-	st.asksWhy = why != nil && !st.settled(why.Answer)
+	st.asksWhy = !st.reasonStands()
 	// A page that cannot be read, has nothing to read or says what one read
 	// before says costs the turn no place: the next link takes it. One of
 	// other news keeps its place, since a page read costs the model a turn.
@@ -1021,9 +1032,6 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 // lost is how many of the lines it named can be no fact, see lineAt.
 func (st *state) reasons(lead store.Lead, read reading, facts []store.Fact, answers map[int][]int, t *Turn) (_ []store.Fact, lost int) {
 	why := st.reason()
-	if why == nil {
-		return facts, 0
-	}
 	page := read.page
 	for _, r := range read.joined.Why {
 		if r.Kind != store.JoinsReason && r.Kind != store.JoinsLed {
@@ -1061,7 +1069,9 @@ func (st *state) reasons(lead store.Lead, read reading, facts []store.Fact, answ
 			continue
 		}
 		t.Reasons++
-		answers[why.ID] = append(answers[why.ID], facts[i].ID)
+		if why != nil {
+			answers[why.ID] = append(answers[why.ID], facts[i].ID)
+		}
 	}
 	return facts, lost
 }

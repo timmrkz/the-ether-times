@@ -79,15 +79,15 @@ func answersText(s store.Story, told string) string {
 		return ""
 	}
 	open := slices.DeleteFunc(slices.Clone(found.Questions), func(q store.Question) bool {
-		return !q.Own || q.Best == 0 || !q.HasAnswer() || q.Unsaid
+		return !q.Own || q.Best == 0 || !q.HasAnswer() || q.Unsaid || q.Likely && !q.Confirmed()
 	})
-	// One that is only likely takes no other's place, see store.Question.Likely.
-	slices.SortStableFunc(open, func(a, b store.Question) int {
-		if a.Likely != b.Likely {
-			return map[bool]int{false: -1, true: 1}[a.Likely]
+	slices.SortStableFunc(open, func(a, b store.Question) int { return cmp.Compare(b.Sure, a.Sure) })
+	// What was picked of the pages for this news stands as an answer does, after them.
+	for _, f := range found.Facts {
+		if f.Joins == store.JoinsAdds {
+			open = append(open, store.Question{Best: f.ID, Day: found.ReadOf(f.Page).Day})
 		}
-		return cmp.Compare(b.Sure, a.Sure)
-	})
+	}
 	told = strings.Join(strings.Fields(told), " ")
 	var w strings.Builder
 	n := 0

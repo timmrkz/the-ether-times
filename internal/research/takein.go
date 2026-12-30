@@ -171,10 +171,15 @@ func (st *state) saidAlready(words string) bool {
 	if st.toldBy == nil {
 		st.toldBy = telling(st.headline + "\n" + st.said)
 	}
+	return toldIn(st.toldBy, words)
+}
+
+// toldIn says told, the words of a text, has nearly all that words tells.
+func toldIn(told map[string]bool, words string) bool {
 	has, all := 0, 0
 	for w := range telling(words) {
 		all++
-		if st.toldBy[w] {
+		if told[w] {
 			has++
 		}
 	}
@@ -209,6 +214,168 @@ func (r Run) newOnNews(ctx context.Context, st *state, most int) []again {
 	return out
 }
 
+// What the language model is shown of the pages to find why the news happened: the sentences the
+// reading model surest finds a reason in, and those closest to the news. The four
+// sentences closest to the question why mostly tell the news again, and the reason stands
+// further down.
+const (
+	whyMarked = 16
+	whyNews   = 12
+)
+
+// onPages is the sentences of the pages that may say why the news happened or more about it,
+// page by page in the order the pages have them, so one is read beside what stands around
+// it. Those the check refused as a reason are out,
+// and so are those that tell the news alone. Of a tool only the first stays, what made the most of a change.
+func (r Run) onPages(ctx context.Context, st *state) []again {
+	var all []found
+	seen := map[string]bool{}
+	tool := map[string]bool{}
+	news := telling(st.news())
+	for _, p := range st.passages() {
+		if seen[p.words] || toldIn(news, p.words) || asks(p.words) || st.refused(p.words) || st.given[p.page] && tool[p.page] {
+			continue
+		}
+		seen[p.words], tool[p.page] = true, true
+		all = append(all, foundOf(p, 0))
+	}
+	question := st.whyWords()
+	if question == reasonWords {
+		question = "Why did this happen: " + st.news()
+	}
+	r.sureOfWhy(ctx, st, question, all)
+	near := map[string]bool{}
+	for _, p := range r.newOnNews(ctx, st, whyNews) {
+		near[p.words] = true
+	}
+	sure := slices.Clone(all)
+	slices.SortStableFunc(sure, func(a, b found) int { return cmp.Compare(b.hints[hintRead], a.hints[hintRead]) })
+	for _, f := range sure[:min(len(sure), whyMarked)] {
+		near[f.words] = true
+	}
+	var out []again
+	for _, f := range all {
+		if near[f.words] {
+			out = append(out, f.again)
+		}
+	}
+	return out
+}
+
+// sureOfWhy gives each of all how sure the reading model is that it answers question, which
+// it is asked once of each sentence.
+func (r Run) sureOfWhy(ctx context.Context, st *state, question string, all []found) {
+	if st.whySure == nil {
+		st.whySure = map[string]float64{}
+	}
+	fresh := slices.DeleteFunc(slices.Clone(all), func(f found) bool { _, had := st.whySure[f.words]; return had })
+	if r.mark(ctx, question, fresh) {
+		for _, f := range fresh {
+			st.whySure[f.words] = f.hints[hintRead]
+		}
+	}
+	for i := range all {
+		all[i].hints[hintRead] = st.whySure[all[i].words]
+	}
+}
+
+// joinAs keeps p as a fact of the story that joins the news as how says, one of store.Joins.
+// One that joins it already stays what it is, and gives false.
+func (st *state) joinAs(p again, how string) bool {
+	id := st.factFor(p)
+	i := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id })
+	if i < 0 || st.res.Facts[i].Joins != "" {
+		return false
+	}
+	st.res.Facts[i].Joins = how
+	return true
+}
+
+// addsMost is how many sentences of the pages Write is handed beside the news.
+const addsMost = 2
+
+// sortAsk asks which sentences of the pages say why the news happened and which tell more
+// about it. The question why, held against the four sentences closest to it, found no
+// reason for 8 stories the user compared drafts of on 30 December 2026, where the research
+// before had one for 2. What Write was handed beside the news were the likely answers of
+// questions the app had made of the same pages, and most of these told the news again,
+// something general, or older news.
+var sortAsk = fmt.Sprintf(`
+A reader has read the news. Say by their numbers which of the sentences the writer needs beside it.
+why: at most %d that say why this news happened or what it is for, the best first: what somebody wanted, feared, lacked or decided before it, or what went wrong. A sentence that only tells the news again, or what comes of it, is none.
+add: at most %d others the reader would want to know next, the most telling first. Each says something new about this very news: what it is worth, whom it reaches, what it changes, what came of it, or what is still open. Leave out one that tells what the news says already, that says how such things work in general, that is about another matter or an earlier event by itself, or that nobody could follow without the sentences around it.
+Leave a list empty when no sentence belongs in it.`, reasonsMost, addsMost)
+
+var sortSchema = fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["why","add"],"properties":{"why":{"type":"array","maxItems":%d,"items":{"type":"integer"}},"add":{"type":"array","maxItems":%d,"items":{"type":"integer"}}}}`, reasonsMost, addsMost)
+
+// reasonOnPages looks for why the news happened, first through what the pages say where the
+// run takes them in, see sortPages, and then as every run does, see findReason.
+func (r Run) reasonOnPages(ctx context.Context, st *state, c *Counts) error {
+	if r.takesIn() {
+		if err := r.sortPages(ctx, st, c); err != nil {
+			return err
+		}
+	}
+	return r.findReason(ctx, st, c)
+}
+
+// sortPages has the language model pick of what the pages say the sentences that may be the
+// reason, which findReason then ties to the news and checks, and those that say more about
+// the news, see store.JoinsAdds, in place of the ones picked before. It looks again only
+// once the run read more. An answer that does not fit leaves what there is.
+func (r Run) sortPages(ctx context.Context, st *state, c *Counts) error {
+	if st.sorted == len(st.had) {
+		return nil
+	}
+	told := r.onPages(ctx, st)
+	if len(told) == 0 || ctx.Err() != nil {
+		return ctx.Err()
+	}
+	r.doing(StepSorting, "")
+	var w strings.Builder
+	fmt.Fprintf(&w, "The news: %s\nWhat it says:\n%s\nWhat pages say:\n", st.news(), st.itemsTold())
+	for i, p := range told {
+		if t := st.titles[p.page]; t != "" && (i == 0 || told[i-1].page != p.page) {
+			fmt.Fprintf(&w, "On %q:\n", oneLine(t, 160))
+		}
+		fmt.Fprintf(&w, "%d. %s\n", i+1, p.words)
+	}
+	got, err := ask[struct{ Why, Add []int }](ctx, r.Model, "what the pages add to the news", stories.Ask{System: reasonSystem, User: w.String() + sortAsk, Schema: sortSchema, MaxTokens: 60})
+	if err != nil && !errors.Is(err, ErrNoFit) {
+		return err
+	}
+	if st.sorted = len(st.had); err != nil {
+		return nil
+	}
+	picked := func(numbers []int, most int) []again {
+		var out []again
+		for _, n := range numbers[:min(len(numbers), most)] {
+			if n >= 1 && n <= len(told) {
+				out = append(out, told[n-1])
+			}
+		}
+		return out
+	}
+	why, held := st.res.Why()
+	if !held {
+		for _, p := range picked(got.Why, reasonsMost) {
+			st.joinAs(p, store.JoinsReason)
+		}
+	}
+	for i := range st.res.Facts {
+		if f := &st.res.Facts[i]; f.Joins == store.JoinsAdds {
+			f.Joins = ""
+		}
+	}
+	c.Adds = 0
+	for _, p := range picked(got.Add, addsMost) {
+		if p.words != why.Words() && !st.saidAlready(p.words) && len(st.unnamed[p.page]) == 0 && st.joinAs(p, store.JoinsAdds) {
+			c.Adds++
+		}
+	}
+	return nil
+}
+
 // everyQuestion has lookAgain look for every question still open.
 const everyQuestion = 1 << 30
 
@@ -222,23 +389,6 @@ func (r Run) settingsAsked(s store.Story, items []store.Item) []string {
 		return questionsOf(nil, s, items)
 	}
 	return questionsOf(r.Questions, s, items)
-}
-
-// reasonsFrom keeps the sentence picked of found for why the news happened, and those the
-// reading model marked an answer to that in, as the reasons findReason looks at,
-// reasonsMost at most. One of them is told only once it ties to the news.
-func (st *state) reasonsFrom(of []found, pick int) {
-	kept := 0
-	for i, f := range slices.Concat(of[pick:pick+1], of[:pick], of[pick+1:]) {
-		if _, ok := f.answer(); !ok && i > 0 || kept == reasonsMost {
-			continue
-		}
-		id := st.factFor(f.again)
-		if i := slices.IndexFunc(st.res.Facts, func(o store.Fact) bool { return o.ID == id }); i >= 0 {
-			st.res.Facts[i].Joins = store.JoinsReason
-			kept++
-		}
-	}
 }
 
 // secondLeast is the least of hintVoices that counts as a second source: one that speaks

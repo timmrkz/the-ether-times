@@ -349,3 +349,17 @@ kept 16. By stories it finds 31 of the 43 told ones and calls 21 new ones told, 
 old question has 35 and 33. It is right on 9 matters the old one had wrong and wrong on 4.
 The line written before asked for a lead of 6, so it is not shown and not in the app. Both
 ideas stay open, see [LEARNING.md](../LEARNING.md).
+
+## No mark on the weights alone, 30 December 2026
+
+The user's first run with it called four stories told before. The weights they start
+with had settled two of them with nobody asked, that the president signed an act of
+which a brief had told that Congress passed it, and that a vote was moved. Main marks
+both too.
+
+So closeness and the weights only propose a mark now. The language model is asked about
+each story it would hide, once, by the nearest pair of one of its posts and one of the
+story told, `agreed` in `internal/stories/again.go`. Its no is news, and with nobody to
+answer no new mark is made. The answer is kept and teaches as every other. That is about
+one question more for each story proposed, four or five a Collect. It can only take marks
+away, so it hides nothing the way before it showed.
