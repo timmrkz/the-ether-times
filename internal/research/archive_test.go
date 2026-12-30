@@ -138,14 +138,14 @@ func TestTheArchiveHoldsTheStoriesEarlierBriefsRan(t *testing.T) {
 func TestANumberKeepsItsPartsOnEveryWayIntoAFact(t *testing.T) {
 	t.Parallel()
 	const quote, plain = "Omega Trust in the 30 days before: $1.28 million, 11th.", "The devnet fund climbed."
-	n := store.Number{Of: "Omega Trust", What: "fees on Ethereum", Much: "$1.28 million", To: day, Days: 30}
-	finding := store.Item{ID: "f", Kind: "finding", URL: "https://defillama.example/fees", Title: "Omega Trust climbs", Text: quote + " " + plain, Numbers: []store.Number{n}}
+	n := store.Given{Of: "Omega Trust", What: "fees on Ethereum", Is: "$1.28 million", To: day, Days: 30}
+	finding := store.Item{ID: "f", Kind: "finding", URL: "https://defillama.example/fees", Title: "Omega Trust climbs", Text: quote + " " + plain, Given: []store.Given{n}}
 	ran := func(st store.Story, items ...store.Item) store.Brief {
 		st.ID, st.Headline = "g", "Omega Trust climbs"
 		return store.Brief{ID: "2026-12-18", Order: []string{"g"}, Items: items, Stories: []store.Story{st}}
 	}
 	drafts := []store.Draft{{Headline: "Omega Trust climbs", Blurb: quote + " " + plain}}
-	found := &store.Research{Facts: []store.Fact{{ID: 1, Quote: quote, Page: "https://news.example/omega", Numbers: []store.Number{n}}}}
+	found := &store.Research{Facts: []store.Fact{{ID: 1, Quote: quote, Page: "https://news.example/omega", Given: []store.Given{n}}}}
 	for name, c := range map[string]struct {
 		own   bool
 		brief store.Brief
@@ -154,7 +154,7 @@ func TestANumberKeepsItsPartsOnEveryWayIntoAFact(t *testing.T) {
 		"its own finding":                    {own: true, link: finding.URL},
 		"a finding of an earlier brief":      {brief: ran(store.Story{}, finding), link: finding.URL},
 		"a fact of an earlier brief":         {brief: ran(store.Story{Research: found}), link: "https://news.example/omega"},
-		"an earlier story of a finding":      {brief: ran(store.Story{Items: []string{"f"}, Drafts: drafts}, store.Item{ID: "f", Numbers: finding.Numbers}), link: "brief:2026-12-18/g"},
+		"an earlier story of a finding":      {brief: ran(store.Story{Items: []string{"f"}, Drafts: drafts}, store.Item{ID: "f", Given: finding.Given}), link: "brief:2026-12-18/g"},
 		"an earlier story research read for": {brief: ran(store.Story{Drafts: []store.Draft{{Headline: "Omega Trust climbs", Blurb: plain}}, Research: found}), link: "brief:2026-12-18/g"},
 	} {
 		s, items := story()
@@ -176,12 +176,12 @@ func TestANumberKeepsItsPartsOnEveryWayIntoAFact(t *testing.T) {
 		}
 		with := 0
 		for _, f := range res.Facts {
-			want := []store.Number(nil)
+			want := []store.Given(nil)
 			if strings.Contains(f.Quote, "$1.28 million") {
-				want, with = []store.Number{n}, with+1
+				want, with = []store.Given{n}, with+1
 			}
-			if !slices.Equal(f.Numbers, want) {
-				t.Errorf("%s: the fact %q has %+v, want %+v", name, f.Quote, f.Numbers, want)
+			if !slices.Equal(f.Given, want) {
+				t.Errorf("%s: the fact %q has %+v, want %+v", name, f.Quote, f.Given, want)
 			}
 		}
 		if with != 1 {

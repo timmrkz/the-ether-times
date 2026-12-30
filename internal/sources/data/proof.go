@@ -190,9 +190,9 @@ func prove(fetch func(address string) ([]byte, error), got []*found) map[string]
 		case !backed:
 			unproved[f.item.ID] = fmt.Sprintf("all markets together had it at %g, and not at %g", after, f.claim.after)
 		default:
-			p := parts{f.item.Numbers}
+			p := parts{f.item.Given}
 			f.item.Text += f.claim.text(before, after, p.of(p.whose(), "price over all markets by DefiLlama"))
-			f.item.Numbers = p.numbers
+			f.item.Given = p.numbers
 		}
 	}
 	return unproved

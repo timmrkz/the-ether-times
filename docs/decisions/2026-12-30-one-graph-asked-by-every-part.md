@@ -85,13 +85,14 @@ internal/store      the briefs, which hold the facts
   small letters is read in some number.
 - **What is said comes before the saying of it.** "Paribu says it covered the loss"
   tells that it covered the loss. The act under another is the event, with its own time.
-- **What two share is told by degree too,** `Says.Things`, `Act`, `Amounts` and `Days`,
-  for a choice to weigh and to learn from where Compare itself can only say unknown.
+- **What the app was given whole is a small fact like any other,** `Fact.Given`, a
+  dashboard's fees as well as the chain an app runs on. It stands behind those read from the
+  words, fills a gap the same way, and is held against another place by place.
 - **Find goes by names, not by meaning.** Research puts what it gives beside the
   sentences closest in meaning.
 - **Who asks today:** research alone, for the facts on whom a question names and for how
   much of it a sentence has. Which questions are worth asking reads Same and Fills in the
-  next pull request of the chain, and news told before weighs the degrees in the one after.
+  next pull request of the chain.
   A draft's sentence, two posts on one event and the next page to read still ask in ways of
   their own, and follow one by one.
 

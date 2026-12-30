@@ -806,7 +806,7 @@ func (s swap) item(o order, by second, history tokenCloses) store.Item {
 		Place:   tokens.fixed[0].Key() + "/" + s.key(o),
 		Section: tokens.Section,
 
-		Numbers: p.numbers,
+		Given: p.numbers,
 	}
 }
 

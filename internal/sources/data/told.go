@@ -17,7 +17,7 @@ import (
 // for word, as from any page. Empty for a series too short to say
 // anything of. A number that adds up a week is said to be of the 7 days to its
 // day, as the finding's own is, see Finding.text, and its numbers come apart too.
-func Told(it store.Item) (string, []store.Number) {
+func Told(it store.Item) (string, []store.Given) {
 	if it.Series == nil {
 		return "", nil
 	}
@@ -28,12 +28,12 @@ func Told(it store.Item) (string, []store.Number) {
 	}
 	v := s.Values[last]
 	on := func(i int) string { return s.Day(i).Format("2 January 2006") }
-	own := parts{it.Numbers}
+	own := parts{it.Given}
 	days, whose := own.days(), cmp.Or(it.About, own.whose())
 	var p parts
 	// stood is the number of the day i as it is written, and when its days.
 	stood := func(i int) string { return p.of(whose, name).on(amount(s.Values[i], s.Unit), s.Day(i), days) }
-	when := func(i int) string { return store.Number{To: s.Day(i), Days: days}.When() }
+	when := func(i int) string { return store.Given{To: s.Day(i), Days: days}.When() }
 	var w strings.Builder
 	fmt.Fprintf(&w, "%s, %s stood at %s.\n", upper(when(last)), name, stood(last))
 	for _, back := range []struct {

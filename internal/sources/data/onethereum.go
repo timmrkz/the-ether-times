@@ -177,10 +177,10 @@ func (st site) tellWhole(fetch func(address string) ([]byte, error), p store.Pla
 	if f.of.mostOf(all) {
 		f.item.Quiet = quiet
 	}
-	kept := parts{f.item.Numbers}
+	kept := parts{f.item.Given}
 	name := keyName(s.parent, "-")
 	whole, untold := f.of.whole(all, name, kept.of(name, k.name(name)), kept.days())
-	f.item.Text, f.item.Numbers = f.item.Text+whole, kept.numbers
+	f.item.Text, f.item.Given = f.item.Text+whole, kept.numbers
 	return untold
 }
 

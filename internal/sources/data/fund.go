@@ -71,7 +71,7 @@ const (
 // coin, whose page has them all. numbers are those of size and who.
 type fundSaid struct {
 	size, who, coin string
-	numbers         []store.Number
+	numbers         []store.Given
 }
 
 // fundOf is who made the fund of that slug larger or smaller in the month to

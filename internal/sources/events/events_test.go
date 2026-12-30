@@ -149,6 +149,18 @@ func TestTheHacksOnEthereumAreNews(t *testing.T) {
 		!strings.HasPrefix(pt.Text, "What failed: Access Control, Improper Access Control. What was hit: DeFi Protocol. On December 15, 2026, legacy PoolTogether v2 Pod contracts") {
 		t.Errorf("PoolTogether's hack is %+v", pt)
 	}
+	// The list says each of these apart, so nobody has to read them out of the words.
+	var told []string
+	for _, g := range res.Items[5].Given {
+		told = append(told, g.Of+": "+g.What+": "+g.Is)
+	}
+	for _, want := range []string{
+		"ApeChain Bridge: lost in a hack: $9,870,000", "ApeChain Bridge: hacked on: Ethereum", "ApeChain Bridge: hacked on: ApeChain",
+	} {
+		if !slices.Contains(told, want) {
+			t.Errorf("ApeChain's bridge is given %q, want %q among it", told, want)
+		}
+	}
 	if got := res.Items[1].URL; got != Hacks {
 		t.Errorf("a hack DefiLlama has no page of links to %q, want its list of hacks", got)
 	}

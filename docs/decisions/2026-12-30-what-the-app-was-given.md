@@ -1,4 +1,4 @@
-# A number keeps its parts
+# What the app was given stays whole
 
 30 December 2026. Part of the issue on drafts that say something false.
 
@@ -28,6 +28,14 @@ surely wrong, so it missed more than it found.
 It is a small part of the issue. Of 19 false drafts read one by one, 6 bend a line
 the app wrote, 4 of these by calling a thing what it is not, which is no number and
 stays open like the other 13.
+
+**It is not about numbers.** This began as a type for numbers alone. The user said on 30
+December 2026: "numbers are just one type of fact", and "what we need are generic
+information space solutions in order to organize facts so that we can link questions
+with answers". A list that says Obex runs on Ethereum, or that a bridge was hacked on
+ApeChain, gives the app a small fact as whole as a dashboard's fees, and the app threw
+that away the same way. So below, a dashboard's number is the example the designs were
+worked through on, and what was built holds any small fact.
 
 ## Five designs
 
@@ -90,29 +98,39 @@ model is asked, and neither works for a number a web page states.
 Design 5, with the lines of design 1.
 
 ```
-internal/research        a fact takes along the parts of its sentence
-internal/sources/data    makes the words and the parts in one step
-internal/store           Number, on Item, Linked, Fact and Sentence
+internal/research        a fact takes along the small facts its sentence tells
+internal/sources/data    a dashboard, makes the words and the parts in one step
+internal/sources/events  a list of hacks and of new apps, the same
+internal/store           Given, on Item, Linked, Fact and Sentence
+internal/grammar         Known.Fact, a small fact known whole as one read from a sentence,
+                         and SamePlace, whether two places say the same
 ```
 
-- **`store.Number`** is of whom, what, how much, up to which day and over how many. No
-  model fills one in. What the app isn't sure of stays empty.
-- **What is counted is only that,** "transactions on Ink". The days have fields of their
-  own, and so has how a number was worked out where it is no reading, `Number.As`: a
+- **`store.Given`** is of whom, what is said, what that is, up to which day and over how
+  many. What it is can be an amount, a name or a thing: "Obex", "runs on", "Ethereum". No
+  model fills one in, and what the app isn't sure of stays empty.
+- **What is said is only that,** "transactions on Ink". The days have fields of their
+  own, and so has how a number was worked out where it is no reading, `Given.As`: a
   usual day, a mean or a median. So a day and a week of one thing carry one name, and
-  nobody reads back from words what the app knew as it made the number.
-- **One way to write a number,** `internal/sources/data/parts.go`. The words are written
-  with what `counter.on` gives back, and that keeps the parts. So it holds for
+  nobody reads back from words what the app knew as it made them.
+- **One way to write a dashboard's,** `internal/sources/data/parts.go`. The words are
+  written with what `counter.on` gives back, and that keeps the parts. So it holds for
   everything the app reads itself: every kind of finding, the pages behind one, the
   sentences of a series, and every sentence a tool gives research. There is no list of
   the readers that do it. A test of each of them fails on an amount told without parts.
-- **A fact keeps the numbers its quote has,** `Fact.Numbers`, so they come along when a
-  later story is told from it. $1.28 million is BlackRock BUIDL's in the story of
-  another fund too, and what an account holds is the account's, never its fund's.
+- **A fact keeps those its quote has,** `Fact.Given`, so they come along when a later
+  story is told from it. $1.28 million is BlackRock BUIDL's in the story of another fund
+  too, and what an account holds is the account's, never its fund's.
+- **It is the small fact the grammar finds,** `grammar.Known.Fact`. "The fees of Ink are
+  $1.28 million" read on a page and the same from a dashboard are one act with the same
+  places, so nobody who holds two facts against each other asks where one came from.
+- **One comparison of two places,** `grammar.SamePlace`, for a name, a thing, an amount
+  and a day alike. A comparison of two numbers by their fields, `stories.Agree`, was
+  built first and is out: it was a second way for one kind of fact.
 
-**Told and not kept,** since none is a reading of anything: a round number that was
-passed, a share or a change worked out of two that are kept, what a sample of a
-chain's blocks says, and what one transaction moved, which is an event.
+**Told and not kept:** a round number that was passed, a share or a change worked out of
+two that are kept, what a sample of a chain's blocks says, and so far what one
+transaction moved.
 
 ### A check of finished drafts, built and taken out
 
@@ -132,19 +150,18 @@ the fact check stays as it is until then.
 Questions, answers and research are to stand on one memory: facts, the things they are
 about, and how they hang together. This is a part of it, not a neighbour:
 
-- **Things.** `Number.Of` is a name nobody has to find in a sentence, one of the ways a
+- **Things.** `Given.Of` is a name nobody has to find in a sentence, one of the ways a
   thing comes into the memory.
 - **Facts.** A dashboard's or a tool's sentence is a fact with its parts given, where one
   of a page has to be taken apart first.
 - **Links.** Two facts say the same, go on from each other or speak against each other.
-  For their numbers `stories.Agree` says it: the same reading, another one, or can't
-  be told. It answers only for one name, one measure and the same days, so it is
-  silent on two sites that call a measure by different names. The links after this
-  one ask it, nothing in this one does.
+  The graph asks that of their places, one by one, and doesn't ask what kind of fact
+  either is. Two sites that call one measure by different names stay two until the
+  measure's words are found to mean the same, as with any other two facts.
 
 ## What grows with use
 
-The numbers the app knows whole. Every Collect and every research adds some, and an
+The small facts the app knows whole. Every Collect and every research adds some, and an
 earlier story hands its own on to the next one.
 
 **It learns nothing by itself.** By the four kinds of change in
@@ -154,11 +171,13 @@ measured:** how many fewer numbers go wrong in drafts with the new lines.
 
 ## What follows
 
-- A finding read before this has no numbers, and nothing is made up for it.
+- An item read before this has none, and nothing is made up for it.
 - DefiLlama's sums end the day before they are read, held against the days they add up
   for its fees, DEX and options volumes. The lines say that day now, where a draft used
   to give the day of reading. Ethproofs does not say when its 7 days end, so its line
   has the day of reading, unchecked. What burned the most ETH in 30 days has no day,
   since its site gives none.
-- It was wrong if the links after this one have to read a number back out of the words
-  of a dashboard.
+- A reader of another list gives its small facts the same way, in the step that writes
+  its words.
+- It was wrong if the links after this one have to read a small fact back out of the
+  words of a dashboard or a list, or ask whether a fact is a number.

@@ -3,10 +3,8 @@ package graph
 import (
 	"slices"
 	"strings"
-	"time"
 
 	"ethertimes/internal/grammar"
-	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
@@ -35,18 +33,11 @@ func (r Relation) String() string {
 }
 
 // Says is what two facts say of each other and what it was read from, so who
-// weighs it can: the names both have, whether both tell one act, and the days their
-// numbers share, as a share of the days of both.
+// weighs it can: the names both have and whether both tell one act.
 type Says struct {
 	Is    Relation
 	Nodes []string
 	Act   bool
-	// Things is how much of what both events name is the same, who does it, what it is
-	// done to and what stands beside the act, from 0 to 1, and Amounts whether the
-	// amounts of both agree, unknown where one states none.
-	Things  float64
-	Amounts stories.Agreement
-	Days    float64
 	// Fit is how well the fact fills the gap of a question, from 0 to 1, and Filled what
 	// fills it, see fill. 0 and empty between two facts.
 	Fit    float64
@@ -63,33 +54,15 @@ func Compare(a, b Fact, verbs *Verbs) Says {
 	out := Says{Nodes: both(a, b)}
 	x, y := core(a), core(b)
 	out.Act = x.act.Word != "" && root(x.act.Word) == root(y.act.Word)
-	out.Things = x.share(y)
-	if stories.Counts(a.Words) && stories.Counts(b.Words) {
-		if out.Amounts = stories.AgreeNot; stories.SameAmounts(a.Words, b.Words) {
-			out.Amounts = stories.AgreeSame
-		}
-	}
-	numbers := stories.AgreeUnknown
-	for _, m := range a.Numbers {
-		for _, n := range b.Numbers {
-			if m.Of == n.Of && m.What == n.What {
-				out.Days = max(out.Days, shared(m, n))
-			}
-			if is := stories.Agree(m, n); is == stories.AgreeNot || numbers == stories.AgreeUnknown {
-				numbers = is
-			}
-		}
-	}
+	given := agree(a, b)
 	switch {
 	case a.Asks != nil:
 		in := fill(a, b, verbs)
 		if out.Fit, out.Filled = in.fit, in.words; in.whole {
 			out.Is = Fills
 		}
-	case numbers == stories.AgreeNot:
-		out.Is = Against
-	case numbers == stories.AgreeSame:
-		out.Is = Same
+	case given != Unknown:
+		out.Is = given
 	case len(a.Nodes) > 0 && len(b.Nodes) > 0 && len(out.Nodes) == 0:
 		out.Is = Other
 	case !x.sure || !y.sure || !x.alike(y) || !sharesName(x, out.Nodes) || !x.telling(y, out.Nodes):
@@ -212,28 +185,6 @@ func (e event) alike(o event) bool {
 	return x == z && y == w
 }
 
-// share is how much of what both events name is the same.
-func (e event) share(o event) float64 {
-	same, both := 0, 0
-	hold := func(a, b string) {
-		if a != "" && b != "" {
-			both++
-			if a == b {
-				same++
-			}
-		}
-	}
-	hold(e.doer.words, o.doer.words)
-	hold(e.object.words, o.object.words)
-	for part, thing := range e.beside {
-		hold(thing, o.beside[part])
-	}
-	if both == 0 {
-		return 0
-	}
-	return float64(same) / float64(both)
-}
-
 // telling says that what the two events have in common tells one event from another:
 // who and what, or something that happens, like a vote or an exploit. Ethereum by
 // itself does much, and "the SEC said" is said of everything, so a name alone needs
@@ -301,27 +252,38 @@ func sharesName(e event, nodes []string) bool {
 // settled says that an act is so, not only planned or thought of.
 func settled(t grammar.Time) bool { return t == grammar.Done || t == grammar.Now }
 
-// shared is the days two numbers have in common, as a share of the days of both.
-func shared(a, b store.Number) float64 {
-	if a.To.IsZero() || b.To.IsZero() {
-		return 0
+// agree is what the small facts a and b were given say of each other: Same, Against or
+// Unknown. Only what is told of one thing the same way, of the very same days, can agree
+// or not. What is said is the app's own name for a list or a chart, so two sites that
+// count one thing call it differently, and a site may end its day at another hour. Of
+// what has no days, what an app runs on, both may be so.
+func agree(a, b Fact) Relation {
+	out := Unknown
+	for i, x := range a.Given {
+		for j, y := range b.Given {
+			if x.Of == "" || x.What == "" || x.Of != y.Of || x.What != y.What || x.As != y.As || daysOf(x) != daysOf(y) {
+				continue
+			}
+			is := grammar.SamePlace(a.is(i), b.is(j), nil)
+			switch {
+			case is.Other >= sure && daysOf(x).Known():
+				return Against
+			case is.Same >= half:
+				out = Same
+			}
+		}
 	}
-	span := func(n store.Number) (from, to time.Time) {
-		to = n.To.Truncate(24 * time.Hour)
-		return to.AddDate(0, 0, 1-max(1, n.Days)), to
+	return out
+}
+
+// is is the place of the small fact at i of f.Given that says what is told.
+func (f Fact) is(i int) grammar.Place {
+	places := f.Small[len(f.Small)-len(f.Given)+i].Places
+	at := slices.IndexFunc(places, func(p grammar.Place) bool { return p.Part == grammar.Object })
+	if at < 0 {
+		return grammar.Place{}
 	}
-	af, at := span(a)
-	bf, bt := span(b)
-	days := func(from, to time.Time) float64 { return max(0, to.Sub(from).Hours()/24+1) }
-	later, sooner := af, at
-	if bf.After(later) {
-		later = bf
-	}
-	if bt.Before(sooner) {
-		sooner = bt
-	}
-	both := days(later, sooner)
-	return both / (days(af, at) + days(bf, bt) - both)
+	return places[at]
 }
 
 // both are the names two facts share. One found in either is looked up in the words of

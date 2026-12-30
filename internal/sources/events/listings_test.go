@@ -42,6 +42,13 @@ func TestAProtocolListedWithRealMoneyIsNews(t *testing.T) {
 		obex.Text != "Listed on DefiLlama on 17 December 2026. What it is: Onchain Capital Allocator. Obex has a $2.5B mandate to incubate institutional grade stablecoin projects that bring innovative and diversified yield to the Sky Ecosystem." {
 		t.Errorf("Obex is %+v", obex)
 	}
+	if want := []store.Given{
+		{Of: "Obex", What: "value locked", Is: "$229 million", To: obex.At},
+		{Of: "Obex", What: "what it is", Is: "Onchain Capital Allocator", To: obex.At},
+		{Of: "Obex", What: "runs on", Is: "Ethereum", To: obex.At},
+	}; !slices.Equal(obex.Given, want) {
+		t.Errorf("Obex is given %+v, want %+v", obex.Given, want)
+	}
 	if got := res.Items[0].Text; !strings.Contains(got, "What it is: Bridge. Its site: https://native.org/ ") {
 		t.Errorf("Native's text %q, want its kind and its site", got)
 	}

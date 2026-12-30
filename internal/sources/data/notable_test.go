@@ -541,9 +541,9 @@ func TestAChartsNumbersKeepTheDaysTheyAreOf(t *testing.T) {
 		if !strings.HasPrefix(text, tc.says) {
 			t.Errorf("flow %q is told as %q, want %q", tc.flow, text, tc.says)
 		}
-		want := []store.Number{
-			{Of: "Ink", What: "Transactions", Much: "200", To: f.Day, Days: tc.days},
-			{Of: "Ink", What: "Transactions", Much: "100", To: first, Days: tc.days},
+		want := []store.Given{
+			{Of: "Ink", What: "Transactions", Is: "200", To: f.Day, Days: tc.days},
+			{Of: "Ink", What: "Transactions", Is: "100", To: first, Days: tc.days},
 		}
 		if len(numbers) < 2 || !slices.Equal(numbers[:2], want) {
 			t.Errorf("flow %q keeps %+v, want %+v first", tc.flow, numbers, want)

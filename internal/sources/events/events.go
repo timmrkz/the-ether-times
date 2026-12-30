@@ -399,7 +399,7 @@ func (h Hack) Item() store.Item {
 		says = append(says, h.Text)
 	}
 	link := cmp.Or(h.page, Hacks)
-	return store.Item{
+	it := store.Item{
 		ID:    sources.ItemID("hack", h.At.Format(time.DateOnly), h.Name),
 		At:    h.At,
 		URL:   link,
@@ -407,6 +407,34 @@ func (h Hack) Item() store.Item {
 		Text:  sources.Plain(strings.Join(says, " "), sources.MaxText),
 		Kind:  "event",
 	}
+	is := slices.Concat([][2]string{{"what was hit", h.Target}}, each("hacked on", h.Chains), each("what failed", h.How))
+	if h.Lost != nil {
+		is = append(is, [2]string{"lost in a hack", Money(*h.Lost)})
+	}
+	if h.Returned != nil && *h.Returned > 0 {
+		is = append(is, [2]string{"came back after a hack", Money(*h.Returned)})
+	}
+	it.Given = given(it, h.Name, is)
+	return it
+}
+
+// given is what a list says of one thing, each what is said of it and what that is, as
+// the item it tells. What the item's words leave out is not kept, see store.Given.
+func given(it store.Item, of string, is [][2]string) []store.Given {
+	var out []store.Given
+	for _, x := range is {
+		out = append(out, store.Given{Of: of, What: x[0], Is: x[1], To: it.At})
+	}
+	return store.GivenIn(it.Title+"\n"+it.Text, out)
+}
+
+// each is what said once of each of several.
+func each(what string, several []string) [][2]string {
+	var out [][2]string
+	for _, x := range several {
+		out = append(out, [2]string{what, x})
+	}
+	return out
 }
 
 // Money is an amount in dollars as a person reads it, "$157,000".

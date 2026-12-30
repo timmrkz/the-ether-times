@@ -71,11 +71,11 @@ func near(_ context.Context, texts []string) ([][]float32, error) {
 }
 
 func said(text, url string) data.Answer {
-	return data.Answer{Outcome: data.Said, Says: []data.Sentence{{Text: text, URL: url, By: "DefiLlama", Day: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), Numbers: store.NumbersIn(text, []store.Number{metricTraded})}}}
+	return data.Answer{Outcome: data.Said, Says: []data.Sentence{{Text: text, URL: url, By: "DefiLlama", Day: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), Given: store.GivenIn(text, []store.Given{metricTraded})}}}
 }
 
 // metricTraded is the number of metricVolume, taken apart.
-var metricTraded = store.Number{Of: "Metric", What: "volume on Metric", Much: "$2.1 billion", To: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), Days: 7}
+var metricTraded = store.Given{Of: "Metric", What: "volume on Metric", Is: "$2.1 billion", To: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), Days: 7}
 
 // News of a post, with no number of a dashboard in it, has a question left open
 // looked up: the tool that can answer it is asked, about the app the question
@@ -110,7 +110,7 @@ func TestAnyStorysOpenQuestionIsLookedUp(t *testing.T) {
 	if q := res.Questions[0]; q.State != store.QuestionAnswered || sought || len(res.Facts) != 1 || res.Facts[0].Quote != metricVolume || res.Facts[0].Page != clean(metricPage) {
 		t.Errorf("the question is %+v with the facts %+v, the web asked %v", q, res.Facts, sought)
 	}
-	if got := res.Facts[0].Numbers; len(got) != 1 || got[0] != metricTraded {
+	if got := res.Facts[0].Given; len(got) != 1 || got[0] != metricTraded {
 		t.Errorf("the fact keeps the numbers %+v, want whose it is and its days", got)
 	}
 	chose = slices.DeleteFunc(chose, func(c store.Choice) bool { return c.Kind == store.ChoiceAnswers })
@@ -376,7 +376,7 @@ func TestWhyIsAskedOfTheDaysOfTheStorysNumber(t *testing.T) {
 			}
 			item := store.Item{ID: "i", URL: "https://metric.example/pool", Title: "Metric opens a pool"}
 			if !c.of.IsZero() {
-				item.Numbers = []store.Number{{Of: "Metric", Much: "$4 million", To: c.of}}
+				item.Given = []store.Given{{Of: "Metric", Is: "$4 million", To: c.of}}
 			}
 			st := newState(&store.Research{}, store.Story{ID: "s", Headline: item.Title, Items: []string{"i"}}, []store.Item{item}, nil, nil)
 			st.askReason()
@@ -527,14 +527,14 @@ func TestThePagesBehindANumberKeepItsParts(t *testing.T) {
 			return `{"facts":[],"links":[],"note":"nothing"}`
 		}}
 		run := Run{Model: m.ask, Read: pages{}.read, Numbers: func(context.Context, store.Item) data.Behind {
-			return data.Behind{Pages: []store.Linked{{URL: page, Title: "Metric", Text: metricVolume, Numbers: []store.Number{metricTraded}}}}
+			return data.Behind{Pages: []store.Linked{{URL: page, Title: "Metric", Text: metricVolume, Given: []store.Given{metricTraded}}}}
 		}}
 		res, _, err := run.Research(t.Context(), store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it})
 		if err != nil {
 			t.Fatal(err)
 		}
 		i := slices.IndexFunc(res.Facts, func(f store.Fact) bool { return strings.Contains(f.Quote, "$2.1 billion") })
-		if i < 0 || !slices.Equal(res.Facts[i].Numbers, []store.Number{metricTraded}) {
+		if i < 0 || !slices.Equal(res.Facts[i].Given, []store.Given{metricTraded}) {
 			t.Errorf("%s: the facts are %+v, want the volume with its parts", page, res.Facts)
 		}
 	}
