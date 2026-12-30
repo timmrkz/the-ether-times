@@ -294,3 +294,24 @@ What the graph says of two facts, `graph.Compare`, does not settle it yet. Over 
 stories of 10 to 29 December, 104,420 pairs, it called one the same and was right,
 and one a next step and was wrong. Its degrees, who, what and how much two
 sentences share, are the next hints for this choice, once they are shown to help.
+
+Tried on 243 new stories of the briefs of 12 to 29 December, each marked by two
+readers told nothing, 43 of them told before. The setup was checked before
+anything was counted, and put right.
+
+| Way | told ones found, of 43 | new ones called told, of 196 |
+| --- | ---: | ---: |
+| the fixed lines | 29 | 32 |
+| the choice with nobody asked | 27 | 29 |
+| the choice, the language model asked of the 20 in most doubt of a brief | 35 | 33 |
+
+Both find 27, only the lines 2, only the choice 8, neither 6. Taken by matters and
+not by stories, it is right on 12 the lines were wrong on, and wrong on 8 they were
+right on. That is too close to call it better. It takes their place because it is
+no worse, is one thing less, and learns. The user's own case is found by its pair
+with the blurb, at 0.82, of which the language model is sure.
+
+About half of what either way marks is new all the same, mostly a next step on the
+same matter: the ETF flows of another day, the validators an operator exits after
+its breach. Two such posts lie as close as two that tell one thing, so closeness
+finds the matter and never the step. That is what `graph.Compare` has to bring.
