@@ -68,6 +68,15 @@ internal/store      the briefs, which hold the facts
   of a word in the number space did best with both in a trial, 80 of 100 against 68 in
   small letters and 84 against 83 as written. It isn't built, see
   [LEARNING.md](../LEARNING.md).
+- **A fact knows its page's title and day,** `store.Read`, kept with the page as research
+  reads it. Of 4,386 facts in one report 3,611 had neither, since only the pages of posts
+  kept theirs, and 1,022 name nobody in their own words, "The network took in $395k last
+  week". For a page read before 30 December 2026 the pages the app kept say it, 1,545 of
+  2,900 in that report.
+- **No better way of finding names helps those facts.** Of 104 without one, 45 drawn by
+  lot and all 59 without a capital letter, one Claude read 2 with a name in them, a site
+  and an address. Practice, setup not checked. So the number space waits until text in
+  small letters is read in some number.
 - **What is said comes before the saying of it.** "Paribu says it covered the loss"
   tells that it covered the loss. The act under another is the event, with its own time.
 - **What two share is told by degree too,** `Says.Things`, `Act`, `Amounts` and `Days`,
