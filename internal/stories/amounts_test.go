@@ -127,6 +127,11 @@ func TestANumberAPostWritesInBoldIsStated(t *testing.T) {
 	if a.unstated(store.Draft{Blurb: "Proofs take 90 seconds"}) == "" {
 		t.Error("a number the post doesn't state is not marked")
 	}
+	// The same post pasted into a note, which keeps what was typed.
+	own := DraftAsk(store.Story{ID: "own", Note: "Proofs now take 𝟲𝟴 seconds."}, "Brief.", "Style.", "", Angles[:2], 40, time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
+	if marked := own.unstated(store.Draft{Blurb: "Proofs take 68 seconds"}); marked != "" {
+		t.Errorf("the draft has %q marked, which the note states", marked)
+	}
 }
 
 // The numbers of a draft are a model's answer, untrusted text, so they
