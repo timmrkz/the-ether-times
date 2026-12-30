@@ -17,8 +17,8 @@ import (
 // enough to say it.
 //
 // Tried on his timings of 26 to 30 December 2026, each run against those
-// before it, it was 40 seconds off in the middle and 127 at most nine times
-// in ten for 95 researches, 38 and 100 for 12 Collects, and 35 and 78 for 14
+// before it, it was 43 seconds off in the middle and 121 at most nine times
+// in ten for 94 researches, 38 and 81 for 11 Collects, and 35 and 62 for 13
 // runs of finding sources.
 //
 // It is not safe to use from several goroutines at once. Its zero value knows

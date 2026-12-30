@@ -187,9 +187,9 @@ it, in seconds:
 
 | Kind | Runs | Usual | Off, in the middle | Off, nine in ten at most |
 | --- | ---: | ---: | ---: | ---: |
-| Research | 95 | 224 | 40 | 127 |
-| Collect | 12 | 104 | 38 | 100 |
-| Find sources | 14 | 87 | 35 | 78 |
+| Research | 94 | 221 | 43 | 121 |
+| Collect | 11 | 103 | 38 | 81 |
+| Find sources | 13 | 85 | 35 | 62 |
 
 Before, five researches had to have run. One run is enough now, since a rough
 time was asked for over none.
