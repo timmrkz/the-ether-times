@@ -264,8 +264,11 @@ so whoever gives the same answer to it tells the same fact, in whatever words:
   its account and quoted by a paper is one, and so is a copy.
 - *All the app has kept is asked,* not only what the run read, and nothing is stored: a page
   taken away takes its voice along.
-- *A voice counts as much as its sentence fits the question.* One that hardly speaks of it
-  says the same words of something else.
+- *Only what is said to be so counts.* A denial, a plan and a question are no voice for
+  what happened, `Fact.Stands`.
+- *A voice counts as much as its sentence speaks of the question,* by how well it fits and
+  how many of the question's names it has. One that has none says the same words of
+  something else.
 - *The app is no voice.* What it wrote itself and what the language model picked count for
   nothing. A sentence the user said is right counts, but not for the story they said it of.
 - *It says that an answer is likely true, never that it is one.* Three sites that tell what a
@@ -275,7 +278,18 @@ so whoever gives the same answer to it tells the same fact, in whatever words:
 
 A stricter shape was built first, that every part of the fact is told by the other. On the
 report of 29 December 2026 it spoke for 5 of 1,333 sentences that answer a question, too
-seldom to ever learn from, so it is not in the app. This one speaks for 108 of 1,972.
+seldom to ever learn from, so it is not in the app. This one speaks for 46 of 1,235, and
+counts something for 30 of them.
+
+Two readers told nothing of the idea read 33 of its voices, practice, setup checked. 26 told
+the same fact. Of the 22 that count something 20 did, and of the 11 that count nothing 6. But
+they called 19 of the 33 one source told twice, and only 5 surely another: two papers write
+from one announcement and neither says so. So a voice is no proof, and nothing in the app
+may call a fact confirmed by it. How to see that is open.
+
+More reading brings few more. With 1,856 pages more, 2.3 times the sentences, facts research
+noted that another origin tells went from 66 to 85 of 4,072, counted by the stricter shape
+in one run, and one session read about half of the 19 new ones as the same fact.
 
 Nobody goes by a sentence another story brought until the user moved it closer or said it
 is right, or until their presses taught the app when to, `internal/memory/trust.go`. Then
