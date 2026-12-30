@@ -84,7 +84,9 @@ func Facts(sentence string) []Fact { return weights().Facts(sentence) }
 
 // Ask is a question as the fact that answers it, with the place it asks for left
 // empty, the one whose Asked is set: "Who runs Ink?" is runs, with Ink as the object
-// and nobody as the doer. It is false for one that asks for no place of a fact, for
+// and nobody as the doer. "What happened to Ink?" asks for the act, so its Act.Asked is
+// set, no place is empty, and Ink stands in a place without a Part, since it may be the
+// one who did it or the one it was done to. It is false for one that asks for no place of a fact, for
 // yes or no or how, and for one the parser can't take apart.
 func Ask(question string) (Fact, bool) { return weights().Ask(question) }
 
@@ -227,6 +229,9 @@ func (p filled) kind(names []float64) Kinds {
 func (t *tree) claims() []claim {
 	var out []claim
 	add := func(c claim) {
+		if c.verb == none && slices.ContainsFunc(out, func(o claim) bool { return slices.Equal(o.spots(), c.spots()) }) {
+			return // the brackets and the parser both say it
+		}
 		if slices.ContainsFunc(c.places, func(p filled) bool { return p.on == Whole && (p.part == Doer || p.part == Object) }) {
 			out = append(out, c)
 		}
@@ -606,6 +611,21 @@ func (t *tree) name(i int) (span, kind []int) {
 	return span[from:], span[:from]
 }
 
+// anyAct is the place a question leaves empty when its verb at v stands for any act and
+// what it asks for is the act: the doer of "What happened?", the object of "What did
+// Aave do?". Empty for every other verb.
+func (t *tree) anyAct(v int) string {
+	switch {
+	case v < 0:
+		return ""
+	case is(t.words[v], "happen", "happens", "happened", "happening"):
+		return Doer
+	case is(t.words[v], "do", "does", "did", "done", "doing"):
+		return Object
+	}
+	return ""
+}
+
 // asked is the question of the tree as the one fact that answers it, nil where it
 // asks for no place of one.
 func (t *tree) asked() []claim {
@@ -686,7 +706,16 @@ func (t *tree) asked() []claim {
 		}
 	}
 	at := len(c.places)
-	c.places = append(c.places, want)
+	if open := t.anyAct(verb); open != "" && !kind && r.Kind == "what" && want.part == open {
+		c.act = Act{Asked: r.Kind, Time: c.act.Time, Not: c.act.Not}
+		for i := range c.places {
+			if open == Doer && c.places[i].on == Whole && is(c.places[i].part, "to", "with") {
+				c.places[i].part = ""
+			}
+		}
+	} else {
+		c.places = append(c.places, want)
+	}
 	if kind && r.Kind != "whose" {
 		for _, k := range t.kids[asked] {
 			if is(t.labels[k], "nmod", "nmod:poss") && k != q {

@@ -331,6 +331,11 @@ it was built. After the exam a list of names is found by its commas, since the p
 a new one wrongly, and "how much ETH" takes the ETH with it. That form has had no exam: 1,257
 of the public ones, and 216 of 360 practice cases against 206. What is left is mostly the wrong thing chosen, not a thing cut short.
 
+**The act as an answer.** "What happened to Aave?" and "What did Aave do?" ask for no thing but
+for the act, so `Ask` says so, `Act.Asked`, and leaves no place empty. Of "Aave was exploited
+hours ago" the answer is "exploited", where the cutter took "hours". Of 15 such public
+questions about half come out right, counted by hand by the session that built it, no exam.
+
 **It is wrong** where the act stands under another, "plans to replace", which is read as
 the planning, and in a name with an "and" in it, "Securities and Exchange Commission",
 which comes out as two.

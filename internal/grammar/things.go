@@ -35,6 +35,9 @@ type Act struct {
 	// Under is the act this one is what is said, wanted or planned of: "qualify"
 	// stands under "confirmed" in "the office confirmed that the notes qualify".
 	Under string
+	// Asked is how a question asks for the act itself, the "what" of "What happened to
+	// Aave?" and "What did Aave do?", whose Word is then empty.
+	Asked string
 }
 
 // Time is when an act is by the form of its verb. A headline that says "Congress

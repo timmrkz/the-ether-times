@@ -534,7 +534,34 @@ func TestAnAnswerIsWhole(t *testing.T) {
 	}
 }
 
+func TestAnActIsAnAnswer(t *testing.T) {
+	for _, c := range [][3]string{
+		{"What happened to Aave?", "Aave was exploited hours ago.", "exploited"},
+		{"What happened to Aave?", "Attackers drained Aave on Monday.", "Attackers drained"},
+		{"What happened to the bridge?", "The bridge was drained of $4 million.", "drained"},
+		{"What did Aave do on Monday?", "Curve said Aave paused withdrawals on Monday.", "paused withdrawals"},
+		{"What is Lido doing?", "Lido is closing its pools.", "closing its pools"},
+		{"What does Aave do?", "Nothing here names it.", ""},
+	} {
+		q, ok := Ask(c[0])
+		if !ok || q.Act.Asked != "what" || q.Act.Word != "" || slices.ContainsFunc(q.Places, func(p Place) bool { return p.Asked != "" }) {
+			t.Errorf("%s: %+v", c[0], q)
+		}
+		if a, _ := AnswerIn(c[0], c[1]); c[2] != "" && a.Text != c[2] {
+			t.Errorf("%s in %q: %q", c[0], c[1], a.Text)
+		}
+	}
+	for _, text := range []string{"What does Aave sell?", "What bank did Aave do it with?", "Who did the audit of Aave?"} {
+		if q, _ := Ask(text); q.Act.Asked != "" {
+			t.Errorf("%s asks for no act: %+v", text, q)
+		}
+	}
+}
+
 func TestBracketsSayWhatAThingIs(t *testing.T) {
+	if f := Facts("ACE (Aave Credit Engine) is a rollup."); len(f) != 2 {
+		t.Errorf("%d facts, want what it stands for once and that it is a rollup: %+v", len(f), f)
+	}
 	for text, want := range map[string]string{
 		"ACE (Aave Credit Engine) is a rollup.":                 "ACE is Aave Credit Engine",
 		"Morpho bought 20.5M $ARB ($3.1M) in May.":              "20.5M $ARB is $3.1M",

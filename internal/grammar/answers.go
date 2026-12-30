@@ -46,6 +46,12 @@ func (c *Cutter) AnswerIn(question, sentence string) (Answer, bool) {
 	k := &taker{}
 	t := m.read(plainWords(w), k)
 	t.names = nameChances(w, k)
+	if q.act != nil {
+		if p, chance := q.done(t); chance > 0 {
+			from, to := w[p.from].from, w[p.to-1].to
+			return Answer{Text: sentence[from:to], From: from, To: to, Chance: chance}, true
+		}
+	}
 	pieces := t.pieces()
 	best, chance := c.choose(q.cues(t, k.named, pieces))
 	if best < 0 {
@@ -293,6 +299,56 @@ type asking struct {
 	// Its place in the act is part, and the act itself is does.
 	kind, of, part, does string
 	many                 bool
+	// act is what the question names where it asks for the act, "What happened to
+	// Aave?", by its stems, and nil for every other question.
+	act map[string]bool
+}
+
+// done is the act that befell or was done by what the question names, with what it was
+// done to or who did it: "was exploited" is "exploited", "Attackers drained Aave" is
+// "Attackers drained" and "Aave paused withdrawals" is "paused withdrawals". The chance
+// is shared by the acts that fit as well, and 0 where none does.
+// About half of 15 public ones it was sure of are right, counted by hand.
+func (q *asking) done(t *tree) (best piece, chance float64) {
+	most, alike := 0, 0
+	for _, c := range t.claims() {
+		if c.verb < 0 || c.act.Word == isAct {
+			continue
+		}
+		from, to, about, fits := c.verb, c.verb+1, false, 0
+		for _, p := range c.places {
+			own := slices.Concat(p.amount, p.span)
+			if len(own) == 0 {
+				continue
+			}
+			met := 0
+			for _, i := range own {
+				if q.stems[stem(t.words[i])] {
+					met++
+				}
+			}
+			fits += met
+			if p.on != Whole || p.part != Doer && p.part != Object {
+				continue
+			}
+			if met > 0 && slices.ContainsFunc(own, func(i int) bool { return q.act[stem(t.words[i])] }) {
+				about = true
+				continue
+			}
+			from, to = min(from, slices.Min(own)), max(to, slices.Max(own)+1)
+		}
+		switch {
+		case !about || to-from > longest || fits < most:
+		case fits > most:
+			best, most, alike = piece{from, to, c.verb}, fits, 1
+		default:
+			alike++
+		}
+	}
+	if alike == 0 {
+		return piece{}, 0
+	}
+	return best, 0.5 / float64(alike)
 }
 
 // ask reads a question, nil for one without words or with too many.
@@ -316,6 +372,16 @@ func (m *Model) ask(question string) *asking {
 		q.many = strings.HasSuffix(t.words[i], "s") && !strings.HasSuffix(t.words[i], "ss")
 	}
 	for _, c := range t.asked() {
+		if c.act.Asked != "" {
+			q.act = map[string]bool{}
+			for _, p := range c.places {
+				if p.on == Whole && (p.part == "" || p.part == Doer) {
+					for _, i := range p.span {
+						q.act[stem(t.words[i])] = true
+					}
+				}
+			}
+		}
 		for _, p := range c.places {
 			if p.asked == "" {
 				continue
