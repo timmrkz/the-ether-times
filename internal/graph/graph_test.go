@@ -317,6 +317,16 @@ func TestHowMuchOfAQuestionAFactHas(t *testing.T) {
 	}
 }
 
+// What the question says itself is no answer to it, a word with a hyphen neither.
+func TestTheQuestionsOwnWordsFillNothing(t *testing.T) {
+	t.Parallel()
+	for _, fact := range []string{"Lido will adopt hash-based proofs.", "Lido will adopt proofs."} {
+		if got := Compare(Ask("", "When will Lido adopt hash-based proofs?", day(22)), Take(Fact{Words: fact}), nil); got.Filled != "" {
+			t.Errorf("%q fills it with %q", fact, got.Filled)
+		}
+	}
+}
+
 // Who, what, when and how much are one question to the graph: each is the place of a fact
 // left empty, and what stands there is the answer, never the sentence.
 func TestAGapIsFilledByTheThingItselfWhateverItsKind(t *testing.T) {
