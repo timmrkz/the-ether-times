@@ -201,8 +201,40 @@ func inHand(q store.Question, best store.Fact) bool {
 	if q.Grew.Words == "" {
 		return false
 	}
-	return strings.Contains(best.Quote, q.Grew.Words) || strings.Contains(q.Grew.Words, best.Quote) ||
+	return strings.Contains(best.Quote, q.Grew.Words) || madeOf(q, best.Words()) ||
 		graph.Compare(graph.Take(graph.Fact{Words: q.Grew.Words}), graph.Take(graph.Fact{Words: best.Words(), Given: best.Given}), nil).Is == graph.Same
+}
+
+// madeOf says words tell nothing beyond the sentence q was made of: every word of them
+// that says anything stands in it. A question asks for what that sentence leaves open, so
+// it cannot answer it, on whatever page it stands, and what does has to say more. Yet it
+// lies nearest to the question of all: of the 6 questions of two stories of 30 December
+// 2026 the language model picked it for 4, each surer than 0.99. It stays a fact of the
+// file, for the drafts.
+func madeOf(q store.Question, words string) bool {
+	if q.Grew.Words == "" {
+		return false
+	}
+	// Nearly every passage of a run ends here, at a word or two: a look at the whole of
+	// each takes over twenty times as long.
+	grew := strings.ToLower(q.Grew.Words)
+	for rest := words; ; {
+		at := saidWords.FindStringIndex(rest)
+		if at == nil {
+			break
+		}
+		if w := strings.ToLower(rest[at[0]:at[1]]); !little[w] && !strings.Contains(grew, stem(w)) {
+			return false
+		}
+		rest = rest[at[1]:]
+	}
+	in := telling(grew)
+	for w := range telling(words) {
+		if !in[w] {
+			return false
+		}
+	}
+	return true
 }
 
 // unanswered is c where nobody had the answer.

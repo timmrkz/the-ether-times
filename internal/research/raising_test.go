@@ -481,3 +481,42 @@ func TestTheQuestionsOfBothStandInTurn(t *testing.T) {
 		t.Errorf("they are %q, want %q", got, want)
 	}
 }
+
+// The sentence a question was made of lies nearest to it and cannot answer it: "17
+// accounts sent the transactions" was taken for which 17 they are. Neither it nor a
+// piece of it on another page is held against the question or closes it, and one that
+// says more does.
+func TestTheSentenceAQuestionWasMadeOfDoesNotAnswerIt(t *testing.T) {
+	t.Parallel()
+	const page, other, asks = "https://devnet.example/p", "https://news.example/p", "Which 9 validators sent the 400 test blocks to devnet 3?"
+	const grew, piece, more = "9 validators sent the 400 test blocks to devnet 3, up from 30 the week before.", "The 9 validators sent 400 test blocks to devnet 3.",
+		"The 9 validators that sent 400 test blocks to devnet 3 belong to Lighthouse."
+	q := store.Question{ID: 1, Text: asks, Own: true, State: store.QuestionOpen, From: 1, Grew: store.Sentence{Words: grew, Page: page}}
+	for name, c := range map[string]struct {
+		text string
+		want bool
+	}{
+		"the sentence itself":         {grew, false},
+		"a piece of it":               {piece, false},
+		"one that says who they were": {more, true},
+		"another number":              {"9 validators sent the 700 test blocks to devnet 3.", true},
+		"that they did not":           {"9 validators sent not the 400 test blocks to devnet 3.", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st := &state{res: &store.Research{Questions: []store.Question{q}, Facts: []store.Fact{{ID: 1, Quote: grew, Page: page}, {ID: 2, Quote: c.text, Page: other}}}}
+			if got := st.mayAnswer(q)(again{page: other, words: c.text}); got != c.want {
+				t.Errorf("held against the question: %v, want %v", got, c.want)
+			}
+			st.answer(map[int][]int{1: {1, 2}})
+			st.end()
+			got := st.res.Questions[0]
+			if answered := got.State == store.QuestionAnswered; answered != c.want || slices.Contains(got.Answer, 1) || slices.Contains(got.Answer, 2) != c.want {
+				t.Errorf("the plan's own pick left it %q with %v, want an answer: %v", got.State, got.Answer, c.want)
+			}
+			if len(st.res.Facts) != 2 {
+				t.Error("the sentence left the file, and the drafts with it")
+			}
+		})
+	}
+}

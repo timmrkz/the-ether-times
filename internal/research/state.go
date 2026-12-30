@@ -892,11 +892,14 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // and for the one of the story's reason, only a fact its page gives as one.
 // One that asks how much is answered by no fact without a number, see
 // countless, and one that asks which of them by none without a name, see
-// nameless. A question with no subject takes every
-// other fact.
+// nameless, and the sentence q was made of answers none, see madeOf. A question with
+// no subject takes every other fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
 	if q.Reason {
 		return f.Joins == store.JoinsReason
+	}
+	if madeOf(q, f.Words()) {
+		return false
 	}
 	if q.Text == stories.HackQuestion {
 		return len(stories.ChainsNamed(f.Quote+"\n"+st.titles[f.Page])) > 0
@@ -1708,14 +1711,17 @@ func (st *state) fromNotes(answers map[int][]int) int {
 
 // attach gives each question the facts in the file found for it, closes
 // none and says which each was given. A fact of other news answers only what
-// asks for it, see takesOther.
+// asks for it, see takesOther, and the one a question was made of never answers
+// it, see madeOf.
 func (st *state) attach(answers map[int][]int) map[int][]int {
 	given := map[int][]int{}
 	for i := range st.res.Questions {
 		p := &st.res.Questions[i]
 		var kept []int
 		for _, id := range answers[p.ID] {
-			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && (f.Beside == "" || takesOther(*p)) }) {
+			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool {
+				return f.ID == id && (f.Beside == "" || takesOther(*p)) && !madeOf(*p, f.Words())
+			}) {
 				kept = append(kept, id)
 			}
 		}
