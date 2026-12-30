@@ -329,6 +329,8 @@ func TestAGapIsFilledByTheThingItselfWhateverItsKind(t *testing.T) {
 		{"What did ARK activate?", "ARK activated a DAO governance framework with embedded artificial intelligence", "DAO governance framework"},
 		{"How many clients does Upshift have?", "Upshift has 40 clients and 3 offices.", "40 clients"},
 		{"Who runs Ink?", "Ink runs on the OP Stack.", ""},
+		{"Who runs Ink?", "Coinbase says that Kraken runs Ink.", "Kraken"},
+		{"Who runs Ink?", "Coinbase fears that Kraken runs Ink.", ""},
 		{"Why did Aave raise $20 million?", "Aave raised $20 million from Paradigm.", ""},
 	} {
 		got := Compare(Ask("", c.question, day(22)), Take(Fact{Words: c.fact}), nil)
