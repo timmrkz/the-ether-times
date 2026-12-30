@@ -65,7 +65,7 @@ func statesOf(name string) func(sentence string) string {
 	is := regexp.MustCompile(`(?i)^(?:["“(]|the )?(` + x + ` (?:is|are) (an?|the|one of the|ethereum['’]s) ` + between + kindOfThing + `)((?:[^\w-].*)?)$`)
 	beside := regexp.MustCompile(`(?i)(?:^|[^\w,] )(` + x + `, (an?|the) ` + between + kindOfThing + `)((?:[^\w.,;-][^.,;]*)?),`)
 	return func(sentence string) string {
-		if strings.HasSuffix(sentence, "?") {
+		if asks(sentence) {
 			return ""
 		}
 		m := is.FindStringSubmatch(sentence)
@@ -286,7 +286,7 @@ func NotesOf(b store.Brief) []Noted {
 	var out []Noted
 	for _, s := range b.Stories {
 		for _, words := range stories.Sentences(s.Note) {
-			if words = strings.TrimSpace(words); statesKind.MatchString(words) && !strings.HasSuffix(words, "?") {
+			if words = strings.TrimSpace(words); statesKind.MatchString(words) && !asks(words) {
 				out = append(out, Noted{Headline: s.Headline, Words: words})
 			}
 		}

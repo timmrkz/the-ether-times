@@ -49,7 +49,7 @@ type again struct {
 func (st *state) mayAnswer(q store.Question) func(again) bool {
 	same := map[string]bool{}
 	return func(p again) bool {
-		if !st.about(store.Fact{Quote: p.words, Page: p.page}, q) || timeless(q.Text, p.words) {
+		if asks(p.words) || !st.about(store.Fact{Quote: p.words, Page: p.page}, q) || timeless(q.Text, p.words) {
 			return false
 		}
 		if _, known := same[p.page]; !known {
@@ -58,6 +58,9 @@ func (st *state) mayAnswer(q store.Question) func(again) bool {
 		return same[p.page]
 	}
 }
+
+// asks says that a sentence of a page is a question itself, which answers none.
+func asks(sentence string) bool { return strings.HasSuffix(strings.TrimSpace(sentence), "?") }
 
 // amounts are the numbers of a text exact enough to tell one event from
 // another, 4,408 BTC. A score of 68.5 or 17 models are not, and how EthBench

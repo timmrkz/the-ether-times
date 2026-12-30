@@ -63,7 +63,8 @@ internal/store      the briefs, which hold the facts
 - **A name** is found by the grammar and by a capital inside a sentence where a text has
   any, and then looked up in the words of every other, "the inverse lookup", as the user
   asked. So one fact that tells a name makes it known in all. One name in several
-  spellings is one: Butter Network and ButterNetwork, with and without accents. The place
+  spellings is one: Butter Network and ButterNetwork, with and without accents. Find says
+  how who asks spells it, `Near.Named`, so the order made of shared words counts it too. The place
   of a word in the number space did best with both in a trial, 80 of 100 against 68 in
   small letters and 84 against 83 as written. It isn't built, see
   [LEARNING.md](../LEARNING.md).
@@ -104,6 +105,23 @@ What is still one after another, and why:
 first for 13, and with `Fit` added for 10 to 12. These cases were used before, so it is
 practice and no proof. It is kept with every choice, so the presses on Memory can teach
 what it is worth.
+
+## Does it find more?
+
+Not shown. 65 questions the app asked from 24 to 29 December 2026, each with only what the
+app knew by the day before, two readers who were not told the ways, setup checked. Among
+the four sentences held against a question an answer or a part of one stood for 13 as
+before and for 15 now: 10 of them both, 3 only before, 5 only now. The line was 6 more.
+All it gave came from asking every story by rare words, and none from the graph alone.
+
+Of 40 facts another story had brought, asked for by a story that has nothing to do with
+them, before found none and now 33 stand among the four.
+
+The order is the weak place. Of 16 answers put in on purpose all were looked at, 7 came
+among the four, and the line was 12. One reason is mended since: a name in another
+spelling was found and then counted as no word shared. The rest is open. In that trial
+all 18 answers any way showed stood among the first eight, seen afterwards, so eight in
+place of four is the next thing to try.
 
 ## Can it confirm itself?
 

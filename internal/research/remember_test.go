@@ -310,6 +310,15 @@ func TestWhatResearchFoundOnAnItemsPageIsFoundAgain(t *testing.T) {
 	if len(got) != 1 || got[0].words != apart {
 		t.Errorf("a name in another spelling gives %+v", got)
 	}
+	// It counts for as much as one spelled alike, or the order made of them drops it.
+	b.Stories[0].Research.Facts = append(b.Stories[0].Research.Facts,
+		store.Fact{ID: 2, Page: "https://b.example/", Quote: "Upshift holds $411 million."},
+		store.Fact{ID: 3, Page: "https://c.example/", Quote: "How much does Upshift look after?"})
+	a = ArchiveFrom(slices.Values([]store.Brief{b}), nil)
+	got = Run{Archive: a}.kept(newState(&store.Research{}, s, items, nil, nil), store.Question{ID: 1, Text: "How much is managed by Upshift?"})
+	if len(got) != 2 || got[0].hints[hintWords] != got[1].hints[hintWords] || got[0].hints[hintWords] == 0 {
+		t.Errorf("two spellings of a name, and a page that only asks, give %+v", got)
+	}
 }
 
 // A second page that gives the same short answer in its own words speaks for a

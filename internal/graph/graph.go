@@ -236,15 +236,18 @@ func (s spelled) name(i int, is func(string) bool) (string, int) {
 
 // has says that node stands in the text. That is how a name found in one text is found
 // in every other, also where nothing there tells one, like at the start of a sentence.
-func (s spelled) has(node string) bool {
+func (s spelled) has(node string) bool { return s.spells(node) != "" }
+
+// spells is the words of the text that name node, empty where none do.
+func (s spelled) spells(node string) string {
 	for i, w := range s.words {
 		if strings.HasPrefix(node, w) {
 			if _, n := s.name(i, func(name string) bool { return name == node }); n > 0 {
-				return true
+				return strings.Join(s.words[i:i+n], " ")
 			}
 		}
 	}
-	return false
+	return ""
 }
 
 // Names says that f names node, in its words or in its page's title.
@@ -330,6 +333,9 @@ const (
 type Near struct {
 	Fact Fact
 	Says
+	// Named is the names of the one asked about that Fact has too, as they are spelled
+	// there: "upshift" where Fact says Up Shift. Whoever counts shared words counts these.
+	Named []string
 }
 
 // Find is the most facts like about, the likest first: those that name what it
@@ -344,12 +350,15 @@ func (g *Graph) Find(about Fact, most int) []Near {
 			nodes = append(slices.Clip(nodes), n)
 		}
 	}
+	named := map[int][]string{}
 	for _, n := range nodes {
 		in := g.naming(n, about.said)
+		as := about.said.spells(n)
 		rare := math.Log(1 + float64(len(g.facts))/float64(1+len(in)))
 		whole += rare
 		for _, i := range in {
 			worth[i] += rare
+			named[i] = append(named[i], as)
 		}
 	}
 	type scored struct {
@@ -368,7 +377,7 @@ func (g *Graph) Find(about Fact, most int) []Near {
 	})
 	out := make([]Near, 0, min(most, len(all)))
 	for _, s := range all[:min(most, len(all))] {
-		out = append(out, Near{Fact: g.facts[s.at], Says: Compare(about, g.facts[s.at])})
+		out = append(out, Near{Fact: g.facts[s.at], Says: Compare(about, g.facts[s.at]), Named: named[s.at]})
 	}
 	return out
 }
