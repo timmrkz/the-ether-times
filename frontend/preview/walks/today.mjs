@@ -3773,16 +3773,14 @@ try {
   await page.locator('.pane [aria-label="Research"] button').click();
   const opened = await researchBox();
   expect(opened.rows[0] === "row drafted" && opened.rows.at(-1) === "row start" && opened.rows.includes("row start"), `the research line opened on ${JSON.stringify(opened)}`);
-  // The walk's model finds no reason of the story, which the history says, and
-  // nothing else on the screen does. What joins its facts is no row any more.
-  const reason = await page.evaluate(() => {
-    const all = [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')];
-    const row = all[all.findIndex((r) => r.querySelector(".words").textContent === "Why did it happen?") + 1];
-    const elsewhere = document.body.cloneNode(true);
-    for (const h of elsewhere.querySelectorAll(".history")) h.remove();
-    return { says: row?.querySelector(".words").textContent, elsewhere: elsewhere.textContent.includes("Why did it happen?"), joins: all.some((r) => r.textContent.includes("How do the facts connect?")) };
-  });
-  expect(reason.says === "Not found" && !reason.elsewhere && !reason.joins, `a story with no reason showed ${JSON.stringify(reason)}`);
+  // The news of this story names nothing to ask why of, so nobody asked it and
+  // nothing says that it was not found, as the user asked on 30 December 2026.
+  // What joins its facts is no row any more.
+  const reason = await page.evaluate(() => ({
+    asked: document.body.textContent.includes("Why did it happen?"),
+    joins: [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')].some((r) => r.textContent.includes("How do the facts connect?")),
+  }));
+  expect(!reason.asked && !reason.joins, `a story whose news names nothing to ask why of showed ${JSON.stringify(reason)}`);
   // A page it read opens in the browser.
   await page.locator('.pane [aria-label="Research"] .history .page').first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenReadPage"));
