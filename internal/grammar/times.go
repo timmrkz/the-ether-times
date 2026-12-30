@@ -342,10 +342,13 @@ func (s stretch) words() []int {
 }
 
 // dated puts each time of the text into the claim it tells the time of, on its act. A time
-// that is a thing's own, "the May 2 exploit", goes to an act too, and so does a day the
-// sentence denies, "not on May 4". Both are known to be wrong.
+// that is a thing's own, "the May 2 exploit", goes to an act too, which is known to
+// be wrong.
 func (t *tree) dated(all []claim) {
 	for _, x := range t.times {
+		if t.has(x.head, "not") {
+			continue // "on March 3, not on May 4"
+		}
 		if c := dates(all, x); c >= 0 {
 			all[c].places = append(all[c].places, filled{part: t.preposition(x.head), on: Whole, head: x.head, span: x.words(), when: true})
 		}
