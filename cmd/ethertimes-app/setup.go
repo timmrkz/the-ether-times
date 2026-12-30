@@ -25,8 +25,9 @@ type Need struct {
 	// ID is the row of Settings it is said in: a kind of model, a kind of
 	// key, the setting of a place Publish sends to, or llama-server.
 	ID string `json:"id"`
-	// State is standingErr when the app does no work without it, and
-	// standingWarn when it works with less.
+	// State is standingErr when a step of making the brief cannot run without
+	// it, and then the app does no work. It is standingWarn when every step
+	// runs, and only does less, or something beside the brief waits.
 	State string `json:"state"`
 	// Name is what is missing, and Why what is wrong with it.
 	Name string `json:"name"`
@@ -167,7 +168,7 @@ func (s *EtherTimes) keyNeeds() []Need {
 		case k.Kind == keys.Exa:
 			n.Why = "Not saved. Research searches the web with it."
 		case slices.Contains(want, k.Kind):
-			n.Why = "Not saved. Some sources are read with it."
+			n.Why = "Not saved. Save it, or pause the sources read with it."
 		case k.Kind == keys.GitHub:
 			n.State, n.Why = standingWarn, "Not saved. Most links to GitHub are left unread."
 		default:
@@ -256,8 +257,7 @@ func (s *EtherTimes) missing() error {
 func (s *EtherTimes) held() bool { return s.missing() != nil }
 
 // setUpNow starts what waited for the setup: the work on the stories, the
-// research a Relaunch ended, and the research of the stories taken into the
-// brief meanwhile.
+// research marked in the newest brief, see researchLater, and what moved on.
 func (s *EtherTimes) setUpNow() {
 	s.collecting.ready()
 	brief := s.newest()
@@ -270,18 +270,7 @@ func (s *EtherTimes) setUpNow() {
 		}
 		start()
 	}
-	t, err := s.review.Today(brief)
-	if err != nil {
-		return
+	if t, err := s.review.Today(brief); err == nil {
+		s.catchUp(t, t.InBrief)
 	}
-	var waited []string
-	for _, row := range t.InBrief {
-		if row.ToDraft {
-			waited = append(waited, row.ID)
-		}
-	}
-	s.researchAll(brief, waited, func(id string) workAs {
-		return workAs{research: true, taken: true, byApp: s.appPicks.has(brief + "/" + id)}
-	})
-	s.catchUp(t, t.InBrief)
 }

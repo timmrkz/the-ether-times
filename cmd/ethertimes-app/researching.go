@@ -828,14 +828,11 @@ func outgrown(brief, id string) string { return brief + "/" + id + "/outgrown" }
 // before, see researchAsked, as what as says it is, see takenIn.
 func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) workAs) {
 	e := s.editor()
-	if e.Model == nil || s.held() {
-		// It waits until nothing is missing, as the app's own where the app
-		// took it in, see setUpNow.
-		for _, id := range ids {
-			if as(id).byApp {
-				s.appPicks.first(brief + "/" + id)
-			}
-		}
+	if s.held() {
+		s.researchLater(brief, ids, as)
+		return
+	}
+	if e.Model == nil {
 		return
 	}
 	after := s.lastAct()
@@ -870,6 +867,31 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 				failed(err.Error())
 			}
 		})
+	}
+}
+
+// researchLater marks the stories of ids that no act asked for before, to be
+// researched once nothing the app needs is missing, in the brief's file, so an
+// app installed again for it still knows, see setUpNow.
+func (s *EtherTimes) researchLater(brief string, ids []string, as func(id string) workAs) {
+	marks := map[string]istore.Resume{}
+	for _, id := range ids {
+		if s.researchAsked.has(brief + "/" + id) {
+			continue
+		}
+		w := as(id)
+		if w.byApp {
+			s.appPicks.first(brief + "/" + id)
+		}
+		marks[id] = istore.Resume{Taken: w.taken, ByApp: w.byApp, Waited: true}
+	}
+	if err := s.store.data.MarkResume(brief, marks); err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the research that waits for the setup could not be kept")
+		return
+	}
+	// What was missing may have come while the marks were written.
+	if len(marks) > 0 && !s.held() {
+		s.setUpNow()
 	}
 }
 
@@ -913,9 +935,11 @@ func (s *EtherTimes) researchAtStart() {
 	s.resuming.hold(func() { s.opening.afterDrawn(start) })
 }
 
-// resumed takes the research a Relaunch ended in brief off its marks, and gives
-// its stories and what starts it again. With no language model, or something
-// else missing, the marks stay until nothing is, see setUpNow.
+// resumed takes the research of brief to start by itself off its marks, what a
+// Relaunch ended and what waited for the setup, and gives its stories and what
+// starts it. With no language model, or something else missing, the marks stay
+// until nothing is, see setUpNow. A story that waited and was taken out of the
+// brief since, or drafted, is left.
 func (s *EtherTimes) resumed(brief string) (ids []string, start func()) {
 	if s.editor().Model == nil || s.held() {
 		return nil, nil
@@ -924,13 +948,30 @@ func (s *EtherTimes) resumed(brief string) (ids []string, start func()) {
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the research a Relaunch ended could not be read")
 	}
+	if t, err := s.review.Today(brief); err == nil {
+		ids, marks = stillWanted(ids, marks, t)
+	}
 	return ids, func() {
-		theLog.line(zerolog.InfoLevel, "research").Int("stories", len(ids)).Msg("the research a Relaunch ended starts again")
+		theLog.line(zerolog.InfoLevel, "research").Int("stories", len(ids)).Msg("the research a Relaunch ended, or that waited for the setup, starts")
 		s.researchAll(brief, ids, func(id string) workAs {
 			m := marks[slices.Index(ids, id)]
 			return workAs{research: true, taken: m.Taken, byApp: m.ByApp, resumed: true}
 		})
 	}
+}
+
+// stillWanted leaves out of ids, with their marks, those that waited for the
+// setup and are not in t's brief without drafts any more.
+func stillWanted(ids []string, marks []istore.Resume, t review.Today) ([]string, []istore.Resume) {
+	var keep []string
+	var kept []istore.Resume
+	for i, id := range ids {
+		if marks[i].Waited && !slices.ContainsFunc(t.InBrief, func(r review.Row) bool { return r.ID == id && r.ToDraft }) {
+			continue
+		}
+		keep, kept = append(keep, id), append(kept, marks[i])
+	}
+	return keep, kept
 }
 
 // heldForWindow is work that waits for the window, run once it first asks.

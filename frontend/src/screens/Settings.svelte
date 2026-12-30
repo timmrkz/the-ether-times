@@ -167,8 +167,9 @@
   // as good as saved, and with one refused it needs its address still.
   const placeNeeds = (p: (typeof places)[number]) => {
     const stands = setup.place(p.on?.key ?? "");
-    if (fieldError[p.address]) return "Needs its address";
-    return (typedNow[p.address]?.trim() ? stands?.typed : stands?.needs) ?? "";
+    const typed = typedNow[p.address];
+    if (fieldError[p.address] || typed?.trim() === "") return "Needs its address";
+    return (typed ? stands?.typed : stands?.needs) ?? "";
   };
   const xKey = $derived(keys.find((k) => k.kind === "x-posting"));
   const fieldsOf = (...keys: string[]) => keys.map(settingOf).filter((s) => s !== undefined);

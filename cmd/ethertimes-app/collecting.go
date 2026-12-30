@@ -297,7 +297,7 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		c.again = false
 		c.unlockTell()
 		if again {
-			c.begin(false, false)
+			c.redo()
 		}
 	}()
 	// Each step is timed as it is told, and kept with how the run ended,
@@ -365,7 +365,7 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	// judge is done with the stories, so it asks the model after them and
 	// works from the stories as judged. It runs beside the next Collect
 	// and Today, and Stop on Sources ends it.
-	if collecting && ctx.Err() == nil && c.find != nil {
+	if collecting && ctx.Err() == nil && c.find != nil && (c.held == nil || !c.held()) {
 		c.find()
 	}
 }

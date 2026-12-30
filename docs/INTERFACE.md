@@ -202,8 +202,9 @@ are not.
   `cmd/ethertimes-app/setup.go`, and heard in `lib/setup.svelte.ts`. A row
   of Settings that warns, the dot on Settings and `Held.svelte`, which keeps
   Collect, Find, Research and Write from being pressed and says why, all
-  read it there. `setup.test.ts` fails on a row that warns by anything
-  else. Red is what the app does no work without, amber the rest, as the
+  read it there. `setup.test.ts` knows every warning drawn on Settings by
+  its words and fails on a new one, until it is drawn from the setup and
+  named there. Red is what the app does no work without, amber the rest, as the
   user asked on 30 December 2026. A field that was typed wrong is said at
   the field alone.
 - In the open sidebar the ring of `AtWork.svelte` stands at the right end

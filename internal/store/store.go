@@ -116,7 +116,8 @@
 //     internal/review, as Researched keeps what internal/research gave.
 //   - The research a Relaunch ended, Story.Resume: only the bindings,
 //     cmd/ethertimes-app/researching.go, through MarkResume as the app
-//     quits into a new build and TakeResumes as it comes back.
+//     quits into a new build, or something it needs is missing, and
+//     TakeResumes as it comes back, or nothing is missing any more.
 //   - The checks: only internal/brief.
 //   - The post in the newsletter service, how far publishing got, the
 //     link, its page on Substack beside Ghost's, when it goes out, the

@@ -223,6 +223,9 @@ try {
   await page.evaluate(() => window.__hold("SetEditorSetting"));
   await page.getByRole("textbox", { name: "Substack address", exact: true }).fill("theethertimes.substack.com");
   expect((await substackSays()).includes("Ready"), "Substack's tile does not say Ready as its address is typed");
+  await page.getByRole("textbox", { name: "Substack address", exact: true }).fill("");
+  expect((await substackSays()).includes("Needs its address"), "Substack's tile says Ready with its address cleared");
+  await page.getByRole("textbox", { name: "Substack address", exact: true }).fill("theethertimes.substack.com");
   await page.evaluate(() => window.__release("SetEditorSetting"));
   await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "substack_address" && !c.failed));
   await settled();

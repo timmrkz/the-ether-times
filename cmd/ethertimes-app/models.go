@@ -113,8 +113,16 @@ type ModelsState struct {
 	Home      string `json:"home"`
 }
 
-// Models reports the models. It reads, it never changes anything.
+// Models reports the models, and has the setup looked at with them, so the
+// dot on Settings never says another thing than the rows Settings draws from
+// this, also of a model that came or went outside the app.
 func (s *EtherTimes) Models() ModelsState {
+	s.lookAtSetup()
+	return s.modelsNow()
+}
+
+// modelsNow is how the models stand. It reads, it never changes anything.
+func (s *EtherTimes) modelsNow() ModelsState {
 	settings := s.store.Settings()
 	dir := engine.ModelsDir()
 	state := ModelsState{ModelsDir: dir, Memory: engine.MachineMemory(),

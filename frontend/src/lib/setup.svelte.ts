@@ -52,7 +52,14 @@ class SetupState {
       .setup()
       .then((s) => (this.now ??= s))
       .catch(() => {});
-    return no;
+    // A model can come or go while the user is in another app, in Finder or
+    // with make models. An answer that differs is told on the event.
+    const again = () => void api.setup().catch(() => {});
+    window.addEventListener("focus", again);
+    return () => {
+      no();
+      window.removeEventListener("focus", again);
+    };
   }
 }
 

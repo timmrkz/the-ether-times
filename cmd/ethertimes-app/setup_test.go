@@ -8,6 +8,7 @@ import (
 
 	"ethertimes/internal/collect"
 	"ethertimes/internal/keys"
+	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
 )
 
@@ -217,6 +218,90 @@ func TestNoWorkStartsWhileSomethingIsMissing(t *testing.T) {
 	}
 	if len(now.InBrief) != 1 || now.InBrief[0].ToDraft {
 		t.Errorf("once the reading model came the brief is %+v, want its story researched and drafted", now.InBrief)
+	}
+}
+
+// A story taken in while something is missing is still researched when the app
+// was started again before it came, as installing it again for llama-server
+// does. One taken out of the brief meanwhile is not.
+func TestWhatWaitedForTheSetupOutlivesARestart(t *testing.T) {
+	for _, out := range []bool{false, true} {
+		s, idle, _ := todayWith(t)
+		m := setUp(t, s)
+		s.Collect()
+		ended(t, s, idle)
+		now, err := s.Today()
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := now.LeftOut[0].ID
+		m.HasServer = false
+		if _, err := s.TakeIn(id); err != nil {
+			t.Fatal(err)
+		}
+		if out {
+			if _, err := s.UndoAct(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// The app as it starts again knows only what is in its files.
+		s.researchAsked, s.appPicks, s.stands = once{}, once{}, once{}
+		s.collecting.later = false
+		s.researchAtStart()
+		s.resuming.run()
+		m.HasServer = true
+		s.Setup()
+		s.researchRuns.Wait()
+		b, err := s.store.data.Brief(now.Brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, st := range b.Stories {
+			if st.ID == id && (len(st.Drafts) == 0) != out {
+				t.Errorf("taken out again: %v, and after the restart it has %d drafts", out, len(st.Drafts))
+			}
+		}
+	}
+}
+
+// Settings draws the rows of the models from Models, so what it answers and
+// what the sidebar was told are the same, also of a model that went outside
+// the app.
+func TestModelsHasTheSetupLookedAt(t *testing.T) {
+	s := &EtherTimes{store: memoryStore()}
+	m := setUp(t, s)
+	s.Setup()
+	var told []Setup
+	s.tell = emitterFunc(func(_ string, data ...any) bool {
+		if st, ok := firstOf[Setup](data); ok {
+			told = append(told, st)
+		}
+		return true
+	})
+	m.Reading[0].Standing = hereStanding(false, true, Check{}, true, false)
+	s.Models()
+	if len(told) != 1 || !slices.Equal(told[0].blocks(), []string{"Reading model"}) {
+		t.Errorf("the window was told %+v", told)
+	}
+}
+
+// A story that moved on while something is missing is caught up once it came,
+// not counted as asked for with nothing started.
+func TestAStoryThatMovedOnWaitsForTheSetup(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	m := setUp(t, s)
+	s.Collect()
+	ended(t, s, idle)
+	now, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.HasServer = false
+	row := now.LeftOut[0]
+	row.Outgrown = true
+	s.catchUp(now, []review.Row{row})
+	if s.researchAsked.has(outgrown(now.Brief, row.ID)) {
+		t.Error("it counts as researched again, and nothing ran")
 	}
 }
 

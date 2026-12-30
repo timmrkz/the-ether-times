@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// Resume is research a Relaunch ended, running or waiting its turn,
+// Resume is research to start by itself later. It is one a Relaunch ended, running or waiting its turn,
 // which the app starts again as it comes back, as Tim asked on 21
 // December 2026, issue 392: the 11:31 Relaunch that day cut one research
 // and dropped six that waited, and nothing started them again. Opening
@@ -16,6 +16,10 @@ type Resume struct {
 	// which waits behind Tim's.
 	Taken bool `json:"taken,omitempty"`
 	ByApp bool `json:"by_app,omitempty"`
+	// Waited is research that never began, of a story taken in while
+	// something the app needs was missing, over a restart too. It starts only
+	// if the story is still in the brief with no drafts.
+	Waited bool `json:"waited,omitempty"`
 }
 
 // MarkResume marks the stories of brief whose research a Relaunch ends,

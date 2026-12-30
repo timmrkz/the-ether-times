@@ -161,7 +161,7 @@ function setupNow() {
     for (const k of keyList) {
       if (keysSaved.has(k.kind)) continue;
       if (k.kind === "exa") add("exa", "err", k.title, "Not saved. Research searches the web with it.");
-      if (k.kind === "x" || k.kind === "neynar") add(k.kind, "err", k.title, "Not saved. Some sources are read with it.");
+      if (k.kind === "x" || k.kind === "neynar") add(k.kind, "err", k.title, "Not saved. Save it, or pause the sources read with it.");
       if (k.kind === "github") add("github", "warn", k.title, "Not saved. Most links to GitHub are left unread.");
     }
     needs.sort((a, b) => a.state.localeCompare(b.state));

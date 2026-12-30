@@ -46,9 +46,14 @@
      to the row it stands in. A finger that lifts leaves the button, and the
      bubble it opened stays. -->
 {#if held}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <span
     class="around"
+    role="group"
+    aria-label="Set up first in Settings: {setup.blocks.map((n) => n.name).join(', ')}"
+    tabindex="0"
+    onfocus={(e) => (nearButton = e.currentTarget.matches(":focus-visible"))}
+    onblur={() => (nearButton = false)}
     bind:this={root}
     onpointerenter={() => (nearButton = true)}
     onpointerleave={(e) => e.pointerType !== "touch" && (nearButton = false)}>{@render children(true)}</span

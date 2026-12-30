@@ -2052,13 +2052,13 @@ export function onResearch(fn: (r: Researching) => void): () => void {
   return Events.On("research", (ev) => fn(ev.data as Researching));
 }
 
-// The keys again, as Keys gives them, when a sign-in to X starts or
-// ends, or the sign-in is removed, see xsignin.go.
 // What is still to be set up, as it changes, see setup.go.
 export function onSetup(fn: (s: Setup) => void): () => void {
   return Events.On("setup", (ev) => fn(ev.data as Setup));
 }
 
+// The keys again, as Keys gives them, when a sign-in to X starts or
+// ends, or the sign-in is removed, see xsignin.go.
 export function onKeys(fn: (k: KeyState[]) => void): () => void {
   return Events.On("keys", (ev) => fn(ev.data as KeyState[]));
 }

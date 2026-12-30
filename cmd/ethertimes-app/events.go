@@ -91,10 +91,10 @@ func (s *EtherTimes) tellWindow(w emitter) {
 	s.report.said = func(d ReportDraft) { reportDraftEvent.to(w, d) }
 	// A download of a model, as it goes, see models.go.
 	if s.setup.models == nil {
-		s.setup.models = s.Models
+		s.setup.models = s.modelsNow
 	}
 	s.downloads.changed = func() {
-		modelsEvent.to(w, s.Models())
+		modelsEvent.to(w, s.modelsNow())
 		s.lookAtSetup()
 	}
 	// The work after an act waits while something it needs is missing, see
