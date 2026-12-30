@@ -21,6 +21,8 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/text/unicode/norm"
+
 	"ethertimes/internal/grammar"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -117,9 +119,6 @@ const named = 0.5
 func names(text string, things []grammar.Thing) []string {
 	says := capitalsSay(text)
 	var out []string
-	// A site's address is no name, and of what stands beside one in the words of a
-	// link the grammar can't tell where it ends.
-	address := func(w string) bool { return siteLike.MatchString(w) }
 	for _, t := range things {
 		var run []string
 		end := func() {
@@ -129,12 +128,7 @@ func names(text string, things []grammar.Thing) []string {
 			run = run[:0]
 		}
 		for i, w := range t.Words {
-			capital := says && w.From > 0 && strings.ContainsFunc(w.Text, unicode.IsUpper) && !opens(text, w.From)
-			if address(w.Text) {
-				end()
-				continue
-			}
-			if (w.Name >= named || capital) && strings.ContainsFunc(w.Text, unicode.IsLetter) {
+			if isName(text, w, says) {
 				if i > 0 && len(run) > 0 && t.Words[i-1].To < w.From-1 {
 					end()
 				}
@@ -146,6 +140,14 @@ func names(text string, things []grammar.Thing) []string {
 		end()
 	}
 	return out
+}
+
+// isName says that w is part of a name in text, capitals whether those of text say
+// anything. A site's address is no name, and of what stands beside one in the words
+// of a link the grammar can't tell where it ends.
+func isName(text string, w grammar.Word, capitals bool) bool {
+	capital := capitals && w.From > 0 && strings.ContainsFunc(w.Text, unicode.IsUpper) && !opens(text, w.From)
+	return (w.Name >= named || capital) && strings.ContainsFunc(w.Text, unicode.IsLetter) && !siteLike.MatchString(w.Text)
 }
 
 // siteLike is the address of a site or a page as it stands in a text.
@@ -173,26 +175,32 @@ func opens(text string, at int) bool {
 	return before == "" || strings.ContainsAny(before[len(before)-1:], ".!?:")
 }
 
-// key is how a name is kept: small, without what stands around it, its possessive
-// and a cashtag's sign.
+// key is how a name is kept: its letters and digits alone, small and without accents,
+// so Butter Network and ButterNetwork are one name, and Société Générale and Societe
+// Generale. Its possessive goes, and a point stays between two digits.
 func key(name string) string {
-	name = strings.ToLower(strings.TrimFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }))
+	name = strings.ToLower(strings.TrimRightFunc(name, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }))
 	name = strings.TrimSuffix(strings.TrimSuffix(name, "'s"), "’s")
-	return strings.Join(strings.Fields(name), " ")
+	letters := []rune(norm.NFD.String(name))
+	digit := func(i int) bool { return i >= 0 && i < len(letters) && unicode.IsDigit(letters[i]) }
+	var out strings.Builder
+	for i, r := range letters {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '.' && digit(i-1) && digit(i+1) {
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
 }
 
 // Graph is facts and which of them name what.
 type Graph struct {
 	facts []Fact
 	by    map[string][]int
-	// plain is each name by its words alone, without the hyphens an address has
-	// between every two words.
-	plain map[string]string
 }
 
 // New is the graph of facts, each taken apart, see Take.
 func New(facts []Fact) *Graph {
-	g := &Graph{facts: facts, by: map[string][]int{}, plain: map[string]string{}}
+	g := &Graph{facts: facts, by: map[string][]int{}}
 	for i, f := range facts {
 		for _, n := range f.Nodes {
 			g.by[n] = append(g.by[n], i)
@@ -201,13 +209,6 @@ func New(facts []Fact) *Graph {
 			if !slices.Contains(f.Nodes, n) {
 				g.by[n] = append(g.by[n], i)
 			}
-		}
-	}
-	for n, in := range g.by {
-		words := strings.Join(strings.Fields(strings.ReplaceAll(n, "-", " ")), " ")
-		// Of two that differ in a hyphen alone the one more facts have.
-		if o, is := g.plain[words]; !is || cmp.Or(cmp.Compare(len(g.by[o]), len(in)), strings.Compare(o, n)) < 0 {
-			g.plain[words] = n
 		}
 	}
 	return g
@@ -229,7 +230,7 @@ func (g *Graph) Named(text string) []string {
 	var out []string
 	for i := 0; i < len(words); i++ {
 		for n := min(longestName, len(words)-i); n > 0; n-- {
-			if name := g.plain[strings.Join(words[i:i+n], " ")]; len(g.by[name]) >= namedLeast {
+			if name := strings.Join(words[i:i+n], ""); len(g.by[name]) >= namedLeast {
 				if !slices.Contains(out, name) {
 					out = append(out, name)
 				}

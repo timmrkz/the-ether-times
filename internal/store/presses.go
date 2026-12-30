@@ -1,6 +1,9 @@
 package store
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"unicode/utf8"
+)
 
 // Press is what the user said on Memory of one of the few things a Choice was
 // made among: how near Of comes to About. No press says that a thing is true.
@@ -13,6 +16,23 @@ type Press struct {
 	// Acted is the line of the act on Today a press of ChoiceGoesOn is, Connect or
 	// Take this story out, 0 for none. Once Z takes that back the press is gone too.
 	Acted int64 `json:"acted,omitempty"`
+	// Marked is where the answer stands in the sentence Of, as the user marked it by
+	// hand, and nothing where they did not. It comes only with a grade over the
+	// middle: a sentence that answers nothing holds no answer.
+	Marked Letters `json:"marked,omitzero"`
+}
+
+// Letters is where words stand in a text, From the first letter up to To, counted in
+// letters, since the window and Go count the bytes of a text otherwise.
+type Letters struct {
+	From int `json:"from"`
+	To   int `json:"to"`
+}
+
+// LettersOf is where the bytes from up to to of text stand.
+func LettersOf(text string, from, to int) Letters {
+	first := utf8.RuneCountInString(text[:from])
+	return Letters{From: first, To: first + utf8.RuneCountInString(text[from:to])}
 }
 
 // The grades of a Press. The two ends settle the pair until the press is taken
@@ -48,7 +68,7 @@ type Pressed struct {
 
 // On is what was pressed on, whatever was said of it.
 func (p Press) On() Press {
-	p.Grade, p.Acted = 0, 0
+	p.Grade, p.Acted, p.Marked = 0, 0, Letters{}
 	return p
 }
 

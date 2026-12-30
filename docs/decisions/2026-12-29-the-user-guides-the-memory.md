@@ -138,6 +138,13 @@ The user used the page for 13 presses on 29 December 2026 and sent a report.
   the app was right by itself where the user pressed, how many lessons there are and
   whether they are used. It is worked out from the log and the choices when asked
   for. It sets no goal and marks nothing.
+- **The answer is marked in its sentence** in the yellow of a search, as the user chose
+  on 30 December 2026 over the short answer standing over it. They pressed Closer where
+  a sentence only contains the answer, so the words that are it are shown.
+  `grammar.AnswerIn` finds them, and nothing is marked where it is not sure or where it
+  would be the whole sentence. Words selected are the answer instead, by the page's own
+  selection, and choose Right. They are kept with the press, `Press.Marked`, and never
+  with Farther or Wrong, since a sentence that is no answer holds none.
 - **One answer holds the cards of every tab,** and a brief is read only where a card
   needs its words. On the user's folder the page is ready in 35 ms where it took
   about 200, in a cloud session.

@@ -63,6 +63,12 @@ internal/store      the briefs, which hold the facts
 - **A name** is found by the grammar and by a capital inside a sentence where a text has
   any. The place of a word in the number space did best with both in a trial, and comes
   in there as one more hint.
+  One name in two spellings is one, Butter Network and ButterNetwork, with and without
+  accents.
+- **What is said comes before the saying of it.** "Paribu says it covered the loss"
+  tells that it covered the loss. The act under another is the event, with its own time.
+- **What two share is told by degree too,** `Says.Things`, `Act`, `Amounts` and `Days`,
+  for a choice to weigh and to learn from where Compare itself can only say unknown.
 - **Closeness is handed in** by who asks. It orders what Find gives, and never says that
   something holds.
 
@@ -98,9 +104,10 @@ until their presses taught the app when to, `internal/memory/trust.go`.
 
 - A new use is a caller with a row of its own on what it does with the six answers. A
   second lookup, or a second "is it the same", is what this is against.
-- Tried on 4,112 facts of one report, setup not checked: of 138,731 pairs that share a
-  name it called 21 the same, of which 20 read as one fact or a part of it, and one a
-  next step, wrongly. So it is careful and misses most. What it misses is counted before
-  it is loosened.
+- Tried on 4,112 facts of one report, setup not checked: of 140,306 pairs that share a
+  name it calls 16 the same, and one session read all as one fact or a part of it. So it
+  is careful and misses most. Of 17 pairs it missed among December's stories the act
+  stood in other words in 8 and the grammar misread a headline in 7, so most of the way
+  is the number space's, weighed beside these degrees, and the grammar's.
 - It would be wrong if, asked first, it answered no more questions than closeness does
   and no more with every day. That trial is written before it is run.
