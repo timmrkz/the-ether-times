@@ -12,7 +12,8 @@ import (
 var piecesJSON []byte
 
 // testdata/pieces.json is what the tokenizer of the model's makers gave for each text,
-// Hugging Face transformers 5.27.1, recorded on 30 December 2026.
+// Hugging Face transformers 5.27.1, recorded on 30 December 2026. The long texts are from
+// SQuAD 2.0, CC BY-SA 4.0.
 func TestATextIsCutAsTheModelWasTaught(t *testing.T) {
 	t.Parallel()
 	var cases []struct {
