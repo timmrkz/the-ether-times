@@ -14,6 +14,37 @@ import (
 
 func day(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
 
+// TestAFactSaysWhenItWasSo: a page of 22 December tells of other days, and its own day
+// stands in for none of them.
+func TestAFactSaysWhenItWasSo(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		words    string
+		from, to time.Time
+	}{
+		{"Aave paused withdrawals yesterday.", day(21), day(21)},
+		{"Aave paused withdrawals on December 14.", day(14), day(14)},
+		{"The vote will close on Friday.", day(25), day(25)},
+		{"Aave has been live since December 3.", day(3), time.Time{}},
+		{"Glamsterdam activates on January 26, 2027.", time.Date(2027, 1, 26, 0, 0, 0, 0, time.UTC), time.Date(2027, 1, 26, 0, 0, 0, 0, time.UTC)},
+		{"Aave paused withdrawals.", time.Time{}, time.Time{}},
+	} {
+		f := fact("a", c.words, 22)
+		if len(f.Small) == 0 {
+			t.Errorf("%q holds no small fact", c.words)
+			continue
+		}
+		if got := f.When(0); !got.From.Equal(c.from) || !got.To.Equal(c.to) {
+			t.Errorf("%q was so from %v to %v, not from %v to %v", c.words, got.From, got.To, c.from, c.to)
+		}
+	}
+	f := fact("a", "Aave paused withdrawals yesterday.", 22)
+	f.Day = day(10)
+	if got := f.When(0); !got.To.Equal(day(9)) {
+		t.Errorf("with the page's day put right it was so on %v, not on the 9th", got.To)
+	}
+}
+
 func fact(id, words string, d int) Fact { return Take(Fact{ID: id, Words: words, Day: day(d)}) }
 
 // What two sentences say of each other decides whether news is old, a question
@@ -42,6 +73,8 @@ func TestTwoFactsAreHeldAgainstEachOther(t *testing.T) {
 		{"another amount", "Coinbase bought Deribit for $2.9 billion.", "Coinbase bought Deribit for $3.1 billion.", Unknown},
 		{"denied on another day", "MakerDAO approved the budget.", "MakerDAO did not approve the budget.", Unknown},
 		{"a name does many things", "The SEC delayed its decision on Grayscale's fund.", "The SEC approved Grayscale's fund.", Unknown},
+		{"done again on another day", "Coinbase paused withdrawals on December 14.", "Coinbase paused withdrawals yesterday.", Unknown},
+		{"one day said two ways", "Coinbase paused withdrawals today.", "Coinbase paused withdrawals on Dec. 20.", Same},
 		{"a name alone is no event", "The SEC said it could consult the CFTC.", "The SEC believes lower costs could benefit investors.", Unknown},
 	} {
 		t.Run(c.name, func(t *testing.T) {

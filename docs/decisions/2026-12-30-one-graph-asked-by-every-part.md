@@ -199,6 +199,13 @@ times as many sentences the nearest one was right for 169 of 194 practice questi
 of 175, and the sentences handed on by their words still held the right one for 193, as
 before. So no part guesses which sentence is worth keeping.
 
+**When a fact is so is read from its own words,** `graph.Fact.When` on `stories.SpanOf`: a
+day, a month, "yesterday", "since 3 December", "by August". The day of its page only says
+from where to count, since "the date of a page does not automatically equal the date of the
+event", as the user said on 30 December 2026, and a fact that says no day has none. It is
+worked out each time, so a page whose day is put right puts right every "yesterday" on it.
+What was done on Tuesday and again on Wednesday is not one fact.
+
 ## Can it confirm itself?
 
 "I don't want to be the single point of failure, and I can't be automated", the user said
