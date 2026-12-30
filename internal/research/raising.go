@@ -63,10 +63,12 @@ const (
 // one story a reader marked in December 2026, one worth asking and not known yet and one
 // not, they put the better one first in 57 of 100 and the language model's own order in
 // 55, so they begin as good as it and no better. That was before there was a sign for
-// names. Who made a question and how often questions of its kind paid off count for nothing
-// until it is learned.
+// names. One made of an empty place counts as much against a question as a forecast: of 16
+// two readers called 1 good, and 33 to 36 of 83 of the language model's. One made of a name
+// starts even with those, with 4 or 5 of 8 good, and so does each kind by how often it paid
+// off. What comes of them moves every one.
 var raisingStart = weigh.Start{
-	Weights: weigh.Weights{Of: []float64{-1, -2, -1, -0.2, -0.5, 0, 0, 0}},
+	Weights: weigh.Weights{Of: []float64{-1, -2, -1, -0.2, -0.5, -1, 0, 0}},
 	Spread:  []float64{0.3, 0.3, 0.2, 1.7, 0.25, 0.5, 0.5, 0.1},
 	Pull:    30,
 }
