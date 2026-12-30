@@ -354,7 +354,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <aside
     bind:this={aside}
-    class:open
+    class={{ open }}
     onpointerleave={pointerLeft}
     onfocusin={focusIn}
     onfocusout={() => reach(false)}
@@ -374,8 +374,7 @@
       {#each pages as page (page.name)}
         <div class="item">
         <button
-          class="quiet nav"
-          class:current={nav.view.name === page.name}
+          class={["quiet nav", { current: nav.view.name === page.name }]}
           aria-label={page.label}
           onclick={() => {
             nav.go({ name: page.name });
@@ -398,8 +397,7 @@
     <div class="foot">
       <div class="item">
       <button
-        class="quiet nav"
-        class:current={nav.view.name === "settings"}
+        class={["quiet nav", { current: nav.view.name === "settings" }]}
         aria-label="Settings"
         onclick={() => nav.go({ name: "settings" })}
       >
@@ -415,8 +413,7 @@
            said on 25 December 2026, so it marks nothing here, whatever
            stands out on it. -->
       <button
-        class="quiet nav"
-        class:current={nav.view.name === "performance"}
+        class={["quiet nav", { current: nav.view.name === "performance" }]}
         aria-label="Performance"
         onclick={() => nav.go({ name: "performance" })}
       >
@@ -429,8 +426,7 @@
       {#if laboratory.now?.tests.length}
         <div class="item">
         <button
-          class="quiet nav"
-          class:current={nav.view.name === "laboratory"}
+          class={["quiet nav", { current: nav.view.name === "laboratory" }]}
           aria-label="Laboratory"
           onclick={() => nav.go({ name: "laboratory" })}
         >
@@ -446,7 +442,7 @@
       <!-- Report a Problem, in a window of its own, one at a time, so a
            person can talk about a problem while going through it here.
            Lit while that window is open. -->
-      <button class="quiet nav bugs" class:current={reporting.open} aria-label="Bugs" onclick={() => api.openReport("bugs").catch(() => {})}>
+      <button class={["quiet nav bugs", { current: reporting.open }]} aria-label="Bugs" onclick={() => api.openReport("bugs").catch(() => {})}>
         <Icon name="report" />
         <span class="label">Bugs</span>
       </button>
@@ -456,8 +452,7 @@
            head of the Updates page, with the whole version. -->
       <div class="item">
       <button
-        class="quiet nav"
-        class:current={nav.view.name === "updates"}
+        class={["quiet nav", { current: nav.view.name === "updates" }]}
         aria-label="Updates"
         onclick={() => nav.go({ name: "updates" })}
       >

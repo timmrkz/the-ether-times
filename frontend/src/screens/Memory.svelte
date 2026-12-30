@@ -91,7 +91,7 @@
     </div>
     <div class="scale" role="group" aria-label={now.asks}>
       {#each GRADES as g (g.grade)}
-        <button class:on={guiding.grade === g.grade} aria-pressed={guiding.grade === g.grade} data-log={g.label} onclick={onePress(() => guiding.take(g.grade))}>{g.label}</button>
+        <button class={{ on: guiding.grade === g.grade }} aria-pressed={guiding.grade === g.grade} data-log={g.label} onclick={onePress(() => guiding.take(g.grade))}>{g.label}</button>
       {/each}
     </div>
   {:else if guiding.problem}

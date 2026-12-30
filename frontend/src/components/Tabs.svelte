@@ -68,11 +68,10 @@
   onDestroy(leave);
 </script>
 
-<div class="switch" class:share role="group" aria-label={label}>
+<div class={["switch", { share }]} role="group" aria-label={label}>
   {#each tabs as t (t.value)}
     <button
-      class:on={value === t.value}
-      class:over={over === t.value}
+      class={{ on: value === t.value, over: over === t.value }}
       aria-pressed={value === t.value}
       data-tab={t.value}
       data-log={t.label}

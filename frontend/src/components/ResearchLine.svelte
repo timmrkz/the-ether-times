@@ -119,7 +119,7 @@
   <section class="research" aria-label="Research" data-private>
     {#if opens}
       <button class="quiet head" data-log="What research did" aria-expanded={open} onclick={() => (open = !open)}
-        ><span class="turn" class:open><Icon name="chevron" size={12} /></span>{@render said()}</button
+        ><span class={["turn", { open }]}><Icon name="chevron" size={12} /></span>{@render said()}</button
       >
     {:else}
       <div class="head">{@render said()}</div>
@@ -127,17 +127,17 @@
     {#if open && opens}
       <ol class="history">
         {#each rows as r, i (r.told ? `${r.told.brief}/${r.told.story}` : r.kind === "now" ? "now" : foot - i)}
-          {@const out = r.told && left.find((g) => same(g.told, r.told!))}
+          {const out = $derived(r.told && left.find((g) => same(g.told, r.told!)))}
           {#if out}
             <li class="row out">
               <Removed drain={newsShows} back={!!out.act && out.act === today.now?.last} onputback={() => today.step("undo")} onend={() => ended(out.told)} />
             </li>
           {:else}
-          <li class="row {r.kind}" class:answer={r.answer}>
+          <li class={[`row ${r.kind}`, { answer: r.answer }]}>
             <span class="gutter">
               {#if r.up}<span class="up"></span>{/if}
               <span class="down"></span>
-              {#if r.kind === "told"}<span class="plane"><Icon name="today" size={12} /></span>{:else}<span class="mark" class:dot={r.kind === "now"} class:busy={r.kind === "now"}></span>{/if}
+              {#if r.kind === "told"}<span class="plane"><Icon name="today" size={12} /></span>{:else}<span class={["mark", { dot: r.kind === "now", busy: r.kind === "now" }]}></span>{/if}
             </span>
             {#if r.timed}<span class="time num">{r.time}</span>{/if}
             <span class="words"
@@ -198,7 +198,7 @@
 
 {#snippet said()}
   <span class="said num"
-    >{#each words as w, i (i)}{#if i > 0}<span class="sep">{" · "}</span>{/if}<span class:first={i === 0}>{w}</span>{/each}</span
+    >{#each words as w, i (i)}{#if i > 0}<span class="sep">{" · "}</span>{/if}<span class={{ first: i === 0 }}>{w}</span>{/each}</span
   >
 {/snippet}
 

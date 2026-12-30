@@ -149,15 +149,15 @@
   onblur={() => (cmd = false)}
 />
 
-<div class="table" class:cmd>
+<div class={["table", { cmd }]}>
   <div class="across">
-    <table class:tall class:bare style:--cols={tracks(columns)}>
+    <table class={{ tall, bare }} style:--cols={tracks(columns)}>
       <thead>
         {#if !bare}
           <tr>
             {#each columns as c (c.key)}
-              <th class:n={c.n} aria-sort={sort.key === c.key ? (sort.down ? "descending" : "ascending") : undefined}
-                ><button class="sort" class:on={sort.key === c.key} onclick={() => (release(), sorting.by(c, sort))}
+              <th class={{ n: c.n }} aria-sort={sort.key === c.key ? (sort.down ? "descending" : "ascending") : undefined}
+                ><button class={["sort", { on: sort.key === c.key }]} onclick={() => (release(), sorting.by(c, sort))}
                   ><span class="words">{c.label}</span><span class="way"><Icon name={sort.key === c.key && sort.down ? "descending" : "ascending"} size={12} /></span></button
                 ></th
               >
@@ -187,7 +187,7 @@
       >
         {@render before?.()}
         {#each shown as r (keyOf(r))}
-          {@const gone = left(r)}
+          {const gone = $derived(left(r))}
           {#if gone}
             <tr>
               <td class="gone" colspan={columns.length + 1}>
@@ -195,7 +195,7 @@
               </td>
             </tr>
           {:else}
-            <tr class:asks={asks?.(r)} data-of={of?.(r)} onfocusin={(e) => hold(e, r)}>
+            <tr class={{ asks: asks?.(r) }} data-of={of?.(r)} onfocusin={(e) => hold(e, r)}>
               {@render cells(r, (field, why) => wrong(keyOf(r), field, why))}
               <td class="act"><div class="acts">{@render acts(r)}</div></td>
             </tr>

@@ -109,12 +109,12 @@ RUN --mount=type=bind,from=golangci,source=/usr/bin/golangci-lint,target=/tmp/go
 	install -D /tmp/golangci-lint "/opt/ci-tools/golangci-lint-$version/golangci-lint"
 RUN tmp=$(mktemp -d) && cd "$tmp" && \
 	fetch() { curl -sSfL --retry 3 --retry-all-errors -o "$1" "$2" && echo "$3  $1" | sha256sum -c -; } && \
-	fetch osv-scanner https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64 \
-		8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494 && \
+	fetch osv-scanner https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64 \
+		57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f && \
 	fetch sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 \
 		dcf27991f0c4becbc631087df6bb7459ebd9a87cbf7d92d5fbd4c77a7ba61293 && \
 	install -D -m 644 sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 /opt/ci-tools/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 && \
-	install -D osv-scanner /opt/ci-tools/osv-scanner-2.8.0/osv-scanner && \
+	install -D osv-scanner /opt/ci-tools/osv-scanner-2.8.1/osv-scanner && \
 	cd / && rm -rf "$tmp"
 
 # The walks' machine is the first one above, without the checkers, with

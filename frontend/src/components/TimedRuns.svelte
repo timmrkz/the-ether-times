@@ -36,7 +36,7 @@
 <div class="two">
   <div class="card kinds" role="group" aria-label="Kinds of work">
     {#each kinds as k (k.key)}
-      <button class="item kind" class:on={k.key === of?.key} aria-pressed={k.key === of?.key} data-log="Runs of {k.label}" onclick={() => onpick(k.key, "")}>
+      <button class={["item kind", { on: k.key === of?.key }]} aria-pressed={k.key === of?.key} data-log="Runs of {k.label}" onclick={() => onpick(k.key, "")}>
         <span class="what">{k.label}</span><span class="num muted">{k.runs.toLocaleString("en-US")}</span>
         <span class="usual num muted">{k.usual}</span>{#if k.look}<span class="dot warn" role="img" aria-label={k.look}></span>{/if}
       </button>
@@ -51,12 +51,12 @@
       </div>
       <div class="bars" role="group" aria-label="Runs of {of.label}" style:--usual={drawing.usual}>
         {#each drawing.bars as b (b.key)}
-          <button class="item bar-of" class:on={b.key === open.key} class:far={b.far || b.stuck} class:hollow={!b.ended} style:--share={b.share} data-log="Run of {of.label}" aria-label={b.says} aria-pressed={b.key === open.key} tabindex={b.key === open.key ? 0 : -1} onkeydown={along} onfocus={() => onpick(of.key, b.key)} onclick={() => onpick(of.key, b.key)}><i></i></button>
+          <button class={["item bar-of", { on: b.key === open.key, far: b.far || b.stuck, hollow: !b.ended }]} style:--share={b.share} data-log="Run of {of.label}" aria-label={b.says} aria-pressed={b.key === open.key} tabindex={b.key === open.key ? 0 : -1} onkeydown={along} onfocus={() => onpick(of.key, b.key)} onclick={() => onpick(of.key, b.key)}><i></i></button>
         {/each}
         {#if drawing.usual > 0}<i class="line"></i>{/if}
       </div>
       <div class="days num muted" aria-hidden="true" style:--runs={drawing.bars.length}><span>{drawing.from}</span>{#if drawing.to !== drawing.from}<span>{drawing.to}</span>{/if}</div>
-      <h3 class:story={!!story} data-private={story ? true : undefined}>{story || kindNamed(open.kind)}</h3>
+      <h3 class={{ story: !!story }} data-private={story ? true : undefined}>{story || kindNamed(open.kind)}</h3>
       <p class="muted num">{at(open.began)}</p>
       <p class="says num" aria-live="polite">{says.words}</p>
       {#if says.stuck}
@@ -67,7 +67,7 @@
           <span class="head muted">What its time went into</span><span></span><span class="head n muted">This one, s</span><span class="head n muted">Usually, s</span>
           {#each parts as p (p.name)}
             <span>{p.name}</span>
-            <span class="pair" class:waits={p.waits}><i style:--share={p.share}></i><i class="usually" style:--share={p.usually}></i></span>
+            <span class={["pair", { waits: p.waits }]}><i style:--share={p.share}></i><i class="usually" style:--share={p.usually}></i></span>
             <span class="n num">{p.ms > 0 ? inSeconds(p.ms, digits) : "—"}</span>
             <span class="n num muted">{p.usual > 0 ? inSeconds(p.usual, digits) : "—"}</span>
           {/each}

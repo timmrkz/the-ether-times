@@ -282,11 +282,7 @@
   <button
     {...props}
     bind:this={button}
-    class="pick"
-    class:right={align === "right"}
-    class:fit
-    class:warn={tone === "warn"}
-    class:err={tone === "err"}
+    class={["pick", { right: align === "right", fit, warn: tone === "warn", err: tone === "err" }]}
     aria-label={label}
     {id}
     data-private={secret ? "" : undefined}
@@ -294,8 +290,7 @@
     <span class="said">
       {#if !fit}<span class="room" aria-hidden="true">{longest}</span>{/if}
       <span
-        class:unpicked
-        class:shown={!!picked?.font}
+        class={{ unpicked, shown: !!picked?.font }}
         style:font-family={picked?.font}
         style:font-weight={picked?.font ? picked.weight : undefined}><Marked text={shown} /></span
       >
@@ -311,13 +306,12 @@
     {#if selected}<Icon name="check" size={12} />{/if}
   </span>
   <span
-    class="what"
-    class:shown={!!option.font}
+    class={["what", { shown: !!option.font }]}
     style:font-family={option.font}
     style:font-weight={option.font ? option.weight : undefined}>{option.label}</span
   >
   {#if option.detail}
-    <span class="detail" class:warn={option.warn}>{option.detail}</span>
+    <span class={["detail", { warn: option.warn }]}>{option.detail}</span>
   {/if}
 {/snippet}
 
@@ -360,7 +354,7 @@
                       </Command.Input>
                       <Command.List>
                         {#snippet child({ props: list })}
-                          <div {...list} class="pick-rows" use:onPicked>
+                          <div {...list} class="pick-rows" {@attach onPicked}>
                             <Command.Viewport>
                               {#snippet child({ props: viewport })}
                                 <div {...viewport}>
@@ -374,7 +368,7 @@
                                           {#if section.group}
                                             <Command.GroupHeading>
                                               {#snippet child({ props: head })}
-                                                <div {...head} class="pick-group" class:first={i === 0}>{section.group}</div>
+                                                <div {...head} class={["pick-group", { first: i === 0 }]}>{section.group}</div>
                                               {/snippet}
                                             </Command.GroupHeading>
                                           {/if}
@@ -451,7 +445,7 @@
             <div {...props} class="pick-list panel" data-private={secret ? "" : undefined}>
               {#each options as option, i (option.value)}
                 {#if option.group && option.group !== options[i - 1]?.group}
-                  <div class="pick-group" class:first={i === 0}>{option.group}</div>
+                  <div class={["pick-group", { first: i === 0 }]}>{option.group}</div>
                 {/if}
                 <Select.Item value={option.value} label={option.label}>
                   {#snippet child({ props: item, selected })}
@@ -461,9 +455,8 @@
                          and the eye runs down one edge. -->
                     <div
                       {...item}
-                      class="pick-row"
+                      class={["pick-row", { right: fromRight }]}
                       data-log={rowNamed(option.value)}
-                      class:right={fromRight}
                       data-chosen={selected ? "" : undefined}
                     >
                       {#if fromRight}

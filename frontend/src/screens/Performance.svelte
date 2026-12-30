@@ -90,7 +90,7 @@
     <span class="tabs"><Tabs tabs={tabs.map(([value, label]) => ({ value, label }))} value={tab} onpick={show} /></span>
     <span class="tools">
       {#if finds[tab]}
-        {@const what = finds[tab]}
+        {const what = $derived(finds[tab])}
         <span class="field"><SearchField framed bind:value={typed} bind:field={search} aria-label={what} placeholder={what} autocomplete="off" /></span>
       {/if}
       {#if tab !== "memory"}<span class="period"><Pick label="The days shown" fit value={performancePage.days} options={periods} onpick={(v) => (performancePage.days = v)} /></span>{/if}
@@ -116,7 +116,7 @@
   {:else if page && page.runs.length === 0}
     <Empty head="Nothing was timed yet" line="Collect, Research, Write and Find are timed as they run, and show here after the first one." />
   {:else if page}
-    <div class="body" class:whole={tab === "runs"}>
+    <div class={["body", { whole: tab === "runs" }]}>
       {#if tab === "overview"}
         <Overview {page} learnt={learnt.page} unread={learnt.problem} onopen={openRun} onmemory={() => show("memory")} onchanged={() => performancePage.times.load()} />
       {:else if tab === "runs"}

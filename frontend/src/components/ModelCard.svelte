@@ -90,10 +90,7 @@
     <div class="words">
       <span class="head"><Marked text={head} /></span>
       <span
-        class="small line"
-        class:muted={!line.tone}
-        class:warn={line.tone === "warn"}
-        class:error={line.tone === "err"}><Marked text={line.text} kind="line" /></span
+        class={["small line", { muted: !line.tone, warn: line.tone === "warn", error: line.tone === "err" }]}><Marked text={line.text} kind="line" /></span
       >
       <Choices choices={pick.options.map((o) => o.label)} chosen={pick.options.find((o) => o.value === pick.value)?.label} />
     </div>
@@ -135,7 +132,7 @@
         <span class="head">Downloaded models</span>
         <span class="small muted">{plural(rows.filter((r) => !r.helper).length)} on this Mac, {room}.</span>
       </span>
-      <span class="chevron" class:open><Icon name="chevron" size={14} /></span>
+      <span class={["chevron", { open }]}><Icon name="chevron" size={14} /></span>
     </button>
     {#if open}
       <ModelList
