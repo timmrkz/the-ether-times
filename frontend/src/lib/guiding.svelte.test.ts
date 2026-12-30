@@ -8,6 +8,8 @@ const go = vi.hoisted(() => ({
   answers: [] as ((v: unknown) => void)[],
   toasts: [] as string[],
   marks: [] as unknown[],
+  looks: 0, // how often marks were asked for
+  held: undefined as Promise<unknown[]> | undefined,
   ask: (what: string) => {
     go.asked.push(what);
     return new Promise<never>((ok, no) => go.answers.push((v) => (v instanceof Error ? no(v) : ok(v as never))));
@@ -18,7 +20,7 @@ vi.mock("./api", () => ({
   errorText: (e: Error) => e.message,
   api: {
     memory: () => go.ask("deck"),
-    memoryMarks: () => Promise.resolve(go.marks),
+    memoryMarks: () => (go.looks++, go.held ?? Promise.resolve(go.marks)),
     pressMemory: (_: string, p: MemoryPress) => go.ask(`press ${said(p)}`),
     unpressMemory: (_: string, p: MemoryPress) => go.ask(`undo ${p.about} ${p.of}`),
     openMemory: (_: string, p: MemoryPress) => go.ask(`open ${p.about} ${p.of}`),
@@ -58,6 +60,24 @@ describe("the cards of Memory", () => {
     await answer(deck([card("q1"), card("q2")], 2));
     expect(guiding.cards?.map((c) => c.other.answer)).toEqual([answer1, undefined]);
     expect([guiding.marked, guiding.grade]).toEqual([{ from: 0, to: 1 }, 2]);
+  });
+
+  test("a page opened again while answers are marked asks for no second look", async () => {
+    let end = (_: unknown[]) => {};
+    go.held = new Promise((ok) => (end = ok));
+    go.looks = 0;
+    for (let i = 0; i < 2; i++) {
+      void guiding.load();
+      await answer(deck([card("q1")], 1));
+    }
+    expect(go.looks).toBe(1);
+    end([{ about: "q1", of: "a", answer: { from: 2, to: 4 } }]);
+    go.held = undefined;
+    await run();
+    expect(guiding.card?.other.answer).toEqual({ from: 2, to: 4 });
+    void guiding.load();
+    await answer(deck([card("q1")], 1));
+    expect(go.looks).toBe(2);
   });
 
   test("two to the left and Return is Wrong, and the next card starts in the middle", async () => {

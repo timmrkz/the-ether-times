@@ -79,7 +79,14 @@ round is how it is asked: beside the plan's, in the one choice there is.
   company, so it is "Who is" or "What is", with no list of names.
 - **Research puts them in order** by how close they lie to the news, and leaves out what
   lies far, `Run.gaps`. They stand in one list with the plan's, and the same signs pick
-  three of all. One both raise is asked once.
+  three of all. One both raise is asked once, in the plan's words.
+- **One measure says that two questions of a story are the same,** `alike` in `same.go`:
+  what they ask for is of one kind, and the words they share say something and are not the
+  name alone. By shared words, as it was, "What is Upshift?" pushed out "What did Upshift
+  lose?": of the stories at hand 28 such pairs come free, and one stays that is the same.
+- **Neither kind stands first by hand.** Places are counted in turn, the plan's first, so
+  of two as good the plan's goes first. A gap has no guess that could stand in the story
+  already, so that sign never counts against one, which leans the other way.
 - **Who made it is kept,** `Question.Gap`, and is a sign of its own, one for a place and
   one for a name. Both begin at nothing, so neither kind is put first by hand, and what
   comes of the questions moves them, as every other sign.

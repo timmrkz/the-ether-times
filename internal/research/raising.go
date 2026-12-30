@@ -35,7 +35,7 @@ const (
 	passedMost = 2 * maxTurns * raisedFor * ownOpen
 	// raisingWay is the way the hints of a choice of questions are worked out,
 	// counted up whenever one changes.
-	raisingWay = 3
+	raisingWay = 4
 	// raisingLeast is the fewest lessons of other briefs what was learned is tried
 	// with, a rule of thumb. That it is no luck the trial says.
 	raisingLeast = 90
@@ -336,7 +336,8 @@ func tryRaised(trial *weigh.Trial, w weigh.Weights, of []raisedCase) {
 type raisedOne struct {
 	store.Question
 	links []int
-	// place is where whoever made it put it among their own, from 0.
+	// place is where whoever made it put it among their own, from 0, and once those of
+	// both stand in one list the place there, see together.
 	place int
 	hints []float64
 }
@@ -493,17 +494,28 @@ func stated(q store.Question, said string) float64 {
 	return float64(has) / float64(all)
 }
 
-// together is what the plan raised and what was made of gaps in one list, a question both
-// ask once: in the words of the gap, with the guess and the links of the plan.
+// together is what the plan raised and what was made of gaps in one list. A question both
+// ask is there once, in the words of the plan, which say more, and as one of a gap too.
+// Their places are counted in turn, the plan's first, so neither stands before the other
+// for having fewer. With nothing learned the first of each go first, and of two as good
+// the plan's.
 func together(made, planned []raisedOne) []raisedOne {
-	out := slices.Clone(made)
-	for _, p := range planned {
-		at := slices.IndexFunc(made, func(m raisedOne) bool { return alike(m.Text, p.Text) })
-		if at < 0 {
-			out = append(out, p)
-			continue
+	planned, made = slices.Clone(planned), slices.Clone(made)
+	made = slices.DeleteFunc(made, func(m raisedOne) bool {
+		at := slices.IndexFunc(planned, func(p raisedOne) bool { return alike(m.Text, p.Text) })
+		if at >= 0 {
+			planned[at].Gap = m.Gap
 		}
-		out[at].Guess, out[at].links = p.Guess, append(out[at].links, p.links...)
+		return at >= 0
+	})
+	var out []raisedOne
+	for i := range max(len(planned), len(made)) {
+		for _, all := range [][]raisedOne{planned, made} {
+			if i < len(all) {
+				all[i].place = len(out)
+				out = append(out, all[i])
+			}
+		}
 	}
 	return out
 }

@@ -57,7 +57,7 @@ type state struct {
 	remembered map[int]bool
 	recalled   map[int]remembering
 	// answered gives the questions of other stories that have an answer, see Run.placeKnown.
-	answered func() []placed
+	answered func() ([]placed, error)
 	// stating is the facts the plan and the check of this run named as what
 	// answers each question, see answer.
 	stating map[int][]int
@@ -218,7 +218,7 @@ const maxFrontier = 100
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
 	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, remembered: map[int]bool{}, recalled: map[int]remembering{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, counted: map[string][]store.Given{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
-	st.answered = func() []placed { return nil }
+	st.answered = func() ([]placed, error) { return nil, nil }
 	byID := make(map[string]store.Item, len(items))
 	for _, it := range items {
 		byID[it.ID] = it

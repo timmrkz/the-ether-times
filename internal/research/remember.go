@@ -103,7 +103,7 @@ type remembering struct {
 // toRemember is the next questions memory was not asked in this run, most at most,
 // each with what may answer it. One that has a pick for the user already is not
 // asked: that is likelier right.
-func (r Run) toRemember(ctx context.Context, st *state, questions []store.Question, most int) []remembering {
+func (r Run) toRemember(ctx context.Context, st *state, c *Counts, questions []store.Question, most int) []remembering {
 	if r.Archive.Len() == 0 {
 		return nil
 	}
@@ -118,15 +118,16 @@ func (r Run) toRemember(ctx context.Context, st *state, questions []store.Questi
 		}
 		st.remembered[q.ID] = true
 		// Without the known questions the search still says what it finds.
-		known, _ := r.nearest(ctx, st, q)
+		known, err := r.nearest(ctx, st, q)
+		c.KnownFailed = c.KnownFailed || err != nil && !errors.Is(err, context.Canceled)
 		if len(known) > 0 && known[0].hints[hintLinked] >= sameSure {
 			// Which words of it are the answer, for settles and for Memory to show.
 			of := []found{known[0].found}
 			r.mark(ctx, q.Text, of)
 			known[0].found = of[0]
 		}
-		if len(known) > 0 && r.settles(known[0], q) {
-			out = append(out, remembering{q: q, same: &known[0].Answered, of: []found{known[0].found}, sure: known[0].hints[hintLinked]})
+		if len(known) > 0 && r.settles(ctx, st, known[0], q) {
+			out = append(out, remembering{q: q, same: &known[0].Answered, of: []found{known[0].found}, sure: r.sureOf(known[0])})
 			continue
 		}
 		if of := withLinked(known, r.kept(st, q)); len(of) > 0 {
@@ -231,7 +232,7 @@ func (r Run) recalling(ctx context.Context, a remembering) remembering {
 // remember asks memory the next of questions, as many at a time as there are slots,
 // where no page loads beside it: before the web is paid, and as a run ends.
 func (r Run) remember(ctx context.Context, st *state, c *Counts, questions []store.Question) {
-	asks := r.toRemember(ctx, st, questions, rememberMost)
+	asks := r.toRemember(ctx, st, c, questions, rememberMost)
 	if len(asks) == 0 {
 		return
 	}

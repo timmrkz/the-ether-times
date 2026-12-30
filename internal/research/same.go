@@ -82,6 +82,62 @@ var little = func() map[string]bool {
 	return out
 }()
 
+// alike says that two questions of one story ask for the same thing, by their words alone:
+// what they ask for is of one kind, and most words of either that say anything stand in
+// the other, or most of the shorter one where they tell of one act. Whom they are about is
+// no sign, since every question of a story names that: "What is Upshift?" is another than
+// "What did Upshift lose?".
+func alike(a, b string) bool {
+	x, y := telling(a), telling(b)
+	both := 0
+	for w := range x {
+		if y[w] {
+			both++
+		}
+	}
+	if both == 0 || float64(both) < alikeShare*float64(min(len(x), len(y))) {
+		return false
+	}
+	p, q := graph.Ask("", a, time.Time{}), graph.Ask("", b, time.Time{})
+	if asksKind(p) != asksKind(q) {
+		return false
+	}
+	act, other := p.Asks.Act.Word, q.Asks.Act.Word
+	return float64(both) >= alikeShare*float64(max(len(x), len(y))) ||
+		grammar.Lemma(act) != "be" && grammar.SameAct(act, other, grammar.Unplaced) >= 0.5 // being something is no act
+}
+
+// asksKind is what fills the gap of a question: an amount, a day, a reason, or who or what,
+// which are one here since "which firm" and "who" ask the same. 0 where it has no such gap.
+func asksKind(f graph.Fact) int {
+	switch gap := gapOf(f); {
+	case gap == nil:
+		return 0
+	case gap.Kinds.Amount > 0.5:
+		return 1
+	case gap.Kinds.Day > 0.5:
+		return 2
+	case gap.Asked == "why":
+		return 4
+	default:
+		return 3
+	}
+}
+
+// alikeShare is how much of the words of one question have to stand in the other.
+const alikeShare = 0.6
+
+// telling is the words of a question that say anything, see little and stem.
+func telling(question string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range saidWords.FindAllString(question, -1) {
+		if w = strings.ToLower(w); !little[w] {
+			out[stem(w)] = true
+		}
+	}
+	return out
+}
+
 // stem is a word without the ending its place in the sentence gave it.
 func stem(w string) string {
 	w = strings.ToLower(w)

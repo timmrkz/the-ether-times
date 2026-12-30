@@ -456,3 +456,28 @@ func TestAQuestionThatNamesNobodyComesLater(t *testing.T) {
 		t.Errorf("the one with a name has %v, the other %v", named, not)
 	}
 }
+
+// A question the plan and a gap both ask is asked once, in the plan's words, and the
+// places of both are counted in turn, so neither kind stands first for being few.
+func TestTheQuestionsOfBothStandInTurn(t *testing.T) {
+	t.Parallel()
+	of := func(gap string, texts ...string) []raisedOne {
+		var out []raisedOne
+		for i, text := range texts {
+			out = append(out, raisedOne{Question: store.Question{Text: text, Gap: gap}, place: i})
+		}
+		return out
+	}
+	planned := of("", "Who audited Upshift?", "How much money did Upshift lose in the hack?", "How does the vault pay out?")
+	planned[1].Guess = "$40 million"
+	var got []string
+	for i, o := range together(of(store.GapPlace, "How much did Upshift lose?", "Which bridge did the thief use?"), planned) {
+		if o.place != i {
+			t.Errorf("%q has the place %d, want %d", o.Text, o.place, i)
+		}
+		got = append(got, o.Text+"|"+o.Gap+"|"+o.Guess)
+	}
+	if want := []string{"Who audited Upshift?||", "Which bridge did the thief use?|" + store.GapPlace + "|", "How much money did Upshift lose in the hack?|" + store.GapPlace + "|$40 million", "How does the vault pay out?||"}; !slices.Equal(got, want) {
+		t.Errorf("they are %q, want %q", got, want)
+	}
+}
