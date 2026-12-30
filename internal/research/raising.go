@@ -197,7 +197,7 @@ func inHand(q store.Question, best store.Fact) bool {
 		return false
 	}
 	return strings.Contains(best.Quote, q.Grew.Words) || strings.Contains(q.Grew.Words, best.Quote) ||
-		graph.Compare(graph.Take(graph.Fact{Words: q.Grew.Words}), graph.Take(graph.Fact{Words: best.Words(), Numbers: best.Numbers})).Is == graph.Same
+		graph.Compare(graph.Take(graph.Fact{Words: q.Grew.Words}), graph.Take(graph.Fact{Words: best.Words(), Numbers: best.Numbers}), nil).Is == graph.Same
 }
 
 // unanswered is c where nobody had the answer.
@@ -428,7 +428,7 @@ func asksToForesee(question string) bool {
 func (st *state) knows(q store.Question) float64 {
 	asked := graph.Ask("", q.Text)
 	if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool {
-		return graph.Compare(asked, graph.Take(graph.Fact{Words: f.Words(), Numbers: f.Numbers})).Is == graph.Fills
+		return graph.Compare(asked, graph.Take(graph.Fact{Words: f.Words(), Numbers: f.Numbers}), nil).Is == graph.Fills
 	}) {
 		return 1
 	}

@@ -25,6 +25,7 @@ import (
 
 	"ethertimes/engine/trace"
 	"ethertimes/internal/grammar"
+	"ethertimes/internal/graph"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -138,6 +139,9 @@ type Run struct {
 	// open questions by, before its page is opened, see state.compare.
 	// Without it leads are weighed by the words they share.
 	Embed stories.Embed
+	// Known gives the points of the questions answered before, kept from run to run, see
+	// leading. nil asks nobody what was answered before.
+	Known stories.Embed
 	// Tools is what the app can look up for a question left open, whatever
 	// story it is of, see askTools. nil looks nothing up.
 	Tools *Toolbox
@@ -188,6 +192,9 @@ type Run struct {
 	// Cut finds the short answer in a sentence, as the user's marks taught it, see
 	// memory.Marks. nil goes by the shipped one.
 	Cut *grammar.Cutter
+	// Verbs is how near two acts lie, kept by the app over every run, so a question
+	// after who operates it is answered by who runs it. nil knows the dictionary alone.
+	Verbs *graph.Verbs
 	// Pages is what KeepPages was given in the story's earlier runs, see
 	// state.recall.
 	Pages func() []store.ResearchPage
@@ -270,9 +277,10 @@ type Counts struct {
 	// one of these went wrong, and Placed how many pages Place gave.
 	Again, Held, Unsaid, Doubted, Placed int
 	// Remembered is how many questions were asked of memory, and Offered for how many
-	// the model picked a sentence another story brought, see remember.
-	Remembered, Offered int
-	AgainFailed         bool
+	// the model picked a sentence another story brought, see remember. Before is how many
+	// had an answer from before and took it with no model asked, see linked.go.
+	Remembered, Offered, Before int
+	AgainFailed                 bool
 	// Course is the shape of the course of a data story's number, see
 	// data.Course, and DayNews how many pages of news of the day it broke
 	// were found, see state.dayNews.
@@ -751,7 +759,7 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 	picks = append(slices.Clone(picks), st.spares(picks, places)...)
 	// Memory and the tools need no page, so they are asked while the pages load, memory
 	// in every turn, the tools in the first.
-	asks := r.toRemember(ctx, st, st.wanted(), rememberMost)
+	asks := r.toRemember(st, st.wanted(), rememberMost)
 	heard := func() {}
 	if n == 1 {
 		h, stop := r.askToolsAhead(ctx, st)

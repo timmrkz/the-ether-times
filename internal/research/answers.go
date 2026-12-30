@@ -34,13 +34,14 @@ import (
 // the question's words the two have, the rare ones above all, whether it stands on
 // the story's own pages, whether it is about the story at all, how much of what
 // the question says it has, part by part, see graph.Says.Fit, how many others give
-// the same short answer, see agreeing, and how old it is, see oldOf. Way 1 had the
-// first three, of the sentence alone, and only of sentences about the story.
+// the same short answer, see agreeing, how old it is, see oldOf, and how sure it is that
+// it answered this same question before, see Run.nearest. Way 3 had all but the last, and
+// way 1 the first three, of the sentence alone, and only of sentences about the story.
 //
 // Which of them comes first goes by the first two. Fit and agreement put no more answers
 // first on 26 questions with a known one, 13 of 26 without them and 11 to 13 with
 // either, so with the age they are there for what the user says to teach what they are worth.
-const answersWay = 3
+const answersWay = 4
 
 const (
 	hintClose = iota
@@ -71,7 +72,7 @@ const (
 type found struct {
 	again
 	hints []float64
-	// linked says it answered a question like this one before, see Run.linked, and
+	// linked says it answered a question like this one before, see Run.leading, and
 	// beside that no search found it.
 	linked, beside bool
 }
@@ -213,7 +214,7 @@ func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Questio
 func (r Run) take(st *state, c *Counts, q store.Question, of []found, choice store.Choice, held []store.Sentence, pick int) bool {
 	doubts := r.Doubts
 	if doubts == nil {
-		doubts = OfAnother
+		doubts = Unproven
 	}
 	if choice.Doubted = pick >= 0 && of[pick].pressed <= store.GradeLeft && doubts(choice); choice.Doubted {
 		c.Doubted++
@@ -332,7 +333,7 @@ func (st *state) archived(a *Archive, q store.Question) []again {
 // wrong for q is out, and one they moved closer or farther counts that much more
 // or less.
 func (r Run) closest(ctx context.Context, st *state, q store.Question, all []again) []found {
-	return theNearest(ctx, r.cutter(), st.news(), q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(ctx context.Context, texts []string) ([][]float32, error) {
+	return r.theNearest(ctx, st.news(), q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(ctx context.Context, texts []string) ([][]float32, error) {
 		if err := st.point(ctx, r.Embed, texts); err != nil {
 			return nil, err
 		}
@@ -364,12 +365,11 @@ func (r Run) pressed(st *state, q store.Question, all []again) []again {
 
 // theNearest is the stories.AnswerMost of best that lie closest to q, see closest,
 // each placed by itself behind its page's title, and beside them linkedShown at most of
-// those that answered a question like it before, see Run.linked. points gives the embedding model's
-// point of each text. It reads nothing of the run's state.
-func theNearest(ctx context.Context, cut *grammar.Cutter, news string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
-	// What answered a question like it before stands beside those, the nearest question's
-	// first, and takes no place of theirs: a link may be wrong.
-	linked := slices.DeleteFunc(slices.Clone(best), func(f found) bool { return !f.linked })
+// the answers of known questions, see Run.nearest, whose order they come in. One of those
+// no search found takes no place of the others, since its question may be another one.
+// points gives the embedding model's point of each text. It reads nothing of the run's
+// state.
+func (r Run) theNearest(ctx context.Context, news string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
 	texts := make([]string, 0, len(best)+1)
 	texts = append(texts, stories.PagesThatAnswer(oneLine(news, 120)+". "+oneLine(q.Text, 300)))
 	for _, f := range best {
@@ -379,16 +379,28 @@ func theNearest(ctx context.Context, cut *grammar.Cutter, news string, q store.Q
 			texts = append(texts, f.words)
 		}
 	}
+	placed := false
 	if len(best) > 1 {
 		if at, err := points(ctx, texts); err == nil {
+			placed = true
 			for i := range best {
 				best[i].hints[hintClose] = float64(stories.Dot(at[0], at[i+1]))
 			}
-			near, words := spreadOf(best, hintClose), spreadOf(best, hintWords)
-			slices.SortStableFunc(best, func(a, b found) int {
-				return cmp.Compare(near(b)+words(b)/2+float64(b.pressed), near(a)+words(a)/2+float64(a.pressed))
-			})
 		}
+	}
+	var beside, sought []found
+	for _, f := range best {
+		if f.beside {
+			beside = append(beside, f)
+		} else {
+			sought = append(sought, f)
+		}
+	}
+	if placed {
+		near, words := spreadOf(sought, hintClose), spreadOf(sought, hintWords)
+		slices.SortStableFunc(sought, func(a, b found) int {
+			return cmp.Compare(near(b)+words(b)/2+float64(b.pressed), near(a)+words(a)/2+float64(a.pressed))
+		})
 	}
 	var out []found
 	add := func(all []found, most int) {
@@ -401,13 +413,20 @@ func theNearest(ctx context.Context, cut *grammar.Cutter, news string, q store.Q
 			}
 		}
 	}
-	add(slices.DeleteFunc(slices.Clone(best), func(f found) bool { return f.beside }), stories.AnswerMost)
-	add(linked, len(out)+linkedShown)
-	asks := graph.Ask("", q.Text)
-	agree := agreeing(cut, q.Text, out, best[:min(len(best), answersRead)])
+	add(sought, stories.AnswerMost)
+	add(beside, len(out)+linkedShown)
+	facts := make([]graph.Fact, len(out))
 	for i, f := range out {
+		facts[i] = graph.Fact{Words: f.words, Title: f.title}
+	}
+	asks := graph.Ask("", q.Text)
+	facts = graph.TakeAll(facts)
+	// Without a point a verb is held against another by the dictionary alone.
+	_ = r.Verbs.Place(ctx, points, append(slices.Clone(facts), asks)...)
+	agree := agreeing(r.cutter(), q.Text, out, slices.Concat(sought[:min(len(sought), answersRead)], beside))
+	for i := range out {
 		out[i].hints[hintAgree] = agree[i]
-		out[i].hints[hintFit] = graph.Compare(asks, graph.Take(graph.Fact{Words: f.words, Title: f.title})).Fit
+		out[i].hints[hintFit] = graph.Compare(asks, facts[i], r.Verbs).Fit
 	}
 	return out
 }

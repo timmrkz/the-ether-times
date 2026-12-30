@@ -49,7 +49,7 @@ const everywhereWay = 2
 // answersWay counts it, whatever way it was made, and nil where it is none. Nobody
 // knew yet how much of its question a sentence of an older way has, so that says
 // nothing for or against it, nor who gave the same answer, how old it was or if it
-// answered a question before.
+// answered the same question before.
 func AnswerHints(c store.Choice, at int) []float64 {
 	if c.Kind != store.ChoiceAnswers || at < 0 || at >= len(c.Hints) {
 		return nil
@@ -58,6 +58,8 @@ func AnswerHints(c store.Choice, at int) []float64 {
 	switch {
 	case c.Way == answersWay && len(hints) == answerHints:
 		return hints
+	case c.Way == 3 && len(hints) == hintLinked:
+		return append(slices.Clone(hints), 0)
 	case (c.Way == 1 || c.Way == everywhereWay) && len(hints) == hintOwn+1:
 		return append(slices.Clone(hints), float64(2-c.Way), 0.5, 0, 0, 0)
 	}
@@ -70,6 +72,11 @@ func OfAnother(c store.Choice) bool {
 	return hints != nil && hints[hintStory] == 0
 }
 
+// Unproven says the pick of c is such a sentence the language model picked. What the
+// app's own weights picked answered this very question before, so whose story it came
+// with says nothing against it.
+func Unproven(c store.Choice) bool { return c.By == store.ChosenByModel && OfAnother(c) }
+
 // FromEverywhere says c is such a pick, and that nobody goes by it before the user
 // says so.
 func FromEverywhere(c store.Choice) bool { return c.Doubted && OfAnother(c) }
@@ -81,15 +88,19 @@ type remembering struct {
 	q    store.Question
 	news string
 	of   []found
-	pick int
-	sure float64
-	err  error
+	// known are the questions answered before whose answer may be this one's too, and
+	// before says that one of them was the same question, so nothing else was asked.
+	known  []led
+	before bool
+	pick   int
+	sure   float64
+	err    error
 }
 
 // toRemember is the next questions memory was not asked in this run, most at most,
 // each with what may answer it. One that has a pick for the user already is not
 // asked: that is likelier right.
-func (r Run) toRemember(ctx context.Context, st *state, questions []store.Question, most int) []remembering {
+func (r Run) toRemember(st *state, questions []store.Question, most int) []remembering {
 	if r.Archive.Len() == 0 {
 		return nil
 	}
@@ -103,8 +114,8 @@ func (r Run) toRemember(ctx context.Context, st *state, questions []store.Questi
 			continue
 		}
 		st.remembered[q.ID] = true
-		if of := withLinked(r.linked(ctx, st, q), r.kept(st, q)); len(of) > 0 {
-			out = append(out, remembering{q: q, news: st.news(), of: of})
+		if of, known := r.kept(st, q), r.leading(st, q); len(of)+len(known) > 0 {
+			out = append(out, remembering{q: q, news: st.news(), of: of, known: known})
 		}
 	}
 	return out
@@ -161,14 +172,22 @@ func (st *state) keptAt(page Page, words string, q store.Question) again {
 	return again{page: page.Link, title: st.titles[page.Link], words: words, story: st.ofStory(page, words, q), day: page.At}
 }
 
-// withLinked is what a search found, all, behind linked, each sentence once.
+// withLinked is what a search found, all, behind the answers of known questions, linked,
+// each sentence once. Where both found one it is the search's.
 func withLinked(linked, all []found) []found {
-	for i, l := range linked {
-		had := len(all)
-		all = slices.DeleteFunc(all, func(f found) bool { return f.page == l.page && f.words == l.words })
-		linked[i].beside = len(all) == had
+	var out []found
+	for _, l := range linked {
+		at := slices.IndexFunc(all, func(f found) bool { return f.page == l.page && f.words == l.words })
+		if at >= 0 {
+			all[at].linked, all[at].hints[hintLinked] = true, max(all[at].hints[hintLinked], l.hints[hintLinked])
+			continue
+		}
+		if !slices.ContainsFunc(out, func(f found) bool { return f.page == l.page && f.words == l.words }) {
+			l.beside = true
+			out = append(out, l)
+		}
 	}
-	return append(linked, all...)
+	return append(out, all...)
 }
 
 // ofStory says that a sentence of page is about the story of st.
@@ -177,23 +196,34 @@ func (st *state) ofStory(page Page, words string, q store.Question) bool {
 	return st.aboutStory(lead, page) && st.tells(lead, page, words)
 }
 
-// recalling has the embedding model place what may answer the question, and the language
-// model say which does. It reads nothing of the run's state, so several are asked
-// side by side, and beside the pages of a turn.
+// recalling gives a the answer it had before, where it was asked before. Else it has the
+// embedding model place what may answer it, and the language model say which does. It
+// reads nothing of the run's state, so several are asked side by side, and beside the
+// pages of a turn.
 func (r Run) recalling(ctx context.Context, a remembering) remembering {
-	ctx, step := trace.Start(ctx, "ask memory", trace.Int("sentences", len(a.of)))
-	a.of = theNearest(ctx, r.cutter(), a.news, a.q, a.of, func(ctx context.Context, texts []string) ([][]float32, error) {
+	ctx, step := trace.Start(ctx, "ask memory", trace.Int("sentences", len(a.of)), trace.Int("known", len(a.known)))
+	defer func() { step.End(a.err) }()
+	// Without the known questions the search still says what it finds.
+	linked, _ := r.nearest(ctx, a.q, a.known)
+	if len(linked) > 0 && linked[0].hints[hintLinked] >= sameSure && r.stands(linked[0], a.q) {
+		a.of, a.before, a.pick, a.sure = linked[:1], true, 0, linked[0].hints[hintLinked]
+		return a
+	}
+	if a.of = withLinked(linked, a.of); len(a.of) == 0 {
+		a.pick = stories.Unsure
+		return a
+	}
+	a.of = r.theNearest(ctx, a.news, a.q, a.of, func(ctx context.Context, texts []string) ([][]float32, error) {
 		return pointsOf(ctx, r.Embed, texts)
 	})
 	a.pick, a.sure, a.err = r.pickOf(ctx, a.news, a.q, a.of)
-	step.End(a.err)
 	return a
 }
 
 // remember asks memory the next of questions, as many at a time as there are slots,
 // where no page loads beside it: before the web is paid, and as a run ends.
 func (r Run) remember(ctx context.Context, st *state, c *Counts, questions []store.Question) {
-	asks := r.toRemember(ctx, st, questions, rememberMost)
+	asks := r.toRemember(st, questions, rememberMost)
 	if len(asks) == 0 {
 		return
 	}
@@ -223,12 +253,16 @@ func (st *state) memorySaid(c *Counts, a remembering) {
 // remembered keeps what memory said to a question. A pick about the story answers it,
 // and one another story brought is for the user, until what they said speaks for it.
 func (r Run) remembered(st *state, c *Counts, a remembering) {
-	// None of what other stories brought is no news to the user.
+	// None of what other stories brought is no news to the user, nor is none of nothing.
 	if a.pick < 0 && !slices.ContainsFunc(a.of, func(f found) bool { return f.story }) {
 		return
 	}
 	choice, held := st.choiceOf(a.q, a.of, a.pick, a.sure, r.now())
-	if a.pick >= 0 && !a.of[a.pick].story {
+	if a.before {
+		choice.By = store.ChosenByWeights
+		c.Before++
+	}
+	if a.pick >= 0 && !a.before && !a.of[a.pick].story {
 		c.Offered++
 	}
 	r.take(st, c, a.q, a.of, choice, held, a.pick)

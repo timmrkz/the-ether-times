@@ -14,7 +14,7 @@ import (
 
 // Two verbs can mean one act, "Kraken runs Ink" and "Kraken operates Ink". Three things
 // say so, none of them enough alone: the dictionary here, how near the two lie in the
-// number space, which the caller knows, and what else was told with both, which is the
+// number space, VerbSpace, and what else was told with both, which is the
 // graph's and is weighed in by its odds.
 
 // verbsFile is which verbs share a meaning, from the verbs of WordNet, made by the
@@ -116,42 +116,74 @@ func (d *dictionary) plain(w string) string {
 	return w
 }
 
-// Nearness is how near two verbs lie in the number space, as the cosine of their points
-// once the mean of all verbs' points is taken off each. Not known is NaN.
-type Nearness struct {
-	// Use is of the two words in their sentences.
-	Use float64
-	// Verb is of the two verbs, each at the mean of the points of all its uses so far, so
-	// it knows more the more was read.
-	Verb float64
+// VerbText is the text whose point in the number space stands for a verb: the verb once,
+// in a short sentence. A verb alone is taken for a noun as often, "run", and one small
+// sentence tells two verbs apart about as well as the mean of all their uses does.
+func VerbText(verb string) string { return "It will " + Lemma(verb) + " them soon." }
+
+// VerbSpace is where verbs lie in the number space. The caller asks the embedding model
+// for the point of each verb's VerbText once and keeps it.
+type VerbSpace struct {
+	points map[string][]float32
+	sum    []float64
 }
 
-// Unplaced is two verbs of which the number space knows nothing.
-var Unplaced = Nearness{Use: math.NaN(), Verb: math.NaN()}
+// fewestVerbs is how many have to be placed before their middle says anything.
+const fewestVerbs = 20
+
+// Has says that the verb is placed.
+func (s *VerbSpace) Has(verb string) bool { return s.points[Lemma(verb)] != nil }
+
+// Put places a verb. A second point for it, or one of another length than the first
+// had, is of another model and is left out.
+func (s *VerbSpace) Put(verb string, point []float32) {
+	if s.points == nil {
+		s.points, s.sum = map[string][]float32{}, make([]float64, len(point))
+	}
+	if verb = Lemma(verb); s.points[verb] != nil || len(point) == 0 || len(point) != len(s.sum) {
+		return
+	}
+	s.points[verb] = point
+	for i, x := range point {
+		s.sum[i] += float64(x)
+	}
+}
+
+// Near is how near two verbs lie, as SameAct takes it: the cosine of their points once
+// the middle of all of them is taken off, since the same sentence stands around each.
+// Unplaced where one has no point yet, or too few have.
+func (s *VerbSpace) Near(a, b string) float64 {
+	x, y := s.points[Lemma(a)], s.points[Lemma(b)]
+	if x == nil || y == nil || len(s.points) < fewestVerbs {
+		return Unplaced
+	}
+	var xy, xx, yy float64
+	for i, sum := range s.sum {
+		middle := sum / float64(len(s.points))
+		p, q := float64(x[i])-middle, float64(y[i])-middle
+		xy, xx, yy = xy+p*q, xx+p*p, yy+q*q
+	}
+	return xy / math.Sqrt(xx*yy) // not a number where a point is the middle itself
+}
+
+// Unplaced is how near two verbs lie of which the number space knows nothing.
+var Unplaced = math.NaN()
 
 // SameAct is how likely two verbs mean one act, from 0 to 1, by the dictionary and the
 // number space. It says nothing of who does it to whom, of "not" and of when, which
 // are the facts' own. What the graph knows of the two goes on top by Weigh.
-func SameAct(a, b string, near Nearness) float64 {
+func SameAct(a, b string, near float64) float64 {
 	d := verbs()
 	a, b = d.lemma(a), d.lemma(b)
 	if a == b {
 		return 1
 	}
-	w := byWords
-	use, verb := near.Use, near.Verb
-	switch lost, never := math.IsNaN(use), math.IsNaN(verb); {
-	case !lost && !never:
-		w = byAll
-	case !never:
-		w, use = byVerb, 0
-	case !lost:
-		w, verb = byUse, 0
-	default:
-		use, verb = 0, 0
+	w := placed
+	if math.IsNaN(near) {
+		w, near = byWords, 0
 	}
 	t := d.tie(a, b)
-	return chance(w.base + w.use*use + w.verb*verb + w.same*t.same + w.near*t.near + w.against*t.against)
+	return chance(w.base + w.space*near + w.same*t.same + w.near*t.near + w.against*t.against)
 }
 
 // Weigh is a chance with what somebody else knows on top, as log odds: 0 changes
@@ -162,14 +194,12 @@ func Weigh(p, odds float64) float64 {
 }
 
 // tieWeights are what each says, learned from 1,770 pairs of verbs a reader marked, for
-// each case of what the number space knows.
-type tieWeights struct{ base, use, verb, same, near, against float64 }
+// two verbs the number space knows and for two it doesn't.
+type tieWeights struct{ base, space, same, near, against float64 }
 
 var (
-	byAll   = tieWeights{-5.667, 3.282, 5.498, 2.848, 1.930, -3.395}
-	byVerb  = tieWeights{-5.051, 0, 6.967, 2.347, 1.739, -3.502}
-	byUse   = tieWeights{-5.146, 6.247, 0, 3.850, 2.839, -3.050}
-	byWords = tieWeights{-3.402, 0, 0, 3.393, 3.199, -3.303}
+	placed  = tieWeights{-4.847, 5.855, 1.226, 1.296, -3.468}
+	byWords = tieWeights{-3.402, 0, 3.393, 3.199, -3.303}
 )
 
 // readVerbs reads what WriteVerbs wrote.

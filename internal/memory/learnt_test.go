@@ -98,6 +98,42 @@ func TestAnAnswerFromEverywhereIsAskedOfTheUserFirst(t *testing.T) {
 	}
 }
 
+// An answer taken because its question was asked before is gone by, though another story
+// brought it, stands on Memory however sure that was, and a press on it teaches.
+func TestAnAnswerFromBeforeIsGoneByAndCanBeCalledWrong(t *testing.T) {
+	t.Parallel()
+	w, brief, first, second := asking(t)
+	const text = "Who audited it?"
+	w.update(brief, func(s *store.Story) {
+		s.Research.Questions = append(s.Research.Questions, store.Question{ID: 5, Text: text, Own: true, State: store.QuestionAnswered, Held: []store.Sentence{second}})
+	})
+	before := store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf("s", store.Question{ID: 5, Text: text}), Of: []string{second.ID()}, Way: 4, Hints: [][]float64{{0, 0, 0, 0, 0.5, 0, 0, 0.95}}, Best: 1, Sure: 0.95, By: store.ChosenByWeights}
+	trust, err := w.Trust(store.ChoiceAnswers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byModel := before
+	byModel.By = store.ChosenByModel
+	if trust.Doubts(before) || !trust.Doubts(byModel) {
+		t.Errorf("one from before is doubted: %v, one the model picked: %v", trust.Doubts(before), trust.Doubts(byModel))
+	}
+	if err := w.Store.AddChoices(brief, []store.Choice{before}); err != nil {
+		t.Fatal(err)
+	}
+	var c *Card
+	for c = w.next(store.ChoiceAnswers); c != nil && c.One.Words != text; c = w.next(store.ChoiceAnswers) {
+		w.press(c, store.GradeRight)
+	}
+	if c == nil || c.Other.Words != second.Words || !c.Teaches || c.Everywhere {
+		t.Fatalf("its card is %+v, not %q", c, first.Words)
+	}
+	lessons := learntOf(t, w, store.ChoiceAnswers).Lessons
+	w.press(c, store.GradeWrong)
+	if l := learntOf(t, w, store.ChoiceAnswers); l.Lessons != lessons+1 {
+		t.Errorf("a press on it makes %d lessons of %d", l.Lessons, lessons)
+	}
+}
+
 func TestProgressSaysWhetherTheLessonsAreUsed(t *testing.T) {
 	t.Parallel()
 	few, many := learntOf(t, taughtOf(t, 4, true), store.ChoiceAnswers), learntOf(t, taughtOf(t, 20, true), store.ChoiceAnswers)

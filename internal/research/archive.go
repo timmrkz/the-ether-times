@@ -47,10 +47,9 @@ type Archive struct {
 	all int
 	// graph is the facts research found for every story, see Knows.
 	graph func() *graph.Graph
-	// asked is the questions each brief had answered, the newest brief's first, and
-	// placed where the number space has them, see linked.
-	asked  [][]Answered
-	placed *places
+	// asked is the questions each brief had answered, the newest brief's first, see
+	// Run.leading.
+	asked [][]Answered
 }
 
 // A Part is the pages of one piece of the archive, the items of one
@@ -327,7 +326,7 @@ func StoriesOf(earlier []Earlier) *Part {
 // the items of each brief, the newest first, and then the facts found for
 // their stories, since an item has the whole of its page.
 func Join(parts ...*Part) *Archive {
-	a := &Archive{placed: &places{}, parts: parts, hidden: make([][]bool, len(parts)), first: map[string]Page{}}
+	a := &Archive{parts: parts, hidden: make([][]bool, len(parts)), first: map[string]Page{}}
 	seen := map[string]bool{}
 	total := 0
 	for i, p := range parts {

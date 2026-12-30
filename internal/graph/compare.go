@@ -54,8 +54,9 @@ type Says struct {
 }
 
 // Compare is what b says of a, part by part. b is the later one where the order
-// matters, else they are turned round.
-func Compare(a, b Fact) Says {
+// matters, else they are turned round. verbs says which acts are alike, nil for none
+// beyond what the dictionary knows.
+func Compare(a, b Fact, verbs *Verbs) Says {
 	if a.Asks == nil && a.Day.After(b.Day) && !b.Day.IsZero() {
 		a, b = b, a
 	}
@@ -81,7 +82,7 @@ func Compare(a, b Fact) Says {
 	}
 	switch {
 	case a.Asks != nil:
-		in := fill(a, b)
+		in := fill(a, b, verbs)
 		if out.Fit, out.Filled = in.fit, in.words; in.whole {
 			out.Is = Fills
 		}

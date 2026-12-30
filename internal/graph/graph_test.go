@@ -47,15 +47,15 @@ func TestTwoFactsAreHeldAgainstEachOther(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			a, b := fact("a", c.a, 20), fact("b", c.b, 22)
-			if got := Compare(a, b).Is; got != c.is {
+			if got := Compare(a, b, nil).Is; got != c.is {
 				t.Errorf("%q and then %q: %v, not %v", c.a, c.b, got, c.is)
 			}
-			if got := Compare(b, a).Is; got != c.is {
+			if got := Compare(b, a, nil).Is; got != c.is {
 				t.Errorf("handed over the other way round: %v, not %v", got, c.is)
 			}
 		})
 	}
-	if got := Compare(fact("a", "MakerDAO approved the budget.", 20), fact("b", "MakerDAO did not approve the budget.", 20)).Is; got != Against {
+	if got := Compare(fact("a", "MakerDAO approved the budget.", 20), fact("b", "MakerDAO did not approve the budget.", 20), nil).Is; got != Against {
 		t.Errorf("approved and not approved on one day: %v", got)
 	}
 }
@@ -73,7 +73,7 @@ func TestAFactFillsWhatAQuestionAsksFor(t *testing.T) {
 		{"Who bought Deribit?", "Deribit was bought in May.", Unknown},
 		{"Who audited Panoptic?", "CertiK audited Euler.", Unknown},
 	} {
-		if got := Compare(Ask("q", c.question), Take(Fact{Words: c.fact})).Is; got != c.is {
+		if got := Compare(Ask("q", c.question), Take(Fact{Words: c.fact}), nil).Is; got != c.is {
 			t.Errorf("%q by %q: %v, not %v", c.question, c.fact, got, c.is)
 		}
 	}
@@ -87,16 +87,16 @@ func TestNumbersAgreeOrSpeakAgainstEachOther(t *testing.T) {
 		return Take(Fact{Words: "In the 30 days: " + much + ".", Day: day(to), Numbers: []store.Number{{Of: whose, What: "fees", Much: much, To: day(to), Days: 30}}})
 	}
 	ours := of("Invesco USTB", "$1.28 million", 28)
-	if got := Compare(ours, of("Invesco USTB", "$1.3 million", 28)).Is; got != Same {
+	if got := Compare(ours, of("Invesco USTB", "$1.3 million", 28), nil).Is; got != Same {
 		t.Errorf("a number cut shorter: %v", got)
 	}
-	if got := Compare(ours, of("Invesco USTB", "$2.4 million", 28)).Is; got != Against {
+	if got := Compare(ours, of("Invesco USTB", "$2.4 million", 28), nil).Is; got != Against {
 		t.Errorf("another amount for the same days: %v", got)
 	}
-	if got := Compare(ours, of("BlackRock BUIDL", "$1.28 million", 28)).Is; got != Other {
+	if got := Compare(ours, of("BlackRock BUIDL", "$1.28 million", 28), nil).Is; got != Other {
 		t.Errorf("another fund's number: %v", got)
 	}
-	later := Compare(ours, of("Invesco USTB", "$2.4 million", 29))
+	later := Compare(ours, of("Invesco USTB", "$2.4 million", 29), nil)
 	if later.Is != Unknown || later.Days < 0.93 || later.Days > 0.94 {
 		t.Errorf("a day later 29 of 31 days are shared: %+v", later)
 	}
@@ -188,7 +188,7 @@ func TestHowMuchOfAQuestionAFactHas(t *testing.T) {
 		{"When does Glamsterdam activate?", "", "Glamsterdam activates on 26 January 2027.", 1},
 		{"Who bought Deribit?", "", "It rained.", 0},
 	} {
-		got := Compare(Ask("", c.question), Take(Fact{Title: c.title, Words: c.fact}))
+		got := Compare(Ask("", c.question), Take(Fact{Title: c.title, Words: c.fact}), nil)
 		if math.Abs(got.Fit-c.fit) > 0.1 || (got.Is == Fills) != (c.fit == 1) {
 			t.Errorf("%q has %.2f of %q and is %v, want %.2f", c.fact, got.Fit, c.question, got.Is, c.fit)
 		}
@@ -209,7 +209,7 @@ func TestAGapIsFilledByTheThingItselfWhateverItsKind(t *testing.T) {
 		{"Who runs Ink?", "Ink runs on the OP Stack.", ""},
 		{"Why did Aave raise $20 million?", "Aave raised $20 million from Paradigm.", ""},
 	} {
-		got := Compare(Ask("", c.question), Take(Fact{Words: c.fact}))
+		got := Compare(Ask("", c.question), Take(Fact{Words: c.fact}), nil)
 		if c.want != "" && got.Filled != c.want || c.want == "" && got.Is == Fills {
 			t.Errorf("%q is filled by %q of %q and is %v, want %q", c.question, got.Filled, c.fact, got.Is, c.want)
 		}
@@ -243,7 +243,7 @@ func TestWhatTwoFactsShareIsToldByDegree(t *testing.T) {
 		{"Thieves drained the bridge for $13.58 million.", "Thieves emptied the bridge for $13.6 million.", 1, stories.AgreeSame},
 		{"It rained.", "Coinbase bought Echo.", 0, stories.AgreeUnknown},
 	} {
-		got := Compare(fact("a", c.a, 20), fact("b", c.b, 21))
+		got := Compare(fact("a", c.a, 20), fact("b", c.b, 21), nil)
 		if math.Abs(got.Things-c.things) > 1e-9 || got.Amounts != c.amounts {
 			t.Errorf("%q and %q share %.2f of their things and amounts %v, want %.2f and %v", c.a, c.b, got.Things, got.Amounts, c.things, c.amounts)
 		}

@@ -322,7 +322,8 @@ func asksOf(kind, about, of string) string {
 }
 
 // chosenLast is the last choice made of each thing asked, those the weights were
-// sure of left out.
+// sure of left out, but for an answer: that one can be wrong however sure they were that
+// the question was asked before.
 func chosenLast(chosen []store.Choice) []store.Choice {
 	var out []store.Choice
 	seen := map[string]bool{}
@@ -331,7 +332,7 @@ func chosenLast(chosen []store.Choice) []store.Choice {
 		if len(c.Of) == 1 {
 			key = asksOf(c.Kind, c.About, c.Of[0])
 		}
-		if !seen[key] && (c.By != store.ChosenByWeights || 1-c.Sure >= inDoubt) {
+		if !seen[key] && (c.By != store.ChosenByWeights || c.Kind == store.ChoiceAnswers || 1-c.Sure >= inDoubt) {
 			seen[key] = true
 			out = append(out, c)
 		}

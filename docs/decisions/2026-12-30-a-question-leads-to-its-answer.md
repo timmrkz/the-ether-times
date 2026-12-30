@@ -27,14 +27,13 @@ did none of it:
 
 - 60 of them were written again in other words. The number space had the right one
   nearest for 46 and among the five nearest for 59. By words it was 42 and 54.
-- No rule of wording could say that it is the same question. With eight signs learned
-  on them it found 17 to 22 of 60, and it took 31 to 45 of 60 other questions about
-  the same thing for it.
+- No rule of wording tried then could say that it is the same question. With eight signs
+  learned on them it found 17 to 22 of 60, and it took 31 to 45 of 60 other questions
+  about the same thing for it.
 - Of the 621, at least 4 ask the same as one of an earlier story and at least 14 the
   same or a part of it. That is a floor, since only the nearest pairs were read.
 
-So a known question is easy to find and hard to be sure of. Being sure has to come
-from the answer, held against the new question.
+So a known question is easy to find and hard to be sure of. That is the thing to solve.
 
 ## Five simulations
 
@@ -58,77 +57,123 @@ file alone.
 
 `links.json`, a question to its fact, written as research closes one. Then a link lives
 in two places, since the brief has the question, its answer and the user's Wrong
-already. A Wrong pressed later, a brief taken out, a fact worded again would each have
+already, but for a Wrong pressed once it went out, which the decision log has. A Wrong pressed later, a brief taken out, a fact worded again would each have
 to reach the file. Read from the briefs when they change, as the words of the archive
 are, `research.Shelf`, there is nothing to keep in step.
 
 ### 4. What runs together: every known answer placed ahead
 
-The points of all questions kept on disk, so nothing waits. A few hundred questions
-take a few seconds once while the app is open, beside minutes of research, and each
-new one a single text. Points on disk are of one embedding model and are another thing
-to throw away with it. Memory is enough until it is not.
+The points of all questions kept on disk, so nothing waits. The app has a primitive for
+points kept in memory, `stories.Memo`, and memory is asked beside the first pages, so
+the few seconds of the first time hold nothing up. Memory is enough until it is not.
 
 ### 5. What a test has to build: a rule that says it is the same question
 
-A question in, the known one out, or nothing, and research takes its answer with
-nobody asked. The test is a table of pairs. The count above is that table, and the rule
-fails on it.
+A question in, the known one out and how sure that is, and research takes its answer
+with nobody asked. The test is a table of pairs. The rules tried first failed on it, and
+[a better one](#is-it-the-same-question) came of asking the number space a second thing.
 
 ## What converges
 
-2 holds the candidates, 3 leaves the state in the briefs, 1 gives the judge. 4 is taken
-half: placed once, in memory. 5 is dropped, for judging the question where the answer
-has to be judged.
+2 holds the candidates, 3 leaves the state in the briefs, 4 gives the primitive for the
+points and 5 the rule. 1 judges what a pair of questions can't show: whether a later
+fact says something else by now.
 
 ## The decision
 
-- **Every question research closed is known, with the sentences that closed it**, the
-  one picked as best alone where there is one. Not why a story happened, which is a
-  question of that story alone, and not those of Settings, which every story asks in
-  the same words. `AnsweredOf` in `internal/research/linked.go`, a part of each brief,
-  made again when the brief changes.
-- **A new question is placed in the number space and the four nearest known ones are
-  followed** to their sentences.
-- **At most two of their sentences stand beside the four the search of everything kept
-  finds**, and take no place of theirs, since a link is only as good as the answer it
-  leads to. See [the trial](#what-the-trial-showed).
-- **How near the known question lay is one more hint** of the choice kept, so Right and
-  Wrong on Memory teach how far to trust a link, as they do every other hint, used only
+- **Every question research answered is known, with the one sentence picked as its
+  answer.** One closed without a pick has none anybody stands for. Not why a story
+  happened, which is a question of that story alone, and not those of Settings, which
+  every story asks in the same words. `AnsweredOf` in `internal/research/linked.go`, a
+  part of each brief, made again when the brief changes.
+- **A new question is placed in the number space, and the four nearest known ones are
+  held against it**, `internal/research/same.go`. Not among them is one whose answer the
+  user called wrong, for either question, or that they called a bad question.
+- **Where it is the same question for nine in ten sure, its answer is taken as it is.**
+  Nothing kept is searched, and no language model asked. It counts as an answer though
+  another story brought it, since the doubt there was whether it is about the same thing.
+- **Not where a later fact says otherwise**, one that fills the place the question asks
+  for with something else, by the graph.
+- **What today's pages say comes first**, as with everything from memory: they tell how a
+  thing stands now. Those are still asked with the language model, see
+  [what it leaves open](#what-it-leaves-open).
+- **Less sure, the sentences of the two likest stand beside the four of the search** and
+  take no place of theirs, and the language model says which answers.
+- **How sure it was is one more hint** of the choice kept. The answer stands on Memory
+  like every other, and Right and Wrong there teach how far to trust a link, used only
   once it does better on briefs it never saw.
-- **The link proposes and never decides.** Whether the sentence answers the new
-  question is judged as for every other sentence.
-- **It carries its day**, the day of its page, since an answer of November may be
-  another one in January.
 
-## What the trial showed
+## Is it the same question
 
-130 questions research had closed were asked again in other words. Two readers told
-nothing of the ways marked every sentence. The search is the one over everything kept,
-on the same sentences.
+Told without a language model, from six signs of a pair: how close the two lie by what
+they are about, how close by what they ask for, how close what only one says lies to what
+only the other says, how many words that is, whether the empty places take one kind of
+thing, and whether the verbs mean one act. Never where one has a number or a month the
+other lacks. The second is the new one: the embedding model takes an instruction, so it
+is asked to place only what a question asks for. Without it the rule knows next to
+nothing.
+
+Each trial had its setup checked by an agent before it ran. A writer turned sentences no
+trial had used into questions, and wrote beside each a lookalike, another question about
+the same thing in as nearly the same words as they could. A second one worded each again.
+
+**First try**, closeness, kind of place and leftover words: **failed.** On 163 new
+questions it knew 114 again, and took 66 of the 163 lookalikes for the known one, weekly
+for monthly. At most 4 were allowed.
+
+**Second try**, the six signs and three more, at eight in ten sure, on 161 new questions,
+with two readers told nothing of the ways:
+
+| | Asked | This rule | Closeness alone | Both | Only the rule | Only closeness |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| worded again, right one known | 161 | 94 | 95 | 70 | 24 | 25 |
+| given another one's answer | 161 | 0 | 0 | 0 | 0 | 0 |
+| lookalikes wrongly taken | 161 | 24 | 80 | 18 | 6 | 62 |
+| other questions of the thing, wrongly taken | 161 | 1 | 13 | 1 | 0 | 12 |
+
+Closeness had its bar set on these same questions, in its favour. So the rule **held** in
+knowing at least half again with none of another's answer, and in beating closeness. It
+**failed** the line for lookalikes, at most one in ten. What it takes are opposites:
+"stolen in the hack" for "recovered from the hack", "seats filled" for "seats vacant".
+
+**What is built** was taught on those too, 4,276 pairs, three signs fewer that brought
+nothing, and answers by itself only from nine in ten on. On pairs held out while teaching
+it then knows 96 of 322 again and takes 3 of 361 lookalikes. That bar was chosen after
+seeing the numbers, so it is a count and no trial. The other two thirds are not lost:
+their answers stand beside the search's.
+
+**In use it will answer rarely at first.** Of 621 questions the app raised in December at
+least 4 ask what an earlier one had asked, and 3 of those 4 hold a number the other one
+lacks. Those questions were long. Those raised now are shorter, and each answer makes the
+next hit likelier.
+
+## What the first trial showed
+
+Before the rule there was the link alone. 130 questions research had closed were asked
+again in other words, so every one of them was known already. Two readers told nothing of
+the ways marked every sentence. The search is the one over everything kept, on the same
+sentences.
 
 First two of the link's sentences took the place of two of the search's four. An
 answer or a part of one was shown for 51 questions in place of 46: 37 by both, 14 only
-with the link, 9 only without. That is **not shown** to be better. The link led to an
-answer for 40 of the 58 the app had answered rightly before, and for 5 of the 72 it had
-not. There it took a place from a right one.
+with the link, 9 only without. That is **not shown** to be better.
 
 So the two now stand beside the four. Held against the search with six places, on the
-same questions and so a hint and no proof:
+same questions, so a hint and no proof: 60 against 55, 50 by both, 10 only with the link
+and 5 only with six places. In 24 of the 27 where a sentence of the link counts it is the
+question's own answer from before. With that taken out of what the app holds the link
+falls to 49 against 55. So it brings back what was answered and finds nothing new.
 
-| An answer or a part of one | Questions | Search, six | Search, four, and two of the link | Both | Only six | Only the link |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| all | 130 | 55 | 60 | 50 | 5 | 10 |
-| answered rightly before | 58 | 37 | 44 | 36 | 1 | 8 |
-| not | 72 | 18 | 16 | 14 | 4 | 2 |
-
-Not tried: whether the language model picks as well from six as from four, and how
-often a question comes back once the app asks fewer that only fit one day.
+What is built differs from that trial. There a known question gave all its facts, the
+closest to it first, and here the one picked. And there the search brought four and the
+link two of its own, where here one both found counts as the search's.
 
 ## What it leaves open
 
-- Taking the answer with no language model asked, where the fact fills the new
-  question's empty place for sure. The judge of that is the graph's, one rule for a
-  known fact and a found one.
-- How long an answer holds, learned from how long the values of a kind of place held.
+- **How long an answer holds.** It was to be counted: how often the place a question asks
+  for was filled with something else on another day. Of 938 questions of 20 briefs the
+  graph fills the place of 10 for sure, and 3 of those on two days. So today's pages are
+  asked first, and nothing goes by age. It can be counted once the graph fills more.
+- Whether it knows real questions of the app again, since 4 are too few to say.
+- Whether the language model picks as well from six sentences as from four.
 - Questions from gaps, a place most things of a kind have filled and this one has not.

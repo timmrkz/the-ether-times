@@ -421,6 +421,9 @@ func (t *tree) subject(v, most int) []int {
 	}
 	switch t.labels[v] {
 	case "acl":
+		if up := t.heads[h]; v > 0 && t.words[v-1] == "," && strings.HasSuffix(strings.ToLower(t.words[v]), "ing") && up >= 0 && t.tags[up] == "VERB" && is(t.labels[h], "obj", "obl") {
+			return t.subject(up, most-1) // "The bug drained the pool, affecting 179 wallets"
+		}
 		return []int{h}
 	case "xcomp":
 		if o := t.kid(h, "obj"); o >= 0 && t.tags[h] == "VERB" {

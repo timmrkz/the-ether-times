@@ -28,7 +28,7 @@ import (
 // ways too, see research.AnswerHints.
 var (
 	trustSpread = map[string][]float64{
-		store.ChoiceAnswers: {1.5, 0.06, 0.2, 0.5, 0.5, 0.35, 0.25, 0.3, 0.2},
+		store.ChoiceAnswers: {1.5, 0.06, 0.2, 0.5, 0.5, 0.35, 0.25, 0.3, 0.35},
 		store.ChoiceGoesOn:  {1.5, 0.06, 0.4, 0.4},
 		store.ChoiceKnown:   {1.5, 0.06},
 	}
@@ -69,7 +69,7 @@ func (t Trust) Doubts(c store.Choice) bool {
 		return false
 	}
 	if !t.Learned {
-		return research.OfAnother(c)
+		return research.Unproven(c)
 	}
 	hints := trustHints(c, c.Best-1)
 	return hints != nil && t.Weights.Chance(hints) < 0.5
@@ -78,7 +78,7 @@ func (t Trust) Doubts(c store.Choice) bool {
 // trustHints is what is known of the option at of c, how sure the model was of it
 // first, on the logistic scale, nil where c is of another way or has none.
 func trustHints(c store.Choice, at int) []float64 {
-	if at < 0 || at >= len(c.Hints) || c.By != store.ChosenByModel {
+	if at < 0 || at >= len(c.Hints) || c.By != store.ChosenByModel && c.Kind != store.ChoiceAnswers {
 		return nil
 	}
 	hints := c.Hints[at]
@@ -116,8 +116,9 @@ func (m *Memory) Trust(kind string) (Trust, error) {
 	}
 	start.Weights.Of[0] = 1
 	if kind == store.ChoiceAnswers {
-		// About the story it is as likely as the model says.
-		start.Weights.Of[4], start.Weights.Usual = anothersLess, -anothersLess
+		// About the story it is as likely as the model says, and so is one that surely
+		// answered this very question before.
+		start.Weights.Of[4], start.Weights.Of[8], start.Weights.Usual = anothersLess, anothersLess, -anothersLess
 	}
 	said, err := m.taught(kind)
 	if err != nil || len(said) == 0 {
@@ -190,7 +191,7 @@ func lessonsOf(kind string, chosen []store.Choice, said map[store.Press]int) []l
 			if grade == store.GradeRight || grade == store.GradeWrong {
 				counts = endCounts
 			}
-			out = append(out, lesson{weigh.Case{Hints: hints, Right: grade > 0, Counts: counts}, c.Best == i+1, research.OfAnother(c)})
+			out = append(out, lesson{weigh.Case{Hints: hints, Right: grade > 0, Counts: counts}, c.Best == i+1, research.Unproven(c)})
 		}
 	}
 	return out

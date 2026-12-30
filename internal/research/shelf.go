@@ -33,8 +33,6 @@ type Kept interface {
 // ready to use, and it is safe for runs at once.
 type Shelf struct {
 	kept store.PerBrief[shelved]
-	// placed is where the number space has the questions known, see linked.
-	placed places
 }
 
 // shelved is what a Shelf keeps of one brief.
@@ -128,7 +126,7 @@ func (sh *Shelf) For(st Kept, brief string, now time.Time) ([]Earlier, *Archive,
 		}
 	}
 	archive := Join(append(parts, facts...)...)
-	archive.notes, archive.asked, archive.placed = notes, asked, &sh.placed
+	archive.notes, archive.asked = notes, asked
 	archive.know(known)
 	return earlier, archive, learnedOf(lessons, open, now), nil
 }
