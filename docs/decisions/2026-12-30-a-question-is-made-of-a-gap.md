@@ -86,8 +86,10 @@ round is how it is asked: beside the plan's, in the one choice there is.
 - **Why the news happened is the gap of its cause,** `grammar.Fact.Why`: the news' own
   fact, asked why, "Why did Aave retire its old market?". It is the one question for the
   reason every story has, `state.newsWhy`, with other words. "Why did this happen?" shares
-  no word with its answer: in a practice run of that day, on 13 reasons that stood on pages
-  research had read, it found none by itself. A number is named, "What moved Fees on Ink?".
+  no word with its answer, so no search by words finds one. That is half of it: in a
+  practice run of that day 12 of 13 reasons that stood on pages research had read were left
+  out before, since only a fact the language model called a reason may answer it. A number
+  is named, "What moved Fees on Ink?".
 - **What fails costs only its own.** Without the embedding model the plan's stand alone,
   and where the plan did not fit, those made of gaps are asked all the same.
 
