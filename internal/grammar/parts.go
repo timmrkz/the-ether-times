@@ -9,6 +9,8 @@ import (
 type tree struct {
 	sentence
 	kids [][]int
+	// names is how likely each word is part of a name, where a caller gave it.
+	names []float64
 }
 
 func grow(s sentence) *tree {
@@ -332,10 +334,7 @@ func opener(w string) bool {
 
 // day says that the thing at i is a date, which nothing belongs to.
 func (t *tree) day(i int) bool {
-	if len(t.words[i]) == 4 && (strings.HasPrefix(t.words[i], "19") || strings.HasPrefix(t.words[i], "20")) {
-		return true
-	}
-	return is(t.words[i], "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "Jan", "Feb", "Mar", "Apr", "Jun", "Jul", "Aug", "Sep", "Sept", "Oct", "Nov", "Dec")
+	return year(t.words[i]) || is(t.words[i], "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "Jan", "Feb", "Mar", "Apr", "Jun", "Jul", "Aug", "Sep", "Sept", "Oct", "Nov", "Dec")
 }
 
 // opens is the place of the "does", "is" or "will" that opens the question

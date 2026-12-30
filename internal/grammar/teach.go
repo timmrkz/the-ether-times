@@ -18,6 +18,9 @@ type Tree struct {
 	Words, Tags []string
 	Heads       []int
 	Labels      []string
+	// Forms is the form of each word as the treebank writes it, "Tense=Past", and "_"
+	// where whoever made the tree says none.
+	Forms []string
 }
 
 // Question says the tree is one of a question.
@@ -50,6 +53,7 @@ func ReadTrees(r io.Reader) ([]Tree, error) {
 			}
 			t.Words, t.Tags = append(t.Words, c[1]), append(t.Tags, c[3])
 			t.Heads, t.Labels = append(t.Heads, head-1), append(t.Labels, plainLabel(c[7]))
+			t.Forms = append(t.Forms, c[5])
 		}
 	}
 	done()
@@ -148,7 +152,7 @@ func Teach(trees []Tree, rounds int, least float32) *Model {
 	for i, t := range Tags {
 		tag[t] = i
 	}
-	tags, turns, labels := newLearner(len(Tags)), newLearner(moves), newLearner(len(names))
+	tags, turns, labels, pasts := newLearner(len(Tags)), newLearner(moves), newLearner(len(names)), newLearner(tenses)
 	for round := range rounds {
 		r.Shuffle(len(trees), func(i, j int) { trees[i], trees[j] = trees[j], trees[i] })
 		for _, t := range trees {
@@ -156,6 +160,7 @@ func Teach(trees []Tree, rounds int, least float32) *Model {
 			if round == 0 {
 				said = t.Tags // the first round's are poor, so it learns on the right ones
 			}
+			teachPasts(pasts, t, said)
 			low := lower(t.Words)
 			teachMoves(turns, low, said, t.Heads)
 			var f []uint64
@@ -171,6 +176,7 @@ func Teach(trees []Tree, rounds int, least float32) *Model {
 		Tags:   pack(len(Tags), tags.average(), least, mostWeight),
 		Moves:  pack(moves, turns.average(), least, mostWeight),
 		Labels: pack(len(names), labels.average(), least, mostWeight),
+		Pasts:  pack(tenses, pasts.average(), least, mostWeight),
 		Names:  names,
 	}
 }
@@ -211,6 +217,28 @@ func teachTags(l *learner, t Tree, tag map[string]int) []string {
 		before, last = last, out[i]
 	}
 	return out
+}
+
+// teachPasts shows it each verb with its form, by the kinds of words it said itself.
+func teachPasts(l *learner, t Tree, said []string) {
+	low, shapes := lower(t.Words), make([]string, len(t.Words))
+	for i, w := range t.Words {
+		shapes[i] = shape(w)
+	}
+	var f []uint64
+	var score [tenses]float32
+	for i, form := range t.Forms {
+		if t.Tags[i] != "VERB" || form == "_" {
+			continue
+		}
+		f = tagHints(f, low, shapes, i, at(said, i-1), at(said, i-2))
+		l.score(f, score[:])
+		right := 0
+		if strings.Contains(form, "Tense=Past") {
+			right = past
+		}
+		l.learn(f, right, best(score[:]))
+	}
 }
 
 // teachMoves parses the sentence as the learner would and shows it at every step
@@ -341,21 +369,27 @@ func pack(classes int, rows []row, least, most float32) *Scorer {
 // Write gives the bytes of a model, as Read reads them.
 func (m *Model) Write() []byte {
 	b := []byte(magic)
-	for _, s := range []*Scorer{m.Tags, m.Moves, m.Labels} {
-		b = binary.LittleEndian.AppendUint32(b, uint32(s.Classes))
-		b = binary.LittleEndian.AppendUint32(b, uint32(math.Round(float64(s.Step)*1e6)))
-		b = binary.LittleEndian.AppendUint32(b, uint32(len(s.keys)))
-		for _, k := range s.keys {
-			b = binary.LittleEndian.AppendUint32(b, k)
-		}
-		for i := range s.keys {
-			b = append(b, uint8(s.from[i+1]-s.from[i]))
-		}
-		for _, c := range s.cells {
-			b = append(b, c.class, uint8(c.weight))
-		}
+	for _, s := range []*Scorer{m.Tags, m.Moves, m.Labels, m.Pasts} {
+		b = s.bytes(b)
 	}
 	names := strings.Join(m.Names, " ")
 	b = binary.LittleEndian.AppendUint32(b, uint32(len(names)))
 	return append(b, names...)
+}
+
+// bytes puts the rows of s behind b, as the reader takes them.
+func (s *Scorer) bytes(b []byte) []byte {
+	b = binary.LittleEndian.AppendUint32(b, uint32(s.Classes))
+	b = binary.LittleEndian.AppendUint32(b, uint32(math.Round(float64(s.Step)*1e6)))
+	b = binary.LittleEndian.AppendUint32(b, uint32(len(s.keys)))
+	for _, k := range s.keys {
+		b = binary.LittleEndian.AppendUint32(b, k)
+	}
+	for i := range s.keys {
+		b = append(b, uint8(s.from[i+1]-s.from[i]))
+	}
+	for _, c := range s.cells {
+		b = append(b, c.class, uint8(c.weight))
+	}
+	return b
 }

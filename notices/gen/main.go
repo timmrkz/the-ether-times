@@ -24,6 +24,7 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -407,8 +408,8 @@ func treebanks() error {
 	for _, w := range []struct{ name, version, licence, url, note string }{
 		{"Universal Dependencies English EWT", "2026-12-29", "CC-BY-SA-4.0", "https://github.com/UniversalDependencies/UD_English-EWT",
 			"The weights that take a question apart, internal/grammar/model.bin, are made from it, and are themselves under CC BY-SA 4.0. By Natalia Silveira, Timothy Dozat, Christopher Manning and others."},
-		{"SQuAD", "1.1", "CC-BY-SA-4.0", "https://rajpurkar.github.io/SQuAD-explorer/",
-			"The weights that take a question apart learned from 7,000 of its questions. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang."},
+		{"SQuAD", "2.0", "CC-BY-SA-4.0", "https://rajpurkar.github.io/SQuAD-explorer/",
+			"The weights that take a question apart learned from 7,000 of its questions. Those that cut an answer out of its sentence and those that say what kind of thing a question asks for, internal/grammar/answers.bin and kinds.bin, are made from 48,684 of its answers, and are themselves under CC BY-SA 4.0. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang."},
 		{"Stanza", "1.15.1", "Apache-2.0", "https://github.com/stanfordnlp/stanza",
 			"It took apart the questions the weights in internal/grammar learned from. No part of it is in the app. By the Stanford NLP Group."},
 	} {
@@ -420,8 +421,15 @@ func treebanks() error {
 			return err
 		}
 	}
-	return nil
+	return add(notice{Name: "WordNet", Version: "3.1", Licence: "WordNet", URL: "https://wordnet.princeton.edu/", Part: partApp,
+		Note: "Which verbs share a meaning, internal/grammar/verbs.bin, is made from its verbs, without its explanations and examples. By Princeton University."},
+		map[string][]byte{"wordnet.txt": bytes.TrimSpace(wordnet)})
 }
+
+// wordnet is the licence as it stands at the top of each file of WordNet 3.1.
+//
+//go:embed wordnet.txt
+var wordnet []byte
 
 // downloads are the models the app fetches from their makers on the
 // user's say. Nothing of them is in the app, and the licence is between

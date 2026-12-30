@@ -2,7 +2,9 @@ package grammar
 
 import (
 	"cmp"
+	"math"
 	"slices"
+	"strings"
 )
 
 // sentence is words with their kinds, what each hangs on and as what. A head of
@@ -12,7 +14,15 @@ type sentence struct {
 	tags   []string
 	heads  []int
 	labels []string
+	// past says of each verb that it stands in its past form, "stole", "stolen".
+	past []bool
 }
+
+// past is the class of a verb in its past form, the other one that of any other.
+const (
+	past   = 1
+	tenses = 2
+)
 
 // The moves of an arc-hybrid parser: the next word goes on the stack, or the top
 // of the stack is hung on the one under it, a word to its left, or on the next
@@ -233,6 +243,9 @@ type taker struct {
 	// each word was from being one.
 	verb int
 	lag  []float32
+	// named is how far each word lies over the next kind for a name, below 0
+	// where it was taken for another.
+	named []float32
 }
 
 func (k *taker) take(what, at int, score []float32, may func(int) bool) int {
@@ -264,32 +277,67 @@ func (k *taker) close(within float32, most int) []choice {
 	return c[:min(most, len(c))]
 }
 
-var verbTag = slices.Index(Tags, "VERB")
+var (
+	verbTag = slices.Index(Tags, "VERB")
+	nameTag = slices.Index(Tags, "PROPN")
+)
 
-// read parses a question. One that opens with "does" has a verb, and a short one
-// ends in a word that is a thing as often: "What does the merger change". Where
-// none was found, the word nearest to being one is it.
+// over is how far the class i lies over the best of the others.
+func over(score []float32, i int) float32 {
+	best := float32(math.Inf(-1))
+	for j, s := range score {
+		if j != i {
+			best = max(best, s)
+		}
+	}
+	return score[i] - best
+}
+
+// read parses a text. A question that opens with "does" has a verb, and a short one
+// ends in a word that is a thing as often: "What does the merger change". Where none
+// was found, the word nearest to being one is it. A sentence with no verb at all has
+// mostly lost it to a word that reads as several things too, "The attack exploits
+// human checks", so there it is the nearest such word, if one was near.
 func (m *Model) read(w []string, k *taker) *tree {
 	turned := k.turned
 	t := grow(m.parse(w, k))
 	does := slices.IndexFunc(w[:min(len(w), 4)], func(x string) bool { return is(x, "do", "does", "did") })
-	if does < 0 || does+2 >= len(w) || slices.Contains(t.tags[does+1:], "VERB") {
-		return t
-	}
-	verb := does + 2
-	for i := verb; i < len(w); i++ {
-		if k.lag[i] < k.lag[verb] {
-			verb = i
+	verb := none
+	switch {
+	case does >= 0 && does+2 < len(w):
+		if slices.Contains(t.tags[does+1:], "VERB") {
+			return t
 		}
+		verb = does + 2
+		for i := verb; i < len(w); i++ {
+			if k.lag[i] < k.lag[verb] {
+				verb = i
+			}
+		}
+	case !slices.Contains(t.tags, "VERB") && !slices.Contains(t.tags, "AUX"):
+		for i := 1; i+1 < len(w); i++ {
+			x := strings.ToLower(w[i])
+			if k.lag[i] < missedVerb && strings.HasSuffix(x, "s") && !strings.HasSuffix(x, "ss") && (verb < 0 || k.lag[i] < k.lag[verb]) {
+				verb = i
+			}
+		}
+	}
+	if verb < 0 {
+		return t
 	}
 	*k = taker{turned: turned, verb: verb + 1}
 	return grow(m.parse(w, k))
 }
 
+// missedVerb is how near a word has to be to a verb to be taken for the one a sentence
+// without any has lost. Of 511 sentences of posts and pages 4 had such a word, and it
+// was the verb in all 4.
+const missedVerb = 6
+
 // parse finds the kinds of the words and hangs each on its head. k says which
 // choice to turn, and hears of every one made.
 func (m *Model) parse(w []string, k *taker) sentence {
-	s := sentence{words: w, tags: make([]string, len(w)), labels: make([]string, len(w))}
+	s := sentence{words: w, tags: make([]string, len(w)), labels: make([]string, len(w)), past: make([]bool, len(w))}
 	low, shapes := make([]string, len(w)), make([]string, len(w))
 	for i, x := range w {
 		low[i], shapes[i] = same(x), shape(x)
@@ -301,11 +349,19 @@ func (m *Model) parse(w []string, k *taker) sentence {
 		f = tagHints(f, low, shapes, i, last, before)
 		m.Tags.score(f, score[:m.Tags.Classes])
 		k.lag = append(k.lag, slices.Max(score[:m.Tags.Classes])-score[verbTag])
+		k.named = append(k.named, over(score[:m.Tags.Classes], nameTag))
 		if k.verb == i+1 {
 			score[verbTag] += 2 * k.lag[i]
 		}
 		s.tags[i] = Tags[k.take(ofTag, i, score[:m.Tags.Classes], nil)]
 		before, last = last, s.tags[i]
+	}
+	for i, kind := range s.tags {
+		if kind == "VERB" {
+			f = tagHints(f, low, shapes, i, at(s.tags, i-1), at(s.tags, i-2))
+			m.Pasts.score(f, score[:tenses])
+			s.past[i] = score[past] > score[0]
+		}
 	}
 	st := newState(low, s.tags)
 	for n := 0; ; n++ {
