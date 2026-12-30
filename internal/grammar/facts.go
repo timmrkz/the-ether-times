@@ -1,6 +1,7 @@
 package grammar
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -146,15 +147,21 @@ func (c claim) spots() []spot {
 	return out
 }
 
+// nameChances is how likely each word is part of a name.
+func nameChances(w []word, k *taker) []float64 {
+	names := make([]float64, len(w))
+	for i, says := range capitals(w) {
+		names[i] = nameChance(w[i].text, k.named[i], says)
+	}
+	return names
+}
+
 // facts are the claims of read with the words of the text. A place is in doubt where
 // turning a close choice of the parser gives no such place.
 func (m *Model) facts(w []word, read func(*tree) []claim) []Fact {
 	k, plain := &taker{}, plainWords(w)
 	t := m.read(plain, k)
-	names := make([]float64, len(w))
-	for i, says := range capitals(w) {
-		names[i] = nameChance(w[i].text, k.named[i], says)
-	}
+	names := nameChances(w, k)
 	t.names = names
 	claims := read(t)
 	if len(claims) == 0 {
@@ -236,11 +243,14 @@ func (t *tree) claims() []claim {
 				add(t.called(o, who[0]))
 			}
 		}
+		if t.words[i] == "(" {
+			add(t.bracketed(i))
+		}
 		if !t.head(i) {
 			continue
 		}
 		for _, c := range t.kids[i] {
-			if t.labels[c] == "appos" && t.head(c) && !t.day(c) {
+			if t.labels[c] == "appos" && t.words[c-1] != "(" && t.head(c) && !t.day(c) {
 				add(t.called(i, c))
 			}
 		}
@@ -356,6 +366,44 @@ func (t *tree) called(i, a int) claim {
 	return c
 }
 
+// bracketed is what the brackets that open at i say the thing before them is, "BOB (Build
+// on Bitcoin)", "74.56 million ARB ($7.9 million)". Nothing where they hold a day, a
+// sentence or more than a few words.
+func (t *tree) bracketed(i int) claim {
+	const few = 6
+	to := i + 1
+	for to < len(t.words) && t.words[to] != ")" {
+		to++
+	}
+	if i == 0 || to == len(t.words) || to == i+1 || to-i-1 > few || !t.head(i-1) || when(t.words[i-1]) {
+		return claim{}
+	}
+	in := make([]int, 0, few)
+	for j := i + 1; j < to; j++ {
+		if t.tags[j] == "VERB" || when(t.words[j]) || t.words[j] == "," {
+			return claim{}
+		}
+		in = append(in, j)
+	}
+	p := filled{part: Object, on: Whole, head: t.top(i+1, to)}
+	switch {
+	case t.amount(p.head):
+		p.amount = in
+	case t.head(p.head):
+		p.span = in
+	default:
+		return claim{}
+	}
+	c := claim{act: Act{Word: isAct, Time: Now}, verb: none}
+	of := i - 1
+	for h := t.heads[of]; h >= 0 && h < i && slices.Contains(t.span(h), of); h = t.heads[of] {
+		of = h
+	}
+	t.put(&c, Doer, of)
+	c.places = append(c.places, p)
+	return c
+}
+
 // twins says that two things that both hang on one verb as who does it are one said
 // twice, "Ink, a rollup, has": only a comma and an "a" may stand between them.
 func (t *tree) twins(who []int) bool {
@@ -421,6 +469,9 @@ func (t *tree) subject(v, most int) []int {
 	}
 	switch t.labels[v] {
 	case "acl":
+		if up := t.heads[h]; v > 0 && t.words[v-1] == "," && strings.HasSuffix(strings.ToLower(t.words[v]), "ing") && up >= 0 && t.tags[up] == "VERB" && is(t.labels[h], "obj", "obl") {
+			return t.subject(up, most-1) // "The bug drained the pool, affecting 179 wallets"
+		}
 		return []int{h}
 	case "xcomp":
 		if o := t.kid(h, "obj"); o >= 0 && t.tags[h] == "VERB" {
@@ -461,7 +512,9 @@ func (t *tree) fill(c *claim, part string, on, i, most int) {
 	month := slices.IndexFunc(t.kids[i], func(k int) bool { return t.labels[k] == "nmod" && t.day(k) && t.preposition(k) == "" })
 	switch {
 	case t.amount(i) && month >= 0:
-		p.span, p.when = t.date([]int{i, t.kids[i][month]}), true // "12 December"
+		p.span, p.when = []int{i, t.kids[i][month]}, true // "12 December"
+		slices.Sort(p.span)
+		p.span = t.date(p.span)
 	case t.amount(i):
 		p.amount = t.span(i)
 		for _, k := range t.kids[i] {
@@ -480,6 +533,9 @@ func (t *tree) fill(c *claim, part string, on, i, most int) {
 		for len(p.span) > 1 && is(t.tags[p.span[0]], "NUM", "SYM") {
 			p.amount, p.span = append(p.amount, p.span[0]), p.span[1:]
 		}
+		if len(p.amount) == 0 {
+			p.amount, p.span = t.counted(p.span)
+		}
 	case t.tags[i] == "PRON" && wh(t.words[i]) == "":
 		p.span, p.back = []int{i}, !is(t.words[i], "nobody", "nothing", "none", "anyone", "anybody", "anything", "everyone", "everybody", "everything", "someone", "somebody", "something")
 	default:
@@ -494,7 +550,7 @@ func (t *tree) fill(c *claim, part string, on, i, most int) {
 		for _, k := range t.kids[j] {
 			by := t.preposition(k)
 			switch {
-			case k == of || !is(t.labels[k], "nmod", "nmod:poss"):
+			case k == of || !is(t.labels[k], "nmod", "nmod:poss") || k > j && slices.Contains(t.words[j:k], "("):
 			case t.labels[k] == "nmod:poss":
 				t.fill(c, "of", at, k, most-1)
 			case by == "":
@@ -505,6 +561,32 @@ func (t *tree) fill(c *claim, part string, on, i, most int) {
 			}
 		}
 	}
+}
+
+// numeral is a number as a page has it, "4,500", "~4", "20.5M", also where the parser
+// takes it for a name.
+var numeral = regexp.MustCompile(`^~?\d[\d.,]*(?:[kKmMbBtT]|[mMbB]n)?$`)
+
+// counted is the number of the thing with the words of span that stands before it or
+// among them, "3 banks", "a record 60 bonds", however the parser hangs it, and
+// the words without it. The number of a name, "Rule 611", is none.
+func (t *tree) counted(span []int) (amount, words []int) {
+	number := func(i int) bool {
+		return (t.tags[i] == "NUM" || numeral.MatchString(t.words[i])) && !year(t.words[i])
+	}
+	small := func(i int) bool { return strings.ToLower(t.words[i]) == t.words[i] }
+	if i := span[0] - 1; i >= 0 && number(i) && (t.heads[i] < 0 || t.heads[i] > i) {
+		return []int{i}, span
+	}
+	if len(span) > 1 && numeral.MatchString(t.words[span[0]]) && !year(t.words[span[0]]) {
+		return span[:1], span[1:]
+	}
+	for k := 1; k+1 < len(span); k++ {
+		if i := span[k]; number(i) && small(i-1) && t.words[i+1] != "-" && t.words[i-1] != "-" {
+			return []int{i}, slices.Delete(slices.Clone(span), k, k+1)
+		}
+	}
+	return nil, span
 }
 
 // name is the words of the thing at i, and where it is a name with what it is before

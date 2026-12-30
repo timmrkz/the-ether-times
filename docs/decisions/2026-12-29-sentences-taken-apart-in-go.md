@@ -259,8 +259,8 @@ the text alone. What is kept, looked up and believed is the memory's.
 - **`grammar.Ask`** gives a question as that, with one place empty: "Who runs Ink?" is
   runs, Ink and nobody yet. `Place.Kinds` says what kind of thing goes there, an
   amount, a day, a name or another thing. "What amount of ETH" is "how much ETH".
-- **`grammar.SameAct`** says how likely two verbs mean one act. The caller says how near
-  they lie in the number space, and what the graph knows goes on top by `Weigh`.
+- **`grammar.SameAct`** says how likely two verbs mean one act. `VerbSpace` says how
+  near they lie, from one point a verb, and what the graph knows goes on top by `Weigh`.
 - **A capital letter** is one hint among those the parser has. There were two rules of
   its own for it. Whoever knows more of a word adds it by `Word.With`.
 
@@ -273,7 +273,7 @@ gives no fact.
 | --- | --- | ---: |
 | `kinds.bin`, the kind a question asks for | 48,684 questions of SQuAD 2.0, each with the kind of its answer as the grammar reads it, and 81 of the user's reports | 0.4 MB |
 | `verbs.bin`, which verbs share a meaning | the verbs of WordNet 3.1, no explanation or example of it | 0.1 MB |
-| the eleven numbers of `SameAct` | 1,770 pairs of verbs in their sentences, marked by a Claude reader | none |
+| the nine numbers of `SameAct` | 1,770 pairs of verbs in their sentences, marked by a Claude reader | none |
 
 WordNet's licence lets it go into a paid product with its notice, which stands on the
 page of licences.
@@ -302,13 +302,34 @@ says nothing yet. It joins "bought" with "sold", so it is left to the graph, whi
 grows.
 
 A verb at the mean of the points of all its uses is a better place for it than the one
-use: 54 of 200 against 38, and 57 for all three. It knows more the more pages were read.
-That was a second look at the same 200 verbs, and no agent checked its setup.
+use: 54 of 200 against 38, and 57 for all three. But a point for each word of a sentence
+needs another embedding server than the app's. So a verb is placed once, by the text "It
+will operate them soon.", with the server there is: 55 alone and 56 with the dictionary.
+That costs one short text a verb, 11 ms in the cloud, and nothing when it is read again.
+Of eleven such sentences this one told the marked pairs apart best. Both were later looks
+at the same 200 verbs, and no agent checked their setup.
+
+**Headlines.** "Fed Governor Questions DeFi Future" was taught twice with made headlines.
+On 152 new ones 119 of 220 acts were right against 122 before, so the parser stays as it
+was. Some hundreds of real headlines with their trees marked would be the next try.
 
 **The kind asked for.** 97 questions and the same ones in other words, used while it was
 built: 81 pairs ask for the same kind, and 7 more a name against another thing, "which
 wallets". By the question word alone it was 14 of 60. Of 3,417 public questions it did
 not learn from, 2,494 ask for the kind their answer is.
+
+**Whole answers.** The graph finds the right sentence far more often than the cutter takes
+the right words from it: "Dec" of "Dec. 6", "Gnosis" of "Gnosis, Optimism, Base and
+Scroll". A day, a list, an amount with its unit, "1.1 to 1.4 TB" and what stands in
+brackets are pieces of their own now, and "ACE (Aave Credit Engine)" is a fact. What kind of
+thing the question asks for, and whether for several, weighs in the choice. The cutter
+also learned from 2,032 questions the grammar made itself from small facts of pages, so it
+can go on learning from what is read. Exam of 146 questions in two wordings, setup checked
+by an agent: 147 of 292 word for word against 143 before, 13 won and 9 lost, **not shown**.
+Of 3,644 public questions 1,268 against 1,216, a hint only, since they were looked at while
+it was built. After the exam a list of names is found by its commas, since the parser joined
+a new one wrongly, and "how much ETH" takes the ETH with it. That form has had no exam: 1,257
+of the public ones, and 216 of 360 practice cases against 206. What is left is mostly the wrong thing chosen, not a thing cut short.
 
 **It is wrong** where the act stands under another, "plans to replace", which is read as
 the planning, and in a name with an "and" in it, "Securities and Exchange Commission",

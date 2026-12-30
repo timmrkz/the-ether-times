@@ -24,6 +24,23 @@ func (k Kinds) Same(o Kinds) float64 {
 	return k.Amount*o.Amount + k.Day*o.Day + k.Name*o.Name + k.Thing*o.Thing
 }
 
+// most is the likeliest kind in a word, with a mark where it is hardly in doubt.
+func (k Kinds) most() string {
+	name, best := "", 0.0
+	for _, x := range []struct {
+		name string
+		p    float64
+	}{{"amount", k.Amount}, {"day", k.Day}, {"name", k.Name}, {"thing", k.Thing}} {
+		if x.p > best {
+			name, best = x.name, x.p
+		}
+	}
+	if best > 0.8 {
+		name += "!"
+	}
+	return name
+}
+
 // The kinds as the weights count them.
 const (
 	amountKind = iota
