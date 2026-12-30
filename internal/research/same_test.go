@@ -112,6 +112,7 @@ func TestQuestionsOfOneStoryThatAskTheSame(t *testing.T) {
 		{"What is Upshift?", "What is the total value held in the vaults of Upshift?", false},
 		{"Who launched Upshift?", "When did Upshift launch?", false},
 		{"How much did Upshift lose?", "Who made Upshift lose its deposits?", false},
+		{"Which attacker drained the vault of Upshift?", "Why did an attacker drain the vault of Upshift?", false},
 		{"What is Upshift?", "What exactly is Upshift?", true},
 		{"Who hacked the Upshift vault?", "Which attackers hacked the vault of Upshift in December?", true},
 		{"How much did Upshift lose?", "How much money did Upshift lose in the hack?", true},
