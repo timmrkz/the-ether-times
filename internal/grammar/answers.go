@@ -248,6 +248,10 @@ func when(w string) bool {
 	return year(w)
 }
 
+// likeName is how much like a name a word is by the parser alone, as the weights of the
+// cutting were learned with it.
+func likeName(over float32) float64 { return chance(0.17*float64(over) + 0.4) }
+
 // cues are what is known of each piece when it is held to the question: what it is,
 // what stands around it, what part it has in the sentence and how near it hangs to
 // the words the question has too. What each is worth was learned, so none of them
@@ -283,7 +287,7 @@ func (q *asking) cues(t *tree, named []float32, pieces []piece) [][]uint32 {
 			}
 			number = number || t.tags[i] == "NUM"
 			date = date || when(t.words[i])
-			name = math.Max(name, nameChance(named[i]))
+			name = math.Max(name, likeName(named[i]))
 			if i-p.from < 4 {
 				tags.WriteString(t.tags[i])
 			}

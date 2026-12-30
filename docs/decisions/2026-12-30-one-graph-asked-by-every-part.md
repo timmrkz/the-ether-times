@@ -60,14 +60,20 @@ internal/store      the briefs, which hold the facts
 
 - **Compare gives one of six answers:** same, next step, fills, against, other, and
   unknown, which is what it says of nearly every pair. Unknown is never a no.
-- **A name** is found by the grammar and by a capital inside a sentence where a text has
-  any, and then looked up in the words of every other, "the inverse lookup", as the user
-  asked. So one fact that tells a name makes it known in all. One name in several
-  spellings is one: Butter Network and ButterNetwork, with and without accents. Find says
-  how who asks spells it, `Near.Named`, so the order made of shared words counts it too. The place
-  of a word in the number space did best with both in a trial, 80 of 100 against 68 in
-  small letters and 84 against 83 as written. It isn't built, see
-  [LEARNING.md](../LEARNING.md).
+- **A name** is found by the grammar alone, which weighs a capital itself, and then looked
+  up in the words of every other, "the inverse lookup", as the user asked. So one fact that
+  tells a name makes it known in all. How often a word was a name in the facts kept is
+  weighed in there: Ethereum is one in any text, and base only where the text says so too.
+  One name in several spellings is one: Butter Network and ButterNetwork, with and without
+  accents. Find says how who asks spells it, `Near.Named`.
+- **A sentence holds small facts,** `Fact.Small`: an act with who, what, when and how much
+  around it, one to three words each. The user, 30 December 2026: "A fact is the atomic
+  unit that carries knowledge." The sentence, its page and its day are the proof. They are
+  worked out and not kept, like all else here, so a better grammar mends the old ones.
+- **A question is a small fact with one place empty,** and what stands there in a kept fact
+  is the answer, `Says.Filled`, "Kraken" and never the sentence. A person, a day and an
+  amount are places alike and are held against the gap in one way, see `fill.go`. "Numbers
+  are just one type of fact", as the user said that day.
 - **A fact knows its page's title and day,** `store.Read`, kept with the page as research
   reads it. Of 4,386 facts in one report 3,611 had neither, since only the pages of posts
   kept theirs, and 1,022 name nobody in their own words, "The network took in $395k last
@@ -144,6 +150,34 @@ So the order is not what holds memory back. For 168 of the 195 nothing among the
 eight helps, and of the 47 of December that neither way answered an agent searching all
 the app held by hand found nothing for 40. What memory holds is still too little of what
 the app asks.
+
+## Small facts, and what they are good for so far
+
+Names, on 212 sentences by two readers used once before, so practice. Found and right in
+one number, of 100, with the names the graph knows looked up too:
+
+| Sentences | Before | Now | Change |
+| --- | ---: | ---: | ---: |
+| small letters, by lot | 65 | 68 | 5 % better |
+| small letters, everyday words | 73 | 78 | 7 % better |
+| as written, by lot | 73 | 75 | 3 % better |
+| as written, everyday words | 83 | 86 | 4 % better |
+
+It finds fewer and is wrong less often: right went from 57 to 68 of 100 in small letters.
+
+**Finding what a new question asks for: not shown.** 160 questions with an answer in
+memory, setup and outcome checked by an agent. The right answer stood first for 93 with
+small facts, verbs alike and sentences together, and for 94 with a search of sentences
+alone, 80 of them the same. Small facts alone, in this form, 56. So the sentence finds, and the
+small fact is what is given and linked.
+
+**In the right sentence** the gap is filled rightly for 111 of 194, and the grammar's cutter,
+which learned from marks, is right for 142. One of the two is for 161. Practice, the
+script's own marks. So both speak, and which to go by is a choice to learn.
+
+**A question asked before** needs none of it: of the same 160, worded anew by somebody
+else, 116 led to a right answer without a search or a model and 15 to a wrong one, most
+because the answer was cut out of its sentence again rather than given as it was kept.
 
 ## Can it confirm itself?
 

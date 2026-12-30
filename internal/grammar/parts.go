@@ -9,6 +9,8 @@ import (
 type tree struct {
 	sentence
 	kids [][]int
+	// names is how likely each word is part of a name, where a caller gave it.
+	names []float64
 }
 
 func grow(s sentence) *tree {

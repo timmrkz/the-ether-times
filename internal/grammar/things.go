@@ -1,7 +1,6 @@
 package grammar
 
 import (
-	"math"
 	"slices"
 	"strings"
 	"unicode"
@@ -52,9 +51,9 @@ const (
 )
 
 // Word is one word of a thing and where it stands, From and To the bytes of the
-// text. Name is how likely it is part of a name, from 0 to 1, by the sentence
-// alone: a word like Ink or Base is as often none, so whoever knows more of it, the
-// names met before for one, weighs that beside it.
+// text. Name is how likely it is part of a name, from 0 to 1, by the sentence and its
+// capitals alone: a word like Ink or Base is as often none, so whoever knows more of
+// it, the names met before for one, weighs that in by With.
 type Word struct {
 	Text     string
 	From, To int
@@ -91,7 +90,7 @@ func (m *Model) Things(sentence string) []Thing {
 func (m *Model) things(w []word) []Thing {
 	k, plain := &taker{}, plainWords(w)
 	t := m.read(plain, k)
-	named := k.named
+	named, says := k.named, capitals(w)
 	parts := t.places()
 	unsure := make([]bool, len(w))
 	for _, c := range k.close(near, turns) {
@@ -120,7 +119,7 @@ func (m *Model) things(w []word) []Thing {
 			if j == i {
 				x.Head = len(x.Words)
 			}
-			x.Words = append(x.Words, Word{Text: w[j].text, From: w[j].from, To: w[j].to, Name: nameChance(named[j])})
+			x.Words = append(x.Words, Word{Text: w[j].text, From: w[j].from, To: w[j].to, Name: nameChance(w[j].text, named[j], says[j])})
 		}
 		if p.on >= 0 {
 			x.Act = t.told(p.on)
@@ -230,11 +229,6 @@ func (t *tree) denied(i int) bool {
 	}
 	return false
 }
-
-// nameChance is how often a word so far over the other kinds is a name, counted on
-// 50,296 words of the web the parser never learned from, half of them in small
-// letters: where names and the next kind are level it is one in 57 to 67 of 100.
-func nameChance(over float32) float64 { return 1 / (1 + math.Exp(-(0.17*float64(over) + 0.4))) }
 
 // place is what the word at one place is in its sentence: whether a thing hangs
 // on it, as what, and on which word.
