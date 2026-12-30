@@ -3,8 +3,8 @@ package memory
 import (
 	"context"
 	"fmt"
-	"strings"
 	"slices"
+	"strings"
 	"testing"
 
 	"ethertimes/engine/reader"
