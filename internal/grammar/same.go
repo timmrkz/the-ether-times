@@ -22,7 +22,9 @@ type Alike struct {
 	Wider int
 	// Told is how likely the second says all that the first does. "USDC" is told by
 	// "604,095 USDC", and "604,095 USDC" isn't by "USDC", though both may be one: how
-	// much is news. The longer of two names is none.
+	// much is news. So is whose and which: of "Tron Inc. shares" the word "shares" tells
+	// as much as it weighs beside the others. Of "Hylo Protocol" the word "Hylo" tells
+	// nearly all, where the caller knows that "protocol" is said of many.
 	Told float64
 }
 
@@ -47,8 +49,14 @@ func SamePlace(a, b Place, rare Rare) Alike {
 	x, y := a.said(), b.said()
 	out := x.alike(y, rare)
 	out.Told = out.Same
-	if more := x.day != nil || x.much.ok; more && out.Wider < 0 {
-		out.Told *= 1 - mostly
+	if out.Wider < 0 {
+		if x.day != nil || x.much.ok {
+			out.Told *= 1 - mostly
+		}
+		if len(x.words) > 0 && len(y.words) > 0 {
+			both, all, _ := rare.shared(x.words, y.words)
+			out.Told = min(out.Told, both/all)
+		}
 	}
 	return out
 }
@@ -135,25 +143,8 @@ func sameWords(a, b []Word, rare Rare) Alike {
 	case initials(a, b) || initials(b, a):
 		return Alike{Same: surely}
 	}
-	weigh := func(w Word) float64 { return rare.of(spelledAs(w.Text)) * (1 + w.Name) }
-	in := func(w Word, ws []Word) bool {
-		return slices.ContainsFunc(ws, func(o Word) bool {
-			x, y := spelledAs(w.Text), spelledAs(o.Text)
-			return x == y || stem(x) == stem(y)
-		})
-	}
-	of := func(ws, other []Word) (both, all, name float64) {
-		for _, w := range ws {
-			all += weigh(w)
-			name = max(name, w.Name)
-			if in(w, other) {
-				both += weigh(w)
-			}
-		}
-		return both, all, name
-	}
-	bothA, allA, nameA := of(a, b)
-	bothB, allB, nameB := of(b, a)
+	bothA, allA, nameA := rare.shared(a, b)
+	bothB, allB, nameB := rare.shared(b, a)
 	shareA, shareB := bothA/allA, bothB/allB
 	switch {
 	case bothA == 0 && nameA >= maybe && nameB >= maybe:
@@ -169,6 +160,24 @@ func sameWords(a, b []Word, rare Rare) Alike {
 	// is likelier two than one, however much they share.
 	share := min(shareA, shareB)
 	return Alike{Same: share * share / 2, Other: max(maybe, (1-share)*mostly)}
+}
+
+// shared is how much the words that other has too weigh, of all that ws weigh, a name's
+// more than a plain one, and how likely the likeliest name in ws is one.
+func (r Rare) shared(ws, other []Word) (both, all, name float64) {
+	for _, w := range ws {
+		x := spelledAs(w.Text)
+		weight := r.of(x) * (1 + w.Name)
+		all += weight
+		name = max(name, w.Name)
+		if slices.ContainsFunc(other, func(o Word) bool {
+			y := spelledAs(o.Text)
+			return x == y || stem(x) == stem(y)
+		}) {
+			both += weight
+		}
+	}
+	return both, all, name
 }
 
 // initials says that a is b by the first letters of its words, "SEC".
