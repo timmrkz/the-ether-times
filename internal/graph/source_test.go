@@ -21,3 +21,19 @@ func TestWhomASentenceHasItFrom(t *testing.T) {
 		}
 	}
 }
+
+// The same words can stand in a sentence that denies them, only plans them or asks.
+func TestHowASentenceSaysWhatItSays(t *testing.T) {
+	t.Parallel()
+	for words, want := range map[string][3]bool{
+		"Coinbase paid $2.93 billion for Deribit.":                  {false, false, true},
+		"Coinbase did not pay $2.93 billion for Deribit.":           {true, false, true},
+		"Coinbase will pay $2.93 billion for Deribit.":              {false, true, true},
+		"Did Coinbase really pay $2.93 billion for Deribit?":        {false, false, false},
+		"Coinbase and Deribit agreed, and $2.93 billion was a lot.": {false, false, true},
+	} {
+		if denied, open, ok := Take(Fact{Words: words}).Stands("$2.93 billion"); [3]bool{denied, open, ok} != want {
+			t.Errorf("%q: denied %v, open %v, says %v, want %v", words, denied, open, ok, want)
+		}
+	}
+}

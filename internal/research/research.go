@@ -136,6 +136,10 @@ type Run struct {
 	// open questions by, before its page is opened, see state.compare.
 	// Without it leads are weighed by the words they share.
 	Embed stories.Embed
+	// Mark marks the words of sentences that answer a question, by the reading model, nil
+	// without one. What it marks may be looked at first and closes no question, see
+	// docs/decisions/2026-12-30-a-small-model-that-reads.md.
+	Mark stories.Read
 	// Tools is what the app can look up for a question left open, whatever
 	// story it is of, see askTools. nil looks nothing up.
 	Tools *Toolbox

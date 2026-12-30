@@ -39,3 +39,23 @@ func hasName(p grammar.Place) bool {
 
 // keys is the words of p by their keys.
 func keys(p grammar.Place) string { return strings.Join(spelledOf(p.Words).words, " ") }
+
+// Stands is how f says the words of it given, by the act they stand in: denied is that it
+// is not so, and open that it is only planned or thought of. ok is false for a question,
+// which says nothing.
+func (f Fact) Stands(words string) (denied, open, ok bool) {
+	if strings.HasSuffix(strings.TrimRight(f.Words, " \"'”’)"), "?") {
+		return false, false, false
+	}
+	from := strings.Index(f.Words, words)
+	for _, small := range f.Small {
+		for _, p := range small.Places {
+			for _, w := range slices.Concat(p.Amount, p.Words) {
+				if from <= w.From && w.To <= from+len(words) {
+					return small.Act.Not, !settled(small.Act.Time), true
+				}
+			}
+		}
+	}
+	return false, false, true
+}

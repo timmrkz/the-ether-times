@@ -37,7 +37,9 @@ func TestEachOriginHasOneVoice(t *testing.T) {
 		"two letters by two":        {"https://ann.substack.com/p/1", words, map[string]string{"https://bob.substack.com/p/1": else1}, 1},
 		"two names alike":           {"https://crypto.news/1", words, map[string]string{"https://cryptoslate.com/1": else1}, 1},
 	} {
-		of := func(page, words string) voice { return voice{graph.Fact{Page: page, Words: words}, "$2.93 billion"} }
+		of := func(page, words string) voice {
+			return voice{graph.Take(graph.Fact{Page: page, Words: words}), "$2.93 billion"}
+		}
 		var same []voice
 		for page, words := range c.others {
 			same = append(same, of(page, words))
@@ -65,6 +67,9 @@ func TestWhatWasReadMemoryAndTheUserSpeakForAnAnswer(t *testing.T) {
 		"kept":                  {kept: same, want: 0.5},
 		"both, which is one":    {read: same, kept: same, want: 0.5},
 		"another price":         {read: another, kept: another},
+		"denied":                {read: "Coinbase did not pay $2.93 billion for Deribit, its spokesman wrote."},
+		"asked":                 {read: "Did Coinbase really pay $2.93 billion for Deribit?"},
+		"paid by somebody else": {read: "Kraken paid $2.93 billion for Bitstamp in the largest deal of the year."},
 		"and the user said so":  {kept: same, right: same, of: "s2?1", want: 2. / 3},
 		"said for this story":   {kept: same, right: same, of: about, want: 0.5},
 		"said of another price": {kept: another, right: another, of: "s2?1"},

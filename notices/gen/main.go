@@ -393,7 +393,8 @@ func llama() error {
 	return nil
 }
 
-// treebanks are the texts the weights of internal/grammar learned from. None of
+// treebanks are the texts the weights of internal/grammar learned from, and what else
+// the app reads language by. None of
 // them is in the app, but the weights made from them are, and the treebank asks
 // that what is made from it is given on under its own licence.
 func treebanks() error {
@@ -412,6 +413,8 @@ func treebanks() error {
 			"The weights that take a question apart learned from 7,000 of its questions. Those that cut an answer out of its sentence and those that say what kind of thing a question asks for, internal/grammar/answers.bin and kinds.bin, are made from 48,684 of its answers, and are themselves under CC BY-SA 4.0. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang."},
 		{"Stanza", "1.15.1", "Apache-2.0", "https://github.com/stanfordnlp/stanza",
 			"It took apart the questions the weights in internal/grammar learned from. No part of it is in the app. By the Stanford NLP Group."},
+		{"BERT", "uncased", "Apache-2.0", "https://github.com/google-research/bert",
+			"The list of 30,522 pieces of words the reading model reads by, engine/reader/vocab.txt, unmodified. By the authors of BERT at Google."},
 	} {
 		texts := map[string][]byte{"cc-by-sa-4.0.txt": bySA}
 		if w.licence == "Apache-2.0" {
@@ -445,6 +448,14 @@ func downloads() error {
 		Note: "The speech model, © NVIDIA. Fetched in the int8 ONNX conversion published by the " +
 			"sherpa-onnx project, which converted it to ONNX and quantised it to int8. Used unmodified " +
 			"from there."},
+		map[string][]byte{"cc-by-4.0.txt": ccby}); err != nil {
+		return err
+	}
+	if err := add(notice{Name: "MiniLM SQuAD2", Version: "934656c", Licence: "CC-BY-4.0",
+		URL: "https://huggingface.co/deepset/minilm-uncased-squad2", Part: partDownload,
+		Note: "The reading model, by deepset. The app makes the file llama-server reads of the one deepset publishes, " +
+			"with its larger weights rounded to 16 bits. " +
+			"Its last layer, engine/reader/head.f32, is in the app, unmodified."},
 		map[string][]byte{"cc-by-4.0.txt": ccby}); err != nil {
 		return err
 	}

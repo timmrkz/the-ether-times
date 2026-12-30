@@ -7,7 +7,6 @@ import (
 	"strings"
 	"unicode"
 
-	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -33,34 +32,25 @@ type voice struct {
 	answer string
 }
 
-// voices is for each of out how many of all give the same short answer to q from somebody
-// else than it and than each other: 0 for none, up to a half for one, and never quite 1.
-// Each counts as much as its sentence fits the question, since one that hardly speaks of
-// it says the same words of something else. The user is one where they said that a
-// sentence giving it is right, but not for the story of the question about, whose own
-// answers the hint is held against. An answer the grammar is less sure of counts too,
-// since here a second page speaks for it.
+// voices is for each of out how many of all, and of what the app kept, give the same short
+// answer to q from somebody else than it and than each other: 0 for none, up to a half for
+// one, and never quite 1. Each counts as much as its sentence speaks of what q asks, see
+// speaks, since the same words are said of much else. The user is one where they said that
+// a sentence giving it is right, but not for the story of the question about, whose own
+// answers the hint is held against.
 func (r Run) voices(q store.Question, asks graph.Fact, about string, out, all []found) []float64 {
-	cut := r.cutter()
-	hear := func(f graph.Fact) (voice, bool) {
-		a, ok := cut.AnswerIn(q.Text, f.Words)
-		return voice{f, a.Text}, ok && a.Chance >= grammar.Sure/2
+	for _, s := range r.Archive.said(r.Archive.asks(q.Text), answersRead, func(p Page) bool { return p.Code }) {
+		all = append(all[:len(all):len(all)], foundOf(again{page: s.page.Link, title: s.page.Title, words: s.words, day: s.page.At}, s.share))
 	}
 	var heard []voice
 	had := map[string]bool{}
-	add := func(f graph.Fact) {
-		if id := (store.Sentence{Words: f.Words, Page: f.Page}).ID(); !had[id] {
+	for _, f := range all {
+		if id := (store.Sentence{Words: f.words, Page: f.page}).ID(); !had[id] {
 			had[id] = true
-			if v, ok := hear(f); ok {
-				heard = append(heard, v)
+			if words, ok := r.answer(q.Text, f); ok {
+				heard = append(heard, voice{f.fact(), words})
 			}
 		}
-	}
-	for _, f := range all {
-		add(f.fact())
-	}
-	for _, s := range r.Archive.said(r.Archive.asks(q.Text), answersRead, func(p Page) bool { return p.Code }) {
-		add(graph.Fact{Words: s.words, Page: s.page.Link, Title: s.page.Title, Day: s.page.At})
 	}
 	var right map[string]bool
 	if r.Right != nil {
@@ -68,19 +58,15 @@ func (r Run) voices(q store.Question, asks graph.Fact, about string, out, all []
 	}
 	says := make([]float64, len(out))
 	for i, f := range out {
-		v, ok := hear(f.fact())
+		words, ok := r.answer(q.Text, f)
 		if !ok {
 			continue
 		}
-		var same []voice
-		for _, o := range heard {
-			if graph.OneAnswer(v.answer, o.answer) {
-				same = append(same, o)
-			}
-		}
+		v := voice{graph.Take(f.fact()), words}
+		same := v.same(heard)
 		n := 0.0
 		for _, o := range others(q.Text, v, same) {
-			n += graph.Compare(asks, o.Fact, r.Verbs).Fit
+			n += speaks(asks, o.Fact, r.Verbs)
 		}
 		if slices.ContainsFunc(append(same, v), func(o voice) bool { return right[store.Sentence{Words: o.Words, Page: o.Page}.ID()] }) {
 			n++
@@ -90,20 +76,52 @@ func (r Run) voices(q store.Question, asks graph.Fact, about string, out, all []
 	return says
 }
 
+// same is those of all that give the answer of v, and say it as v does: as so, as not so or
+// as only planned.
+func (v voice) same(all []voice) []voice {
+	denied, open, ok := v.Stands(v.answer)
+	var out []voice
+	for _, o := range all {
+		if !ok || !graph.OneAnswer(v.answer, o.answer) {
+			continue
+		}
+		o.Fact = graph.Take(o.Fact)
+		if d, p, says := o.Stands(o.answer); says && d == denied && p == open {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// speaks is how much f speaks of what a question asks, from 0 to 1: how well it fits, and
+// how many of the names in the question it or its page's title has. What one bridge lost
+// says nothing of another that lost as much.
+func speaks(asks, f graph.Fact, verbs *graph.Verbs) float64 {
+	fit := graph.Compare(asks, f, verbs).Fit
+	if len(asks.Nodes) == 0 {
+		return fit
+	}
+	named := 0
+	for _, n := range asks.Nodes {
+		if f.Names(n) {
+			named++
+		}
+	}
+	return fit * float64(named) / float64(len(asks.Nodes))
+}
+
 // others is those of same, who all answer question as v does, that have it from somebody
 // else than v and than each other. One that copies another or has it from the same is one
 // voice with it, and what the app wrote itself is none. Where v is the app's own, whoever
 // comes first is taken for whom the app has it from.
 func others(question string, v voice, same []voice) []voice {
 	shared := stories.Terms(question + " " + v.answer)
-	v.Fact = graph.Take(v.Fact)
 	heard, out := []graph.Fact{v.Fact}, []voice(nil)
 	from := [][]string{origins(v.Fact)}
 	for _, o := range same {
 		if o.Words == v.Words && o.Page == v.Page {
 			continue
 		}
-		o.Fact = graph.Take(o.Fact)
 		by := origins(o.Fact)
 		if len(by) == 0 {
 			continue

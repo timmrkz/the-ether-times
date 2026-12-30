@@ -227,6 +227,9 @@ type Editor struct {
 	// Hold starts the embedding model for the texts of a whole Collect or a
 	// whole research, see Asking, nil to ask each through Embed.
 	Hold Hold
+	// HoldReader starts the reading model for the questions of a whole research, see
+	// Reading, nil when there is none.
+	HoldReader func(ctx context.Context) (Read, func(), error)
 }
 
 // settings are what the editor reads of Settings for one run.

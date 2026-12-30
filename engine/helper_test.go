@@ -152,7 +152,7 @@ func TestTheModelStartsWithItsHelperOrWithoutIt(t *testing.T) {
 			if c.there {
 				putHelper(t, dir, c.good)
 			}
-			out := launchStandInWith(t, dir, gemma26, c.embeddings, func(m *Machine) {
+			out := launchStandInWith(t, dir, LocalModel{Model: gemma26, Embeddings: c.embeddings}, func(m *Machine) {
 				m.total = func() int64 { return c.total }
 				m.free = func() int64 { return c.free }
 			})

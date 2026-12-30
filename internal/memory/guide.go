@@ -476,6 +476,10 @@ func (w words) fill(c *Card) (bool, error) {
 		}
 		c.Story, c.Grew, c.One = w.told(s).Words, bare(grewFrom(s, q)), Side{Words: q.Text}
 		c.Other = onPage(Side{Words: bare(of.Words), More: of.Title, Day: of.Day}, of.Page)
+		// Of a sentence that lost what stood around it the letters stand elsewhere.
+		if _, _, ok := of.Answer.In(c.Other.Words); ok && c.Other.Words == of.Words {
+			c.Other.Answer = of.Answer
+		}
 	case store.ChoiceGoesOn:
 		if s == nil {
 			return false, nil
@@ -498,10 +502,13 @@ func (w words) fill(c *Card) (bool, error) {
 	return c.One.Words != "" && c.Other.Words != "", nil
 }
 
-// markIn marks the answer in the sentence of each of cards. It reads the grammar of both,
-// so only of the cards that are dealt.
+// markIn marks the answer in the sentence of each of cards that the reading model marked
+// none in. It reads the grammar of both, so only of the cards that are dealt.
 func markIn(cards []Card, cut *grammar.Cutter) {
 	for i, c := range cards {
+		if c.Other.Answer != (store.Letters{}) {
+			continue
+		}
 		cards[i].Other.Answer = answerIn(cut, c.One.Words, c.Other.Words)
 	}
 }

@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"ethertimes/engine/reader"
 	"ethertimes/internal/store"
 )
 
@@ -341,5 +343,50 @@ func BenchmarkAddingTheItemsOfACollect(b *testing.B) {
 		ahead := (&Editor{Embed: m.embed}).Ahead(context.Background())
 		ahead.Add(items)
 		ahead.Drop()
+	}
+}
+
+// The reading model is started at the first question of a research and once for all of
+// them, asked from several at once, and let go of once. Who asks nothing starts nothing.
+func TestTheReadingModelIsHeldForAResearch(t *testing.T) {
+	t.Parallel()
+	var starts, stops, fails atomic.Int32
+	fails.Store(1)
+	e := &Editor{HoldReader: func(context.Context) (Read, func(), error) {
+		if fails.Add(-1) >= 0 {
+			return nil, nil, errors.New("no memory")
+		}
+		starts.Add(1)
+		return func(_ context.Context, _ string, sentences []string) ([]reader.Mark, error) {
+			return make([]reader.Mark, len(sentences)), nil
+		}, func() { stops.Add(1) }, nil
+	}}
+	_, stop := e.Reading()
+	stop()
+	if starts.Load() != 0 || stops.Load() != 0 {
+		t.Fatal("started for nobody")
+	}
+	read, stop := e.Reading()
+	if _, err := read(context.Background(), "Who?", nil); err == nil {
+		t.Fatal("a model that did not start answered")
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if marks, err := read(context.Background(), "Who?", []string{"Aave.", "Lido."}); err != nil || len(marks) != 2 {
+				t.Errorf("%v, %v", marks, err)
+			}
+		})
+	}
+	wg.Wait()
+	stop()
+	stop()
+	if starts.Load() != 1 || stops.Load() != 1 {
+		t.Errorf("started %d times and stopped %d times", starts.Load(), stops.Load())
+	}
+	if read, stop := (&Editor{}).Reading(); read != nil {
+		t.Error("read without a model")
+	} else {
+		stop()
 	}
 }

@@ -359,6 +359,11 @@ func TestOneAnswerInOtherWords(t *testing.T) {
 		want bool
 	}{
 		{"$13.58 million", "$13.6 million", true},
+		{"$61 million", "61 million dollars", true},
+		{"4,000 ETH", "4,000 ether", true},
+		{"4,000 ETH", "about 4,000", true},
+		{"4,000 ETH", "4,000 BTC", false},
+		{"$4 million", "4 million USDe", false},
 		{"20 validators", "25 validators", false},
 		{"20 validators", "20 validators", true},
 		{"six predictable bits", "the last two months", false},
