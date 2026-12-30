@@ -438,7 +438,7 @@ func TestAQuestionThatNamesNobodyComesLater(t *testing.T) {
 	s, items := story()
 	st := newState(&store.Research{}, s, items, nil, nil)
 	speaks := func(text string) float64 {
-		return Raising{}.speaks(st.raisedHints(Raising{}, store.Question{Text: text}, 1))
+		return Raising{}.speaks(st.raisedHints(Run{}, store.Question{Text: text}, 1))
 	}
 	if named, not := speaks("How much was stolen from Balancer?"), speaks("How much was stolen from them?"); named <= not {
 		t.Errorf("the one with a name has %v, the other %v", named, not)

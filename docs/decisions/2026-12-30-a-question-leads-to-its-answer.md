@@ -93,18 +93,23 @@ fact says something else by now.
   That is looked at first. Nothing kept is searched then, no page of the day is asked for
   it, and no language model. It counts as an answer though another story brought it,
   since the doubt there was whether it is about the same thing.
-- **Only where the answer can't have moved**, `Run.settles`. Both questions name whom
-  they are about, since "How much was stolen?" is another question in every story. What
-  is asked for is a place of a fact, not whether something is so. An amount is taken only
-  where it tells of something done: what was stolen stays stolen, what a fund holds does
-  not. And no later fact fills that place with something else, by the graph, for either
-  of the two wordings, nor does one the story found itself.
+- **Only where both questions say whom they are about**, `graph.Whom`. "How much was
+  stolen?" is another question in every story. Nor does a name say it that stands in the
+  place asked for, the ETH of "how much ETH", that is a kind of thing since the facts
+  know several, L2s and DAOs, or that is named everywhere, as Ethereum is in one fact of
+  eight. No list of words, the facts say which these are.
+- **And only where the answer can't have moved**, `Run.settles`. What is asked for is a
+  place of a fact, not whether something is so. Looked up as before are an amount or a day
+  of what isn't over, a total up to now, who comes first, and anything told from the day of
+  asking, "last week". And no later fact seems to say otherwise, for either of the two
+  wordings, nor one the story found itself. Doubt is enough there, since it costs only the
+  look the app took before.
 - **Otherwise it is one more candidate.** The sentences of the two likest stand beside
   the four of the search and take no place of theirs, and the language model says which
   answers. What the day's pages say comes first there, as with everything from memory.
 - **An answer taken over names where it came from**, `Question.Same`. A chain of stories
   that ask the same leads to the one answer somebody found, and Wrong on any of them is
-  Wrong for all.
+  Wrong for all, also once the first is opened again or its brief is gone.
 - **How sure it was is one more hint** of the choice kept. The answer stands on Memory
   like every other, and Right and Wrong there teach how far to trust a link, used only
   once it does better on briefs it never saw.
@@ -159,6 +164,10 @@ Every answer given this way stands on Memory and is counted, `answered_before` i
 It is wrong, and goes back to proposing, when more than one in ten of those pressed there
 are Wrong.
 
+**Of the 621 questions of December** 344 ask for a place of a fact. 82 of those name
+nobody, 33 only a name that says nothing, and 78 ask for what moves. 151 are left that may
+be answered this way. Read through, a few still slip by, "the VC rankings".
+
 **In use it will answer rarely at first.** Of 621 questions the app raised in December at
 least 4 ask what an earlier one had asked, and 3 of those 4 hold a number the other one
 lacks. Those questions were long. Those raised now are shorter, and each answer makes the
@@ -192,6 +201,9 @@ link two of its own, where here one both found counts as the search's.
   graph fills the place of 10 for sure, and 3 of those on two days. So nothing goes by
   age, and an amount as it is now is always looked up. It can be counted once the graph
   fills more. The 10 are in the project's files, `experiments/question-gaps/holds.json`.
+- Who leads or runs something changes seldom, and no page may say so on that day. The kept
+  answer stands until a later fact differs. How well such a fact has to fit, 0.7, is a
+  guess.
 - Whether it knows real questions of the app again, since 4 are too few to say.
 - Whether the language model picks as well from six sentences as from four.
 - Questions from gaps, a place most facts of a kind have filled and this one has not. A

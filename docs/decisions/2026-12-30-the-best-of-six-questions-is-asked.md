@@ -90,8 +90,8 @@ are dropped, for having one caller and for one ask a turn more.
   - whether it asks for a forecast or an opinion
   - how many words it shares with a question asked anyway
   - the place it was raised at
-  - whether it names nothing it is about. "How much was stolen?" finds no page by its
-    words, and no later story can tell that it was asked before
+  - whether it names nobody it is about, `graph.Whom`. "How much was stolen?" finds no
+    page by its words, and no later story can tell that it was asked before
   - how often questions of its kind paid off, who, how much, how. This one counts for
     nothing until it is learned.
 - **No sign throws a question away.** With room for all, all are asked.

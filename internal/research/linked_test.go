@@ -19,6 +19,7 @@ const (
 	knownPage  = "https://kraken.example"
 	knownWords = "Kraken operates it."
 	unnamedAsk = "Who runs the rollup?"
+	leads      = "Who leads the Ethereum Foundation?"
 	laterAsk   = "Which firm is behind Ink's rollup?"
 )
 
@@ -88,6 +89,13 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 	// One that took the answer over from the first. The user took it away there since.
 	copied := store.Brief{ID: "2026-12-02", Stories: []store.Story{{ID: "copy", Research: &store.Research{
 		Questions: []store.Question{{ID: 4, Text: laterAsk, Own: true, State: store.QuestionOpen, Same: about}}}}}}
+	// One that has the answer still, with words from the page of the first.
+	took := func(words string) store.Brief {
+		return store.Brief{ID: "2026-12-02", Stories: []store.Story{{ID: "copy", Research: &store.Research{
+			Questions: []store.Question{{ID: 4, Text: laterAsk, Own: true, State: store.QuestionAnswered, Best: 1, Same: about}},
+			Trail:     []store.Read{{Link: knownPage, Title: "Kraken in 2026", Day: day}},
+			Facts:     []store.Fact{{ID: 1, Page: knownPage, Quote: words}}}}}}
+	}
 	for name, c := range map[string]struct {
 		change func(*store.Question)
 		words  string
@@ -98,32 +106,46 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 		other  *store.Brief
 		want   bool
 	}{
-		"in other words":                        {want: true},
-		"in the same words":                     {asked: knownAsk, want: true},
-		"one of the user's note":                {change: func(q *store.Question) { q.Own, q.Note = false, true }, want: true},
-		"not one that lies far":                 {far: 40},
-		"not of another number":                 {asked: "Which firm is behind Ink's rollup since 2024?"},
-		"not where none was picked":             {change: func(q *store.Question) { q.Best = 0 }},
-		"not where it stayed open":              {change: func(q *store.Question) { q.State = store.QuestionOpen }},
-		"not where nobody knew":                 {change: func(q *store.Question) { q.Unsaid = true }},
-		"not why a story happened":              {change: func(q *store.Question) { q.Reason = true }},
-		"not one of Settings":                   {change: func(q *store.Question) { q.Own = false }},
-		"not when it happened":                  {change: func(q *store.Question) { q.Text = stories.WhenQuestion }, asked: stories.WhenQuestion},
-		"not where the two name nobody":         {change: func(q *store.Question) { q.Text = unnamedAsk }, asked: unnamedAsk},
-		"not where only it names whom":          {change: func(q *store.Question) { q.Text = unnamedAsk }},
-		"not where only the known one does":     {asked: unnamedAsk},
-		"not once a copy was said wrong":        {other: new(copied), graded: map[string]map[string]int{store.AskedOf("copy", store.Question{ID: 4, Text: laterAsk}): {sentence: store.GradeWrong}}},
-		"but with a copy nobody minded":         {other: new(copied), want: true},
-		"not an amount as it is now":            {change: func(q *store.Question) { q.Text = "What is Ink's TVL?" }, asked: "What is Ink's TVL?", words: "Ink holds $40 million."},
-		"but an amount that was taken":          {change: func(q *store.Question) { q.Text = "How much was stolen from Ink?" }, asked: "How much was stolen from Ink?", words: "Thieves took $40 million from Ink.", want: true},
-		"not whether something is so":           {change: func(q *store.Question) { q.Text = "Is Ink live?" }, asked: "Is Ink live?"},
-		"not of the story itself":               {story: "before"},
-		"not one said wrong then":               {graded: map[string]map[string]int{about: {sentence: store.GradeWrong}}},
-		"not of a bad question":                 {graded: map[string]map[string]int{about: {"": store.GradeWrong}}},
-		"not one said wrong for this":           {graded: map[string]map[string]int{store.AskedOf("s", store.Question{ID: 9, Text: laterAsk}): {sentence: store.GradeWrong}}},
-		"not once a later fact differs":         {asked: knownAsk, other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, 3)))},
-		"nor where it differs by the known one": {other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, 3)))},
-		"but an earlier one may differ":         {asked: knownAsk, other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, -3))), want: true},
+		"in other words":                    {want: true},
+		"in the same words":                 {asked: knownAsk, want: true},
+		"one of the user's note":            {change: func(q *store.Question) { q.Own, q.Note = false, true }, want: true},
+		"not one that lies far":             {far: 40},
+		"not of another number":             {asked: "Which firm is behind Ink's rollup since 2024?"},
+		"not where none was picked":         {change: func(q *store.Question) { q.Best = 0 }},
+		"not where it stayed open":          {change: func(q *store.Question) { q.State = store.QuestionOpen }},
+		"not where nobody knew":             {change: func(q *store.Question) { q.Unsaid = true }},
+		"not why a story happened":          {change: func(q *store.Question) { q.Reason = true }},
+		"not one of Settings":               {change: func(q *store.Question) { q.Own = false }},
+		"not when it happened":              {change: func(q *store.Question) { q.Text = stories.WhenQuestion }, asked: stories.WhenQuestion},
+		"not where the two name nobody":     {change: func(q *store.Question) { q.Text = unnamedAsk }, asked: unnamedAsk},
+		"not where only it names whom":      {change: func(q *store.Question) { q.Text = unnamedAsk }},
+		"not where only the known one does": {asked: unnamedAsk},
+		"not once a copy was said wrong":    {other: new(copied), graded: map[string]map[string]int{store.AskedOf("copy", store.Question{ID: 4, Text: laterAsk}): {sentence: store.GradeWrong}}},
+		"not once the first was said wrong and opened again": {
+			change: func(q *store.Question) { q.State, q.Best = store.QuestionOpen, 0 }, other: new(took(knownWords)), graded: map[string]map[string]int{about: {sentence: store.GradeWrong}}},
+		"not by a copy the first no longer agrees with": {words: "Coinbase runs it.", asked: knownAsk, other: new(took(knownWords)), graded: map[string]map[string]int{about: {store.Sentence{Page: knownPage, Words: "Coinbase runs it."}.ID(): store.GradeWrong}}},
+		"but by a copy whose first one is gone":         {change: func(q *store.Question) { q.State, q.Best = store.QuestionOpen, 0 }, other: new(took(knownWords)), want: true},
+		"not when it goes live":                         {change: func(q *store.Question) { q.Text = "When will Ink go live?" }, asked: "When will Ink go live?", words: "Ink goes live on 3 March 2027."},
+		"but when it was launched":                      {change: func(q *store.Question) { q.Text = "When was Ink launched?" }, asked: "When was Ink launched?", words: "Ink was launched on 3 March 2026.", want: true},
+		"not a total up to now":                         {change: func(q *store.Question) { q.Text = "How much has Ink paid out?" }, asked: "How much has Ink paid out?", words: "Ink paid out $40 million."},
+		"not one of last week":                          {change: func(q *store.Question) { q.Text = "Who drained Ink last week?" }, asked: "Who drained Ink last week?", words: "Lazarus drained Ink last week."},
+		"not one of the week before":                    {change: func(q *store.Question) { q.Text = "Who drained Ink the week before?" }, asked: "Who drained Ink the week before?", words: "Lazarus drained Ink."},
+		"not who comes first":                           {change: func(q *store.Question) { q.Text = "Who holds the most tokens of Ink?" }, asked: "Who holds the most tokens of Ink?", words: "Kraken holds the most tokens of Ink."},
+		"not one of a kind of thing":                    {change: func(q *store.Question) { q.Text = "Who audits the L2?" }, asked: "Who audits the L2?", words: "Kraken audits the L2.", other: new(fact("Many L2s are cheap.", day.AddDate(0, 0, -3)))},
+		"but with a copy nobody minded":                 {other: new(copied), want: true},
+		"not an amount as it is now":                    {change: func(q *store.Question) { q.Text = "What is Ink's TVL?" }, asked: "What is Ink's TVL?", words: "Ink holds $40 million."},
+		"but an amount that was taken":                  {change: func(q *store.Question) { q.Text = "How much was stolen from Ink?" }, asked: "How much was stolen from Ink?", words: "Thieves took $40 million from Ink.", want: true},
+		"not whether something is so":                   {change: func(q *store.Question) { q.Text = "Is Ink live?" }, asked: "Is Ink live?"},
+		"not of the story itself":                       {story: "before"},
+		"not one said wrong then":                       {graded: map[string]map[string]int{about: {sentence: store.GradeWrong}}},
+		"not of a bad question":                         {graded: map[string]map[string]int{about: {"": store.GradeWrong}}},
+		"not one said wrong for this":                   {graded: map[string]map[string]int{store.AskedOf("s", store.Question{ID: 9, Text: laterAsk}): {sentence: store.GradeWrong}}},
+		"not once a later fact differs":                 {asked: knownAsk, other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, 3)))},
+		"nor where it differs by the known one":         {other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, 3)))},
+		"nor where that is only likely": {
+			change: func(q *store.Question) { q.Text = leads }, asked: leads, words: "Sam Roe leads the Ethereum Foundation.", other: new(fact("Jane Doe leads the Ethereum Foundation.", day.AddDate(0, 0, 3)))},
+		"but with nothing later":        {change: func(q *store.Question) { q.Text = leads }, asked: leads, words: "Sam Roe leads the Ethereum Foundation.", want: true},
+		"but an earlier one may differ": {asked: knownAsk, other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, -3))), want: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -155,7 +177,7 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 			if (got.same != nil) != c.want {
 				t.Fatalf("it was asked before: %+v, want %v, %+v", got.same, c.want, got.of)
 			}
-			if c.want && (calls != 0 || len(got.of) != 1 || got.pick != 0 || got.of[0].words != words || got.sure < sameSure || !got.of[0].day.Equal(day)) {
+			if c.want && (calls != 0 || got.same.About == "" || len(got.of) != 1 || got.pick != 0 || got.of[0].words != words || got.sure < sameSure || !got.of[0].day.Equal(day)) {
 				t.Errorf("after %d asks of the model it is %+v", calls, got)
 			}
 		})
@@ -245,6 +267,9 @@ func TestTheKnownAnswerReachesWrite(t *testing.T) {
 	if q.State != store.QuestionAnswered || c.Before != 1 || c.Offered != 0 || c.Doubted != 0 {
 		t.Fatalf("after %+v the question is %+v", c, q)
 	}
+	if want := store.AskedOf("before", store.Question{ID: 1, Text: knownAsk}); q.Same != want {
+		t.Errorf("its answer came from %q, want %q", q.Same, want)
+	}
 	if len(chose) != 1 || chose[0].By != store.ChosenByWeights || chose[0].Doubted || chose[0].Best != 1 {
 		t.Errorf("what was chosen is %+v", chose)
 	}
@@ -303,7 +328,7 @@ func TestWhatTheRunFoundStandsOverAnAnswerFromBefore(t *testing.T) {
 	t.Parallel()
 	for fact, want := range map[string]bool{"Coinbase runs Ink.": true, "Ink went live in December.": false} {
 		s, items := story()
-		st := newState(&store.Research{Facts: []store.Fact{{ID: 1, Page: "https://today.example", Quote: fact}}}, s, items, nil, nil)
+		st := newState(&store.Research{Facts: []store.Fact{{ID: 1, Page: "https://today.example", Quote: fact}, {ID: 2, Page: knownPage, Quote: "Payward runs Ink."}}}, s, items, nil, nil)
 		a := remembering{q: store.Question{Text: knownAsk}, same: &Answered{Text: knownAsk}, of: []found{{again: again{page: knownPage, title: "Kraken in 2026", words: "Kraken runs Ink."}}}}
 		if got := (Run{}).overtaken(st, a); got != want {
 			t.Errorf("after %q it is overtaken: %v, want %v", fact, got, want)
@@ -334,5 +359,47 @@ func TestAKeptAnswerIsLeftWhereTheRunKnowsBetter(t *testing.T) {
 	}
 	if c.Before != 0 || res.Questions[0].Same != "" {
 		t.Errorf("after %+v the question is %+v", c, res.Questions[0])
+	}
+}
+
+// Two stories that took their answer from one whose brief is gone stand as one, so
+// Wrong on either is Wrong for both.
+func TestCopiesOfALostQuestionStandTogether(t *testing.T) {
+	t.Parallel()
+	copied := func(brief, id string) []Answered {
+		return AnsweredOf(store.Brief{ID: brief, Stories: []store.Story{{ID: id, Research: &store.Research{
+			Questions: []store.Question{{ID: 1, Text: knownAsk, Own: true, State: store.QuestionAnswered, Best: 1, Same: "lost?1"}},
+			Facts:     []store.Fact{{ID: 1, Page: knownPage, Quote: knownWords}}}}}})
+	}
+	one, other := copied("2026-12-02", "one"), copied("2026-12-01", "other")
+	known := (&Archive{asked: [][]Answered{one, other}}).answered("s")
+	if len(known) != 1 {
+		t.Fatalf("they are %+v", known)
+	}
+	for _, about := range []string{one[0].About, other[0].About, "lost?1"} {
+		run := Run{Graded: func(of string) map[string]int {
+			if of == about {
+				return map[string]int{known[0].id(): store.GradeWrong}
+			}
+			return nil
+		}}
+		if !run.wrong(known[0]) {
+			t.Errorf("wrong on %s reaches it not", about)
+		}
+	}
+}
+
+// A question that finds an answer of its own no longer names the one it took it from,
+// and one that takes it over again does.
+func TestAnAnswerOfItsOwnComesFromNobody(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	q := store.Question{ID: 1, Text: laterAsk, Own: true, State: store.QuestionOpen, Same: "before?1"}
+	st := newState(&store.Research{Questions: []store.Question{q}}, s, items, nil, nil)
+	of := []found{{again: again{page: "https://today.example", words: "Coinbase runs Ink.", story: true}, hints: make([]float64, answerHints)}}
+	of[0].hints[hintStory] = 1
+	(Run{}).remembered(st, &Counts{}, remembering{q: q, of: of, sure: 0.9})
+	if got := st.question(1); got.State != store.QuestionAnswered || got.Same != "" {
+		t.Errorf("it is %+v", got)
 	}
 }

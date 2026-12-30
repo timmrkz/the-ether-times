@@ -303,3 +303,30 @@ func TestWhatTwoFactsShareIsToldByDegree(t *testing.T) {
 		}
 	}
 }
+
+// A question says whom it is about by a name that is neither what it asks for, nor a
+// kind of thing, nor named everywhere.
+func TestAQuestionSaysWhomItIsAbout(t *testing.T) {
+	t.Parallel()
+	facts := []Fact{fact("a", "Kraken runs Ink.", 22), fact("b", "Many DAOs vote on Sunday.", 22), fact("c", "The ID of a user is secret.", 22)}
+	for i := range 40 {
+		facts = append(facts, fact(fmt.Sprint(i), fmt.Sprintf("Ethereum has %d clients.", i+2), 22))
+	}
+	g := New(facts)
+	for question, want := range map[string]bool{
+		"Who runs Ink?":                     true,
+		"How much ETH was stolen from Ink?": true,
+		"Who runs Aave?":                    true, // named for the first time
+		"How much was stolen?":              false,
+		"How much ETH was stolen?":          false,
+		"How much was stolen on Ethereum?":  false,
+		"Which DAO voted on the proposal?":  false,
+		"Which users had IDs exposed?":      false,
+		"Who voted for the DAO?":            false,
+		"How much did Ink pay on Ethereum?": true,
+	} {
+		if got := g.Whom(Ask("q", question)); got != want {
+			t.Errorf("%q says whom: %v, want %v", question, got, want)
+		}
+	}
+}

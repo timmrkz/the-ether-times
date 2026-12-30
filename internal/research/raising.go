@@ -344,7 +344,7 @@ func (r Run) raise(st *state, own []raisedOne, link func(n int) (string, bool)) 
 		return
 	}
 	for i := range own {
-		own[i].hints = st.raisedHints(r.Raising, own[i].Question, i)
+		own[i].hints = st.raisedHints(r, own[i].Question, i)
 	}
 	order := make([]int, len(own))
 	for i := range order {
@@ -396,10 +396,10 @@ func (st *state) raisedID(text string, at int) int {
 // raisedHints is what is known of q before anybody looks for its answer, the place
 // at which the plan raised it: whether it asks for a forecast or an opinion, how far the
 // story answers it already, how many words it shares with a question asked anyway, its
-// place, whether it names nothing it is about, and how often questions of its kind paid
-// off. One that names nothing, "How much was stolen?", finds no page by its words, and no
+// place, whether it names nobody it is about, see graph.Whom, and how often questions of its kind paid
+// off. One that names nobody, "How much was stolen?", finds no page by its words, and no
 // later story can tell that it was asked before.
-func (st *state) raisedHints(r Raising, q store.Question, at int) []float64 {
+func (st *state) raisedHints(r Run, q store.Question, at int) []float64 {
 	foresees, near, nameless := 0.0, 0.0, 0.0
 	if asksToForesee(q.Text) {
 		foresees = 1
@@ -407,10 +407,10 @@ func (st *state) raisedHints(r Raising, q store.Question, at int) []float64 {
 	for _, o := range st.res.Questions {
 		near = max(near, sharedWords(o.Text, q.Text))
 	}
-	if len(graph.Ask("", q.Text).Nodes) == 0 {
+	if !r.Archive.Knows().Whom(graph.Ask("", q.Text)) {
 		nameless = 1
 	}
-	return []float64{foresees, st.knows(q), near, float64(at), nameless, r.kind(kindAsked(q))}
+	return []float64{foresees, st.knows(q), near, float64(at), nameless, r.Raising.kind(kindAsked(q))}
 }
 
 // The words by which a question asks for what no page states as a fact: what will

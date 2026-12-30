@@ -264,7 +264,7 @@ func (r Run) remembered(st *state, c *Counts, a remembering) {
 		c.Offered++
 	}
 	r.take(st, c, a.q, a.of, choice, held, a.pick)
-	if st.question(a.q.ID).Same = ""; a.same != nil {
+	if a.same != nil {
 		st.question(a.q.ID).Same = a.same.About
 	}
 }

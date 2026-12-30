@@ -3,8 +3,10 @@ package research
 import (
 	"cmp"
 	"context"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
@@ -25,6 +27,11 @@ const (
 	// linkedAsks is how many of the nearest known questions are looked at, and
 	// linkedShown how many of their answers are shown beside the search's own.
 	linkedAsks, linkedShown = 4, 2
+
+	// doubtFit is how well a later fact has to fit a question to speak against the answer
+	// kept: whom it is about, the kind of thing asked for, two thirds, and something of
+	// what is done. It is a guess, no measured bar.
+	doubtFit = 0.7
 )
 
 // Answered is one question a story had answered, and the sentence picked as its answer.
@@ -39,6 +46,38 @@ type Answered struct {
 	// and copies those that took theirs from it.
 	Same   string
 	copies []string
+}
+
+// someDay is a day to try whether a question hangs on the day it is asked: one on which last week,
+// last month and last year are others than they are forty days later.
+var someDay = time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+
+var (
+	// soFar is what makes an amount one that grows: "How much has Lido paid out?"
+	soFar = regexp.MustCompile(`(?i)\b(?:has|have)\b`)
+	// fromAnother is a time told from another one that stands in the story alone.
+	fromAnother = regexp.MustCompile(`(?i)\bthe (?:day|week|month|quarter|year) (?:before|earlier|after|since)\b`)
+	// ranks is a word that puts one before all others, as it is today.
+	ranks = regexp.MustCompile(`(?i)\b(?:most|least|current|currently|now|\w{3,}est)\b`)
+)
+
+// moves says that what asks asks for may be another by now, by its words alone: an
+// amount or a day of something that isn't over, a total up to now, who comes first, and
+// anything of last week. short is the answer it had.
+func moves(asks graph.Fact, short string) bool {
+	over, gap := asks.Asks.Act.Time == grammar.Done, gapOf(asks)
+	amount := stories.Counts(short) || gap.Kinds.Amount > 0.5
+	if !over && (amount || gap.Kinds.Day > 0.5 || ranks.MatchString(asks.Words)) || amount && soFar.MatchString(asks.Words) || fromAnother.MatchString(asks.Words) {
+		return true
+	}
+	on := func(day time.Time) []stories.Span {
+		var out []stories.Span
+		for _, t := range stories.TimesIn(asks.Words, day, asks.Asks.Act.Time) {
+			out = append(out, t.Span)
+		}
+		return out
+	}
+	return !slices.Equal(on(someDay), on(someDay.AddDate(0, 0, 40)))
 }
 
 // AnsweredOf is the questions of the stories of b that have an answer, those a story
@@ -96,10 +135,12 @@ func (a *Archive) answered(but string) []Answered {
 			out = append(out, q)
 		}
 	}
+	// Where the first one is gone, the first of those that took its answer has its place.
 	for _, q := range copies {
-		if i, is := at[q.Same]; is && (q.Words == "" || q.id() == out[i].id()) {
+		if i, is := at[q.Same]; is {
 			out[i].copies = append(out[i].copies, q.About)
 		} else if q.Words != "" {
+			at[q.Same] = len(out)
 			out = append(out, q)
 		}
 	}
@@ -109,14 +150,17 @@ func (a *Archive) answered(but string) []Answered {
 // id names the sentence that answers a.
 func (a Answered) id() string { return store.Sentence{Words: a.Words, Page: a.Page}.ID() }
 
-// wrong says that the user called the answer of a wrong, there or where it was taken over,
-// or a itself a bad question. Of a brief that went out nothing else says so, since that
+// wrong says that the user called the answer of a wrong, there, where it came from or where
+// it was taken over, or one of these a bad question. Of a brief that went out nothing else says so, since that
 // one stays as it was sent.
 func (r Run) wrong(a Answered) bool {
 	if r.Graded == nil {
 		return false
 	}
-	return slices.ContainsFunc(append([]string{a.About}, a.copies...), func(about string) bool {
+	return slices.ContainsFunc(append([]string{a.About, a.Same}, a.copies...), func(about string) bool {
+		if about == "" {
+			return false
+		}
 		graded := r.Graded(about)
 		return graded[""] == store.GradeWrong || graded[a.id()] == store.GradeWrong
 	})
@@ -228,16 +272,17 @@ func (r Run) nearest(ctx context.Context, st *state, q store.Question) ([]led, e
 }
 
 // settles says that the answer of l is q's, with nobody asked. The two have to be surely
-// the same question, and both have to name what they are about: "How much was stolen?" is
-// another question in every story. What it asks for has to be a place of a fact, since
-// whether something is so may be otherwise tomorrow, and so may an amount that is told as
-// it is now. What was stolen stays stolen. And nothing kept since says otherwise.
+// the same question, and both have to say whom they are about, see graph.Whom: "How much
+// was stolen?" is another question in every story. What it asks for has to be a place of a
+// fact, since whether something is so may be otherwise tomorrow, and one that stays as it
+// was, see moves. What was stolen stays stolen. And nothing kept since says otherwise.
 func (r Run) settles(l led, q store.Question) bool {
 	if l.hints[hintLinked] < sameSure {
 		return false
 	}
 	asks, known := graph.Ask("", q.Text), graph.Ask("", l.Text)
-	if len(asks.Nodes) == 0 || len(known.Nodes) == 0 || gapOf(asks) == nil {
+	kept := r.Archive.Knows()
+	if gapOf(asks) == nil || !kept.Whom(asks) || !kept.Whom(known) {
 		return false
 	}
 	short := l.Short
@@ -245,12 +290,12 @@ func (r Run) settles(l led, q store.Question) bool {
 		a, _ := r.cutter().AnswerIn(q.Text, l.words)
 		short = cmp.Or(a.Text, l.words)
 	}
-	if asks.Asks.Act.Time != grammar.Done && stories.Counts(short) {
+	if moves(asks, short) {
 		return false
 	}
 	for _, a := range []graph.Fact{asks, known} {
 		var later []graph.Fact
-		for _, n := range r.Archive.Knows().Find(a, rememberNamed) {
+		for _, n := range kept.Find(a, rememberNamed) {
 			if n.Fact.Day.After(l.day) {
 				later = append(later, n.Fact)
 			}
@@ -262,13 +307,14 @@ func (r Run) settles(l led, q store.Question) bool {
 	return true
 }
 
-// otherwise says that one of facts fills the place asks asks for with something else than
-// the answer f does.
+// otherwise says that one of facts seems to fill the place asks asks for with something
+// else than the answer f does. In doubt it does, since all that costs is the look the app
+// takes anyway where no question was asked before.
 func (r Run) otherwise(asks graph.Fact, f found, facts []graph.Fact) bool {
 	kept := graph.Compare(asks, graph.Take(graph.Fact{Words: f.words, Title: f.title}), r.Verbs).Filled
 	return slices.ContainsFunc(facts, func(o graph.Fact) bool {
 		says := graph.Compare(asks, o, r.Verbs)
-		return says.Is == graph.Fills && !graph.OneAnswer(says.Filled, kept)
+		return says.Fit >= doubtFit && !graph.OneAnswer(says.Filled, kept)
 	})
 }
 
