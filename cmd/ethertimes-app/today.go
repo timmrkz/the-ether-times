@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"ethertimes/engine"
+	"ethertimes/engine/reader"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -70,6 +71,22 @@ func (s *EtherTimes) editor() *stories.Editor {
 				points, err := m.Embed(ctx, texts)
 				theLog.line(zerolog.InfoLevel, "stories").Int("texts", len(texts)).Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Bool("held", true).Msg("the embedding model answered")
 				return points, err
+			}, m.Stop, nil
+		}
+	}
+	if engine.ReadingModel().Installed(engine.ReadingDir()) && s.store.machine.HasLlamaServer() {
+		e.HoldReader = func(ctx context.Context) (stories.Read, func(), error) {
+			started := time.Now()
+			m, err := eng.StartReading(ctx, opts.LLMServer)
+			theLog.line(zerolog.InfoLevel, "stories").Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the reading model started")
+			if err != nil {
+				return nil, nil, err
+			}
+			return func(ctx context.Context, question string, sentences []string) ([]reader.Mark, error) {
+				started := time.Now()
+				marks, err := m.Read(ctx, question, sentences)
+				theLog.line(zerolog.InfoLevel, "stories").Int("sentences", len(sentences)).Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the reading model answered")
+				return marks, err
 			}, m.Stop, nil
 		}
 	}

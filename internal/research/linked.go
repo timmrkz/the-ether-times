@@ -301,8 +301,10 @@ func (r Run) settles(l led, q store.Question) bool {
 	}
 	short := l.Short
 	if short == "" {
-		a, _ := r.cutter().AnswerIn(q.Text, l.words)
-		short = cmp.Or(a.Text, l.words)
+		short = l.words
+		if answer, ok := r.answer(q.Text, l.found); ok {
+			short = answer
+		}
 	}
 	if moves(asks, short) {
 		return false

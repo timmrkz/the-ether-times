@@ -28,7 +28,7 @@ import (
 // ways too, see research.AnswerHints.
 var (
 	trustSpread = map[string][]float64{
-		store.ChoiceAnswers: {1.5, 0.06, 0.2, 0.5, 0.5, 0.35, 0.25, 0.3, 0.35},
+		store.ChoiceAnswers: {1.5, 0.06, 0.2, 0.5, 0.5, 0.35, 0.25, 0.3, 0.3, 0.35},
 		store.ChoiceGoesOn:  {1.5, 0.06, 0.4, 0.4},
 		store.ChoiceKnown:   {1.5, 0.06},
 	}
@@ -118,7 +118,7 @@ func (m *Memory) Trust(kind string) (Trust, error) {
 	if kind == store.ChoiceAnswers {
 		// About the story it is as likely as the model says, and so is one that surely
 		// answered this very question before.
-		start.Weights.Of[4], start.Weights.Of[8], start.Weights.Usual = anothersLess, anothersLess, -anothersLess
+		start.Weights.Of[4], start.Weights.Of[len(start.Weights.Of)-1], start.Weights.Usual = anothersLess, anothersLess, -anothersLess
 	}
 	said, err := m.taught(kind)
 	if err != nil || len(said) == 0 {

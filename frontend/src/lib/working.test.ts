@@ -80,7 +80,7 @@ describe("what the app works on", () => {
 
   it("shows a model on its way on Settings, and not one that failed or was stopped", () => {
     const model = { kind: "language", name: "Gemma", bytes: 1, remaining: 1, fraction: 0.5 } as const;
-    const models = (state: "running" | "failed" | "stopped") => ({ speech: [], language: [], embedding: [], memory: 0, hasServer: true, modelsDir: "", home: "", downloads: [{ ...model, state }] });
+    const models = (state: "running" | "failed" | "stopped") => ({ speech: [], language: [], embedding: [], reading: [], memory: 0, hasServer: true, modelsDir: "", home: "", downloads: [{ ...model, state }] });
     expect(hand({ models: models("running"), connecting: true }).map((w) => [w.page, w.says])).toEqual([
       ["settings", "Downloading a model"],
       ["settings", "Connecting X"],

@@ -93,26 +93,31 @@ const languageModels = () => [
 // ?models has a second language model here, for the lists of them.
 const installed = new Set<string>(["parakeet", "gemma-4-26b-a4b", ...(location.search.includes("models") ? ["qwen3.6-35b-a3b"] : [])]);
 let languageInUse = "gemma-4-26b-a4b";
-type StubDownload = { kind: "speech" | "language" | "embedding"; name: string; state: string; bytes: number; fraction: number; remaining: number; error?: string };
+type StubDownload = { kind: "speech" | "language" | "embedding" | "reading"; name: string; state: string; bytes: number; fraction: number; remaining: number; error?: string };
 const downloads: StubDownload[] = [];
 const modelsListeners = new Set<(ev: unknown) => void>();
+const smallModel = (name: string, title: string, maker: string, about: string, download: number, onDisk: number) => ({
+  name,
+  title,
+  maker,
+  about,
+  download,
+  needs: 0,
+  url: "https://huggingface.co/",
+  installed: installed.has(name),
+  onDisk: installed.has(name) ? onDisk : 0,
+  inUse: true,
+  standing: installed.has(name) ? { state: "ok", says: "ready" } : { state: "warn", says: "fetch" },
+});
 const modelsNow = () => ({
   speech: speechModels(),
   language: languageModels(),
-  // The embedding model, not downloaded until Download is pressed.
+  // Neither is downloaded until Download is pressed.
   embedding: [
-    {
-      name: "qwen3-embedding",
-      title: "Qwen3 Embedding 0.6B",
-      maker: "Alibaba",
-      about: "Says which items tell the same news in other words, and which are not about crypto.",
-      download: 639150592,
-      needs: 0,
-      url: "https://huggingface.co/",
-      installed: installed.has("qwen3-embedding"),
-      inUse: true,
-      standing: installed.has("qwen3-embedding") ? { state: "ok", says: "ready" } : { state: "warn", says: "fetch" },
-    },
+    smallModel("qwen3-embedding", "Qwen3 Embedding 0.6B", "Alibaba", "Says which items tell the same news in other words, and which are not about crypto.", 639150592, 639150592),
+  ],
+  reading: [
+    smallModel("minilm-squad2", "MiniLM SQuAD2", "deepset", "Marks the words of a sentence that answer a question of research. It can't write.", 133466376, 67579200),
   ],
   memory: 32 * 2 ** 30,
   hasServer: true,
@@ -126,8 +131,8 @@ const modelsSend = () => modelsListeners.forEach((fn) => fn({ data: modelsNow() 
 // first bytes come, as models.go starts it.
 const downloadTimers = new Map<string, ReturnType<typeof setInterval>>();
 const bytesOf = (kind: string, name: string) =>
-  kind === "language" ? (languageModels().find((m) => m.name === name)?.missing ?? 0) : kind === "speech" ? speechModels()[0].download : 639150592;
-function startDownload(kind: "speech" | "language" | "embedding", name: string) {
+  kind === "language" ? (languageModels().find((m) => m.name === name)?.missing ?? 0) : kind === "speech" ? speechModels()[0].download : kind === "reading" ? 133466376 : 639150592;
+function startDownload(kind: "speech" | "language" | "embedding" | "reading", name: string) {
   if (downloads.some((d) => d.kind === kind && d.state === "running")) throw new Error(`a ${kind} model is already on its way`);
   const d: StubDownload = { kind, name, state: "running", bytes: bytesOf(kind, name), fraction: -1, remaining: -1 };
   downloads.splice(0, downloads.length, ...downloads.filter((o) => o.kind !== kind), d);
@@ -1111,6 +1116,10 @@ const Answers = {
       case "InstallEmbeddingModel":
         startDownload("embedding", String(args[0]));
         return null;
+      case "InstallReadingModel":
+        startDownload("reading", String(args[0]));
+        return null;
+      case "RemoveReadingModel":
       case "RemoveEmbeddingModel":
         installed.delete(String(args[0]));
         modelsSend();

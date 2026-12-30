@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"ethertimes/engine/reader"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
@@ -34,14 +35,17 @@ import (
 // the question's words the two have, the rare ones above all, whether it stands on
 // the story's own pages, whether it is about the story at all, how much of what
 // the question says it has, part by part, see graph.Says.Fit, how many others give
-// the same short answer, see agreeing, how old it is, see oldOf, and how sure it is that
-// it answered this same question before, see Run.nearest. Way 3 had all but the last, and
-// way 1 the first three, of the sentence alone, and only of sentences about the story.
+// the same short answer, see agreeing, how old it is, see oldOf, how sure the reading
+// model is that words of it answer, see read, and how sure it is that it answered this
+// same question before, see Run.nearest. Way 1 had the first three, of the sentence
+// alone, and only of sentences about the story, way 3 all but the last two, and way 4 all
+// but the last.
 //
-// Which of them comes first goes by the first two. Fit and agreement put no more answers
-// first on 26 questions with a known one, 13 of 26 without them and 11 to 13 with
-// either, so with the age they are there for what the user says to teach what they are worth.
-const answersWay = 4
+// Which of them comes first goes by the first two and what the reading model says. Fit
+// and agreement put no more answers first on 26 questions with a known one, 13 of 26
+// without them and 11 to 13 with either, so with the age they are there for what the
+// user says to teach what they are worth.
+const answersWay = 5
 
 const (
 	hintClose = iota
@@ -51,6 +55,7 @@ const (
 	hintFit
 	hintAgree
 	hintOld
+	hintRead
 	hintLinked
 	answerHints
 )
@@ -61,6 +66,9 @@ const (
 	// the first four for 22 of 76 questions with an answer in the app, by
 	// closeness alone for 24, and by both for 28, with 40 as with all 70,048.
 	answersRead = 40
+	// markedMost is how many of those the reading model reads, the closest first. On
+	// 159 questions with an answer in the app the right words were among 20 for 154.
+	markedMost = 20
 	// answersKept is how many pages of the archive its sentences are taken from.
 	answersKept = 12
 	// confirmMost is how many questions the plan closed are held against
@@ -75,12 +83,46 @@ type found struct {
 	// linked says it answered a question like this one before, see Run.nearest, and
 	// beside that no search found it.
 	linked, beside bool
+	// mark is the words of it that the reading model says answer the question, and read
+	// that it was asked.
+	mark reader.Mark
+	read bool
 }
+
+// answer is the words of f that answer question, and ok false where it has none: those
+// the reading model marked, and without one those the grammar cuts out.
+func (r Run) answer(question string, f found) (words string, ok bool) {
+	if f.read {
+		from, to, sure := f.marked()
+		return f.words[from:to], sure
+	}
+	a, ok := cmp.Or(r.Cut, grammar.Shipped()).AnswerIn(question, f.words)
+	return a.Text, ok && a.Chance >= grammar.Sure/2
+}
+
+// marked is where the reading model found the answer in f, and ok false where it was not
+// asked or found none.
+func (f found) marked() (from, to int, ok bool) {
+	if !f.read || f.mark.Sure < marks || f.mark.Words(f.words) == "" {
+		return 0, 0, false
+	}
+	return f.mark.From, f.mark.To, true
+}
+
+const (
+	// marks is how sure the reading model is at least of words that are taken for the
+	// answer. Of 159 sentences with one it is for 149, as the grammar cuts one out of
+	// 149, and right for 123 where the grammar is for 94. Of as many without one it is
+	// for 1.
+	marks = 0.1
+	// unread is its hint where it was not asked, which speaks neither way.
+	unread = 0.5
+)
 
 // foundOf is p, which has share of the question's words.
 func foundOf(p again, share float64) found {
 	f := found{again: p, hints: make([]float64, answerHints)}
-	f.hints[hintWords] = share
+	f.hints[hintWords], f.hints[hintRead] = share, unread
 	if p.story {
 		f.hints[hintStory] = 1
 	}
@@ -181,7 +223,12 @@ func (st *state) choiceOf(q store.Question, of []found, pick int, sure float64, 
 			f.hints[hintOwn] = 1
 		}
 		f.hints[hintOld] = oldOf(st.published(f.page), now)
-		held = append(held, store.Sentence{Words: f.words, Page: f.page, Title: oneLine(f.title, 160), Day: st.published(f.page), Kind: KindOf(f.page), Unnamed: st.unnamed[f.page], Given: store.GivenIn(f.words, st.counted[f.page])})
+		said := store.Sentence{Words: f.words, Page: f.page, Title: oneLine(f.title, 160), Day: st.published(f.page), Kind: KindOf(f.page), Unnamed: st.unnamed[f.page], Given: store.GivenIn(f.words, st.counted[f.page])}
+		// What the grammar cuts out is found again whenever it is shown, so it isn't kept.
+		if from, to, ok := f.marked(); ok {
+			said.Answer = store.LettersOf(f.words, from, to)
+		}
+		held = append(held, said)
 		choice.Of, choice.Hints = append(choice.Of, held[len(held)-1].ID()), append(choice.Hints, f.hints)
 	}
 	return choice, held
@@ -411,6 +458,8 @@ func (r Run) theNearest(ctx context.Context, news string, q store.Question, best
 		slices.SortStableFunc(sought, func(a, b found) int {
 			return cmp.Compare(near(b)+words(b)/2+float64(b.pressed), near(a)+words(a)/2+float64(a.pressed))
 		})
+		r.read(ctx, q.Text, sought[:min(len(sought), markedMost)])
+		r.mark(ctx, q.Text, beside)
 	}
 	var out []found
 	add := func(all []found, most int) {
@@ -433,7 +482,7 @@ func (r Run) theNearest(ctx context.Context, news string, q store.Question, best
 	facts = graph.TakeAll(facts)
 	// Without a point a verb is held against another by the dictionary alone.
 	_ = r.Verbs.Place(ctx, points, append(slices.Clone(facts), asks)...)
-	agree := agreeing(r.cutter(), q.Text, out, slices.Concat(sought[:min(len(sought), answersRead)], beside))
+	agree := r.agreeing(q.Text, out, slices.Concat(sought[:min(len(sought), answersRead)], beside))
 	for i := range out {
 		out[i].hints[hintAgree] = agree[i]
 		out[i].hints[hintFit] = graph.Compare(asks, facts[i], r.Verbs).Fit
@@ -441,8 +490,44 @@ func (r Run) theNearest(ctx context.Context, news string, q store.Question, best
 	return out
 }
 
-// cutter is what finds the short answer in a sentence.
-func (r Run) cutter() *grammar.Cutter { return cmp.Or(r.Cut, grammar.Shipped()) }
+// read has the reading model mark the answer to question in each of near, which have
+// their closeness, and puts those first that have it likeliest: by how sure it is, how
+// close they lie and how much of the question they have, weighed as 97 questions taught.
+// On 159 others, among 4,094 facts of December 2026, that put the sentence with the answer
+// first for 138 and the order without it for 122, 120 of them the same, and among the four
+// the language model is shown for 154 and 149. It says no more than which comes first.
+// Where the model can't be asked the order stays.
+func (r Run) read(ctx context.Context, question string, near []found) {
+	if !r.mark(ctx, question, near) {
+		return
+	}
+	worth := func(f found) float64 {
+		const sure, close, words = 0.7, 9.8, 3.4
+		odds := min(max(f.hints[hintRead], 1e-6), 1-1e-6)
+		return sure*math.Log(odds/(1-odds)) + close*f.hints[hintClose] + words*f.hints[hintWords] + 2*float64(f.pressed)
+	}
+	slices.SortStableFunc(near, func(a, b found) int { return cmp.Compare(worth(b), worth(a)) })
+}
+
+// mark has the reading model mark the answer to question in each of near and leaves their
+// order. It says whether the model could be asked.
+func (r Run) mark(ctx context.Context, question string, near []found) bool {
+	if r.Mark == nil || len(near) == 0 {
+		return false
+	}
+	said := make([]string, len(near))
+	for i, f := range near {
+		said[i] = f.words
+	}
+	marks, err := r.Mark(ctx, question, said)
+	if err != nil || len(marks) != len(near) {
+		return false
+	}
+	for i, m := range marks {
+		near[i].mark, near[i].read, near[i].hints[hintRead] = m, true, m.Sure
+	}
+	return true
+}
 
 // agreeing is for each of out how many of all give the same short answer to question
 // in words of their own: 0 for none, a half for one, and never quite 1. A copy is no
@@ -450,15 +535,15 @@ func (r Run) cutter() *grammar.Cutter { return cmp.Or(r.Cut, grammar.Shipped()) 
 // and no proof. On 150 questions the nearest sentence was a whole answer for 5 of 27
 // where another agreed and for 8 of 123 where none did. An answer the grammar is less
 // sure of counts too, since here a second page speaks for it.
-func agreeing(cut *grammar.Cutter, question string, out, all []found) []float64 {
+func (r Run) agreeing(question string, out, all []found) []float64 {
 	type voice struct {
 		of     found
 		answer string
 		terms  []string
 	}
 	hear := func(f found) (voice, bool) {
-		a, ok := cut.AnswerIn(question, f.words)
-		return voice{f, a.Text, stories.Terms(f.words)}, ok && a.Chance >= grammar.Sure/2
+		answer, ok := r.answer(question, f)
+		return voice{f, answer, stories.Terms(f.words)}, ok
 	}
 	var voices []voice
 	for _, f := range all {

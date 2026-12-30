@@ -1,5 +1,16 @@
 [
   {
+    "name": "BERT",
+    "version": "uncased",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/google-research/bert",
+    "part": "The app",
+    "note": "The list of 30,522 pieces of words the reading model reads by, engine/reader/vocab.txt, unmodified. By the authors of BERT at Google.",
+    "texts": [
+      "apache-2.0.txt"
+    ]
+  },
+  {
     "name": "Go",
     "version": "1.27",
     "licence": "BSD-3-Clause",
@@ -317,6 +328,17 @@
     "note": "The language models Gemma 4 26B A4B and Gemma 4 12B, © Google.",
     "texts": [
       "apache-2.0.txt"
+    ]
+  },
+  {
+    "name": "MiniLM SQuAD2",
+    "version": "934656c",
+    "licence": "CC-BY-4.0",
+    "url": "https://huggingface.co/deepset/minilm-uncased-squad2",
+    "part": "Fetched by the app",
+    "note": "The reading model, by deepset. The app makes the file llama-server reads of the one deepset publishes, with its larger weights rounded to 16 bits. Its last layer, engine/reader/head.f32, is in the app, unmodified.",
+    "texts": [
+      "cc-by-4.0.txt"
     ]
   },
   {

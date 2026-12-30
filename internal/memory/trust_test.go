@@ -166,7 +166,7 @@ func TestTheSameQuestionsAnswerIsGoneByOnceTheUserTaught(t *testing.T) {
 		t.Fatalf("nothing was learned: %+v, %v", trust, err)
 	}
 	for same, doubted := range map[float64]bool{0.95: false, 0: true} {
-		c := store.Choice{Kind: store.ChoiceAnswers, About: "new?1", Of: []string{"a"}, Way: 4, Hints: [][]float64{{0.62, 0.5, 0, 0, 0, 0, 0, same}}, Best: 1, Sure: 0.8, By: store.ChosenByWeights}
+		c := store.Choice{Kind: store.ChoiceAnswers, About: "new?1", Of: []string{"a"}, Way: 5, Hints: [][]float64{{0.62, 0.5, 0, 0, 0, 0, 0, 0.5, same}}, Best: 1, Sure: 0.8, By: store.ChosenByWeights}
 		if got := trust.Doubts(c); got != doubted {
 			t.Errorf("of a question the same for %v it doubts the answer: %v, after %+v", same, got, trust)
 		}

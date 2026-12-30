@@ -265,11 +265,12 @@ export interface ModelRow {
 }
 
 // The kinds of model, one download of each at a time.
-export type ModelKind = "speech" | "language" | "embedding";
+export type ModelKind = "speech" | "language" | "embedding" | "reading";
 
-// The embedding model, which groups items by meaning, see
-// EmbeddingModelView in models.go. There is one, in use once it is here.
-export interface EmbeddingModel {
+// The embedding model, which groups items by meaning, or the reading model, which marks the
+// words that answer a question, see SmallModelView in models.go. There is one of each, in
+// use once it is here.
+export interface SmallModel {
   name: string;
   title: string;
   maker: string;
@@ -279,6 +280,8 @@ export interface EmbeddingModel {
   needs: number;
   url: string;
   installed: boolean;
+  // What it takes on this Mac, 0 while it is not here.
+  onDisk: number;
   inUse: boolean;
   standing: Standing;
 }
@@ -303,7 +306,8 @@ export interface Download {
 export interface ModelsState {
   speech: SpeechModel[];
   language: LanguageModel[];
-  embedding: EmbeddingModel[];
+  embedding: SmallModel[];
+  reading: SmallModel[];
   memory: number;
   hasServer: boolean;
   downloads: Download[];
@@ -363,6 +367,8 @@ export const api = {
   useLanguageModel: (name: string) => call<string>("UseLanguageModel", name),
   installEmbeddingModel: (name: string) => call<void>("InstallEmbeddingModel", name),
   removeEmbeddingModel: (name: string) => call<void>("RemoveEmbeddingModel", name),
+  installReadingModel: (name: string) => call<void>("InstallReadingModel", name),
+  removeReadingModel: (name: string) => call<void>("RemoveReadingModel", name),
   // The settings of the brief, the budgets and the keys, see settings.go.
   editorSettings: () => call<EditorSetting[]>("EditorSettings"),
   setEditorSetting: (key: string, text: string) => call<void>("SetEditorSetting", key, text),
@@ -734,15 +740,15 @@ export function fitNote(
 // A model as a row of a list, in the words the setup and the settings
 // both use, so one fact is never worded two ways. The row says who made
 // it, what it needs and how big it is.
-export function embeddingRow(m: EmbeddingModel): ModelRow {
+export function smallRow(m: SmallModel): ModelRow {
   return {
     name: m.name,
     label: m.title,
     title: m.title,
     maker: m.maker,
     memory: "",
-    size: size(m.download),
-    room: size(m.download),
+    size: size(m.installed ? m.onDisk : m.download),
+    room: size(m.installed ? m.onDisk : m.download),
     inUse: m.inUse,
     installed: m.installed,
   };

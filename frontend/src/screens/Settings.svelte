@@ -20,7 +20,6 @@
     removeModelRow,
     memorySize,
     size,
-    embeddingRow,
     speechRow,
     onAppLog,
     onKeys,
@@ -30,7 +29,8 @@
     type LogStatus,
   } from "../lib/api";
   import { Install } from "../lib/install.svelte";
-  import { embeddingOptions, embeddingStanding, languageOptions, languageStanding, speechOptions, speechStanding } from "../lib/standing";
+  import { Small } from "../lib/smallmodel.svelte";
+  import { languageOptions, languageStanding, speechOptions, speechStanding } from "../lib/standing";
   import { models } from "../lib/downloads.svelte";
   import { shownFolder, shownPath } from "../lib/paths";
   import { reporting } from "../lib/reporting.svelte";
@@ -433,25 +433,19 @@
   const speechRows = $derived(speech.filter((m) => m.installed).map(speechRow));
   const speechRoom = $derived(size(speech.filter((m) => m.installed).reduce((sum, m) => sum + m.unpacked, 0)));
 
-  // The embedding model, in the shape of the speech model: one model,
-  // Download beside it while it is not here, folded under it once it is.
-  const embedding = $derived(known?.embedding ?? []);
-  const embeddingModel = $derived(embedding[0]);
-  const embeddingInstall = new Install("embedding");
-  function downloadEmbedding() {
-    const m = embeddingModel;
-    if (m && !m.installed) embeddingInstall.start(() => api.installEmbeddingModel(m.name));
-  }
-  const embeddingLine = $derived(
-    embeddingStanding(embeddingModel, {
-      progress: embeddingInstall.running,
-      running: !!embeddingInstall.running,
-      starting: embeddingInstall.starting,
-      failed: embeddingInstall.failed,
-    }),
+  // The embedding model and the reading model, one of each kind.
+  const embedding = new Small(
+    { kind: "embedding", does: "Groups by meaning too.", without: "Stories are grouped by links, names and words." },
+    () => known?.embedding ?? [],
+    api.installEmbeddingModel,
+    api.removeEmbeddingModel,
   );
-  const embeddingRows = $derived(embedding.filter((m) => m.installed).map(embeddingRow));
-  const embeddingRoom = $derived(size(embedding.filter((m) => m.installed).reduce((sum, m) => sum + m.download, 0)));
+  const reading = new Small(
+    { kind: "reading", does: "Marks what answers a question.", without: "Research goes on without it." },
+    () => known?.reading ?? [],
+    api.installReadingModel,
+    api.removeReadingModel,
+  );
 
   // The theme, a choice of the view, see lib/theme.ts.
   let theme = $state<Theme>(readTheme());
@@ -538,6 +532,13 @@
     { text: modelsFolder, bold: true },
     { text: "." },
   ]);
+  const readingNote = $derived<Part[]>([
+    {
+      text: "A very small model on this Mac that marks the words of a sentence that answer a question of research. It can't write, and what it marks is where research looks first, never an answer by itself. Without it, research goes on without those marks. It is downloaded once from its source into ",
+    },
+    { text: modelsFolder, bold: true },
+    { text: "." },
+  ]);
   const speechNote = $derived<Part[]>([
     { text: "Dictate hears with it, on this Mac, and nothing you say is sent anywhere. It is downloaded once from its source into " },
     { text: modelsFolder, bold: true },
@@ -614,7 +615,13 @@
       id: "embedding",
       head: "Embedding model",
       note: plain(embeddingNote),
-      rows: [{ id: "model", name: "Group with", choices: embeddingOptions(embedding).map((o) => o.label), chosen: embeddingModel?.title, line: embeddingLine.text }],
+      rows: [{ id: "model", name: "Group with", choices: embedding.options.map((o) => o.label), chosen: embedding.model?.title, line: embedding.line.text }],
+    },
+    {
+      id: "reading",
+      head: "Reading model",
+      note: plain(readingNote),
+      rows: [{ id: "model", name: "Read with", choices: reading.options.map((o) => o.label), chosen: reading.model?.title, line: reading.line.text }],
     },
     {
       id: "speech",
@@ -671,6 +678,27 @@
 {/snippet}
 
 <!-- An area of settings the store keeps, a row for each. -->
+{#snippet small(one: Small, words: string, removeSays: string)}
+  <ModelCard
+    head={words}
+    line={one.line}
+    install={one.install}
+    download={one.model && !one.model.installed ? { onclick: one.download } : undefined}
+    oncancel={() => one.install.cancel((why) => (problem = why))}
+    pick={{ value: one.model?.name ?? "", options: one.options, label: words, placeholder: "Choose a model" }}
+    rows={one.rows}
+    room={one.room}
+    list={{
+      kind: one.said.kind,
+      oninstall: one.fetch,
+      oncancel: () => api.cancelDownload(one.said.kind),
+      onchange: modelsChanged,
+      onremove: one.remove,
+      removeSays,
+    }}
+  />
+{/snippet}
+
 {#snippet settingsOf(g: SettingsGroup)}
   {const rows = $derived(group(g.name).filter((s) => found.row(g.name, s.key)))}
   {#if rows.length && found.area(g.name)}
@@ -928,30 +956,12 @@
 
     <div class={["group asks", { gone: !found.area("embedding") }]}>
       {@render head("embedding", "Embedding model", "About the embedding model", embeddingNote)}
-      <ModelCard
-       
-        head="Group with"
-        line={embeddingLine}
-        install={embeddingInstall}
-        download={embeddingModel && !embeddingModel.installed ? { onclick: downloadEmbedding } : undefined}
-        oncancel={() => embeddingInstall.cancel((why) => (problem = why))}
-        pick={{
-          value: embeddingModel?.name ?? "",
-          options: embeddingOptions(embedding),
-          label: "Group with",
-          placeholder: "Choose a model",
-        }}
-        rows={embeddingRows}
-        room={embeddingRoom}
-        list={{
-          kind: "embedding",
-          oninstall: api.installEmbeddingModel,
-          oncancel: () => api.cancelDownload("embedding"),
-          onchange: modelsChanged,
-          onremove: api.removeEmbeddingModel,
-          removeSays: "Stories are then grouped by their links, names and words alone.",
-        }}
-      />
+      {@render small(embedding, "Group with", "Stories are then grouped by their links, names and words alone.")}
+    </div>
+
+    <div class={["group asks", { gone: !found.area("reading") }]}>
+      {@render head("reading", "Reading model", "About the reading model", readingNote)}
+      {@render small(reading, "Read with", "Research then goes on without it.")}
     </div>
 
     <div class={["group asks", { gone: !found.area("speech") }]}>

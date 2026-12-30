@@ -142,6 +142,10 @@ type Run struct {
 	// Known gives the points of the questions answered before, kept from run to run, see
 	// placeKnown. nil asks nobody what was answered before.
 	Known stories.Embed
+	// Mark marks the words of sentences that answer a question, by the reading model, nil
+	// without one. What it marks may be looked at first and closes no question, see
+	// docs/decisions/2026-12-30-a-small-model-that-reads.md.
+	Mark stories.Read
 	// Tools is what the app can look up for a question left open, whatever
 	// story it is of, see askTools. nil looks nothing up.
 	Tools *Toolbox

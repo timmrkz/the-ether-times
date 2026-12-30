@@ -105,6 +105,9 @@ type Sentence struct {
 	Kind    string   `json:"kind,omitempty"`
 	Unnamed []string `json:"unnamed,omitzero"`
 	Given   []Given  `json:"given,omitempty"`
+	// Answer is where the answer to the question it is held for stands in Words, as the
+	// reading model marked it, nothing where it was not sure or not asked.
+	Answer Letters `json:"answer,omitzero"`
 }
 
 // In says f holds the sentence whole.

@@ -48,8 +48,8 @@ const everywhereWay = 2
 // AnswerHints is what was known of the option at of c, a choice of an answer, as
 // answersWay counts it, whatever way it was made, and nil where it is none. Nobody
 // knew yet how much of its question a sentence of an older way has, so that says
-// nothing for or against it, nor who gave the same answer, how old it was or if it
-// answered the same question before.
+// nothing for or against it, nor who gave the same answer, how old it was, what the
+// reading model says of it or if it answered the same question before.
 func AnswerHints(c store.Choice, at int) []float64 {
 	if c.Kind != store.ChoiceAnswers || at < 0 || at >= len(c.Hints) {
 		return nil
@@ -58,10 +58,12 @@ func AnswerHints(c store.Choice, at int) []float64 {
 	switch {
 	case c.Way == answersWay && len(hints) == answerHints:
 		return hints
-	case c.Way == 3 && len(hints) == hintLinked:
+	case c.Way == 4 && len(hints) == hintLinked:
 		return append(slices.Clone(hints), 0)
+	case c.Way == 3 && len(hints) == hintRead:
+		return append(slices.Clone(hints), unread, 0)
 	case (c.Way == 1 || c.Way == everywhereWay) && len(hints) == hintOwn+1:
-		return append(slices.Clone(hints), float64(2-c.Way), 0.5, 0, 0, 0)
+		return append(slices.Clone(hints), float64(2-c.Way), 0.5, 0, 0, unread, 0)
 	}
 	return nil
 }
@@ -116,7 +118,9 @@ func (r Run) toRemember(ctx context.Context, st *state, questions []store.Questi
 		// Without the known questions the search still says what it finds.
 		known, _ := r.nearest(ctx, st, q)
 		if len(known) > 0 && r.settles(known[0], q) {
-			out = append(out, remembering{q: q, same: &known[0].Answered, of: []found{known[0].found}, sure: known[0].hints[hintLinked]})
+			of := []found{known[0].found}
+			r.mark(ctx, q.Text, of) // Which words of it are the answer, for Memory to show.
+			out = append(out, remembering{q: q, same: &known[0].Answered, of: of, sure: known[0].hints[hintLinked]})
 			continue
 		}
 		if of := withLinked(known, r.kept(st, q)); len(of) > 0 {

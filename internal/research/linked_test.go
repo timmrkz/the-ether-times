@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/engine/reader"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -251,6 +252,33 @@ func TestAnswersOfQuestionsLikeItStandBesideTheSearch(t *testing.T) {
 	}
 }
 
+// The reading model marks the answer in what a known question brings too: in the kept
+// answer that is taken as it is, and in those shown beside the search, whose order stays.
+func TestWhatAKnownQuestionBringsIsRead(t *testing.T) {
+	t.Parallel()
+	for name, far := range map[string]float64{"taken": 0, "beside": 40} {
+		s, items := story()
+		st := newState(&store.Research{}, s, items, nil, nil)
+		embed := placedAt(map[string]float64{knownAsk: far})
+		r := Run{Embed: embed, Known: embed, Archive: ArchiveFrom(slices.Values([]store.Brief{briefWithAnswer(nil), {Items: []store.Item{{URL: "https://a.example", Text: "A firm is behind another rollup."}}}}), nil),
+			Mark: func(_ context.Context, _ string, sentences []string) ([]reader.Mark, error) {
+				out := make([]reader.Mark, len(sentences))
+				for i := range out {
+					out[i] = reader.Mark{To: len("Kraken"), Sure: 0.9}
+				}
+				return out, nil
+			}}
+		got, _ := remembers(t, r, st, laterAsk)
+		at := slices.IndexFunc(got.of, func(f found) bool { return f.words == knownWords })
+		if at < 0 {
+			t.Fatalf("%s: the kept answer is not among %+v", name, got.of)
+		}
+		if words, ok := r.answer(laterAsk, got.of[at]); !ok || words != "Kraken" || got.of[at].hints[hintRead] != 0.9 {
+			t.Errorf("%s: its answer is %q, %v, with the hints %v", name, words, ok, got.of[at].hints)
+		}
+	}
+}
+
 // A sentence both the search and a known question lead to stands there once, as the
 // search has it: its page read whole says that it is about the story.
 func TestWhatBothFindIsTheSearchs(t *testing.T) {
@@ -355,9 +383,11 @@ func TestWhatTheRunFoundStandsOverAnAnswerFromBefore(t *testing.T) {
 // Every choice kept is read, those from before a sign was there with nothing for it.
 func TestAChoiceOfAnOlderWayStillTeaches(t *testing.T) {
 	t.Parallel()
-	c := store.Choice{Kind: store.ChoiceAnswers, Of: []string{"a"}, Way: 3, Hints: [][]float64{{1, 2, 3, 4, 5, 6, 7}}}
-	if got, want := AnswerHints(c, 0), []float64{1, 2, 3, 4, 5, 6, 7, 0}; !slices.Equal(got, want) {
-		t.Errorf("its hints are %v, want %v", got, want)
+	for way, hints := range map[int][]float64{3: {1, 2, 3, 4, 5, 6, 7}, 4: {1, 2, 3, 4, 5, 6, 7, unread}} {
+		c := store.Choice{Kind: store.ChoiceAnswers, Of: []string{"a"}, Way: way, Hints: [][]float64{hints}}
+		if got, want := AnswerHints(c, 0), []float64{1, 2, 3, 4, 5, 6, 7, unread, 0}; !slices.Equal(got, want) {
+			t.Errorf("the hints of way %d are %v, want %v", way, got, want)
+		}
 	}
 }
 

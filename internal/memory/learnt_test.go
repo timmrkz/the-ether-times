@@ -107,7 +107,7 @@ func TestAnAnswerFromBeforeIsGoneByAndCanBeCalledWrong(t *testing.T) {
 	w.update(brief, func(s *store.Story) {
 		s.Research.Questions = append(s.Research.Questions, store.Question{ID: 5, Text: text, Own: true, State: store.QuestionAnswered, Held: []store.Sentence{second}})
 	})
-	before := store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf("s", store.Question{ID: 5, Text: text}), Of: []string{second.ID()}, Way: 4, Hints: [][]float64{{0, 0, 0, 0, 0.5, 0, 0, 0.95}}, Best: 1, Sure: 0.95, By: store.ChosenByWeights}
+	before := store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf("s", store.Question{ID: 5, Text: text}), Of: []string{second.ID()}, Way: 5, Hints: [][]float64{{0, 0, 0, 0, 0.5, 0, 0, 0.5, 0.95}}, Best: 1, Sure: 0.95, By: store.ChosenByWeights}
 	trust, err := w.Trust(store.ChoiceAnswers)
 	if err != nil {
 		t.Fatal(err)

@@ -5,7 +5,7 @@
 // here rather than in the page, so the tests in standing.test.ts can walk
 // every state somebody can click their way into: a model chosen and not
 // downloaded, downloading, failed, or ready.
-import { clock, fitNote, languageMemory, languageSize, size, type Download, type EmbeddingModel, type LanguageModel, type SpeechModel, type Standing } from "./api";
+import { clock, fitNote, languageMemory, languageSize, size, type Download, type LanguageModel, type SmallModel, type SpeechModel, type Standing } from "./api";
 
 export interface ModelOption {
   value: string;
@@ -139,25 +139,25 @@ function downloading(asked: number, p?: Progress): Line {
 
 const toneOf = (state: LineState): Tone => (state === "ok" ? "" : state === "warn" ? "warn" : "err");
 
-// The embedding model, in the shape of the others: one in the list, its
-// size, and a line that says whether it groups by meaning now. Without it
-// the items are grouped by their links, names and words, which is no
+// The embedding model or the reading model, in the shape of the others: one in the list,
+// its size, and a line that says what it does now, or what goes on without it. That is no
 // failure, so a model not downloaded is a warning, not an error.
-export function embeddingOptions(models: EmbeddingModel[]): ModelOption[] {
+export function smallOptions(models: SmallModel[]): ModelOption[] {
   return grouped(models, (m) => m.download, (m) => ({ detail: size(m.download) }));
 }
 
-export function embeddingStanding(
-  m: EmbeddingModel | undefined,
+export function smallStanding(
+  m: SmallModel | undefined,
+  said: { kind: string; does: string; without: string },
   work: { progress?: Progress; running: boolean; starting: boolean; failed: string },
 ): Line {
-  if (!m) return { text: "No embedding model is offered.", tone: "err", state: "err" };
+  if (!m) return { text: `No ${said.kind} model is offered.`, tone: "err", state: "err" };
   if (work.running || work.starting) return downloading(m.download, work.progress);
   if (work.failed) return { text: work.failed, tone: "err", state: "err" };
   const rest = m.standing;
   const text =
     rest.says === "fetch"
-      ? `Not downloaded yet. ${size(m.download)}. Stories are grouped by links, names and words.`
-      : `By ${m.maker}. Groups by meaning too.`;
+      ? `Not downloaded yet. ${size(m.download)}. ${said.without}`
+      : `By ${m.maker}. ${said.does}`;
   return { text, tone: toneOf(rest.state), state: rest.state };
 }
