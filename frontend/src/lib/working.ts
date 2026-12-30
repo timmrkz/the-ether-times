@@ -98,7 +98,8 @@ const researchedBy: Record<string, string> = {
   "taken in": "You took it into the brief.",
   app: "The app took it into the brief.",
   "moved on": "It has three new items or more since its research.",
-  relaunch: "Goes on after the relaunch.",
+  bookmarked: "You bookmarked a post of it on X.",
+  again: "Its research was cut short, so it runs again.",
 };
 
 // What waits out its countdown before anything is sent.

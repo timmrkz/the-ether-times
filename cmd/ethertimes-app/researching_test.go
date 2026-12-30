@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"ethertimes/engine"
+	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/memory"
 	"ethertimes/internal/research"
@@ -2511,6 +2512,71 @@ func TestTheAppsPickIsResearchedBehindTimsOwn(t *testing.T) {
 	}
 	if st, err := s.Story(devnet); err != nil || len(st.Cards) == 0 {
 		t.Errorf("the app's pick got %d cards, %v", len(st.Cards), err)
+	}
+}
+
+// The line of research goes by who picked a story and then by when. What the
+// app took in waits behind what Tim takes in after it, but not what it took in
+// for a post he bookmarked: on 30 December 2026 two stories he moved to Brief
+// went ahead of one he had bookmarked, and he said "the Q got messed up".
+// Stories taken in together are researched in the order they were taken in.
+func TestTheLineOfResearchGoesByWhoPickedAStory(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		bookmarked bool
+		want       []int // The places of the app's two stories and of Tim's, taken in last.
+	}{
+		{"the app's own picks", false, []int{2, 3, 1}},
+		{"posts he bookmarked", true, []int{1, 2, 3}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, idle, _ := todayWith(t)
+			s.collecting.collector.Kinds[istore.KindFeed] = collect.Kind{Reader: dayOfNews{}}
+			s.Collect()
+			ended(t, s, idle)
+			now := mustToday(t, s)
+			if len(now.LeftOut) != 3 {
+				t.Fatalf("Rejected holds %d stories, want 3", len(now.LeftOut))
+			}
+			ids := []string{now.LeftOut[0].ID, now.LeftOut[1].ID, now.LeftOut[2].ID}
+			if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
+				for i := range b.Items {
+					b.Items[i].ByBookmark = tt.bookmarked
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var mu sync.Mutex
+			places := map[string]int{}
+			s.tell = emitterFunc(func(name string, data ...any) bool {
+				if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && r.Place > 0 {
+					mu.Lock()
+					places[r.Story] = r.Place
+					mu.Unlock()
+				}
+				return true
+			})
+			give, err := s.researchTurn.take(context.Background(), func(int) {})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waits := make(chan struct{}, 3)
+			s.researchTurn.waits = func() { waits <- struct{}{} }
+			s.takenIn(now.Brief, ids[:2], true)
+			<-waits
+			<-waits
+			s.takenIn(now.Brief, ids[2:], false)
+			<-waits
+			mu.Lock()
+			got := []int{places[ids[0]], places[ids[1]], places[ids[2]]}
+			mu.Unlock()
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("the places in the line were %v, want %v", got, tt.want)
+			}
+			give()
+			s.researchRuns.Wait()
+		})
 	}
 }
 

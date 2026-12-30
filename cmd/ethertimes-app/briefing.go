@@ -326,6 +326,10 @@ type workAs struct {
 	polish bool
 	taken  bool
 	byApp  bool
+	// bookmarked is a story the app took in for a post Tim bookmarked on X.
+	// The bookmark is his pick, so its research waits in line as his does,
+	// see behind.
+	bookmarked bool
 	// grown is a story that moved on since its research, see catchUp.
 	grown   bool
 	resumed bool
@@ -333,7 +337,19 @@ type workAs struct {
 	// taken in began, so Undo knows whether the act it takes back
 	// started it, see redrafts.left.
 	after int64
+	// follows is closed once the story taken in before this one, by the same
+	// act or Collect, has its place in the line of research, and lined says
+	// this one has its own, so they are researched in the order they were
+	// taken in, see researchAll. Both are nil for a press.
+	follows <-chan struct{}
+	lined   func()
 }
+
+// behind says whether the work waits its turn of research behind Tim's: the
+// app's own does, but not for a story he bookmarked. He saw two stories he
+// moved to Brief go ahead of one he had bookmarked before, on 30 December
+// 2026.
+func (w workAs) behind() bool { return w.byApp && !w.bookmarked }
 
 // by says who began the work, for its line in the timings: a press, the
 // taking in of a story, the app itself, or an earlier run that a Relaunch or
@@ -344,6 +360,8 @@ func (w workAs) by() string {
 		return "again"
 	case w.grown:
 		return "moved on"
+	case w.bookmarked:
+		return "bookmarked"
 	case w.byApp:
 		return "app"
 	case w.taken:

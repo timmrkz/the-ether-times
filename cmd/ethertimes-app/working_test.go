@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -77,6 +78,26 @@ func TestEveryRunIsSaidOnTheScreen(t *testing.T) {
 	for _, name := range said {
 		if !slices.Contains(runs, name) {
 			t.Errorf("%s has words for %q, which is no run", path, name)
+		}
+	}
+}
+
+// Why a story is researched is said for each way its research begins. After a
+// Relaunch it was not: Go said "again" and the window knew "relaunch".
+func TestWhyAStoryIsResearchedIsSaid(t *testing.T) {
+	const path = "../../frontend/src/lib/working.ts"
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading %s: %v", path, err)
+	}
+	_, why, found := strings.Cut(string(body), "const researchedBy")
+	why, _, ended := strings.Cut(why, "};")
+	if !found || !ended {
+		t.Fatalf("%s has no researchedBy", path)
+	}
+	for _, as := range []workAs{{research: true}, {taken: true}, {taken: true, byApp: true}, {taken: true, byApp: true, bookmarked: true}, {taken: true, byApp: true, grown: true}, {resumed: true}} {
+		if !regexp.MustCompile(`(?m)^  "?` + as.by() + `"?: "`).MatchString(why) {
+			t.Errorf("researchedBy in %s has no words for %q", path, as.by())
 		}
 	}
 }

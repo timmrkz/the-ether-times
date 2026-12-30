@@ -63,7 +63,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // which it is: Research Tim pressed is research that is not taken, and
 // a Research a Relaunch ended is his still, see relaunched.
 func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (_ review.Today, err error) {
-	pressed, behind := as.research && !as.taken, as.byApp
+	pressed := as.research && !as.taken
 	ctx, timing := startTimed(ctx, jobResearch, pressed && !as.resumed, trace.Word("story", id), trace.Word("by", as.by()))
 	defer timing.EndWith(&err)
 	// The story may be carried into the next brief while the run goes, or
@@ -119,12 +119,25 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	defer func() { researchEvent.to(s.tell, Researching{Brief: home(), Story: id, Fraction: 1, Done: true}) }()
 	waited := time.Now()
 	take := s.researchTurn.take
-	if behind {
+	if as.behind() {
 		take = s.researchTurn.takeBehind
 	}
+	lined := func() {
+		if as.lined != nil {
+			as.lined()
+		}
+	}
+	if as.follows != nil {
+		select {
+		case <-as.follows:
+		case <-ctx.Done():
+		}
+	}
 	given, err := take(ctx, func(place int) {
+		lined()
 		researchEvent.to(s.tell, Researching{Brief: home(), Story: id, Fraction: -1, Place: place, Room: s.researchTurn.size(), Usual: s.usual.Seconds()})
 	})
+	lined()
 	if err != nil {
 		return s.stoppedToday()
 	}
@@ -753,7 +766,7 @@ func (t *turn) moved() {
 // drafts, each once, and drafts them from what it found, as Tim asked on
 // 15 December 2026: a story taken in is researched, whether by Research,
 // a drag, A or a pull in, or by the app after a Collect, byApp, whose
-// research waits behind Tim's, see takeBehind. Each runs on its own
+// research waits behind Tim's, see workAs.behind. Each runs on its own
 // goroutine, behind a recover, and waits its turn, see research. One that fails says why in
 // a toast, and Research or Write on its pane, or the next collection,
 // drafts it.
@@ -813,19 +826,35 @@ func (s *EtherTimes) askAgain(brief, id string) {
 func outgrown(brief, id string) string { return brief + "/" + id + "/outgrown" }
 
 // researchAll researches each story of ids that no act asked for
-// before, see researchAsked, as what as says it is, see takenIn.
+// before, see researchAsked, as what as says it is, see takenIn, and in the
+// order of ids. Each has a goroutine of its own, and whichever came first took
+// the turn: on 30 December 2026 the last of three bookmarked stories was
+// researched before the second.
 func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) workAs) {
 	e := s.editor()
 	if e.Model == nil {
 		return
 	}
 	after := s.lastAct()
+	var bookmarks []string
+	if apps := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !as(id).byApp }); len(apps) > 0 {
+		var err error
+		if bookmarks, err = s.review.Bookmarks(brief, apps); err != nil {
+			// They wait behind Tim's own work then, and are researched all the same.
+			theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("which stories were bookmarked on X could not be read")
+		}
+	}
+	var before <-chan struct{}
 	for _, id := range ids {
 		if !s.researchAsked.first(brief + "/" + id) {
 			continue
 		}
 		w := as(id)
 		w.after = after
+		w.bookmarked = w.byApp && !w.grown && slices.Contains(bookmarks, id)
+		has := make(chan struct{})
+		w.follows, w.lined = before, sync.OnceFunc(func() { close(has) })
+		before = has
 		if w.byApp {
 			s.appPicks.first(brief + "/" + id)
 		}
@@ -834,6 +863,7 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 		run, done := s.begin(brief, id, w)
 		s.researchRuns.Go(func() {
 			defer done()
+			defer w.lined()
 			defer s.storiesChanged()
 			failed := func(why string) {
 				theLog.line(zerolog.WarnLevel, "research").Str("why", why).Msg("the research of a story taken in failed")

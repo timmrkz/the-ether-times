@@ -1084,7 +1084,9 @@ messages, pull request text, code comments and chat replies.
   takes each back, the lowest first, as the user chose on 19 December
   2026. So the first row it adds that way is the best story of that Collect, and a
   hack the brief has no room for goes to Queued. It takes in no hack whose chain nothing names, as the user asked
-  on 20 December 2026. Their research waits behind the user's own.
+  on 20 December 2026. Their research waits behind the user's own, which is
+  what they took in or pressed Research on, and a story they bookmarked, each
+  in the order it came.
   Nothing else is in the brief until the user takes it in. The pane shows nothing of what the model made of a story, as
   the user asked on 14 December 2026. New story, at the end
   of Brief and of Queued, or Cmd+N, adds a story of the user's own: its
