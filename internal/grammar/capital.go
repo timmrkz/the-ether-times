@@ -54,6 +54,20 @@ func capitals(w []word) []hint {
 	return out
 }
 
+// Uncapped is where each word of text begins that is written small though the text gives
+// others a capital, which speaks against it being a name known from elsewhere. None in a
+// text all in small letters.
+func Uncapped(text string) map[int]bool {
+	out := map[int]bool{}
+	w := words(text)
+	for i, says := range capitals(w) {
+		if says == uncapped {
+			out[w[i].from] = true
+		}
+	}
+	return out
+}
+
 // nameChance is how likely the word is part of a name, by how far the parser has it
 // over the other kinds for one and by what its capital says, together and with no
 // rule that lets one of them win. The numbers are fitted on 358 marked sentences, as

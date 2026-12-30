@@ -47,10 +47,10 @@ type Says struct {
 	Things  float64
 	Amounts stories.Agreement
 	Days    float64
-	// Fit is how much of what a question says the fact has, from 0 to 1: a third
-	// each for its names, in its own words or its page's title, its act and a part of the kind it asks for. All of it is
-	// Fills. It is 0 between two facts.
-	Fit float64
+	// Fit is how well the fact fills the gap of a question, from 0 to 1, and Filled what
+	// fills it, see fill. 0 and empty between two facts.
+	Fit    float64
+	Filled string
 }
 
 // Compare is what b says of a, part by part. b is the later one where the order
@@ -81,7 +81,8 @@ func Compare(a, b Fact) Says {
 	}
 	switch {
 	case a.Asks != nil:
-		if out.Fit = fit(a, b); out.Fit == 1 {
+		in := fill(a, b)
+		if out.Fit, out.Filled = in.fit, in.words; in.whole {
 			out.Is = Fills
 		}
 	case numbers == stories.AgreeNot:
@@ -126,7 +127,7 @@ type thing struct {
 // holds says that one of names is in t, and more that t has a word that is in none.
 func (t thing) holds(names []string) (one, more bool) {
 	for i := 0; i < len(t.said.words); {
-		_, n := t.said.name(i, func(name string) bool { return slices.Contains(names, name) })
+		_, n := t.said.name(i, func(name string) bool { return slices.Contains(names, name) }, heardOf)
 		one, more = one || n > 0, more || n == 0
 		i += max(1, n)
 	}
@@ -183,7 +184,7 @@ func eventOf(f Fact, act grammar.Act) event {
 		*to = thing{words: words(all)}
 		for _, o := range all {
 			for _, w := range o.Words {
-				to.said.words, to.said.may = append(to.said.words, key(w.Text)), append(to.said.may, true)
+				to.said.words, to.said.chance = append(to.said.words, key(w.Text)), append(to.said.chance, 1)
 			}
 		}
 		e.sure = e.sure && !t.Unsure
@@ -296,63 +297,6 @@ func sharesName(e event, nodes []string) bool {
 
 // settled says that an act is so, not only planned or thought of.
 func settled(t grammar.Time) bool { return t == grammar.Done || t == grammar.Now }
-
-// fit is Says.Fit of the fact b for the question a. A question that names nobody has
-// that third of no fact, and one that only asks what is or has something no act: a
-// fact about anything says that much.
-func fit(a, b Fact) float64 {
-	p, parts := a.Asks, 0.0
-	if len(a.Nodes) > 0 {
-		parts += float64(count(a.Nodes, b.Names)) / float64(len(a.Nodes))
-	}
-	acts := func(t grammar.Thing) bool { return root(t.Act.Word) == root(p.Verb) }
-	act := p.Verb != "" && !empty[strings.ToLower(p.Verb)] && slices.ContainsFunc(b.Things, acts)
-	if act {
-		parts++
-	}
-	if len(p.Unsure) == 0 && holds(a, b, func(t grammar.Thing) bool { return !act || acts(t) }) {
-		parts++
-	}
-	return parts / 3
-}
-
-// empty are the words that tell no act by themselves.
-var empty = map[string]bool{"be": true, "is": true, "are": true, "was": true, "were": true, "been": true, "being": true, "have": true, "has": true, "had": true, "do": true, "does": true, "did": true}
-
-// holds says that b has a part of the kind a asks for, one a does not name itself.
-// counts says of a thing that it hangs on the act asked about.
-func holds(a, b Fact, counts func(grammar.Thing) bool) bool {
-	var asked strings.Builder
-	for w := range strings.FieldsSeq(a.Words) {
-		asked.WriteString(" " + key(w))
-	}
-	asked.WriteString(" ")
-	other := func(part string) bool {
-		return slices.ContainsFunc(b.Things, func(t grammar.Thing) bool {
-			return t.Part == part && counts(t) && !t.Unsure && !strings.Contains(asked.String(), " "+phraseOf(t)+" ")
-		})
-	}
-	switch p := a.Asks; p.Kind {
-	case "how much":
-		return stories.Counts(b.Words)
-	case "when":
-		return len(stories.Days(b.Words)) > 0
-	case "who", "what", "which", "whom":
-		if p.Doer == "" {
-			return other(grammar.Doer)
-		}
-		return other(grammar.Object)
-	}
-	return false // where, why and how are not read off the parts yet
-}
-
-func phraseOf(t grammar.Thing) string {
-	var out []string
-	for _, w := range t.Words {
-		out = append(out, key(w.Text))
-	}
-	return strings.Join(out, " ")
-}
 
 // shared is the days two numbers have in common, as a share of the days of both.
 func shared(a, b store.Number) float64 {

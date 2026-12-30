@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -162,7 +163,7 @@ func TestANameKnownIsFoundInAnyText(t *testing.T) {
 		"UNISWAP RAISES ITS FEE, SAYS COINBASE":                    {"uniswap", "coinbase"},
 		"deribit was sold":                                         nil,
 	} {
-		if got := g.named(spell(text)); !slices.Equal(got, want) {
+		if got := g.named(spell(text, grammar.Things(text))); !slices.Equal(got, want) {
 			t.Errorf("%q names %q, not %q", text, got, want)
 		}
 	}
@@ -172,7 +173,8 @@ func TestANameKnownIsFoundInAnyText(t *testing.T) {
 }
 
 // How much of a question a fact has counts its names, in the title of its page too, its
-// act and the part that is asked for, and a question of what is has no act to share.
+// act and what stands in the place asked for, as far as the grammar is sure of each, and
+// a question of what is has no act to share.
 func TestHowMuchOfAQuestionAFactHas(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -187,8 +189,29 @@ func TestHowMuchOfAQuestionAFactHas(t *testing.T) {
 		{"Who bought Deribit?", "", "It rained.", 0},
 	} {
 		got := Compare(Ask("", c.question), Take(Fact{Title: c.title, Words: c.fact}))
-		if math.Abs(got.Fit-c.fit) > 1e-9 || (got.Is == Fills) != (c.fit == 1) {
+		if math.Abs(got.Fit-c.fit) > 0.1 || (got.Is == Fills) != (c.fit == 1) {
 			t.Errorf("%q has %.2f of %q and is %v, want %.2f", c.fact, got.Fit, c.question, got.Is, c.fit)
+		}
+	}
+}
+
+// Who, what, when and how much are one question to the graph: each is the place of a fact
+// left empty, and what stands there is the answer, never the sentence.
+func TestAGapIsFilledByTheThingItselfWhateverItsKind(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ question, fact, want string }{
+		{"Who operates Ink?", "Kraken runs Ink, a rollup built on the OP Stack.", "Kraken"},
+		{"How much did Aave raise?", "Aave raised $20 million from Paradigm on Dec. 3.", "$20 million"},
+		{"When did Aave raise $20 million?", "Aave raised $20 million from Paradigm on Dec. 3.", "Dec. 3"},
+		{"Who did Aave raise $20 million from?", "Aave raised $20 million from Paradigm on Dec. 3.", "Paradigm"},
+		{"What did ARK activate?", "ARK activated a DAO governance framework with embedded artificial intelligence", "DAO governance framework"},
+		{"How many clients does Upshift have?", "Upshift has 40 clients and 3 offices.", "40 clients"},
+		{"Who runs Ink?", "Ink runs on the OP Stack.", ""},
+		{"Why did Aave raise $20 million?", "Aave raised $20 million from Paradigm.", ""},
+	} {
+		got := Compare(Ask("", c.question), Take(Fact{Words: c.fact}))
+		if c.want != "" && got.Filled != c.want || c.want == "" && got.Is == Fills {
+			t.Errorf("%q is filled by %q of %q and is %v, want %q", c.question, got.Filled, c.fact, got.Is, c.want)
 		}
 	}
 }
