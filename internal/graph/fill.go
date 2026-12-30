@@ -21,6 +21,8 @@ type filled struct {
 	// all the question says.
 	fit   float64
 	whole bool
+	// denied is what a fact says it is not: the Kraken of "Kraken no longer runs Ink".
+	denied string
 }
 
 // fill is what b says in the place the question a asks for. Who, what, when and how
@@ -33,6 +35,9 @@ type filled struct {
 // them, for an act that means the same, for a place that takes what is asked for, and
 // where the question says more, for that, see held. Which place of b is the answer goes
 // by the first three alone.
+//
+// A fact that denies what the question asks about tells of another act, so it answers
+// nothing, and says who or what it is not.
 // A question that names nobody has that third of no fact, and one that only asks what
 // something is or has none for the act: a fact about anything says that much.
 func fill(a, b Fact, verbs *Verbs) filled {
@@ -57,6 +62,7 @@ func fill(a, b Fact, verbs *Verbs) filled {
 	})
 	whole := float64(parts + min(len(says), 1))
 	top := about / whole
+	denied := ""
 	names := 0 // of the question in the small fact itself, where two fit alike
 	for i, f := range b.Small {
 		if a.about.Known() && a.about.Apart(b.When(i)) {
@@ -66,28 +72,50 @@ func fill(a, b Fact, verbs *Verbs) filled {
 		if !bare[verb] {
 			act = grammar.SameAct(verb, f.Act.Word, verbs.near(verb, f.Act.Word))
 		}
+		denies := f.Act.Not != a.Asks.Act.Not
+		open := f.Act.Time == grammar.Maybe // "Coinbase fears that Kraken runs Ink"
 		in := count(a.Nodes, func(node string) bool {
 			return slices.ContainsFunc(f.Places, func(p grammar.Place) bool { return spelledOf(p.Words).has(node) })
 		})
 		held, against := held(says, f.Places)
+		against = against || turned(a, f.Places)
 		for _, p := range f.Places {
 			words := phrase(b.Words, p)
 			if p.Back || words == "" || asks(a, words) {
 				continue
 			}
 			takes := takes(asked, p)
+			if denies {
+				if denied == "" && about == 1 && takes >= half && (act >= half || bare[verb] && bare[grammar.Lemma(f.Act.Word)]) {
+					denied = words
+				}
+				continue
+			}
 			fit := (about + act + takes) / parts
 			if takes > 0 {
 				top = max(top, (about+act+takes+held)/whole)
 			}
 			if order := cmp.Or(cmp.Compare(fit, best.fit), cmp.Compare(in, names)); order > 0 && takes > 0 {
-				best = filled{words, fit, clear && !p.Unsure && !against && about == 1 && act >= half && takes >= half}
+				best = filled{words, fit, clear && !p.Unsure && !against && !open && about == 1 && act >= half && takes >= half, ""}
 				names = in
 			}
 		}
 	}
-	best.fit = top
+	best.fit, best.denied = top, denied
 	return best
+}
+
+// turned says that whom the question a has do it has it done to them in a fact, or the
+// other way round: "Ink runs on the OP Stack" says nothing of who runs Ink.
+func turned(a Fact, in []grammar.Place) bool {
+	core := func(p grammar.Place) bool {
+		return p.On == grammar.Whole && !p.Unsure && len(p.Words) > 0 && (p.Part == grammar.Doer || p.Part == grammar.Object)
+	}
+	return slices.ContainsFunc(a.Asks.Places, func(q grammar.Place) bool {
+		return core(q) && q.Asked == "" && !slices.ContainsFunc(in, func(p grammar.Place) bool {
+			return core(p) && p.Part == q.Part
+		}) && slices.ContainsFunc(in, func(p grammar.Place) bool { return core(p) && theSame(a, q, p) })
+	})
 }
 
 // happened is what b says came of whom the question a names, "What happened to X?", or
@@ -101,7 +129,7 @@ func happened(a, b Fact, best filled) filled {
 	}
 	who, about := a.Asks.Places[of], best.fit
 	for i, f := range b.Small {
-		if bare[grammar.Lemma(f.Act.Word)] || f.To == 0 || a.about.Known() && a.about.Apart(b.When(i)) {
+		if bare[grammar.Lemma(f.Act.Word)] || f.Act.Not || f.To == 0 || a.about.Known() && a.about.Apart(b.When(i)) {
 			continue
 		}
 		from, to, in, clear := f.From, f.To, false, !who.Unsure
@@ -120,7 +148,7 @@ func happened(a, b Fact, best filled) filled {
 		}
 		// The first of two that fit alike is what the sentence tells.
 		if fit := about + 2.0/parts; in && fit > best.fit {
-			best = filled{b.Words[from:to], fit, clear && about*parts == 1 && settled(f.Act.Time)}
+			best = filled{b.Words[from:to], fit, clear && about*parts == 1 && settled(f.Act.Time), ""}
 		}
 	}
 	return best

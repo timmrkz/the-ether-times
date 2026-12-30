@@ -93,12 +93,11 @@ itself.
 - **`store.Question.Parts`** is filled for every question as a run ends, always
   from the text as it stands then. The words the model wrote stay in `Whole` where the
   question was cut.
-- **`grammar.Short`** cuts at one place and leaves out one kind of word. Two joined
-  questions come apart where each says by itself what it is about, and one over 12
-  words loses words like "specific". The first means is the ask itself, which now
-  says 12 words and one thing.
-- **The weights** are 6.1 MB in the program, a number for the hash of each hint.
-  No text of what they were learned from is in them.
+- **`grammar.Short`** cuts at one place. Two joined questions come apart where each
+  says by itself what it is about. The first means is the ask itself, which now says
+  12 words and one thing.
+- **The weights** are 10.9 MB in the program, a number for the hash of each hint.
+  No text of what they were learned from is in them, and that text is public.
 
 ```
 3 internal/research/  internal/memory/   raise questions, use the parts
@@ -108,16 +107,17 @@ itself.
 
 ### What it was taught on
 
-Every text may be used in a paid product. The treebank GUM, which the first try
-learned from, may not in part, and financial-qa-10K, which the second did, names no
-licence on its page. Both are out.
+Every text is public and may be used in a paid product. The treebank GUM, which the
+first try learned from, may not in part, and financial-qa-10K, which the second did,
+names no licence on its page. Both are out, and since 30 December so is every text of
+the user's, see The weights taught on public text alone, below.
 
 | Lessons | Trees | From | Licence |
 | --- | --- | --- | --- |
 | sentences and questions | 12,544 | the training part of Universal Dependencies English EWT | CC BY-SA 4.0 |
 | public questions | 7,000 | SQuAD, trees made by Stanza | CC BY-SA 4.0 |
-| questions made up by a script, 4,000 of them short | 10,000 | phrases of pages the app read, trees made by Stanza | made here |
-| questions the app raised | 376, six times | the user's reports, trees made by Stanza | our own |
+| sentences of Wikipedia, 11,042 on crypto and digital money, 21,013 on companies, law and money | 32,055 | its English articles, trees made by Stanza | CC BY-SA 4.0 |
+| questions and statements made up by a script, 4,000 of them short questions | 14,898 | phrases of the first two rows | CC BY-SA 4.0 |
 
 Stanza is under the Apache licence, and the models of it used here learned on EWT
 alone, so nothing of GUM came along. The weights are given on under CC BY-SA 4.0, as
@@ -126,9 +126,8 @@ page of licences.
 
 ## What follows
 
-- **It costs** 6.1 MB of the app, 14 MB of memory and 11 ms once a run first asks,
-  a sixth of a millisecond a question, a third for an answer and a half to one and a half for the things
-  of a sentence, on a cloud machine.
+- **It costs** 10.9 MB of the app, 27 MB of memory and 20 ms once a run first asks,
+  a sixth of a millisecond a question and half a one for a sentence, on a cloud machine.
 - **It buys** finer things for the weights of the memory to learn from: which parts
   of a question a sentence shares, in place of how close the two texts are.
 - **How right it is.** Counted three times, each on questions no count had used,
@@ -157,7 +156,7 @@ The user, on nodes found by their capital letters: "that's not good enough. Beca
 why would we assume that other people capitalize for us in order to identify a
 node?" And on Memory: "none of those sentences figured out as answer or actually
 the concrete answer itself". The design above stands, a function of the text
-alone. It has two more, and nobody else moved:
+alone. It has one more, and nobody else moved:
 
 - **`grammar.Things`** gives each thing a sentence speaks of: its words and
   where they stand, how likely each is part of a name, whether it does what is done
@@ -165,20 +164,12 @@ alone. It has two more, and nobody else moved:
   vote is open" and "the vote has passed" are two, and "no funds were lost" is no
   loss. What is said under another act is as that act has it: "denies it lost the
   funds" is not lost, "asks whether" leaves it open.
-- **`grammar.AnswerIn`** gives the words of a sentence that answer a question and
-  where they stand. Its weights are a file of their own, `answers.bin`, of 262 kB.
-- **`grammar.Learn`** moves those weights by answers somebody marked. It holds marks
-  back it has not seen yet, and gives the learned weights only where they did better
-  on those by more than chance, the gate of `internal/weigh`.
 
-None of them decides more than that. A word like Ink or Base is a name or none by
-more than its sentence, so the number space weighs with it. And whether a sentence
-answers a question at all is said by whoever chose the sentence.
+It decides no more than that. A word like Ink or Base is a name or none by more than its sentence, so the number space weighs with it.
 
-Two lists of verbs are in it, those that deny what hangs under them and those that
-leave it open, 16 stems. That is grammar and closed, like "not" and "will". The past of
-a verb is learned from the treebank, 99 of 100 right on its own part for tuning,
-where the ending of the word gives 91.
+The verbs that deny what hangs under them are a list, 8 stems. What a verb it lacks makes of
+it is below, under 30 December. The past of a verb is learned from the treebank, 99 of 100
+right on its own part for tuning, where the ending of the word gives 91.
 
 ### What was taught
 
@@ -191,9 +182,6 @@ every word. Then, all with the treebank's own sentences or words:
 | names of the field in place of its names | 3,660 | Tether at the start of a sentence, which was read as "the" |
 | other verbs in the same form | 4,700 | "froze", "tighten" |
 | made sentences in shapes news has and the web seldom | 5,200 | "Ink is a rollup built by Kraken" |
-
-The cutting learned on 48,684 questions of SQuAD 2.0 whose answers people marked,
-CC BY-SA 4.0, and then on 81 of the user's reports marked by a Claude reader.
 
 ### How right it is
 
@@ -228,16 +216,6 @@ today's rule finds Curve, wstETH, Base and BLS, and only it takes Register, Earl
 and Followers for names, 52 words against 4. In small letters only the grammar and
 the names met before find Starknet, Aave and Morpho.
 
-**The answer.** Not shown, too few cases. Of 29 sentences with an answer the merged
-weights mark 15, 10 right, a third look at the same ones. It marks 42 of the 101
-without an answer too, since it cannot tell them apart. Of public questions it never
-learned from it marks 2,192 of 3,644, 1,500 right.
-
-**Learning from marks.** From the weights of SQuAD alone, 163 answers of the app
-marked by a Claude reader, in five parts, each cut by what the parts before taught:
-51 of 116 right against 37, 14 won and none lost. From the shipped weights 82 more
-marks changed 4 cuts, and the shipped ones stay. One run, and no agent checked that setup.
-
 **Questions** come apart as before: 30 of the last 47 with all five parts right,
 91 of 96 parts it is sure of.
 
@@ -258,7 +236,7 @@ the text alone. What is kept, looked up and believed is the memory's.
   amount, with the bytes they stand at. "Ink, a rollup" is one too, with no verb.
 - **`grammar.Ask`** gives a question as that, with one place empty: "Who runs Ink?" is
   runs, Ink and nobody yet. `Place.Kinds` says what kind of thing goes there, an
-  amount, a day, a name or another thing. "What amount of ETH" is "how much ETH".
+  amount, a day, a name or another thing.
 - **`grammar.SameAct`** says how likely two verbs mean one act. `VerbSpace` says how
   near they lie, from one point a verb, and what the graph knows goes on top by `Weigh`.
 - **A capital letter** is one hint among those the parser has. There were two rules of
@@ -271,7 +249,7 @@ gives no fact.
 
 | Weights | From | Size |
 | --- | --- | ---: |
-| `kinds.bin`, the kind a question asks for | 48,684 questions of SQuAD 2.0, each with the kind of its answer as the grammar reads it, and 81 of the user's reports | 0.4 MB |
+| `kinds.bin`, the kind a question asks for | 48,684 questions of SQuAD 2.0, each with the kind of its answer as the grammar reads it | 0.4 MB |
 | `verbs.bin`, which verbs share a meaning | the verbs of WordNet 3.1, no explanation or example of it | 0.1 MB |
 | the nine numbers of `SameAct` | 1,770 pairs of verbs in their sentences, marked by a Claude reader | none |
 
@@ -318,23 +296,8 @@ built: 81 pairs ask for the same kind, and 7 more a name against another thing, 
 wallets". By the question word alone it was 14 of 60. Of 3,417 public questions it did
 not learn from, 2,494 ask for the kind their answer is.
 
-**Whole answers.** The graph finds the right sentence far more often than the cutter takes
-the right words from it: "Dec" of "Dec. 6", "Gnosis" of "Gnosis, Optimism, Base and
-Scroll". A day, a list, an amount with its unit, "1.1 to 1.4 TB" and what stands in
-brackets are pieces of their own now, and "ACE (Aave Credit Engine)" is a fact. What kind of
-thing the question asks for, and whether for several, weighs in the choice. The cutter
-also learned from 2,032 questions the grammar made itself from small facts of pages, so it
-can go on learning from what is read. Exam of 146 questions in two wordings, setup checked
-by an agent: 147 of 292 word for word against 143 before, 13 won and 9 lost, **not shown**.
-Of 3,644 public questions 1,268 against 1,216, a hint only, since they were looked at while
-it was built. After the exam a list of names is found by its commas, since the parser joined
-a new one wrongly, and "how much ETH" takes the ETH with it. That form has had no exam: 1,257
-of the public ones, and 216 of 360 practice cases against 206. What is left is mostly the wrong thing chosen, not a thing cut short.
-
 **The act as an answer.** "What happened to Aave?" and "What did Aave do?" ask for no thing but
-for the act, so `Ask` says so, `Act.Asked`, and leaves no place empty. Of "Aave was exploited
-hours ago" the answer is "exploited", where the cutter took "hours". Of 15 such public
-questions about half come out right, counted by hand by the session that built it, no exam.
+for the act, so `Ask` says so, `Act.Asked`, and leaves no place empty.
 
 **When it was.** The parser had learned from texts with few dates, so a day broke the rest of
 the sentence: "On May 8th, Morpho announced" lost its act. A time has a form of its own, so
@@ -362,9 +325,8 @@ since the parser hangs it oddly, and then it reads the same as the news of the d
 In 318 of 2,678 kept sentences with a fact a number or a day is in none. One rule
 that put each on the nearest word above it in the tree was built and **failed**: setup
 checked by an agent, two blind Claude readers, 41 of 100 on the right act or thing, 79 of
-100 of those there before. So nothing guesses. `Left` names what is left over, and who holds
-two sentences against each other goes by it. The next of a list and an act the parser lost
-are the shapes to teach it.
+100 of those there before. So nothing guesses, and such a number is in no fact. The next of a
+list and an act the parser lost are the shapes to teach it.
 
 **What a "not" reaches.** "Hasn't named a buyer or set a date" denied the first act and told
 the second as done. Now it denies every act joined by "or" that has no subject or helping
@@ -381,3 +343,137 @@ treebank: 6 of 4,839 such words are taken for verbs there, 27 before.
 **It is wrong** where the act stands under another, "plans to replace", which is read as
 the planning, and in a name with an "and" in it, "Securities and Exchange Commission",
 which comes out as two.
+
+## 30 December, evening: public text alone, no open word lists
+
+The user, on the files of weights: "I don't like that this is so opaque." On a list of
+participles in the code: "how can this possibly be complete", and "like, this
+implementation looks very opinionated and very brittle." On the tests: "how much coverage
+do we have for the English language? How is that estimated?"
+
+**The weights taught on public text alone.** Some lessons were questions of the user's
+reports and phrases of pages the app keeps. No text can be read out of the weights, but a
+word somebody guesses can be checked against them, and the repository is public. So all of
+those lessons are out, for `kinds.bin` too, and sentences of Wikipedia took their place.
+What the file is made from can now be shown to anybody, and the same command makes the
+same file, byte for byte.
+
+| Same tests for each | With the user's texts | Without | With Wikipedia, this one |
+| --- | ---: | ---: | ---: |
+| words on the right word and in the right role, of 100 | 79.0 | 78.9 | 80.4 |
+| whole questions right, of 246 seen before | 174 | 160 | 174 |
+| who does it, of 246 in sentences seen before | 190 | 180 | 195 |
+| what it is done to, of 215 there | 159 | 158 | 164 |
+| size, MB | 5.8 | 5.6 | 10.9 |
+
+The questions and the sentences of the lower rows had been used before, so they show that
+nothing was lost and prove no gain. A file of half the size read 80.1 and lost 5 of the
+174, one of 1.9 MB 77.6.
+
+**How much of English is read right.** 2,077 sentences of web logs, reviews, newsgroups,
+email and answers, taken apart by people, which no lesson had, the test part of the same
+treebank. They are in the repository, and `TestTheEnglishOfATreebankIsReadAsPeopleReadIt`
+goes through them with every change to the package, with a floor under each row.
+
+| Of 100, read as people read it | Right | Counted |
+| --- | ---: | ---: |
+| what kind of word it is | 95.2 | 25,094 |
+| the word it hangs on, in the right role | 80.4 | 25,094 |
+| who or what does it | 87.8 | 1,966 |
+| what it is done to | 88.6 | 1,153 |
+| who it is done by | 72.2 | 36 |
+| when, where and with what | 68.9 | 1,123 |
+| of what | 70.5 | 914 |
+| "not" and "never" | 90.8 | 207 |
+| sentences with every word right | 43.9 | 2,077 |
+
+The best parsers read about 91 of 100 on the same sentences, with a language model of
+168 million numbers under them. That is what is left to win. More of the same lessons
+wins little, a quarter of the treebank gave 69 and all of it 77.
+
+**What the facts of it hold.** 1,000 sentences of news and Wikipedia about which people
+asked and answered 7,188 questions, a set the parser never saw. A small fact stands on the
+verb for 87 of 100 questions, 85 before. One of its places holds the answer for 55, 53
+before, for who and what for 69, 67 before. No agent checked that setup.
+
+**The open lists are out.** The code had 368 words. About 270 are of closed kinds, "who",
+"not", "will", the months, and English gets no new ones. About 100 were open, and such a
+list is never complete:
+
+- The past of a verb is read by the learned chooser, by the dictionary of WordNet, and by
+  the ending where the dictionary has the verb. The two lists of participles are gone.
+- What a question asks for is learned from 48,684 public questions. The lists of measures,
+  "amount", "percentage", and of "called" and "name" are gone. "What amount of ETH" asks for
+  an amount, of ETH, and is no longer read as "how much ETH".
+- `Short` takes no filler words out any more, only two questions apart.
+
+With every open list off, the weights as they were, the facts of 4 of 2,942 kept
+sentences changed and 1 of 246 questions. So they held up hardly anything.
+
+**What hangs under a verb is told as so only where the verb tells it.** The verbs that deny
+were a list, and the review of the whole chain found what it lacks: "ruled out that it
+approved the fund" came out as approved. A longer list lacks the next one. So it is turned
+round. An act under another is told as so when one of the two usual meanings of that verb in
+WordNet is one of 14 verbs like "say", "find" and "report", and an act that goes on, "began
+selling", of 7 like "begin". Under any other verb and under a noun, "dismissed reports that",
+it is `Maybe`, and `Maybe` answers no question for sure. A verb nobody thought of now costs a
+fact and makes no false one. The list of verbs that leave it open is gone.
+
+Of 5,850 facts of 2,942 kept sentences 210 are `Maybe` now and were not, and 8 the other
+way. On the 150 sentences two readers marked before, the time of 193 of 228 acts was right
+and of 187 now, 6 lost and none won, and what is denied stayed the same. Those sentences hold
+none of the verbs this is for, so they show its price and not its gain.
+
+**Two lists stay**: 8 stems of verbs that deny, since "denies it lost the funds" is more than
+`Maybe`, and the few verbs like "happen" that ask for the act. A verb either lacks makes no
+false fact. They are the next to be learned.
+
+**Cutting an answer out of its sentence is out**, `AnswerIn`, `Learn` and `answers.bin`. A
+small model that reads does it better, and the memory uses that.
+
+**Why the weights are bytes, and how to read them.** The user asked: "Why isn't there
+another format for those weights?" There is one, plain text, and it was tried on the
+weights of the day before. With the words of each hint they took 30 MB in place of 5.8, so
+these would take about 56 MB in place of 10.9, in the repository and in the app, in 1.26
+million rows nobody reads to the end. So the app keeps the bytes, and what a person wants
+to know stands beside them in words. The command that teaches writes both:
+`internal/grammar/model.bin` for the app, and `internal/grammar/model.txt` with the 25
+hints that speak the most for each thing the parser can choose, "word-before the" for a
+noun. A change to the lessons shows there in the diff. The dictionary of verbs is
+WordNet's own list, packed.
+
+**Making the weights again.** One command, five to nine minutes, the same bytes each time.
+The lessons are 20 files of sentences with their trees, 102 MB, kept with the project's
+files and not in the repository.
+
+| Lessons, in this order | Trees | Shown | What it is |
+| --- | ---: | ---: | --- |
+| `ewt-train` | 12,544 | 1? | the treebank's part for training |
+| `squad` | 7,000 | 1? | questions of SQuAD, trees by Stanza |
+| `small/ewt`, `small/sq`, `small/hd` | 22,154 | 1? | both in small letters or capitals, and headlines |
+| `small/nm`, `small/vb`, `small/sp` | 13,560 | 1 | names of the field, more verbs, shapes news has |
+| `public/synth`, `public/short3` | 10,000 | 2 | made questions, long and short |
+| `public/sy`, `public/sh` | 4,057 | 1 | the same in small letters |
+| `public/wiki-business`, `-small` | 21,116 | 1 | Wikipedia on business, trees by Stanza |
+| `public/wiki-crypto`, `-small` | 15,557 | 1 | Wikipedia on crypto, trees by Stanza |
+| `public/strand` | 700 | 1 | made sentences, a verb left at the end |
+| `public/wiki-business-2`, `-small` | 7,352 | 1 | more of Wikipedia on business |
+| `public/shapes2` | 4,198 | 1 | made sentences, shapes read worse before |
+
+`1?` shows each tree once and a question two times more. With `L` the folder of the lessons
+and `P` its folder `public`:
+
+```
+go run ./internal/grammar/teach -out internal/grammar/model.bin \
+  1?:$L/ewt-train.conllu 1?:$L/squad.conllu \
+  1?:$L/small/ewt.conllu 1?:$L/small/sq.conllu 1?:$L/small/hd.conllu \
+  1:$L/small/nm.conllu 1:$L/small/vb.conllu 1:$L/small/sp.conllu \
+  2:$P/synth.conllu 2:$P/short3.conllu 1:$P/sy.conllu 1:$P/sh.conllu \
+  1:$P/wiki-business.conllu 1:$P/wiki-business-small.conllu \
+  1:$P/wiki-crypto.conllu 1:$P/wiki-crypto-small.conllu 1:$P/strand.conllu \
+  1:$P/wiki-business-2.conllu 1:$P/wiki-business-2-small.conllu 1:$P/shapes2.conllu
+go run ./internal/grammar/teach -kinds -out internal/grammar/kinds.bin $L/answers/squad-answers.json
+go run ./internal/grammar/teach -verbs -out internal/grammar/verbs.bin data.verb index.verb verb.exc
+```
+
+The second learns with the first, so it comes after it. The third reads the files of WordNet 3.1.

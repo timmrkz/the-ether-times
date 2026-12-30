@@ -49,8 +49,7 @@ type Place struct {
 	Unsure bool
 	// Asked is how a question asks for this place, "who", "how much", and empty for
 	// one that is filled. Words is then what it asks for one of, the protocol of "which
-	// protocol", or how much of, the XRP of "how much XRP" and "what amount of XRP", or
-	// nothing.
+	// protocol", or how much of, the XRP of "how much XRP", or nothing.
 	Asked string
 	// Kinds is what kind of thing fills it, or is asked for.
 	Kinds Kinds
@@ -112,38 +111,6 @@ func (m *Model) Ask(question string) (Fact, bool) {
 		return Fact{}, false
 	}
 	return f[0], true
-}
-
-// Left is the numbers and the times of sentence that none of its facts hold, a time as one
-// word. A sentence with something left says more than its facts, so two sentences with the
-// same facts need not say the same: "12 of the 20 banks closed" can lose the 12.
-func Left(sentence string, facts []Fact) []Word {
-	held := map[int]bool{}
-	for _, f := range facts {
-		for _, p := range f.Places {
-			for _, w := range slices.Concat(p.Amount, p.Words) {
-				held[w.From] = true
-			}
-		}
-	}
-	var out []Word
-	for w := range slices.Chunk(words(sentence), MostWords) {
-		all := times(plainWords(w))
-		for i := 0; i < len(w); i++ {
-			x := stretch{from: i, to: i + 1}
-			if time, ok := inTime(all, i); ok {
-				x = time
-			} else if c := strings.TrimLeft(w[i].text, "~+-.") + " "; (c[0] < '0' || c[0] > '9') && !countsTime(w[i].text) {
-				continue
-			}
-			if !slices.ContainsFunc(w[x.from:x.to], func(p word) bool { return held[p.from] }) {
-				from, to := w[x.from].from, w[x.to-1].to
-				out = append(out, Word{Text: sentence[from:to], From: from, To: to})
-			}
-			i = x.to - 1
-		}
-	}
-	return out
 }
 
 // claim is a fact by the places of its words in the sentence.
@@ -342,7 +309,7 @@ func (t *tree) doing(v int) claim {
 			t.put(&c, Doer, i)
 		case "obl":
 			switch {
-			case by == "by" && participle(t.words[v]) && !t.day(i) && !t.amount(i):
+			case by == "by" && t.participle(v) && !t.day(i) && !t.amount(i):
 				by = Doer
 			case by == "" && t.amount(i):
 				by = "by" // "rose 20 %"
@@ -483,7 +450,7 @@ func (t *tree) passive(v int) bool {
 		return t.kid(v, "nsubj:pass") >= 0
 	case t.kid(v, "nsubj:pass", "aux:pass", "obl:agent") >= 0:
 		return true
-	case !t.past[v] && !participle(t.words[v]):
+	case !t.past[v] && !t.participle(v):
 		return false
 	case t.labels[v] == "acl":
 		return t.kid(v, "nsubj") < 0
@@ -742,16 +709,6 @@ func (t *tree) asked() []claim {
 			want.part = Object
 		}
 	}
-	if kind && is(t.words[asked], measures...) {
-		// "what amount of XRP" is "how much XRP".
-		want.span = nil
-		for _, k := range t.kids[asked] {
-			if t.labels[k] == "nmod" && t.preposition(k) == "of" {
-				want.head, want.span, asked = k, t.span(k), k
-				break
-			}
-		}
-	}
 	at := len(c.places)
 	if open := t.anyAct(verb); open != "" && !kind && r.Kind == "what" && want.part == open {
 		c.act = Act{Asked: r.Kind, Time: c.act.Time, Not: c.act.Not}
@@ -780,4 +737,14 @@ func (t *tree) asked() []claim {
 		}
 	}
 	return []claim{c}
+}
+
+// top is the word from one to before another that the others there hang on.
+func (t *tree) top(from, to int) int {
+	for i := from; i < to; i++ {
+		if h := t.heads[i]; h < from || h >= to {
+			return i
+		}
+	}
+	return from
 }

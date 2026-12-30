@@ -155,8 +155,8 @@ func (t *tree) told(i int) Act {
 	a.Under = t.act(h)
 	// What the act above makes of this one: it denies it, or leaves it open.
 	switch over := stem(t.words[h]); {
-	case t.tags[h] != "VERB":
-		a.Not = a.Not || t.denied(h) // "no sign that funds were lost"
+	case t.tags[h] != "VERB" && t.denied(h):
+		a.Not = true // "no sign that funds were lost"
 	case slices.Contains(denying, over):
 		if t.denied(h) {
 			a.Time = Maybe // "did not deny that it lost the funds"
@@ -166,18 +166,16 @@ func (t *tree) told(i int) Act {
 		if a.Time == Coming && t.labels[at] == "xcomp" {
 			a.Time = t.time(h, h) // "failed to pay" is not paid, by then
 		}
-	case slices.Contains(wondering, over), t.denied(h):
-		a.Time = Maybe // "did not say that it lost the funds"
+	case t.denied(h), !t.has(at, "to") && (t.tags[h] != "VERB" || !verbs().tells(t.words[h:], t.labels[at] == "xcomp")):
+		a.Time = Maybe // "did not say that it lost the funds", "ruled out that it approved", "considers buying"
 	}
 	return a
 }
 
-// denying are the verbs that say what hangs under them is not so, or was not done, and
-// wondering those that leave it open, by their stems. English has few of either.
-var (
-	denying   = []string{"den", "refut", "disput", "reject", "rebut", "fail", "refus", "declin"}
-	wondering = []string{"ask", "wonder", "doubt", "question", "consider", "hope", "fear", "suspect"}
-)
+// denying are the verbs that say what hangs under them is not so, or was not done, by
+// their stems. A verb missing here turns nothing into a claim: what hangs under a verb
+// that doesn't tell it as so, by the dictionary, is Maybe.
+var denying = []string{"den", "refut", "disput", "reject", "rebut", "fail", "refus", "declin"}
 
 // time is when the act of the verb is, whose small words hang at the word at.
 func (t *tree) time(verb, at int) Time {
@@ -307,7 +305,7 @@ func (t *tree) place(i int) (part string, on int) {
 			}
 			return by, on
 		}
-		if by == "by" && t.labels[i] == "obl" && participle(t.words[h]) && !t.day(i) {
+		if by == "by" && t.labels[i] == "obl" && t.participle(h) && !t.day(i) {
 			return Doer, h
 		}
 		return by, h

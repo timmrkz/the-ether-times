@@ -123,9 +123,6 @@ func Ask(id, question string, day time.Time) Fact {
 	return f
 }
 
-// Nodes are the names in text, in small letters, each once.
-func Nodes(text string) []string { return names(grammar.Things(text)) }
-
 // named is how likely a word is to be part of a name to be taken for one.
 const named = 0.5
 

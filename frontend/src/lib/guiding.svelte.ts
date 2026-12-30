@@ -31,6 +31,7 @@ class Guiding {
   #answered = $state.raw<Partial<Record<MemoryKind, Answered[]>>>({});
   #kept: Promise<unknown> = Promise.resolve();
   #asked = 0;
+  #marking: Promise<void> | undefined;
 
   cards = $derived(this.#cards[this.tab]);
   card = $derived(this.cards?.[0]);
@@ -77,7 +78,14 @@ class Guiding {
 
   // The answers nobody marked yet, those of before the app had its reading model. The
   // cards are there before them, and one is left alone once the user marked words in it.
+  // One look at a time: a page opened again meanwhile waits for the one that runs.
   #mark(): Promise<void> {
+    if (this.#marking) return this.#marking;
+    this.#marking = this.#markOnce().finally(() => (this.#marking = undefined));
+    return this.#marking;
+  }
+
+  #markOnce(): Promise<void> {
     return api
       .memoryMarks()
       .then((marks) => {
