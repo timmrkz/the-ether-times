@@ -75,6 +75,7 @@ func fill(a, b Fact, verbs *Verbs) filled {
 			act = grammar.SameAct(verb, f.Act.Word, verbs.near(verb, f.Act.Word))
 		}
 		denies := f.Act.Not != a.Asks.Act.Not
+		open := f.Act.Time == grammar.Maybe // "Coinbase fears that Kraken runs Ink"
 		in := count(a.Nodes, func(node string) bool {
 			return slices.ContainsFunc(f.Places, func(p grammar.Place) bool { return spelledOf(p.Words).has(node) })
 		})
@@ -98,7 +99,7 @@ func fill(a, b Fact, verbs *Verbs) filled {
 					top = max(top, (about+act+takes+held)/whole)
 				}
 				if order := cmp.Or(cmp.Compare(fit, best.fit), cmp.Compare(in, names)); order > 0 && takes > 0 {
-					best = filled{words: words, fit: fit, whole: clear && !p.Unsure && !against && about == 1 && act >= half && takes >= half}
+					best = filled{words: words, fit: fit, whole: clear && !p.Unsure && !against && !open && about == 1 && act >= half && takes >= half}
 					names = in
 				}
 			}

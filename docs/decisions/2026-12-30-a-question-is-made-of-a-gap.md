@@ -84,12 +84,12 @@ round is how it is asked: beside the plan's, in the one choice there is.
   what they ask for is of one kind, and the words they share say something and are not the
   name alone. By shared words, as it was, "What is Upshift?" pushed out "What did Upshift
   lose?": of the stories at hand 28 such pairs come free, and one stays that is the same.
-- **Neither kind stands first by hand.** Places are counted in turn, the plan's first, so
+- **Neither kind stands first by its place.** Places are counted in turn, the plan's first, so
   of two as good the plan's goes first. A gap has no guess that could stand in the story
   already, so that sign never counts against one, which leans the other way.
 - **Who made it is kept,** `Question.Gap`, and is a sign of its own, one for a place and
-  one for a name. Both begin at nothing, so neither kind is put first by hand, and what
-  comes of the questions moves them, as every other sign.
+  one for a name. Where they begin the trial below says, and what comes of the questions
+  moves them, as every other sign.
 - **Why the news happened is the gap of its cause,** `grammar.Fact.Why`: the news' own
   fact, asked why, "Why did Aave retire its old market?". It is the one question for the
   reason every story has, `state.newsWhy`, with other words. "Why did this happen?" shares
@@ -114,9 +114,25 @@ round is how it is asked: beside the plan's, in the one choice there is.
 - **How they read,** on the practice stories, by the one who built it: short and each about
   one thing. Those that read oddly ask which one of something that is no thing to pick
   from, or repeat a phrase the parser cut wrongly.
-- **What is not shown:** that they are better than the plan's, or as good. The trial with
-  readers who are told nothing runs in the project's files, its setup checked by an agent
-  twice. It is to say where the two signs begin, and until then they begin at nothing.
+- **Beside the plan's they read worse, those for a place.** Two readers told nothing
+  marked 107 questions of 14 stories nothing was tuned on. Good is clear, worth asking and
+  not answered by the story already.
+
+  | Made of | Questions | Good, the first reader | Good, the second |
+  | --- | ---: | ---: | ---: |
+  | an empty place | 16 | 1 | 1 |
+  | a name | 8 | 4 | 5 |
+  | the plan | 83 | 36 | 33 |
+
+  Of the 16 the story told 8 already in other words, 7 or 8 were no clear English, "Which
+  sufficient reserves did USD1 maintain?", and 11 nobody would miss. Of the three asked of
+  each story 19.5 of 42 were good with both kinds and 21.5 with the plan's alone. 15 are the
+  same, 6.5 came of the plan alone, 4.5 only with gaps, "What is Fraxtal?".
+- **So a question for a place starts lower,** by 1 of the weights, as the rule said that was
+  written before anybody read, and one for a name starts even, with too few stories to say
+  more. They stay in, since what comes of them teaches, and the user wants them in. **They
+  can't stand alone yet.** The setup was checked by an agent twice, but not the change to
+  the parser and the mends of the review made after it.
 - **Why names its news for 94 of 134** stories the code was not tuned on, 54 by a fact and
   40 by whose number it is. The others keep "Why did this happen, and why now?", where the
   headline has no act the grammar reads. That an answer is found more often by it is not
