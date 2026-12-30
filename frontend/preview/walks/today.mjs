@@ -636,6 +636,10 @@ try {
   await page.locator(".pane .head button", { hasText: "Done" }).click();
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
 
+  say("A headline, a blurb and a note are checked for spelling as they are typed, and the search is not");
+  const checked = await page.evaluate(() => [...document.querySelectorAll("input, textarea, [contenteditable]")].filter((f) => f.spellcheck).map((f) => f.getAttribute("aria-label")));
+  expect(checked.join() === "Headline,Blurb,Note", `checked for spelling are ${checked}`);
+
   say("D toggles Done as the button does, also right after a click on it, and the space bar does nothing at all, as Tim asked on 23 December 2026");
   const beforeSpace = await page.evaluate(() => window.__calls.length);
   await press("Space");

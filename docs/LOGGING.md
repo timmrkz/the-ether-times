@@ -454,6 +454,10 @@ the line that ends the work, or its fault is only found by reading the file.
   it, or 5 seconds after the start at the latest, which has a line of its
   own. macOS may count the transparent window as covered, and then a
   start also says that the app went out of sight and came back.
+- **The words typed**, `window`: once at each start on a Mac, whether the
+  system checks their `spelling` and `grammar`, and whether it `corrects`
+  them by itself. Another answer than yes, yes and no is what the user
+  picked in the menu of a right click.
 - **The store**, `store`: a brief that is damaged, by
   its id, and how many lines of the decision log are passed over and the
   number of the first. Never what the file holds.

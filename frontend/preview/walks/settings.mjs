@@ -103,6 +103,10 @@ try {
   await until(() => document.querySelector(".today .empty h1")?.textContent === "No stories yet");
   await open();
 
+  say("Only the long texts are checked for spelling as they are typed, never a key, a shortcut, a link, a name or the search");
+  const checked = await page.evaluate(() => [...document.querySelectorAll("input, textarea")].filter((f) => f.spellcheck).map((f) => f.getAttribute("aria-label")).sort());
+  expect(checked.join() === "Editorial brief,Footer,House words,Reader knows,Research questions,Writing style", `checked for spelling are ${checked}`);
+
   say("A key that cannot be one is refused at its field with why, said as a sentence, and nothing is saved");
   const exa = page.getByRole("textbox", { name: "Exa API key", exact: true });
   expect((await keySays("Exa API key")) === "Not saved", `the Exa key says ${await keySays("Exa API key")} before one is saved`);

@@ -263,6 +263,17 @@ second Escape closed the story, with every walk in Chromium green.
 `caretLeaves` in `lib/keys.ts` takes the caret away with the keyboard,
 however it leaves.
 
+WebKit puts no line under a misspelled word in an app that does not ask,
+whatever the page's `spellcheck` says, so "halfed" stood in a headline
+unmarked. The app asks in `spelling_darwin.go`, for spelling and for
+grammar, and asks it not to correct words by itself. `index.html` turns
+the check off for the whole page, and each field for words written to be
+read turns it on, `spellcheck="true"`: a new one says so too, and a link, a
+name, a key or a search says nothing. WebKit checks what is typed and the
+sentence the caret leaves, never a whole draft nobody touched. The line
+under grammar tells its reason in the system's tooltip, the one the app
+opens, since WebKit has no other place for it.
+
 New story under Today's list stayed in sight after the pointer had left
 it, as WebKit on a Mac takes no move of the pointer while another app is
 in front, so what the pointer was on when the app went to the back keeps

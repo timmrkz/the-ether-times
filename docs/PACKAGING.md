@@ -223,3 +223,6 @@ in `internal/appbuild/bundle.go`.
   stops it painting white behind the page. Each is asked for by name, and
   the log says when a WebKit no longer has it. That is fine outside the
   App Store, which refuses an app that calls WebKit's own API.
+  Beside them it registers values for three of WebKit's settings by their
+  names, in `cmd/ethertimes-app/spelling_darwin.go`, which put a line under
+  a misspelled word and a wrong sentence.

@@ -709,6 +709,7 @@
                   rows="5"
                   {@attach fromAction(holds, () => s)}
                   aria-label={nameOf(s)}
+                  spellcheck="true"
                   oninput={(e) => change(s, e.currentTarget.value)}
                 ></textarea>
               {/if}

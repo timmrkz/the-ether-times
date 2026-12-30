@@ -293,6 +293,8 @@ func main() {
 		app.ContextMenu.Add("commit", link)
 	}
 
+	// Before the first window, since WebKit reads its settings once.
+	checkSpelling()
 	// Narrow first: the window opens at the size of the mockups' desktop
 	// frame and narrows to a phone's width, see the spec's Interface.
 	svc.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
