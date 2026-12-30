@@ -195,7 +195,7 @@ const tellKeys = () => keysListeners.forEach((fn) => fn({ data: keysNow() }));
 const editorSettings = [
   { key: "x_monthly_budget_usd", value: 40, description: "Dollars X may cost a month. A Collect spends at most an even share of what is left each day", kind: "number", group: "budgets", min: 0 },
   { key: "exa_monthly_budget_usd", value: 10, description: "Dollars Exa may cost a month. A Collect spends at most an even share of what is left each day", kind: "number", group: "budgets", min: 0 },
-  { key: "send_time", value: "13:00", description: "When the brief goes out, Berlin time, like 13:00", kind: "text", group: "brief" },
+  { key: "send_time", value: "13:00", description: "The hour you send the brief at, Berlin time, like 13:00. Nothing goes out by itself", kind: "text", group: "brief" },
   { key: "story_count_min", value: 8, description: "The fewest stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "story_count_max", value: 12, description: "The most stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "reading_seconds", value: 90, description: "The longest the brief may take to read, in seconds", kind: "number", group: "brief", min: 0 },
@@ -204,8 +204,8 @@ const editorSettings = [
   { key: "ghost_address", value: "", description: "The address of your Ghost Admin, like theethertimes.ghost.io. Type your own domain and the app finds the ghost.io address behind it", kind: "text", group: "publish" },
   { key: "ghost_test_to", value: "", description: "The address a test email goes to. It has to subscribe to your site, since a test goes out as the brief does. Empty for the one on your own profile in Ghost", kind: "text", group: "publish" },
   { key: "publish_substack", value: location.search.includes("substack"), description: "Substack lets no app post. Copy the subject and the email from the preview, with the pointer on either, paste them into a new post on Substack and send it there. Publish then marks the brief sent", kind: "switch", group: "publish" },
-  { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, a post for each story from the top of the brief down, with no links. Sent now or marked sent, it is posted at once. Sent at a set time, it is posted when you press Post the rest", kind: "switch", group: "publish" },
-  { key: "publish_farcaster", value: location.search.includes("farcaster"), description: "Once the brief went out, it is cast on Farcaster as a thread, a cast for each story from the top of the brief down, the first in the channel, with no links. Sent now or marked sent, it is cast at once. Sent at a set time, it is cast when you press Post the rest", kind: "switch", group: "publish" },
+  { key: "publish_x", value: true, description: "Once the brief went out, it is posted on X as a thread, a post for each story from the top of the brief down, with no links. It is posted right after the email, or once marked sent", kind: "switch", group: "publish" },
+  { key: "publish_farcaster", value: location.search.includes("farcaster"), description: "Once the brief went out, it is cast on Farcaster as a thread, a cast for each story from the top of the brief down, the first in the channel, with no links. It is cast right after the email, or once marked sent", kind: "switch", group: "publish" },
   { key: "farcaster_channel", value: "ethereum", description: "The channel the first cast of the thread goes into, like ethereum for /ethereum. Empty to cast it on the account's own feed", kind: "text", group: "publish" },
   { key: "substack_address", value: "", description: "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish reads its feed to find the post you sent", kind: "text", group: "publish" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Ethereum](https://ethereum.org)", kind: "text", group: "brief" },
@@ -862,34 +862,13 @@ function stubPreview() {
     html,
     // Not the app's hash, only something that changes with the words.
     version: `${title.length}.${html.length}.${[...title, ...html].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 0)}`,
-    // The same email dated today, as the app gives it for Send now.
+    // The same email dated today, which Publish sends.
     version_now: `now.${title.length}.${html.length}`,
-    title_now: stubBrief.title || own.replace("10 December", "11 December"),
     stories: rows.length,
     seconds: t.seconds,
     cap: t.cap,
-    findings: location.search.includes("manyfailing")
-      ? [
-          // Shaped as internal/brief's Findings makes them: the brief's
-          // own length first, with no story, then each story's.
-          { kind: "length", says: "9 stories, Settings asks for 4 to 8" },
-          { kind: "length", says: "130 seconds to read, Settings allows 90" },
-          ...rows.flatMap((r, i) => [
-            {
-              kind: "links",
-              story: r.id,
-              headline: i === 0 ? "Execution clients ship the fork's date after weeks of calls between every team" : r.headline,
-              says: "x.com/ethereum: it answers 404 Not Found. ethresear.ch: it answers 500 Internal Server Error",
-            },
-            ...(i % 2 ? [{ kind: "drafts", story: r.id, headline: r.headline, says: "" }] : []),
-          ]),
-        ]
-      : location.search.includes("failing")
-        ? [{ kind: "links", story: rows[0]?.id, headline: rows[0]?.headline, says: "https://example.org/gone answers 404 Not Found" }]
-        : [],
-    // ?monday sends three days on, as a brief scheduled by hand for later
-    // does.
-    send_at: new Date(Date.now() + (location.search.includes("monday") ? 72 : 3) * 3600_000).toISOString(),
+    findings: [],
+    send_at: new Date(Date.now() + 3 * 3600_000).toISOString(),
     step: stubBrief.step,
     link: stubBrief.link,
     substack: "",
@@ -1218,7 +1197,7 @@ const Answers = {
           polishes: st.mine && !!st.own,
           checks:
             location.search.includes("failing") && stubRow(st).group === "brief"
-              ? [{ kind: "links", story: st.id, headline: st.headline, says: "example.org: 404 Not Found" }]
+              ? [{ kind: "links", story: st.id, says: "example.org: 404 Not Found" }]
               : [],
           note: st.note,
           items: stubItems(st),
@@ -1317,7 +1296,7 @@ const Answers = {
         return { ...stubPreview(), test: { to: "editor@example.org", at: new Date().toISOString(), status: "underway" } };
       case "Publish":
         if (stubBrief.step === "sending" || stubBrief.step === "scheduled" || stubBrief.step === "sent") throw new Error("the brief went out already");
-        if (args[1] !== (args[0] ? stubPreview().version : stubPreview().version_now)) throw new Error("the brief changed since you looked at it, as the work after a collection went on. Look at it again in Preview, then publish");
+        if (args[1] !== (args[0] ? stubPreview().version : stubPreview().version_now)) throw new Error("the brief changed since you pressed Publish, so nothing was sent. Look at it again, then press Publish");
         (window as any).__published = args[0];
         stubBrief.step = args[0] ? "scheduled" : "sent";
         stubBrief.sentAt = args[0] || new Date().toISOString();
@@ -1759,6 +1738,7 @@ const Answers = {
         return null;
       }
       case "StayOpen":
+      case "PublishWaits":
         (window as any).__stayed = ((window as any).__stayed ?? 0) + 1;
         return null;
       case "OpenCommit":

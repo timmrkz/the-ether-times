@@ -11,8 +11,8 @@
   // itself, edited where it stands, and back to the Subject in Settings
   // once emptied. Tim found a blank field to retype the whole subject in
   // no use, 11 December 2026. The checks
-  // are in each story's pane and in the box Publish asks in, so the email
-  // has the pane, as Tim asked on 11 December 2026. Publish is first in
+  // are in each story's pane and nowhere here, so the email has the pane,
+  // as Tim asked on 11 December 2026 and again on the 30th. Publish is first in
   // the head, and only there, as Tim asked on 15 December 2026: the brief
   // is sent from where it is read. A test is sent from it, with Send a
   // test picked on its icon, see Publish.svelte, and the head says when
@@ -375,9 +375,12 @@
   });
 
   // How far publishing got, and once the brief went out, when, which
-  // Publish no longer says on the button, see Publish.svelte.
+  // Publish no longer says on the button, see Publish.svelte. While Publish
+  // says Sending it is not out yet, so Sent never stands beside that, as
+  // the posts go out after the email.
+  const leaving = $derived(preview.going && !preview.thread);
   const went = $derived(
-    !p?.step || p.stopped ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
+    !p?.step || p.stopped || leaving ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
   );
   // Which of the two the pointer is on, for its copy button, read from the
   // one thing under the pointer, so never both and never one it left. The
@@ -449,7 +452,7 @@
   // pressed meanwhile posts them whole.
   let talking = $state<Record<string, boolean>>({});
   const dictated = $derived(Object.values(talking).some(Boolean));
-  const opens = $derived((!thread?.posting || dictated) && (groups.length > 0 || pages.length > 0));
+  const opens = $derived(!leaving && (!thread?.posting || dictated) && (groups.length > 0 || pages.length > 0));
   $effect(() => {
     if (!opens) open = false;
   });

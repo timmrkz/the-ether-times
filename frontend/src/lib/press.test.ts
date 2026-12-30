@@ -7,6 +7,7 @@ const written = import.meta.glob(
   [
     "../components/Run.svelte",
     "../components/Dictate.svelte",
+    "../components/Publish.svelte",
     "../components/Story.svelte",
     "../components/ModelCard.svelte",
     "../components/ModelList.svelte",
@@ -58,6 +59,13 @@ describe("one press", () => {
     );
     expect(written["../components/ModelList.svelte"]).toMatch(
       /onclick=\{onePress\(\(\) => void cancel\(\)\)\}/,
+    );
+    // Publish turns to Undo under the pointer, and Post the rest too.
+    expect(written["../components/Publish.svelte"]).toMatch(
+      /onclick=\{onePress\(held \? \(\) => preview\.undo\(\) : publish\)\}/,
+    );
+    expect(written["../components/Publish.svelte"]).toMatch(
+      /onclick=\{onePress\(postAgain\)\}/,
     );
     // Pressed twice, Report would make a second report, with nothing in it
     // but the logs.

@@ -8,6 +8,7 @@ import { models } from "./downloads.svelte";
 import { finding } from "./finding.svelte";
 import { laboratory } from "./laboratory.svelte";
 import { lineLeft } from "./researchline";
+import { preview } from "./preview.svelte";
 import { nav } from "./state.svelte";
 import { groupOf } from "./today";
 import { today } from "./today.svelte";
@@ -42,6 +43,7 @@ class WorkingState {
       laboratory: laboratory.now,
       lab: laboratory.view,
       updating: this.#updating,
+      held: preview.held,
     }),
   );
 
@@ -75,6 +77,7 @@ class WorkingState {
     if (w.stop === "collect") collecting.press();
     else if (w.stop === "find") finding.press();
     else if (w.stop === "laboratory") laboratory.press();
+    else if (w.stop === "publish") preview.undo();
     else if (w.stop) today.askStop(w.story, w.stop);
   }
 

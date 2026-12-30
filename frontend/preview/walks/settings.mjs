@@ -216,7 +216,7 @@ try {
   await page.mouse.move(20, 300);
   await until(() => document.querySelector("aside").classList.contains("open"));
   // The question of Cmd+Q lies over both, and Go hears that it was taken away.
-  await page.evaluate(() => fetch("/quit", { method: "POST" }));
+  await page.evaluate(() => fetch("/quit/ask", { method: "POST" }));
   await page.locator(".leaving").waitFor();
   await page.keyboard.press("Escape");
   await until(() => window.__calls.filter((c) => c.name === "StayOpen").length === 1);

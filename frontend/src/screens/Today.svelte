@@ -38,6 +38,7 @@
   import { keymap } from "../lib/keymap.svelte";
   import { Drag, tabAt, type Hand } from "../lib/drag.svelte";
   import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, markAct, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TAB_OF, tabOf, TABS, tabWork, takesDone, keyActName, todayKey, typedOver, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
+  import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
   import { onePress } from "../lib/press";
   import { lineSaid } from "../lib/researchline";
@@ -393,6 +394,8 @@
         break;
       case "undo":
       case "redo":
+        // Publish, waiting out its countdown, is the last thing done.
+        if (k === "undo" && preview.undo()) break;
         void today.step(k);
         break;
       case "close":
@@ -402,8 +405,9 @@
         // story whose note is still being written down is put away: the
         // first Escape ended the dictation, and its words are to be seen
         // landing. On an earlier brief opened from what research did it
-        // goes back to the story left.
-        if (today.previewing) today.preview(false);
+        // goes back to the story left. In the preview it takes back a Publish
+        // that waits first, as it cancelled the box that asked before.
+        if (today.previewing) preview.undo() || today.preview(false);
         else if (pane?.talking()) return;
         else if (today.left.length > 0) void today.back();
         else if (id) today.close();
