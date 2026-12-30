@@ -1161,7 +1161,7 @@ export interface LabOutcome {
   why?: string;
   ms: number;
   // The drafts of both sides, for the report alone. No page shows them.
-  sides?: { first: LabWording[]; second: LabWording[]; new: number };
+  sides?: { first: LabWording[] | null; second: LabWording[] | null; new: number };
 }
 
 export interface LabWording {
