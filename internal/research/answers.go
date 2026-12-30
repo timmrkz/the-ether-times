@@ -130,7 +130,7 @@ func (r Run) holds(ctx context.Context, st *state, c *Counts, q store.Question, 
 	var said []string
 	for _, f := range of {
 		said = append(said, st.titled(f.page)+f.words)
-		held = append(held, store.Sentence{Words: f.words, Page: f.page, Title: oneLine(st.titles[f.page], 160), Day: st.published(f.page), Kind: KindOf(f.page), Unnamed: st.unnamed[f.page]})
+		held = append(held, store.Sentence{Words: f.words, Page: f.page, Title: oneLine(st.titles[f.page], 160), Day: st.published(f.page), Kind: KindOf(f.page), Unnamed: st.unnamed[f.page], Numbers: store.NumbersIn(f.words, st.counted[f.page])})
 		choice.Of, choice.Hints = append(choice.Of, held[len(held)-1].ID()), append(choice.Hints, f.hints)
 	}
 	at, looking := trace.Start(ctx, "hold a question against sentences", trace.Int("sentences", len(of)))
@@ -241,6 +241,7 @@ func (st *state) archived(a *Archive, q store.Question) []again {
 	lead := store.Lead{For: []int{q.ID}}
 	for _, page := range st.fromArchive(a, st.query(q), answersKept, lead.For) {
 		st.titles[page.Link], st.unnamed[page.Link], st.days[page.Link] = page.Title, st.neverNamed(page.Link, page), page.At
+		st.counted[page.Link] = page.Numbers
 		lead.Link = page.Link
 		for _, l := range linesOf(page.Title, page.Text) {
 			if words := factOf(cmp.Or(l.fact, l.text)); words != "" && !store.Tabled(l.text) && st.tells(lead, page, words) {

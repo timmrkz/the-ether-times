@@ -114,7 +114,7 @@
 <rect class="box" x="64" y="816" width="672" height="108" rx="8"/>
 <text class="n" x="76" y="838">small libraries</text>
 <text class="p" x="76" y="856">engine/fileio/, engine/runlog/, engine/tool/, engine/trace/</text>
-<text class="p" x="76" y="874">internal/browser/, internal/wake/, internal/weigh/</text>
+<text class="p" x="76" y="874">internal/browser/, internal/grammar/, internal/wake/, internal/weigh/</text>
 <rect class="chip" x="76" y="884" width="188" height="22" rx="6"/>
 <text class="c" x="84" y="899">writes that survive a crash</text>
 <rect class="chip" x="270" y="884" width="118" height="22" rx="6"/>

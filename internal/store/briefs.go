@@ -63,6 +63,11 @@ type Item struct {
 	// a turn in the history from the drift of a number that moves daily,
 	// see docs/decisions/2026-12-12-stories-told-by-numbers.md.
 	Series *Series `json:"series,omitempty"`
+	// Numbers are the numbers a finding tells, each taken apart, whose it is and
+	// of which days, the one it is about first. Empty for every other item, for a
+	// finding the app does not take apart yet and for one read before 30 December
+	// 2026.
+	Numbers []Number `json:"numbers,omitempty"`
 	// Place is what a finding is about on its site: the kind of place
 	// it was found in, a protocol's fees or a list of layer 2s, then a
 	// slash and the place's subject, and for a list another slash and the

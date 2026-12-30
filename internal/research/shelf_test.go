@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -129,7 +130,7 @@ func sameAs(t *testing.T, s *shelfBriefs, sh *Shelf, brief string) {
 		t.Fatal(err)
 	}
 	wantEarlier, want := fresh(s, brief)
-	if !slices.Equal(earlier, wantEarlier) || a.Len() != want.Len() || a.Len() == 0 {
+	if !reflect.DeepEqual(earlier, wantEarlier) || a.Len() != want.Len() || a.Len() == 0 {
 		t.Fatalf("%d earlier stories and %d pages kept, want %d and %d", len(earlier), a.Len(), len(wantEarlier), want.Len())
 	}
 	if len(want.notes) == 0 || !slices.Equal(a.notes, want.notes) {

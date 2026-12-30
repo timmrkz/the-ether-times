@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"ethertimes/engine/trace"
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -687,12 +688,19 @@ const planTokens = 1600
 const askSystem = `You plan the research of a news story about Ethereum.` + openAsk + `
 Where facts is empty, pick in links the numbered links most likely to answer the question, the closest to the source first.`
 
+// askWords is the most words a question the story raises has. Of the 154 raised
+// from 26 to 29 December 2026 38 had more, and 20 asked two things at once: "make
+// a short question, that's way better", the user, on the 29th. The model is told
+// so in raiseAsk, and what it writes longer all the same grammar.Short cuts where
+// nothing is lost. A maxLength in the schema would end a question halfway.
+const askWords = 12
+
 // raiseAsk follows askSystem while the story has room for a question of
 // its own, how many, see ownBare. With none the app threw every one of them
 // away, and they were half of what such a plan wrote: 40 of the 77
 // stories researched from 21 to 24 December 2026 ended with three open.
 const raiseAsk = `
-You may raise up to %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
+You may raise up to %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. A question asks for one thing, in at most 12 words: where an "and" or an "or" would join two, raise two, or the one that matters more. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
 
 // openSchema is a line for each open question, its answer, the facts that
 // state it and, for the plan, the links that may. With no least number of
@@ -845,16 +853,31 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 		}
 	}
 	for _, o := range got.Own {
-		text := raised(oneLine(o.Text, 300))
 		from := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == o.From })
-		if text == "" || o.Serves < 1 || o.Serves > fixed || st.ownOpen() >= ownOpen || st.asked(text) || from < 0 {
+		if o.Serves < 1 || o.Serves > fixed || from < 0 {
 			continue
 		}
-		q := store.Question{ID: st.nextQuestion(), Text: text, Serves: o.Serves, Own: true, From: o.From, Grew: st.res.Facts[from].Sentence(), Guess: oneLine(o.Guess, 300), State: store.QuestionOpen}
-		st.res.Questions = append(st.res.Questions, q)
-		for _, n := range o.Links {
-			if to, ok := link(n); ok {
-				st.forLead(to, q.ID)
+		whole := raised(oneLine(o.Text, 300))
+		texts := grammar.Short(whole, askWords)
+		if st.ownOpen()+len(texts) > ownOpen {
+			texts = []string{whole} // no room for both, and half would be lost
+		}
+		// Held against what was asked before and not against each other: two halves
+		// built alike are two questions.
+		texts = slices.DeleteFunc(texts, func(text string) bool { return text == "" || st.asked(text) })
+		for _, text := range texts {
+			if st.ownOpen() >= ownOpen {
+				break
+			}
+			q := store.Question{ID: st.nextQuestion(), Text: text, Serves: o.Serves, Own: true, From: o.From, Grew: st.res.Facts[from].Sentence(), Guess: oneLine(o.Guess, 300), State: store.QuestionOpen}
+			if text != whole {
+				q.Whole = whole
+			}
+			st.res.Questions = append(st.res.Questions, q)
+			for _, n := range o.Links {
+				if to, ok := link(n); ok {
+					st.forLead(to, q.ID)
+				}
 			}
 		}
 	}

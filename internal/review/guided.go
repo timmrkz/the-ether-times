@@ -130,7 +130,7 @@ func rightOf(found *store.Research, q *store.Question, graded func(store.Sentenc
 				return f, true
 			}
 		}
-		return store.Fact{Quote: s.Words, Page: s.Page, Kind: s.Kind, Unnamed: s.Unnamed}, true
+		return store.Fact{Quote: s.Words, Page: s.Page, Kind: s.Kind, Unnamed: s.Unnamed, Numbers: s.Numbers}, true
 	}
 	return store.Fact{}, false
 }

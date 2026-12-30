@@ -190,7 +190,7 @@ func (a *Archive) usage(word string) ways {
 func ItemsOf(b store.Brief) *Part {
 	return partOf(func(yield func(Page) bool) {
 		for _, it := range b.Items {
-			if !yield(Page{Link: clean(it.URL), Title: it.Title, Text: itemText(it), Links: it.Links, At: published(it), Code: it.Code}) {
+			if !yield(Page{Link: clean(it.URL), Title: it.Title, Text: itemText(it), Links: it.Links, At: published(it), Code: it.Code, Numbers: it.Numbers}) {
 				return
 			}
 		}
@@ -204,7 +204,7 @@ func ItemsOf(b store.Brief) *Part {
 // reads like one that lost them.
 func FactsOf(b store.Brief) *Part {
 	var links []string
-	said := map[string][]string{}
+	said, numbers := map[string][]string{}, map[string][]store.Number{}
 	for _, s := range b.Stories {
 		found := s.Found()
 		if found == nil {
@@ -219,11 +219,12 @@ func FactsOf(b store.Brief) *Part {
 				links = append(links, f.Page)
 			}
 			said[f.Page] = append(said[f.Page], f.Quote)
+			numbers[f.Page] = append(numbers[f.Page], f.Numbers...)
 		}
 	}
 	return partOf(func(yield func(Page) bool) {
 		for _, l := range links {
-			if !yield(Page{Link: l, Text: store.FactMark + strings.Join(said[l], "\n"+store.FactMark)}) {
+			if !yield(Page{Link: l, Text: store.FactMark + strings.Join(said[l], "\n"+store.FactMark), Numbers: numbers[l]}) {
 				return
 			}
 		}

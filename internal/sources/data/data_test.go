@@ -610,11 +610,11 @@ func TestALayerOfDataAvailabilityIsReadLikeAChain(t *testing.T) {
 	for _, tc := range []struct {
 		kind, title, link, says string
 	}{
-		{"da_blob_count", "Weekly blobs posted to Ethereum down 22 % in a week, after a rise", "/data-availability/blob-count", "was 284k on 11 December 2026"},
-		{"da_data_posted", "Weekly data posted to Ethereum down 22 % in a week, after a rise", "/data-availability/data-posted", "was 284 TB on 11 December 2026"},
+		{"da_blob_count", "Weekly blobs posted to Ethereum down 22 % in a week, after a rise", "/data-availability/blob-count", "was 284k in the 7 days to 11 December 2026"},
+		{"da_data_posted", "Weekly data posted to Ethereum down 22 % in a week, after a rise", "/data-availability/data-posted", "was 284 TB in the 7 days to 11 December 2026"},
 		// $5,274 is under a chain's floor of $100k a week, and over the
 		// floor of the fees paid for data.
-		{"da_fees_paid", "Weekly fees paid for data on Ethereum up 167 % in a week", "/data-availability/fees-paid", "was $13,570 on 10 December 2026"},
+		{"da_fees_paid", "Weekly fees paid for data on Ethereum up 167 % in a week", "/data-availability/fees-paid", "was $13,570 in the 7 days to 10 December 2026"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			places := []store.Place{{Kind: tc.kind, Subject: "da_ethereum_blobs", Name: "Ethereum", Core: true}}

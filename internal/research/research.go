@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"ethertimes/engine/trace"
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -55,6 +56,9 @@ type Page struct {
 	// Paywall says the page says itself that it is not free to read, see
 	// store.Linked.
 	Paywall bool
+	// Numbers are the numbers of Text the app read off a dashboard itself, see
+	// store.Number.
+	Numbers []store.Number
 }
 
 // saidOf is what p says around its link whose cleaned form is link, the
@@ -382,6 +386,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	cut := func(c Counts, err error) (store.Research, Counts, error) {
 		r.ended(&whole, c)
 		answerReason(&whole)
+		takeApart(&whole)
 		return whole, c, err
 	}
 	explore, zero := false, 0
@@ -599,7 +604,18 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)
 	c.Answer = st.soughtAnswer()
 	c.Compared, c.CompareFailed = st.compared, st.compareFailed
+	takeApart(&res)
 	return res, c, nil
+}
+
+// takeApart puts beside every question its parts, all of them again, since the
+// words of some change from run to run. It asks no model and takes less
+// than a millisecond a question.
+func takeApart(res *store.Research) {
+	for i := range res.Questions {
+		p := grammar.Apart(res.Questions[i].Text)
+		res.Questions[i].Parts = &p
+	}
 }
 
 // compare is state.compare, counted. A failure costs the run nothing but the
@@ -1071,7 +1087,7 @@ func (r Run) open(ctx context.Context, st *state, p pick, read Read) reading {
 		return reading{kept: store.Read{Print: print, Refused: page.refused, Note: "the same text as a page read before", Dead: true}}
 	}
 	st.titles[p.lead.Link] = page.Title
-	st.unnamed[p.lead.Link] = st.neverNamed(p.lead.Link, page)
+	st.unnamed[p.lead.Link], st.counted[p.lead.Link] = st.neverNamed(p.lead.Link, page), page.Numbers
 	// A page about other news gave facts the drafts then told as the
 	// story's, so the model never reads it. It takes none of the run's
 	// pages and is not dead: two dead pages close a question, and no

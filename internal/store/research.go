@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"ethertimes/internal/grammar"
 )
 
 // Research is what research found on a story and where it stands, kept
@@ -350,6 +352,10 @@ type Fact struct {
 	// see stories.MarkApart. It stays in the file, and no draft is given it,
 	// see Research.LeftOut.
 	Apart bool `json:"apart,omitempty"`
+	// Numbers are the numbers in Quote the app knows whole, since it read them off
+	// a dashboard itself, for this story or an earlier one. Empty for what anybody
+	// else wrote.
+	Numbers []Number `json:"numbers,omitempty"`
 }
 
 // Known is a fact of an earlier story, as its page says it. Day is when the page
@@ -424,6 +430,13 @@ func (f Fact) Words() string {
 type Question struct {
 	ID   int    `json:"id"`
 	Text string `json:"text"`
+	// Whole is the question as the language model wrote it, where Text is a
+	// shorter one made of it, see grammar.Short.
+	Whole string `json:"whole,omitempty"`
+	// Parts is Text taken apart, what it asks for, of what, who does it and to
+	// whom, and which of these are in doubt. Made as a run ends, nil
+	// for a question kept from before 30 December 2026.
+	Parts *grammar.Parts `json:"parts,omitempty"`
 	// Serves is the research question of Settings it hangs under,
 	// counted from 1, 0 for one of Settings itself or Tim's note.
 	Serves int `json:"serves,omitempty"`

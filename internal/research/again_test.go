@@ -92,6 +92,25 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 	}
 }
 
+// A sentence of the archive held against a question keeps the numbers the app
+// knows whole, so the fact it becomes has them, whoever makes it one.
+func TestAHeldSentenceKeepsItsNumbers(t *testing.T) {
+	t.Parallel()
+	const answer = "Devnet 3 holds $2 million in deposits."
+	n := store.Number{Of: "Devnet 3", What: "deposits", Much: "$2 million", To: day}
+	s, items := story()
+	m := &model{again: func(string) string { return answer }}
+	st := newState(&store.Research{}, s, items, nil, nil)
+	st.res.Questions = []store.Question{{ID: 1, Text: "How much in deposits does devnet 3 hold?", Own: true, State: store.QuestionOpen}}
+	run := Run{Model: m.ask, Archive: ArchiveFrom(slices.Values(briefs(nil, []store.Item{{ID: "f", Kind: "finding", URL: "https://list.example", Title: "Devnet 3 leads in deposits", Text: answer, Numbers: []store.Number{n}}})), nil)}
+	var c Counts
+	run.lookAgain(t.Context(), st, &c, againQuestions, true)
+	held := st.res.Questions[0].Held
+	if len(held) != 1 || !slices.Equal(held[0].Numbers, []store.Number{n}) || len(st.res.Facts) != 1 || !slices.Equal(st.res.Facts[0].Numbers, []store.Number{n}) {
+		t.Errorf("held %+v, and the facts are %+v, want %+v on both", held, st.res.Facts, n)
+	}
+}
+
 // A second look goes only through the pages read since the first, and none
 // is asked for with nothing new.
 func TestASecondLookIsOfNewPagesAlone(t *testing.T) {

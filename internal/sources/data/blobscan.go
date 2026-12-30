@@ -248,9 +248,8 @@ const blobscanJump = 5_000
 const blobscanBar = 1.5
 
 // blobscanNote says how Blobscan knows a rollup's blobs, so a draft does
-// not tell a rollup's fall as its own when Blobscan lost its address,
-// and the day its days end, since Blobscan's own page counts today too.
-const blobscanNote = "Blobscan counts a rollup's blobs by the addresses it knows the rollup posts from, here to the end of %s."
+// not tell a rollup's fall as its own when Blobscan lost its address.
+const blobscanNote = "Blobscan counts a rollup's blobs by the addresses it knows the rollup posts from."
 
 // blobscanBoards is the board of the rollups by the blobs they posted
 // to Ethereum, from the days of each over the last 90: the last 30 days
@@ -289,9 +288,9 @@ func blobscanBoards(doc []byte) ([]board, error) {
 	if err != nil {
 		return nil, err
 	}
-	note := fmt.Sprintf(blobscanNote, v.Data.Timestamps[0].UTC().Format("2 January 2006"))
 	return []board{{Key: blobscanBoard, Name: "blobs posted to Ethereum", Of: "rollups", Page: blobscanPage,
-		Unit: Count, Flow: true, Jump: blobscanJump, Note: note, Rows: rows}}, nil
+		Unit: Count, Flow: true, Jump: blobscanJump,
+		To: v.Data.Timestamps[0].UTC(), Note: blobscanNote, Rows: rows}}, nil
 }
 
 // blobscanName is the name Blobscan gives the rollup of its key, from

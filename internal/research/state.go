@@ -101,6 +101,9 @@ type state struct {
 	// unnamed is who the story is about that each of them never names, see
 	// store.Fact.Unnamed.
 	unnamed map[string][]string
+	// counted are the numbers of each of them the app read off a dashboard
+	// itself, see store.Fact.Numbers.
+	counted map[string][]store.Number
 	// lists are the names of the dashboard's lists its findings stand on, see
 	// subject.beyond.
 	lists string
@@ -201,7 +204,7 @@ const maxFrontier = 100
 // or closed by pages that gave nothing open again, which nobody could ask
 // again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, counted: map[string][]store.Number{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
 	byID := make(map[string]store.Item, len(items))
 	for _, it := range items {
@@ -274,11 +277,11 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		if link == "" {
 			continue
 		}
-		p := Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
+		p := Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links, Numbers: it.Numbers}
 		// Two findings of one page, a price two exchanges show, are both
 		// read.
 		if had, ok := st.items[link]; ok && it.Kind == "finding" {
-			p.Title, p.Text = had.Title, had.Text+"\n\n"+p.Text
+			p.Title, p.Text, p.Numbers = had.Title, had.Text+"\n\n"+p.Text, slices.Concat(had.Numbers, p.Numbers)
 		}
 		st.items[link] = p
 		st.own[link], st.near[link] = true, true
@@ -1011,7 +1014,7 @@ func (st *state) named(lead store.Lead, page Page) bool {
 // factOf is the sentence quote of the page at link as a fact, with whom that
 // page never names, see store.Fact.Unnamed.
 func (st *state) factOf(link, quote string) store.Fact {
-	return store.Fact{Quote: quote, Page: link, Kind: KindOf(link), Unnamed: st.unnamed[link]}
+	return store.Fact{Quote: quote, Page: link, Kind: KindOf(link), Unnamed: st.unnamed[link], Numbers: store.NumbersIn(quote, st.counted[link])}
 }
 
 // neverNamed is who the story is about that page, the one at link, never names,
@@ -1325,7 +1328,7 @@ func (st *state) itemPage(ctx context.Context, read Read, item Page, finding boo
 		item.refused = errors.Is(err, sources.ErrRefused)
 		return item
 	}
-	web.Link = item.Link
+	web.Link, web.Numbers = item.Link, item.Numbers
 	if why := nothingOn(web); why != "" {
 		// A paywall or a login, whose links are the site's own.
 		item.refused = why == botCheck

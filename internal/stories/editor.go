@@ -119,13 +119,16 @@ type Result struct {
 	// out, and Differs how many a card now marks since the sources surely
 	// say otherwise. Undated is how many sentences lost a day no page gave
 	// to the one they gave it to, before it looked, see Paged, and Lent how
-	// many gave one what only a page that never names it says, see Lent.
+	// many gave one what only a page that never names it says, see Lent. Bent is
+	// how many looked to tell a number the app knows whole as another's or as of
+	// one day, see bent.go.
 	Sentences int `json:"sentences"`
 	Doubted   int `json:"doubted"`
 	Mended    int `json:"mended"`
 	Differs   int `json:"differs"`
 	Undated   int `json:"undated"`
 	Lent      int `json:"lent"`
+	Bent      int `json:"bent"`
 	// Near is how many pairs of the day's items the embedding model put
 	// at each of nearSteps or closer, empty when it was not asked, so the
 	// log shows where the tie of meaning belongs. NoMeaning is why the

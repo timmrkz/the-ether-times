@@ -130,6 +130,66 @@ func TestTheArchiveHoldsTheStoriesEarlierBriefsRan(t *testing.T) {
 	}
 }
 
+// A number the app read off a dashboard keeps whose it is and of which days on
+// every way into a fact: from the story's own finding, one of an earlier brief,
+// and an earlier story, by its own finding or by what research found for it.
+// BlackRock BUIDL's fees of the month before were told as Invesco USTB's, 29
+// December 2026.
+func TestANumberKeepsItsPartsOnEveryWayIntoAFact(t *testing.T) {
+	t.Parallel()
+	const quote, plain = "Omega Trust in the 30 days before: $1.28 million, 11th.", "The devnet fund climbed."
+	n := store.Number{Of: "Omega Trust", What: "fees on Ethereum", Much: "$1.28 million", To: day, Days: 30}
+	finding := store.Item{ID: "f", Kind: "finding", URL: "https://defillama.example/fees", Title: "Omega Trust climbs", Text: quote + " " + plain, Numbers: []store.Number{n}}
+	ran := func(st store.Story, items ...store.Item) store.Brief {
+		st.ID, st.Headline = "g", "Omega Trust climbs"
+		return store.Brief{ID: "2026-12-18", Order: []string{"g"}, Items: items, Stories: []store.Story{st}}
+	}
+	drafts := []store.Draft{{Headline: "Omega Trust climbs", Blurb: quote + " " + plain}}
+	found := &store.Research{Facts: []store.Fact{{ID: 1, Quote: quote, Page: "https://news.example/omega", Numbers: []store.Number{n}}}}
+	for name, c := range map[string]struct {
+		own   bool
+		brief store.Brief
+		link  string
+	}{
+		"its own finding":                    {own: true, link: finding.URL},
+		"a finding of an earlier brief":      {brief: ran(store.Story{}, finding), link: finding.URL},
+		"a fact of an earlier brief":         {brief: ran(store.Story{Research: found}), link: "https://news.example/omega"},
+		"an earlier story of a finding":      {brief: ran(store.Story{Items: []string{"f"}, Drafts: drafts}, store.Item{ID: "f", Numbers: finding.Numbers}), link: "brief:2026-12-18/g"},
+		"an earlier story research read for": {brief: ran(store.Story{Drafts: []store.Draft{{Headline: "Omega Trust climbs", Blurb: plain}}, Research: found}), link: "brief:2026-12-18/g"},
+	} {
+		s, items := story()
+		s.Note = "Did Omega Trust climb on the devnet?"
+		if c.own {
+			s.Items, items = append(s.Items, "f"), append(items, finding)
+		}
+		m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+			if strings.Contains(user, "Page: "+c.link+"\n") {
+				return `{"facts":[{"quote":"` + quote + `","answers":[1]},{"quote":"` + plain + `","answers":[1]}],"links":[],"note":"told before"}`
+			}
+			return `{"facts":[],"links":[],"note":"nothing"}`
+		}}
+		briefs := slices.Values([]store.Brief{c.brief})
+		run := Run{Model: m.ask, Read: pages{}.read, Archive: ArchiveFrom(briefs, EarlierFrom(briefs)), Now: func() time.Time { return day }}
+		res, _, err := run.Research(context.Background(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		with := 0
+		for _, f := range res.Facts {
+			want := []store.Number(nil)
+			if strings.Contains(f.Quote, "$1.28 million") {
+				want, with = []store.Number{n}, with+1
+			}
+			if !slices.Equal(f.Numbers, want) {
+				t.Errorf("%s: the fact %q has %+v, want %+v", name, f.Quote, f.Numbers, want)
+			}
+		}
+		if with != 1 {
+			t.Errorf("%s: %d facts of %+v tell the number, want 1", name, with, res.Facts)
+		}
+	}
+}
+
 // The brief being worked on gives the archive its items but never its
 // stories: their drafts are the model's, not yet read by Tim, and a fact
 // from one would read as what readers were told already.

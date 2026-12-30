@@ -382,13 +382,13 @@ func TestAMoveThatTakesBackAnotherSaysSo(t *testing.T) {
 	if got := back.title("The number"); got != "The number up 100 % in a week, after a fall" {
 		t.Errorf("title %q", got)
 	}
-	if got := back.text("The number"); !strings.Contains(got, " Before that it had fallen from ") {
+	if got := textOf(back, "The number"); !strings.Contains(got, " Before that it had fallen from ") {
 		t.Errorf("text %q", got)
 	}
 	if got := grown.title("The number"); got != "The number up 100 % in a week" {
 		t.Errorf("title %q", got)
 	}
-	if got := grown.text("The number"); strings.Contains(got, "Before that") {
+	if got := textOf(grown, "The number"); strings.Contains(got, "Before that") {
 		t.Errorf("text %q", got)
 	}
 	if a, b := back.stands(1), grown.stands(1); a > b/2+0.01 {

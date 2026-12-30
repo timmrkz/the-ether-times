@@ -107,10 +107,12 @@ var verdicts = []string{verdictRight, verdictWrong, verdictUnsaid, verdictOpinio
 // else by that number's own lines, mixed. The rest is what Go sees by
 // itself: a number at another scale than the sources', scaled, see offScale,
 // one said to be near a record it is far from, far, see heights.denies, and
-// one given to who may only have told it, told, see onlyTold.
+// one given to who may only have told it, told, see onlyTold. And a number the
+// app knows whole that looks told as another's or as of one day, bent, see
+// readings. That is a doubt and no more: the model is told whose it is.
 type ruling struct {
-	wrong, unsaid, mixed float64
-	scaled, far, told    bool
+	wrong, unsaid, mixed    float64
+	scaled, far, told, bent bool
 }
 
 // off is how likely something is wrong with the sentence at all.
@@ -122,7 +124,7 @@ func (r ruling) off() float64 {
 }
 
 // doubted says the sentence is to be written as the sources have it.
-func (r ruling) doubted() bool { return r.told || r.off() >= doubtAt }
+func (r ruling) doubted() bool { return r.told || r.bent || r.off() >= doubtAt }
 
 // red says the sentence is marked: the sources surely say otherwise. That
 // it mixes a number up is enough for a doubt and never for red, since the
@@ -214,7 +216,8 @@ func writeSentences(user *strings.Builder, all []sentence) {
 // factCheck is the sentences all to check against sources, for the two asks
 // of it, see lookAsk and mendAsk, with what stands between the two in both,
 // context. Both begin alike, so the second reads only what is new in it.
-// heights is where the number of a data story stands.
+// heights is where the number of a data story stands, and readings the numbers of
+// it the app knows whole.
 type factCheck struct {
 	system, sources, context string
 	all                      []sentence
@@ -222,6 +225,7 @@ type factCheck struct {
 	paged                    Paged
 	lent                     Lent
 	heights                  heights
+	readings                 readings
 }
 
 // asked is an ask of the check that ends with question and may write
@@ -260,7 +264,7 @@ func (c factCheck) mendAsk(at []int) Ask {
 		entries[k] = fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["n","says","instead"],"properties":{"n":{"const":%d},"says":{"type":"string","maxLength":%d},"instead":{"type":"string","maxLength":%d}}}`, i+1, saysMost, most)
 		tokens += (saysMost+most)/3 + 20
 	}
-	a := c.asked(fmt.Sprintf(mendsAsked, strings.Join(named, ", ")),
+	a := c.asked(fmt.Sprintf(mendsAsked, strings.Join(named, ", "))+c.surely(at),
 		`{"type":"object","additionalProperties":false,"required":["mends"],"properties":{"mends":{"type":"array","prefixItems":[`+strings.Join(entries, ",")+`]}}}`, tokens)
 	a.Name = "the mending of the fact check"
 	return a
@@ -286,7 +290,7 @@ func BackedCheck(s store.Story, drafts []store.Draft, items map[string]store.Ite
 	for _, id := range s.Items {
 		told = append(told, items[id])
 	}
-	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages), lent: LentOf(told, s.Found(), note, pages), heights: heightsOf(s, items)}
+	return factCheck{system: backedSystem, sources: user.String(), all: sentencesOfDrafts(drafts), yields: yields, paged: PagedOf(told, s.Found(), note, pages), lent: LentOf(told, s.Found(), note, pages), heights: heightsOf(s, items), readings: readingsOf(s, items)}
 }
 
 // ParseOdds reads the odds of the four verdicts for n sentences, a list
@@ -411,6 +415,7 @@ func (e *Editor) look(ctx context.Context, r *Result, c factCheck) ([]ruling, bo
 	for i, s := range c.all {
 		rulings[i] = settled(s.text, rulings[i], pool, numberLines(c.sources, s.text))
 		rulings[i].far = c.heights.denies(s.text, c.sources)
+		rulings[i].bent = len(c.bends(i, s.text)) > 0
 	}
 	return rulings, true
 }
@@ -527,8 +532,11 @@ func (e *Editor) checked(ctx context.Context, r *Result, drafts []store.Draft, c
 		return drafts
 	}
 	drafts = slices.Clone(drafts)
-	for _, s := range c.all {
+	for i, s := range c.all {
 		drafts[s.draft].Checked++
+		if rulings[i].bent {
+			r.Bent++
+		}
 	}
 	var at []int
 	for i, g := range rulings {
