@@ -26,7 +26,7 @@ type Earlier struct {
 	File            string
 	// Numbers are those of its own findings and of the file, which the app read
 	// off a dashboard itself.
-	Numbers []store.Number
+	Given []store.Given
 	// Sent says the brief went out.
 	Sent bool
 }
@@ -78,10 +78,10 @@ func EarlierFrom(briefs iter.Seq[store.Brief]) []Earlier {
 // told nobody anything.
 func StoriesRan(b store.Brief) []Earlier {
 	var out []Earlier
-	numbers := map[string][]store.Number{}
+	numbers := map[string][]store.Given{}
 	for _, it := range b.Items {
-		if len(it.Numbers) > 0 {
-			numbers[it.ID] = it.Numbers
+		if len(it.Given) > 0 {
+			numbers[it.ID] = it.Given
 		}
 	}
 	for _, st := range b.Stories {
@@ -91,7 +91,7 @@ func StoriesRan(b store.Brief) []Earlier {
 		}
 		e := Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb, Sent: b.Step == store.StepSent}
 		for _, id := range st.Told() {
-			e.Numbers = append(e.Numbers, numbers[id]...)
+			e.Given = append(e.Given, numbers[id]...)
 		}
 		if found := st.Found(); found != nil {
 			// A fact of other news stood beside this story, not the next.
@@ -100,7 +100,7 @@ func StoriesRan(b store.Brief) []Earlier {
 			own.Questions = nil
 			e.File = stories.ResearchFile(&own)
 			for _, f := range own.Facts {
-				e.Numbers = append(e.Numbers, f.Numbers...)
+				e.Given = append(e.Given, f.Given...)
 			}
 		}
 		out = append(out, e)
@@ -117,7 +117,7 @@ func (e Earlier) page() Page {
 	if e.File != "" {
 		text += "\n\nWhat research found for it then:\n" + e.File
 	}
-	return Page{Link: e.link(), Title: "The Ether Times of " + e.Brief + ": " + e.Headline, Text: text, Numbers: e.Numbers}
+	return Page{Link: e.link(), Title: "The Ether Times of " + e.Brief + ": " + e.Headline, Text: text, Given: e.Given}
 }
 
 // storyParts are what a story is compared to earlier ones by: its

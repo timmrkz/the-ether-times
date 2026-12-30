@@ -160,10 +160,10 @@ func TestAnAnswerFoundLaterKeepsWhomItsPageNeverNames(t *testing.T) {
 	st := newState(&store.Research{}, store.Story{ID: "s"}, nil, nil, nil)
 	st.unnamed[page] = []string{"Facehawk"}
 	st.res.Questions = []store.Question{{ID: 1, State: store.QuestionOpen}}
-	number := store.Number{Of: "The operation", Much: "$2 million"}
-	st.counted[page] = []store.Number{number}
+	number := store.Given{Of: "The operation", Is: "$2 million"}
+	st.counted[page] = []store.Given{number}
 	st.answeredBy(1, again{page: page, words: "The operation used fake job interviews to take $2 million."})
-	if len(st.res.Facts) != 1 || !slices.Equal(st.res.Facts[0].Unnamed, []string{"Facehawk"}) || !slices.Equal(st.res.Facts[0].Numbers, []store.Number{number}) {
+	if len(st.res.Facts) != 1 || !slices.Equal(st.res.Facts[0].Unnamed, []string{"Facehawk"}) || !slices.Equal(st.res.Facts[0].Given, []store.Given{number}) {
 		t.Errorf("the answer is kept as %+v, want whom its page never names and the number known whole", st.res.Facts)
 	}
 }

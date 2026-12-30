@@ -259,7 +259,7 @@ func TestStakedETHOffItsPegIsTold(t *testing.T) {
 		t.Fatalf("told %q, want %q", got, want)
 	}
 	for _, it := range res.Items {
-		keptApart(t, it.Text, it.Numbers)
+		keptApart(t, it.Text, it.Given)
 	}
 	if want := [][]int{{6, 3, 3}, {500, 500, 500}}; !slices.EqualFunc(n.asks, want, slices.Equal) {
 		t.Errorf("asked %v reads, want %v", n.asks, want)

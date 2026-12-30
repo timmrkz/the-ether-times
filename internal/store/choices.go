@@ -93,7 +93,7 @@ type Sentence struct {
 	// that the app knows whole, for the fact it becomes, see Fact.
 	Kind    string   `json:"kind,omitempty"`
 	Unnamed []string `json:"unnamed,omitzero"`
-	Numbers []Number `json:"numbers,omitempty"`
+	Given   []Given  `json:"given,omitempty"`
 }
 
 // In says f holds the sentence whole.

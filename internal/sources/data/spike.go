@@ -163,7 +163,7 @@ func spikeBreakdown(fetch func(string) ([]byte, error), trace func() (func(strin
 		Title: "The hours of the base fee's spike on " + day.Format("2 January 2006"),
 		Text:  strings.Join(said, "\n"),
 
-		Numbers: kept.numbers,
+		Given: kept.numbers,
 	}, true
 }
 

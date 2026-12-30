@@ -79,7 +79,7 @@ type Answer struct {
 type Sentence struct {
 	Text, URL, By string
 	Day           time.Time
-	Numbers       []store.Number
+	Given         []store.Given
 }
 
 func notRead(err error) Answer { return Answer{Outcome: NotRead, Why: short(err.Error())} }
@@ -323,7 +323,7 @@ func numberSaid(k kind, q Question, s store.Series, by string, now time.Time) An
 	if k.flow == Sum {
 		adds = week
 	}
-	when := func(at time.Time) string { return store.Number{To: at, Days: days}.When() }
+	when := func(at time.Time) string { return store.Given{To: at, Days: days}.When() }
 	is, ok := told(at)
 	if !ok {
 		return Answer{Outcome: Nothing}
@@ -337,7 +337,7 @@ func numberSaid(k kind, q Question, s store.Series, by string, now time.Time) An
 	var p parts
 	count := func(x float64, to time.Time) string { return p.of(q.About.Name, name).on(amount(x, s.Unit), to, adds) }
 	say := func(text string) Sentence {
-		said := Sentence{Text: text, URL: k.page(q.About.Key), By: by, Day: at, Numbers: p.numbers}
+		said := Sentence{Text: text, URL: k.page(q.About.Key), By: by, Day: at, Given: p.numbers}
 		p = parts{}
 		return said
 	}
@@ -439,5 +439,5 @@ func (n Names) lockedSaid(q Question, now time.Time) Answer {
 	if in.month > 0 {
 		text += fmt.Sprintf(", and %s a month before, %s", locked(in.month, monthDays), signed(in.now/in.month-1))
 	}
-	return Answer{Outcome: Said, Says: []Sentence{{Text: text + ".", URL: llamaProtocolPage(q.About.Key), By: llama.Name, Day: day(now), Numbers: p.numbers}}}
+	return Answer{Outcome: Said, Says: []Sentence{{Text: text + ".", URL: llamaProtocolPage(q.About.Key), By: llama.Name, Day: day(now), Given: p.numbers}}}
 }

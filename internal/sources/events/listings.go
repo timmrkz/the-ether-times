@@ -199,7 +199,7 @@ func (l Listing) Item(chains []string) store.Item {
 	if l.Text != "" {
 		says = append(says, l.Text)
 	}
-	return store.Item{
+	it := store.Item{
 		ID:    sources.ItemID("listed", l.Slug),
 		At:    l.At,
 		URL:   "https://defillama.com/protocol/" + url.PathEscape(l.Slug),
@@ -207,4 +207,8 @@ func (l Listing) Item(chains []string) store.Item {
 		Text:  sources.Plain(strings.Join(says, " "), sources.MaxText),
 		Kind:  "event",
 	}
+	it.Given = given(it, l.Name, append([][2]string{
+		{"value locked", "$" + num.Words(total)}, {"what it is", l.Category}, {"site", l.Site},
+	}, each("runs on", where)...))
+	return it
 }
