@@ -37,8 +37,8 @@ func TestAQuestionIsTakenApart(t *testing.T) {
 // Whoever reads the parts counts one in doubt for less, so it is named, and it
 // stays, since more of them are right than wrong.
 func TestAPartInDoubtStaysAndIsNamed(t *testing.T) {
-	got := Apart("Did the bridge deal hit fees?")
-	if !slices.Equal(got.Unsure, []string{"verb", "doer"}) || got.Verb != "hit" || got.Doer != "bridge deal" {
+	got := Apart("Did the market crash hit staking rewards?")
+	if !slices.Equal(got.Unsure, []string{"verb", "doer", "object"}) || got.Verb != "hit" || got.Doer != "market crash" {
 		t.Errorf("it is sure about %+v", got)
 	}
 	for sentence, unsure := range map[string]bool{"Kraken lists wrapped stakes.": true, "Kraken launched the token.": false} {
@@ -172,24 +172,6 @@ func TestWhatIsCountedHangsOnWhatWasDone(t *testing.T) {
 	}
 }
 
-// Memory shows the sentence with its answer marked, so the answer is the concrete
-// words and not what stands around them, at its very place.
-func TestTheAnswerIsCutOutOfItsSentence(t *testing.T) {
-	for _, c := range []struct{ question, sentence, want string }{
-		{"How much did the attacker take?", "The attacker took $39.3 million from the bridge’s pool on Monday.", "$39.3 million"},
-		{"Who built the rollup?", "The rollup — live since May — was built by Kraken.", "Kraken"},
-		{"When did the malware reach the exchange?", "The malware reached the exchange in late October, its report says.", "late October"},
-	} {
-		got, ok := AnswerIn(c.question, c.sentence)
-		if !ok || !strings.HasSuffix(got.Text, c.want) || got.Chance < Sure || c.sentence[got.From:got.To] != got.Text {
-			t.Errorf("%s: got %+v, want %q", c.question, got, c.want)
-		}
-	}
-	if got, ok := AnswerIn("Did the vote pass?", "The vote passed on Monday."); ok {
-		t.Errorf("a question for yes or no was answered with %q", got.Text)
-	}
-}
-
 func TestALongQuestionIsMadeShortAndAsksTheSame(t *testing.T) {
 	same := func(question string) []string { return []string{question} }
 	for _, c := range []struct {
@@ -207,14 +189,10 @@ func TestALongQuestionIsMadeShortAndAsksTheSame(t *testing.T) {
 		{"two names", "What did the SEC and the CFTC decide on staking?", same("What did the SEC and the CFTC decide on staking?")},
 		{"what it is about stands behind", "What did the SEC say regarding stablecoins that pay interest to holders who are not professional investors?", same("What did the SEC say regarding stablecoins that pay interest to holders who are not professional investors?")},
 		{"what it is held against", "How does the new Aave market on Base set the interest rates compared to older lending markets?", same("How does the new Aave market on Base set the interest rates compared to older lending markets?")},
-		{"words that say little", "What specific mechanism does the bridge currently use to hold the ETH of its users on Base?", []string{"What mechanism does the bridge use to hold the ETH of its users on Base?"}},
-		{"a word with a hyphen", "Is the exact-match rule of the new Aave market on Base the same as the old one?", same("Is the exact-match rule of the new Aave market on Base the same as the old one?")},
-		{"what is asked itself", "How specific is the plan of the new Aave market on Base for the holders of the token?", same("How specific is the plan of the new Aave market on Base for the holders of the token?")},
-		{"some of many", "Is the 225% rise of the volume of Uniswap V3 driven by a specific set of wallets?", same("Is the 225% rise of the volume of Uniswap V3 driven by a specific set of wallets?")},
 		{"no question", "Devnet 3 has two engineers.", same("Devnet 3 has two engineers.")},
 		{"nothing", "", same("")},
 	} {
-		if got := Short(c.question, 12); !slices.Equal(got, c.want) {
+		if got := Short(c.question); !slices.Equal(got, c.want) {
 			t.Errorf("%s\n got %q\nwant %q", c.why, got, c.want)
 		}
 	}
@@ -251,77 +229,6 @@ const taught = `# text = Who drained it?
 
 `
 
-// The user can mark the answer themselves one day, and what they mark is a lesson.
-func TestTheCutterLearnsWhichWordsAreTheAnswer(t *testing.T) {
-	sentence := "The fund paid Lena a fee of 40 dollars in Oslo."
-	at := func(answer string) Answered {
-		from := strings.Index(sentence, answer)
-		return Answered{Question: "What did the fund pay?", Sentence: sentence, From: from, To: from + len(answer)}
-	}
-	for _, want := range []string{"Oslo", "Lena"} {
-		c, err := readCutter(TeachAnswers([]AnswerLot{{Cases: []Answered{at(want)}, Rounds: 30, Rate: 0.1}}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, _ := c.AnswerIn(at(want).Question, sentence); got.Text != want {
-			t.Errorf("taught %q, it cuts out %q", want, got.Text)
-		}
-	}
-	if _, err := readCutter(answersBin[1:]); err == nil {
-		t.Error("a file cut short was read")
-	}
-}
-
-// marked is of as they are kept.
-func marked(of []Answered) (out []Marked) {
-	for _, a := range of {
-		out = append(out, Marked{Options(a.Question, a.Sentence), a.From, a.To})
-	}
-	return out
-}
-
-// What the user marks on Memory is worth marking only if the app gets better by it, and
-// it must not get worse by a few marks or by marks that say nothing.
-func TestAnswersAreCutTheWayTheyAreMarkedOnceThatIsBetter(t *testing.T) {
-	marks := func(n int, answer func(i int, payer, city string) string) (out []Answered) {
-		for i := range n {
-			payer, city := []string{"fund", "bank", "bridge", "team", "court"}[i%5], []string{"Oslo", "Paris", "Lima"}[i%3]
-			sentence := "The " + payer + " paid Lena a fee of 40 dollars in " + city + "."
-			a := answer(i, payer, city)
-			from := strings.Index(sentence, a)
-			out = append(out, Answered{Question: "What did the " + payer + " pay?", Sentence: sentence, From: from, To: from + len(a)})
-		}
-		return out
-	}
-	place := func(_ int, _, city string) string { return city }
-	got, trial := Learn(marked(marks(40, place)))
-	if a, _ := got.AnswerIn("What did the club pay?", "The club paid Ines a sum of 9 dollars in Rome."); !trial.Won() || a.Text != "Rome" {
-		t.Errorf("after 40 marks it cuts out %q, %+v", a.Text, trial)
-	}
-	agreed := marks(40, place)
-	for i, m := range agreed {
-		a, _ := AnswerIn(m.Question, m.Sentence)
-		agreed[i].From, agreed[i].To = a.From, a.To
-	}
-	broken := marked(marks(40, place))
-	for i := range broken {
-		broken[i].Options[0].Cues = []uint32{math.MaxUint32}
-	}
-	if got, _ := Learn(broken); got != Shipped() {
-		t.Error("cues no cutter has left the shipped weights")
-	}
-	for why, few := range map[string][]Answered{
-		"none":           nil,
-		"two":            marks(2, place),
-		"what it cuts":   agreed,
-		"no place at it": {{Question: "Who paid?", Sentence: "Lena paid.", From: 3, To: 99}},
-	} {
-		if got, _ := Learn(marked(few)); got != Shipped() {
-			t.Errorf("%s: it left the shipped weights", why)
-		}
-	}
-}
-
 func TestADamagedModelIsNotRead(t *testing.T) {
 	for name, b := range map[string][]byte{"none": nil, "another file": []byte("PK\x03\x04 not a model"), "cut short": modelFile[:len(modelFile)/2], "without its names": modelFile[:len(modelFile)-3]} {
 		if _, err := Read(b); err == nil {
@@ -344,7 +251,7 @@ func FuzzApart(f *testing.F) {
 				}
 			}
 		}
-		for _, q := range Short(s, 12) {
+		for _, q := range Short(s) {
 			if q != s && len(q) > len(read)+1 {
 				t.Errorf("%q made longer: %q", s, q)
 			}
@@ -420,13 +327,13 @@ func said(text string, f Fact) string {
 func TestASentenceIsTakenApartIntoFacts(t *testing.T) {
 	for text, want := range map[string][]string{
 		// One doer of two acts, and what each was done to.
-		"Aave bought 10,000 ETH and sold $12 million in USDC.": {"bought | doer: Aave | object: 10,000 ETH", "sold | doer: Aave | object: $12 million |. in: USDC"},
+		"Aave bought 10,000 ETH and sold $12 million in USDC.": {"bought | doer: Aave | object: 10,000 ETH", "sold | doer: Aave | object: $12 million | in: USDC"},
 		// Whichever stands first, and in small letters.
 		"ink is run by kraken": {"run | object: ink | doer: kraken"},
 		// What a thing is, with the verb left out.
 		"Aave, a lending protocol, was founded by Stani Kulechov.": {"is | doer: Aave | object: lending protocol", "founded | object: Aave | doer: Stani Kulechov"},
 		"Ink's operator Kraken raised fees by 20%.":                {"raised | doer: Kraken | object: fees | by: 20%", "is | doer: Kraken | object: operator |. of: Ink"},
-		"Kraken runs Ink, a rollup built on the OP Stack.":         {"runs | doer: Kraken | object: Ink", "built | object: rollup | on: OP Stack", "is | doer: Ink | object: rollup"},
+		"Kraken runs Ink, a rollup built on the OP Stack.":         {"runs | doer: Kraken | object: Ink", "is | doer: Ink | object: rollup", "built | object: rollup | on: OP Stack"},
 		"Aave raised $20 million from Paradigm on 12 December.":    {"raised | doer: Aave | object: $20 million | from: Paradigm | on: 12 December"},
 		"The attacker did not return the funds.":                   {"return not | doer: attacker | object: funds"},
 		// The word that is the verb reads as several things too.
@@ -451,7 +358,7 @@ func TestAQuestionIsAFactWithOnePlaceEmpty(t *testing.T) {
 		"Who runs Ink?":                              "runs | object: Ink | doer: ? who",
 		"Who was Ink built by?":                      "built | object: Ink | doer: ? who",
 		"How much ETH did Aave buy?":                 "buy | doer: Aave | object: ? how much ETH",
-		"What amount of ETH did Aave buy?":           "buy | doer: Aave | object: ? what ETH",
+		"What amount of ETH did Aave buy?":           "buy | doer: Aave | object: ? what amount |. of: ETH",
 		"Which protocol raised $20 million?":         "raised | object: $20 million | doer: ? which protocol",
 		"What are Aave's fees?":                      "is | doer: fees |. of: Aave | object: ? what",
 		"When did Aave launch V4?":                   "launch | doer: Aave | object: V4 | : ? when",
@@ -507,7 +414,7 @@ func TestAQuestionInOtherWordsAsksForTheSameKind(t *testing.T) {
 	for kind, questions := range map[string][]string{
 		"amount": {"How much ETH did Aave buy?", "What amount of ETH did Aave buy?", "Aave bought what amount of ETH?", "What percentage of ETH did Aave buy?", "How low did ETH fall?"},
 		"day":    {"When did Aave launch V4?", "On what date did Aave launch V4?", "In which month did Aave launch V4?"},
-		"name":   {"Who runs Ink?", "Which company runs Ink?", "What is the layer 2 of Kraken called?"},
+		"name":   {"Who runs Ink?", "Which company runs Ink?", "What is the name of Kraken's layer 2?"},
 		"thing":  {"What did the new patch add to the client?"},
 	} {
 		for _, q := range questions {
@@ -527,48 +434,6 @@ func TestAQuestionInOtherWordsAsksForTheSameKind(t *testing.T) {
 		places := Facts(text)[0].Places
 		if got := places[len(places)-1].Kinds; got.Same(want) != 1 {
 			t.Errorf("%s: the last place is %+v", text, got)
-		}
-	}
-}
-
-func TestAnAnswerIsWhole(t *testing.T) {
-	for _, c := range [][3]string{
-		{"When did Aave file its appeal?", "Aave filed a second appeal with the court on Dec. 6.", "Dec. 6"},
-		{"On which networks has Curve closed its pools?", "Curve has closed its pools on Gnosis, Optimism, Base and Scroll.", "Gnosis, Optimism, Base and Scroll"},
-		{"How much storage does a node need?", "A small node takes 1.1 to 1.4 TB today.", "1.1 to 1.4 TB"},
-		{"How much XRP did Morpho sell?", "Morpho sold 12.5 million XRP in two days, 300 BTC and about $4 million in ETH.", "12.5 million XRP"},
-		{"What number of banks does Aave serve?", "Aave serves 45 regional banks.", "45 regional banks"},
-	} {
-		if a, _ := AnswerIn(c[0], c[1]); strings.TrimPrefix(a.Text, "on ") != c[2] {
-			t.Errorf("%s in %q: %q", c[0], c[1], a.Text)
-		}
-	}
-	w := words("It rose to $5 as of Dec. 6. Then $ETH fell, Inc. said.")
-	if got := strings.Join(plainWords(w), "|"); got != "It|rose|to|$|5|as|of|Dec|6|.|Then|ETH|fell|,|Inc|said|." {
-		t.Error(got)
-	}
-}
-
-func TestAnActIsAnAnswer(t *testing.T) {
-	for _, c := range [][3]string{
-		{"What happened to Aave?", "Aave was exploited hours ago.", "exploited"},
-		{"What happened to Aave?", "Attackers drained Aave on Monday.", "Attackers drained"},
-		{"What happened to the bridge?", "The bridge was drained of $4 million.", "drained"},
-		{"What did Aave do on Monday?", "Curve said Aave paused withdrawals on Monday.", "paused withdrawals"},
-		{"What is Lido doing?", "Lido is closing its pools.", "closing its pools"},
-		{"What does Aave do?", "Nothing here names it.", ""},
-	} {
-		q, ok := Ask(c[0])
-		if !ok || q.Act.Asked != "what" || q.Act.Word != "" || slices.ContainsFunc(q.Places, func(p Place) bool { return p.Asked != "" }) {
-			t.Errorf("%s: %+v", c[0], q)
-		}
-		if a, _ := AnswerIn(c[0], c[1]); c[2] != "" && a.Text != c[2] {
-			t.Errorf("%s in %q: %q", c[0], c[1], a.Text)
-		}
-	}
-	for _, text := range []string{"What does Aave sell?", "What bank did Aave do it with?", "Who did the audit of Aave?"} {
-		if q, _ := Ask(text); q.Act.Asked != "" {
-			t.Errorf("%s asks for no act: %+v", text, q)
 		}
 	}
 }
@@ -642,8 +507,8 @@ func TestWhatNoFactHoldsIsLeft(t *testing.T) {
 		"Bond funds have lost a net $5.1 billion so far.":       "5.1",
 		"Aave froze two pools on May 2, 2025.":                  "",
 		"Aave paid $3 million to 40 banks.":                     "",
-		"12 of the 20 largest banks closed.":                    "12",
-		"The March 3 balance was $5 million.":                   "March 3",
+		"12 of the 20 largest banks closed.":                    "12, 20",
+		"The March 3 balance was $5 million.":                   "",
 		"Kraken runs Ink.":                                      "",
 		"Raise the cap for ETH on the hub from ~300M to ~400M.": "",
 	} {
@@ -869,25 +734,6 @@ func FuzzFacts(f *testing.F) {
 	})
 }
 
-func FuzzAnswerIn(f *testing.F) {
-	f.Add("How much did it take?", "It took “$39.3 million” — on Monday.")
-	f.Add("?", "é’s % - $")
-	f.Fuzz(func(t *testing.T, question, sentence string) {
-		a, ok := AnswerIn(question, sentence)
-		if ok && (a.From < 0 || a.From >= a.To || a.To > len(sentence) || sentence[a.From:a.To] != a.Text || !(a.Chance > 0 && a.Chance <= 1)) {
-			t.Errorf("%q in %q: %+v", question, sentence, a)
-		}
-	})
-}
-
-func BenchmarkAnswerIn(b *testing.B) {
-	weights()
-	Shipped()
-	for b.Loop() {
-		AnswerIn("How much did the attacker take?", "The attacker took $39.3 million from the bridge’s pool on Monday, a fifth of what it held.")
-	}
-}
-
 func BenchmarkThings(b *testing.B) {
 	weights()
 	for b.Loop() {
@@ -916,5 +762,26 @@ func BenchmarkRead(b *testing.B) {
 		if _, err := Read(modelFile); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func TestAQuestionCanAskForTheAct(t *testing.T) {
+	for _, text := range []string{"What happened to Aave?", "What did Aave do on Monday?", "What is Lido doing?", "What does Aave do?"} {
+		q, ok := Ask(text)
+		if !ok || q.Act.Asked != "what" || q.Act.Word != "" || slices.ContainsFunc(q.Places, func(p Place) bool { return p.Asked != "" }) {
+			t.Errorf("%s: %+v", text, q)
+		}
+	}
+	for _, text := range []string{"What does Aave sell?", "What bank did Aave do it with?", "Who did the audit of Aave?"} {
+		if q, _ := Ask(text); q.Act.Asked != "" {
+			t.Errorf("%s asks for no act: %+v", text, q)
+		}
+	}
+}
+
+func TestAStopBelongsToAShortFormAndASignToItsToken(t *testing.T) {
+	w := words("It rose to $5 as of Dec. 6. Then $ETH fell, Inc. said.")
+	if got := strings.Join(plainWords(w), "|"); got != "It|rose|to|$|5|as|of|Dec|6|.|Then|ETH|fell|,|Inc|said|." {
+		t.Error(got)
 	}
 }

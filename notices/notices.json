@@ -27,7 +27,7 @@
     "licence": "CC-BY-SA-4.0",
     "url": "https://rajpurkar.github.io/SQuAD-explorer/",
     "part": "The app",
-    "note": "The weights that take a question apart learned from 7,000 of its questions. Those that cut an answer out of its sentence and those that say what kind of thing a question asks for, internal/grammar/answers.bin and kinds.bin, are made from 48,684 of its answers, and are themselves under CC BY-SA 4.0. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang.",
+    "note": "The weights that take a sentence apart, internal/grammar/model.bin, learned from 7,000 of its questions. Those that say what kind of thing a question asks for, internal/grammar/kinds.bin, are made from 48,684 of its answers. Both are themselves under CC BY-SA 4.0. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang.",
     "texts": [
       "cc-by-sa-4.0.txt"
     ]
@@ -38,7 +38,7 @@
     "licence": "Apache-2.0",
     "url": "https://github.com/stanfordnlp/stanza",
     "part": "The app",
-    "note": "It took apart the questions the weights in internal/grammar learned from. No part of it is in the app. By the Stanford NLP Group.",
+    "note": "It took apart the questions and the sentences of Wikipedia the weights in internal/grammar learned from. No part of it is in the app. By the Stanford NLP Group.",
     "texts": [
       "apache-2.0.txt"
     ]
@@ -49,7 +49,18 @@
     "licence": "CC-BY-SA-4.0",
     "url": "https://github.com/UniversalDependencies/UD_English-EWT",
     "part": "The app",
-    "note": "The weights that take a question apart, internal/grammar/model.bin, are made from it, and are themselves under CC BY-SA 4.0. By Natalia Silveira, Timothy Dozat, Christopher Manning and others.",
+    "note": "The weights that take a sentence apart, internal/grammar/model.bin, are made from its training part, and are themselves under CC BY-SA 4.0. Its test part is in the repository, internal/grammar/testdata/ewt-test.conllu, with only the words, their kinds and what they hang on, and is not in the app. By Natalia Silveira, Timothy Dozat, Christopher Manning and others.",
+    "texts": [
+      "cc-by-sa-4.0.txt"
+    ]
+  },
+  {
+    "name": "Wikipedia",
+    "version": "2023-11-01",
+    "licence": "CC-BY-SA-4.0",
+    "url": "https://huggingface.co/datasets/wikimedia/wikipedia",
+    "part": "The app",
+    "note": "The weights that take a sentence apart, internal/grammar/model.bin, learned from 32,055 sentences of its English articles on crypto, companies, law and money, and are themselves under CC BY-SA 4.0. No sentence of it is in the app. By the people who write Wikipedia.",
     "texts": [
       "cc-by-sa-4.0.txt"
     ]

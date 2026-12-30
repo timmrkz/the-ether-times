@@ -3,6 +3,7 @@ package grammar
 import (
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // A question is a fact with one place empty, and Ask reads it as that. Pose goes the
@@ -79,7 +80,7 @@ func (f Fact) unnamed(i int) bool {
 
 // likelyName is from where a word is taken for a part of a name here, lower than
 // elsewhere: "which Ledger devices" asked of a thing with a name reads oddly.
-const likelyName = 0.4
+const likelyName = 0.5
 
 func plural(w Word) bool {
 	t := strings.ToLower(w.Text)
@@ -185,6 +186,10 @@ func pose(text string, f Fact, gap Gap) string {
 	verb := strings.ToLower(f.Act.Word)
 	base := Lemma(verb)
 	if base == "" || base == "be" || base == "have" || base == "do" || strings.Contains(verb, "'") {
+		return ""
+	}
+	// The Locked of "Total Value Locked" is a word of a name and nothing somebody did.
+	if from := f.From; from > 0 && unicode.IsUpper(rune(text[from])) {
 		return ""
 	}
 	// "Exploits to drain wallets" says what for, and only "will" that it is to come.

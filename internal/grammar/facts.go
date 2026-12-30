@@ -49,8 +49,7 @@ type Place struct {
 	Unsure bool
 	// Asked is how a question asks for this place, "who", "how much", and empty for
 	// one that is filled. Words is then what it asks for one of, the protocol of "which
-	// protocol", or how much of, the XRP of "how much XRP" and "what amount of XRP", or
-	// nothing.
+	// protocol", or how much of, the XRP of "how much XRP", or nothing.
 	Asked string
 	// Kinds is what kind of thing fills it, or is asked for.
 	Kinds Kinds
@@ -342,7 +341,7 @@ func (t *tree) doing(v int) claim {
 			t.put(&c, Doer, i)
 		case "obl":
 			switch {
-			case by == "by" && participle(t.words[v]) && !t.day(i) && !t.amount(i):
+			case by == "by" && t.participle(v) && !t.day(i) && !t.amount(i):
 				by = Doer
 			case by == "" && t.amount(i):
 				by = "by" // "rose 20 %"
@@ -483,7 +482,7 @@ func (t *tree) passive(v int) bool {
 		return t.kid(v, "nsubj:pass") >= 0
 	case t.kid(v, "nsubj:pass", "aux:pass", "obl:agent") >= 0:
 		return true
-	case !t.past[v] && !participle(t.words[v]):
+	case !t.past[v] && !t.participle(v):
 		return false
 	case t.labels[v] == "acl":
 		return t.kid(v, "nsubj") < 0
@@ -742,16 +741,6 @@ func (t *tree) asked() []claim {
 			want.part = Object
 		}
 	}
-	if kind && is(t.words[asked], measures...) {
-		// "what amount of XRP" is "how much XRP".
-		want.span = nil
-		for _, k := range t.kids[asked] {
-			if t.labels[k] == "nmod" && t.preposition(k) == "of" {
-				want.head, want.span, asked = k, t.span(k), k
-				break
-			}
-		}
-	}
 	at := len(c.places)
 	if open := t.anyAct(verb); open != "" && !kind && r.Kind == "what" && want.part == open {
 		c.act = Act{Asked: r.Kind, Time: c.act.Time, Not: c.act.Not}
@@ -780,4 +769,14 @@ func (t *tree) asked() []claim {
 		}
 	}
 	return []claim{c}
+}
+
+// top is the word from one to before another that the others there hang on.
+func (t *tree) top(from, to int) int {
+	for i := from; i < to; i++ {
+		if h := t.heads[i]; h < from || h >= to {
+			return i
+		}
+	}
+	return from
 }

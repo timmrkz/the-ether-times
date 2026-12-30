@@ -7,27 +7,22 @@ import (
 )
 
 // Short gives a question as the short ones it holds: two questions joined by an
-// "and" come apart, where each says by itself what it is about, and one of more
-// than most words loses the words that say little, like "specific". Nothing else is
-// ever cut, so a question that is long for another reason comes back long, and one
-// that is short already as it is.
-func Short(question string, most int) []string { return weights().short(question, most) }
+// "and" come apart, where each says by itself what it is about. Nothing else is ever
+// cut, so a long question that asks one thing comes back as it is.
+func Short(question string) []string { return weights().short(question) }
 
-func (m *Model) short(question string, most int) []string {
+func (m *Model) short(question string) []string {
 	w := words(question)
 	if len(w) == 0 || len(w) > MostWords || w[len(w)-1].text != "?" {
 		return []string{question}
 	}
 	halves, alone := m.halves(w)
 	if !alone {
-		halves = [][]word{w}
-	}
-	out := make([]string, 0, len(halves))
-	for _, half := range halves {
-		out = append(out, write(trim(half, most)))
-	}
-	if len(out) == 1 && out[0] == write(w) {
 		return []string{question}
+	}
+	out := make([]string, len(halves))
+	for i, half := range halves {
+		out[i] = write(half)
 	}
 	return out
 }
@@ -94,46 +89,6 @@ func (t *tree) named(i int) bool {
 	w := t.words[i]
 	return t.tags[i] == "PROPN" || t.tags[i] == "NUM" || w == `"` || w == "'" ||
 		strings.ContainsFunc(w, func(r rune) bool { return unicode.IsUpper(r) || unicode.IsDigit(r) || unicode.IsSymbol(r) })
-}
-
-// trim leaves the words that say little out of a question of more than most.
-func trim(w []word, most int) []word {
-	for count(w) > most {
-		i := little(w)
-		if i < 0 {
-			return w
-		}
-		w = slices.Concat(w[:i], w[i+1:])
-	}
-	return w
-}
-
-// little is where the first word stands that the question asks the same without,
-// or -1: "the exact amount", but not "how exact is it", nor "the exact-match rule".
-func little(w []word) int {
-	for i := 1; i+1 < len(w); i++ {
-		next, before := w[i+1], w[i-1].text
-		if !next.spaced || before == "," || opener(next.text) || is(next.text, "to", "of", "and", "or", "than") {
-			continue
-		}
-		if is(w[i].text, "specifically", "exactly", "precisely", "currently", "actually", "primarily") ||
-			is(w[i].text, "specific", "exact", "precise") && !is(before, "a", "an", "how", "more", "most", "less", "least", "as", "so", "too", "very", "be", "is", "are", "was", "were") {
-			return i
-		}
-	}
-	return -1
-}
-
-// count is how many words a question has as they are written, a word with its
-// comma being one.
-func count(w []word) int {
-	n := 0
-	for _, x := range w {
-		if x.spaced {
-			n++
-		}
-	}
-	return n
 }
 
 // write puts words together again, with the spaces they had.

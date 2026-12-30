@@ -128,3 +128,12 @@ func (m *Model) kindSaid(sentence string, from, to int) int {
 	}
 	return thingKind
 }
+
+// Answered is a question with a sentence that answers it, and the bytes of the
+// sentence the answer stands at.
+type Answered struct {
+	Question string `json:"question"`
+	Sentence string `json:"sentence"`
+	From     int    `json:"from"`
+	To       int    `json:"to"`
+}

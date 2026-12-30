@@ -690,13 +690,6 @@ const planTokens = 1600
 const askSystem = `You plan the research of a news story about Ethereum.` + openAsk + `
 Where facts is empty, pick in links the numbered links most likely to answer the question, the closest to the source first.`
 
-// askWords is the most words a question the story raises has. Of the 154 raised
-// from 26 to 29 December 2026 38 had more, and 20 asked two things at once: "make
-// a short question, that's way better", the user, on the 29th. The model is told
-// so in raiseAsk, and what it writes longer all the same grammar.Short cuts where
-// nothing is lost. A maxLength in the schema would end a question halfway.
-const askWords = 12
-
 // raiseAsk follows askSystem while the story has room for a question of
 // its own, how many, see ownBare. With none the app threw every one of them
 // away, and they were half of what such a plan wrote: 40 of the 77
@@ -708,6 +701,10 @@ const askWords = 12
 // a fact with a part empty, and asked for the question alone the model wrote those the
 // file fills: on eight plans of 29 December 2026 its guess at the answer stood in the
 // file for 19 of the 24 it named first. It names the gap now, and asks for that.
+//
+// It asks for 12 words at most: of the 154 raised from 26 to 29 December 2026 38 had
+// more, and 20 asked two things at once. Two it joins all the same grammar.Short takes
+// apart. A maxLength in the schema would end a question halfway.
 const raiseAsk = `
 Raise %d new questions this story in particular raises, each about another side of it. For each, name in from one fact of the file by its id, and in lacks, in a few words, what a reader of that fact still misses and no fact of the file and no line of the story says. The question asks for exactly that. Give the numbered research question it serves, your guess at the answer, which is not in the file, and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. A question asks for one thing, in at most 12 words: where an "and" or an "or" would join two, raise two, or the one that matters more. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
 

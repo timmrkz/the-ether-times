@@ -408,11 +408,13 @@ func treebanks() error {
 	}
 	for _, w := range []struct{ name, version, licence, url, note string }{
 		{"Universal Dependencies English EWT", "2026-12-29", "CC-BY-SA-4.0", "https://github.com/UniversalDependencies/UD_English-EWT",
-			"The weights that take a question apart, internal/grammar/model.bin, are made from it, and are themselves under CC BY-SA 4.0. By Natalia Silveira, Timothy Dozat, Christopher Manning and others."},
+			"The weights that take a sentence apart, internal/grammar/model.bin, are made from its training part, and are themselves under CC BY-SA 4.0. Its test part is in the repository, internal/grammar/testdata/ewt-test.conllu, with only the words, their kinds and what they hang on, and is not in the app. By Natalia Silveira, Timothy Dozat, Christopher Manning and others."},
 		{"SQuAD", "2.0", "CC-BY-SA-4.0", "https://rajpurkar.github.io/SQuAD-explorer/",
-			"The weights that take a question apart learned from 7,000 of its questions. Those that cut an answer out of its sentence and those that say what kind of thing a question asks for, internal/grammar/answers.bin and kinds.bin, are made from 48,684 of its answers, and are themselves under CC BY-SA 4.0. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang."},
+			"The weights that take a sentence apart, internal/grammar/model.bin, learned from 7,000 of its questions. Those that say what kind of thing a question asks for, internal/grammar/kinds.bin, are made from 48,684 of its answers. Both are themselves under CC BY-SA 4.0. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang."},
+		{"Wikipedia", "2023-11-01", "CC-BY-SA-4.0", "https://huggingface.co/datasets/wikimedia/wikipedia",
+			"The weights that take a sentence apart, internal/grammar/model.bin, learned from 32,055 sentences of its English articles on crypto, companies, law and money, and are themselves under CC BY-SA 4.0. No sentence of it is in the app. By the people who write Wikipedia."},
 		{"Stanza", "1.15.1", "Apache-2.0", "https://github.com/stanfordnlp/stanza",
-			"It took apart the questions the weights in internal/grammar learned from. No part of it is in the app. By the Stanford NLP Group."},
+			"It took apart the questions and the sentences of Wikipedia the weights in internal/grammar learned from. No part of it is in the app. By the Stanford NLP Group."},
 		{"BERT", "uncased", "Apache-2.0", "https://github.com/google-research/bert",
 			"The list of 30,522 pieces of words the reading model reads by, engine/reader/vocab.txt, unmodified. By the authors of BERT at Google."},
 	} {
