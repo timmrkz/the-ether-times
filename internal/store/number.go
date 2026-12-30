@@ -14,8 +14,9 @@ import (
 // 11th" was BlackRock BUIDL's and was told as Invesco USTB's, report of 29
 // December 2026. So a number the app read off a dashboard itself keeps its parts
 // beside the words made of them, on the item, see Item.Numbers, and on every
-// fact taken from it, see Fact.Numbers, and code can hold a draft
-// against them, see internal/stories/bent.go.
+// fact taken from it, see Fact.Numbers. Of is a name nobody has to find in a
+// sentence, and two readings of one thing meet by their parts, see
+// stories.Agree.
 //
 // Every part is what the app was given or worked out. One it is not sure of is
 // left empty, and no guess of a model goes in here.
@@ -28,7 +29,7 @@ type Number struct {
 	Much string `json:"much"`
 	// To is the last day it is about, and Days how many days up to that one it
 	// adds up, 0 for a number as it stood that day and for the mean of a week,
-	// which is told of a day rightly.
+	// which is told of a day rightly. To is zero where nobody told the day.
 	To   time.Time `json:"to,omitzero"`
 	Days int       `json:"days,omitempty"`
 }
@@ -36,6 +37,12 @@ type Number struct {
 // When is the days the number is of, in words: "in the 30 days to 28 December
 // 2026", or "on 28 December 2026".
 func (n Number) When() string {
+	if n.To.IsZero() {
+		if n.Days > 1 {
+			return fmt.Sprintf("in the last %d days", n.Days)
+		}
+		return ""
+	}
 	day := n.To.Format("2 January 2006")
 	if n.Days > 1 {
 		return fmt.Sprintf("in the %d days to %s", n.Days, day)
@@ -52,7 +59,7 @@ func (n Number) Words() string {
 			of = append(of, w)
 		}
 	}
-	return strings.TrimPrefix(strings.Join(of, ", ")+": ", ": ") + n.Much + " " + n.When()
+	return strings.TrimSpace(strings.TrimPrefix(strings.Join(of, ", ")+": ", ": ") + n.Much + " " + n.When())
 }
 
 // NumbersIn is those of numbers that text writes.

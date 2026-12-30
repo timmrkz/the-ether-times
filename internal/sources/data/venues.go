@@ -456,11 +456,14 @@ func (g gap) item(p store.Place, since time.Time, score float64, rate map[time.T
 	// A gap is named by its asset and its first hour alone, so one told
 	// before Binance was compared keeps its name.
 	sum := sha256.Sum256([]byte(p.Key() + "\n" + g.first.Format(time.RFC3339)))
+	var kept parts
 	say := func(v *site, x float64) string {
+		close := kept.of(p.Name, p.Name+"'s hourly close on "+v.Name)
+		much := close.on(dollars(x), g.peak, 0)
 		if r := rate[g.peak]; inUSDT(v) && r > 0 {
-			return dollars(x) + " (" + amount(x/r, PriceUSDT) + " at " + dollars(r) + " a USDT on Coinbase)"
+			return much + " (" + close.on(amount(x/r, PriceUSDT), g.peak, 0) + " at " + kept.of("USDT", "USDT's hourly close on Coinbase").on(dollars(r), g.peak, 0) + " a USDT on Coinbase)"
 		}
-		return dollars(x)
+		return much
 	}
 	cheap, dear := g.with, g.on
 	low, high := g.b, g.a
@@ -489,6 +492,8 @@ func (g gap) item(p store.Place, since time.Time, score float64, rate map[time.T
 		Kind:   "finding",
 		Place:  p.Key(),
 		Stands: score,
+
+		Numbers: kept.numbers,
 	}
 }
 

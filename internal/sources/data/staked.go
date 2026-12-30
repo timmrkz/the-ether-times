@@ -442,7 +442,8 @@ func stakedFound(s store.Series, days map[time.Time]point, from time.Time, ser s
 		o.at = p.At
 	}
 	said := fmt.Sprintf("%.1f %% %s", 100*math.Abs(o.off()), o.way())
-	return o.finding(ser, s,
+	var p parts
+	return o.finding(ser, s, &p,
 		strings.TrimPrefix(ser.Name, stakedAs)+" "+said+" the ETH behind it",
-		fmt.Sprintf("One %s traded at %s on %s, %s the ETH it stands for, by Chainlink's price of it.", ser.Name, pegETH(o.close), o.at.Format("2 January 2006"), said)), true
+		fmt.Sprintf("One %s traded at %s on %s, %s the ETH it stands for, by Chainlink's price of it.", ser.Name, p.of(ser.About, ser.Name+" by Chainlink's price").on(pegETH(o.close), o.at, 0), o.at.Format("2 January 2006"), said)), true
 }

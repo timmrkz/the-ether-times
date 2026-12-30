@@ -634,7 +634,7 @@ func (f Finding) Item(s series) store.Item {
 // claim is what a finding in an asset's daily closes says of the asset whose
 // page on CoinGecko is page. A day closes at its end.
 func (f Finding) claim(page string) *claim {
-	c := claim{gecko: geckoOf(page), to: f.Day.AddDate(0, 0, 1), after: f.Series.Values[f.At], unit: Price}
+	c := claim{gecko: geckoOf(page), to: f.Day.AddDate(0, 0, 1), after: f.Series.Values[f.At], unit: Price, daily: true}
 	if f.Days > 0 {
 		c.from, c.before = c.to.AddDate(0, 0, -f.Days), f.Series.Values[f.At-f.Days]
 	}
@@ -850,15 +850,15 @@ func (f Finding) title(name string) string {
 // December 2026".
 func (f Finding) text(s series) (string, []store.Number) {
 	v, i, unit := f.Series.Values, f.At, f.Series.Unit
-	var numbers []store.Number
-	// of keeps apart the number much of the day j, and when is its days in words.
+	var p parts
+	// of keeps apart the number much of the day j, and gives its days in words.
 	of := func(j int, much string) string {
-		n := store.Number{Of: s.About, What: s.Name, Much: much, To: f.Series.Day(j)}
+		days := 0
 		if s.Flow == Sum {
-			n.Days = week
+			days = week
 		}
-		numbers = append(numbers, n)
-		return n.When()
+		p.of(s.About, s.Name).on(much, f.Series.Day(j), days)
+		return p.numbers[len(p.numbers)-1].When()
 	}
 	told := func(j int) string {
 		much := amount(v[j], unit)
@@ -947,7 +947,7 @@ func (f Finding) text(s series) (string, []store.Number) {
 			}
 		}
 	}
-	return b.String(), numbers
+	return b.String(), p.numbers
 }
 
 // ofRecord names a series' record beside its number now, and how far under it

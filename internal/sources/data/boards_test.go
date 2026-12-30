@@ -240,22 +240,8 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 			if it.Text != tc.text {
 				t.Errorf("text\n%q\nwant\n%q", it.Text, tc.text)
 			}
-			keptApart(t, it)
+			keptApart(t, it.Text, it.Numbers)
 		})
-	}
-}
-
-// keptApart fails when a number of the finding it is not one its text writes, or
-// stands with no owner, no day or no word for what is counted.
-func keptApart(t *testing.T, it store.Item) {
-	t.Helper()
-	if len(it.Numbers) == 0 {
-		t.Fatalf("%q keeps no number apart", it.Text)
-	}
-	for _, n := range it.Numbers {
-		if n.Of == "" || n.What == "" || n.To.IsZero() || len(store.NumbersIn(it.Text, []store.Number{n})) != 1 {
-			t.Errorf("%+v is kept of %q", n, it.Text)
-		}
 	}
 }
 
