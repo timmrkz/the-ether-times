@@ -36,6 +36,7 @@
     disabled = false,
     on = false,
     fraction = -1,
+    ondrained,
     drain = 0,
     spent = 0,
     children,
@@ -52,6 +53,8 @@
     // The work the button started and how far it is, see Rule.svelte.
     on?: boolean;
     fraction?: number;
+    // The work is over and its rule filled and ran off.
+    ondrained?: () => void;
     // How many seconds a press can still be taken back in, 0 for none, and
     // how many of them went by, see RunDown.svelte. It runs on under the
     // pointer, which just pressed the button.
@@ -89,7 +92,7 @@
       {/key}
     </button>
   {/if}
-  <Rule {on} {fraction} />
+  <Rule {on} {fraction} {ondrained} />
   {#if drain > 0}
     <RunDown {drain} {spent} holds={false} />
   {/if}

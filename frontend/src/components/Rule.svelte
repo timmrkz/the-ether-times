@@ -18,8 +18,8 @@
   //            lands, so in uneven steps, with a hard edge, and a second
   //            set of strokes swings inside what is done, never ahead of
   //            it
-  //   full     fraction 1: what is done turns solid ink and drains off to
-  //            the right, and then the rule is gone, says so with
+  //   full     fraction 1: what is done turns solid ink, reaches the end
+  //            and only then drains off to the right, and then the rule is gone, says so with
   //            ondrained, and is back for the next work, see lib/rule.ts
   //
   // The strokes move on one frame loop for every rule on screen, and only
@@ -75,7 +75,8 @@
     if (on) shut = false;
     else if (still) shut = true;
   });
-  const ending = $derived(!on && !shut);
+  // One that drained is off the page already, with nothing left to fade.
+  const ending = $derived(!on && !shut && !away);
   const runs = $derived((on || ending) && (moving(shown, drainedLap, still) || going || ending));
 
   // The done part is drawn once at nothing before it is told where the
@@ -258,9 +259,13 @@
       background-color 300ms ease;
   }
 
+  /* Work that is over is seen whole first: it drains once the width
+     above has reached the end, or its last step never shows, as Tim found
+     on 30 December 2026. */
   .done.full {
     background: var(--text);
     transform: translateX(100%);
+    transition-delay: 0ms, 560ms, 0ms;
   }
 
   .done.full .stroke {

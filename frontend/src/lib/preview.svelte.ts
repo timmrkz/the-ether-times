@@ -215,6 +215,31 @@ class PreviewState {
     return shareOut(this.now);
   }
 
+  // The brief whose way out is drawn along the foot of the button right
+  // now, with the word beside the line, and null for none, see drawing.
+  private line = $state.raw<{ brief: string; word: string } | null>(null);
+
+  // finishing is the word the button keeps once all is out, "" for none,
+  // while its line still fills to the end and runs off. going ends with the
+  // last post, the very step that fills the line, so the line went at four
+  // fifths and the word turned to Sent at once, Tim found on 30 December
+  // 2026. What stopped or failed has no end to run to, and a brief that
+  // went out with its line out of sight has none to finish.
+  get finishing(): string {
+    const p = this.now;
+    if (!this.line || !p || this.line.brief !== p.brief || p.brief !== today.now?.brief) return "";
+    return !this.going && !this.thread && p.step === "sent" && !p.stopped ? this.line.word : "";
+  }
+
+  // drawing says the line runs beside word on the brief shown, and drawn
+  // that it ran off, or that nothing shows it any more.
+  drawing(word: string) {
+    this.line = { brief: today.now?.brief ?? "", word };
+  }
+  drawn() {
+    this.line = null;
+  }
+
   // What the split button by Preview does, kept between runs of the app:
   // test, his own address only, as often as Tim likes, or all, every
   // subscriber. Tim asked for a kept choice so he can

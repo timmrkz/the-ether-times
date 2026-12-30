@@ -172,6 +172,12 @@ are not.
   the user how far one step was and never how long the whole run would
   take, and equal shares raced through reading and crawled through
   judging. See `wholeRun` in `lib/rule.ts`.
+- Work whose last step ends it never shows full, since the rule is
+  turned off in the step that fills it. Publish went from four fifths to
+  Sent at once, found by the user. A button that says what it did once
+  the work is over keeps its word and its rule, hands it 1, and goes on
+  when the rule says `ondrained`. What is done reaches the end first and
+  drains only then. See `finishing` in `lib/preview.svelte.ts`.
 - An element taken off the page in the middle of a CSS transition gets
   `transitioncancel` after its component is gone. A handler that then reads the component's `$derived` state
   warns `derived_inert`. A handler reads plain copies of what it needs,

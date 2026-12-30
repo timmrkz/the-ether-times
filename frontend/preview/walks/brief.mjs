@@ -1203,7 +1203,7 @@ try {
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".panel.thread"));
 
-  say("Post the rest, pressed while the field is dictated into, ends the dictation and waits for its last words, never posting half of what was said, and says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. The button stays one button that starts where it was pressed, with no icon half until the thread is out");
+  say("Post the rest, pressed while the field is dictated into, ends the dictation and waits for its last words, never posting half of what was said, and says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. The button stays one button that starts where it was pressed, with no icon half until the thread is out. Its line stands whole and then runs off before the word changes, as Tim asked on 30 December 2026 of one cut short at four fifths");
   await page.evaluate(() => localStorage.setItem("send-to", "test"));
   await page.reload();
   await page.locator(".today .rows .row").first().waitFor();
@@ -1248,10 +1248,28 @@ try {
   await page.locator(".pane .head .split > button").click();
   const frames = await page.evaluate(() => window.__frames);
   expect(frames.every((f) => f === "Posting 0 0"), `after Post the rest the button says, has moved by and has icons ${frames.join(", ")}, want Posting 0 0`);
+  // Every frame from here to the button's next word: how far from the left
+  // edge of the button the line starts and ends, in percent of the button.
+  await page.evaluate(() => {
+    window.__line = [];
+    const split = document.querySelector(".pane .head .split");
+    const read = () => {
+      if (split.querySelector("button:not(.flip)").textContent.trim() !== "Posting") return;
+      const frame = split.querySelector(".rule-frame")?.getBoundingClientRect();
+      const done = split.querySelector(".rule-frame .done")?.getBoundingClientRect();
+      window.__line.push(frame && done ? [done.left, done.right].map((x) => Math.round(((x - frame.left) / frame.width) * 100)) : null);
+      requestAnimationFrame(read);
+    };
+    read();
+  });
   await page.evaluate(() => window.__release("PostAgain"));
   await until(() => window.__calls.some((c) => c.name === "PostAgain"));
   const order = await page.evaluate(() => window.__calls.filter((c) => c.name === "RewordPost" || c.name === "PostAgain").map((c) => `${c.name} ${c.args?.[2] ?? ""}`));
   expect(order.at(-2) === "RewordPost A headline X takes at last. Every operator has to act on it." && order.at(-1) === "PostAgain ", `the Go side was asked ${order.join(", ")}`);
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() !== "Posting");
+  const line = await page.evaluate(() => window.__line);
+  const reached = line.findIndex((l) => l?.[0] === 0 && l[1] === 100);
+  expect(reached >= 0 && line.at(-1)?.[0] >= 95, `the line of Posting went ${line.filter((l, i) => String(l) !== String(line[i - 1])).map((l) => l?.join(" to ")).join(", ")}, want it whole and then run off before the next word`);
   // The test sent before still says its time after the brief's.
   await until(() => /^Sent today at \d\d:\d\d( · Test of \d\d:\d\d on its way to editor@example\.org)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Send a test");
