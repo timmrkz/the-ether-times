@@ -735,7 +735,7 @@ func TestTheKindIsLearnedFromTheAnswers(t *testing.T) {
 }
 
 func FuzzFacts(f *testing.F) {
-	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $"} {
+	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $", "What happened to Aave?", "What did Aave do?", "sign extension |", "Built by Aave, Morpho is a rollup network that uses a proof system to compress data."} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -746,6 +746,9 @@ func FuzzFacts(f *testing.F) {
 				if p.Asked != "" {
 					empty++
 				}
+			}
+			if q.Act.Asked != "" {
+				empty++
 			}
 			if empty != 1 {
 				t.Fatalf("%q asks for %d places", s, empty)
