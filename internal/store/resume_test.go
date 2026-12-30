@@ -6,7 +6,7 @@ import (
 )
 
 // The research a Relaunch ended is marked on its stories, outlives the
-// app's quitting, and is given back once, in the brief's order, as the
+// app's quitting, and is given back once, in the order it was begun, as the
 // app comes back, issue 392. A story removed meanwhile is left out.
 func TestResearchARelaunchEndedIsGivenBackOnce(t *testing.T) {
 	t.Parallel()
@@ -21,7 +21,7 @@ func TestResearchARelaunchEndedIsGivenBackOnce(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	marks := map[string]Resume{"c": {Taken: true, ByApp: true}, "a": {}, "gone": {}}
+	marks := map[string]Resume{"c": {Taken: true, ByApp: true, Nth: 2}, "a": {Nth: 3}, "gone": {}}
 	if err := s.MarkResume(b.ID, marks); err != nil {
 		t.Fatal(err)
 	}
@@ -33,8 +33,8 @@ func TestResearchARelaunchEndedIsGivenBackOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(ids, []string{"a", "c"}) || !slices.Equal(got, []Resume{{}, {Taken: true, ByApp: true}}) {
-		t.Errorf("given %v %+v, want a, then c the app's own", ids, got)
+	if !slices.Equal(ids, []string{"c", "a"}) || !slices.Equal(got, []Resume{{Taken: true, ByApp: true, Nth: 2}, {Nth: 3}}) {
+		t.Errorf("given %v %+v, want c the app's own, then a", ids, got)
 	}
 	ids, _, err = reopened.TakeResumes(b.ID)
 	if err != nil || len(ids) != 0 {

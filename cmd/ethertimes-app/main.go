@@ -345,6 +345,7 @@ func main() {
 	// No recover: each ask is kept behind one, see keep.
 	go svc.keeping.run(st)
 	svc.modelsAtStart()
+	svc.usualAtStart()
 	// The system's first answer about the microphone is slow, so it is
 	// asked now rather than at the first Dictate, see listening.ready.
 	go behind("listen", "asking whether the app may use the microphone", svc.listening.ready)
@@ -439,8 +440,6 @@ type EtherTimes struct {
 	// researchTurn lets as many researches run at once as the language
 	// model answers asks at once, see Research and modelSlots.
 	researchTurn turn
-	// usual is how long a research usually takes, see research.Usual.
-	usual research.Usual
 	// earlierPoints keeps what the embedding model said of the stories
 	// of earlier briefs, which research compares each story to, so the
 	// next research asks it only about its own story, see stories.Memo.

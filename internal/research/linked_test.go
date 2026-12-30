@@ -472,7 +472,7 @@ func TestAnAnswerThatOnlySaysItsQuestionIsNoKnownOne(t *testing.T) {
 	} {
 		q := store.Question{ID: 1, Text: "Which 17 accounts sent the transactions?", Own: true, State: store.QuestionAnswered, Best: 1, Sure: 0.9, Grew: store.Sentence{Words: made}}
 		if c.sure == 1 {
-			q.Was = &store.Guided{}
+			q.Was, q.Sure = &store.Guided{}, 1
 		}
 		got := AnsweredOf(store.Brief{ID: "2026-12-29", Stories: []store.Story{{ID: "s", Research: &store.Research{Questions: []store.Question{q},
 			Facts: []store.Fact{{ID: 1, Page: knownPage, Quote: c.answer}}}}}})
