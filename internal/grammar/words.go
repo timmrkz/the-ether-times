@@ -30,22 +30,33 @@ type word struct {
 func words(s string) []word {
 	line, at := plainly(s)
 	var out []word
+	joined := false
 	for i := 0; ; {
 		gap := strings.IndexFunc(line[i:], func(r rune) bool { return !unicode.IsSpace(r) })
 		if gap < 0 {
 			return out
 		}
 		i += gap
+		joined = joined && gap == 0
 		n := strings.IndexFunc(line[i:], unicode.IsSpace)
 		if n < 0 {
 			n = len(line) - i
 		}
+		// What stood on both sides of a mark taken out is no one word.
+		whole := n
+		for j := i + 1; j < i+whole; j++ {
+			if _, wide := utf8.DecodeRuneInString(s[at[j-1]:]); at[j] > at[j-1]+wide {
+				n = j - i
+				break
+			}
+		}
 		for k, x := range cut(nil, line[i:i+n]) {
 			last := at[i+len(x)-1]
 			_, wide := utf8.DecodeRuneInString(s[last:])
-			out = append(out, word{x, k == 0, at[i], last + wide})
+			out = append(out, word{x, k == 0 && !joined, at[i], last + wide})
 			i += len(x)
 		}
+		joined = n < whole
 	}
 }
 
@@ -67,11 +78,6 @@ func plainly(s string) (line string, at []int) {
 	for _, mark := range []*regexp.Regexp{listMark, factMark} {
 		for _, m := range slices.Backward(mark.FindAllStringIndex(line, -1)) {
 			from, to := m[0], m[1]
-			if r, _ := utf8.DecodeRuneInString(line[to:]); from > 0 && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
-				// What stood on both sides of it is no one word.
-				line = line[:from] + " " + line[from+1:]
-				from++
-			}
 			line, at = line[:from]+line[to:], slices.Delete(at, from, to)
 		}
 	}

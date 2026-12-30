@@ -397,17 +397,15 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	sought := false
 	news := st.newsOf(s, items)
 	// near is the places asked before the web, each better than the one
-	// after it: what the run read already with what the tools say, memory, the pages
+	// after it: what the run read already with what the tools and memory say, the pages
 	// the app kept, and the page that would state the answer where the app knows it.
 	// It says how many pages there are to read.
 	looked := false
 	near := func() int {
 		if !looked {
 			looked = true
-			// Most of the tools were heard while the first pages loaded.
-			r.lookUpOpen(ctx, st)
+			r.lookUpOpen(ctx, st, againQuestions)
 			r.lookAgain(ctx, st, &c, againQuestions)
-			r.remember(ctx, st, &c, st.wanted())
 		}
 		return r.askArchive(ctx, st, &c) + r.lookUpWhy(ctx, st) + r.place(ctx, st, &c)
 	}
@@ -425,10 +423,11 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			return true
 		}
 		sought = true
-		// The web is paid for, so the tools are asked the questions there are since,
-		// and the pages read since are looked through: who got the $42 million of
-		// the brief of 26 December 2026 stood in an article read the turn before.
-		r.lookUpOpen(ctx, st)
+		// The web is paid for, so the tools and memory are asked the questions there are
+		// since, and the pages read since are looked through: who got the $42 million
+		// of the brief of 26 December 2026 stood in an article read the turn before.
+		r.lookUpOpen(ctx, st, againQuestions)
+		r.remember(ctx, st, &c, st.wanted())
 		r.lookAgain(ctx, st, &c, againQuestions)
 		n := r.seek(ctx, st)
 		c.Sought = n
@@ -568,6 +567,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if c.Stopped == "" {
 		c.Stopped = StopTurns
 	}
+	// Memory was not asked yet what the last turn raised. What it says goes through
+	// every check the rest does, so it is asked before them.
+	r.remember(ctx, st, &c, st.openOnes())
 	r.lookAgain(ctx, st, &c, againLast)
 	r.confirm(ctx, st, &c)
 	r.doing(StepSorting, "")
@@ -596,8 +598,6 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if err := r.near(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}
-	// The questions its last turn raised were not asked of memory yet.
-	r.remember(ctx, st, &c, st.openOnes())
 	r.ended(&res, c)
 	ran := &res.Ran[len(res.Ran)-1]
 	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)
@@ -746,13 +746,11 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 	read, stop := r.ahead(ctx, st, picks)
 	defer stop()
 	picks = append(slices.Clone(picks), st.spares(picks, places)...)
-	// Memory and the tools need no page, so as a run starts they are asked while its
-	// first pages load. Every later turn asks memory before its pages are picked, since
-	// what it knows says which are worth reading.
-	var asks []remembering
+	// Memory and the tools need no page, so they are asked while the pages load, memory
+	// in every turn, the tools in the first.
+	asks := r.toRemember(st, st.wanted(), rememberMost)
 	heard := func() {}
 	if n == 1 {
-		asks = r.toRemember(st, st.wanted(), rememberMost)
 		h, stop := r.askToolsAhead(ctx, st)
 		defer stop()
 		heard = h
@@ -785,9 +783,7 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 		}, true
 	}, func(i int, got reading) error {
 		if i < len(asks) {
-			if a := got.memory; r.remembered(st, c, a) {
-				st.early[a.q.ID] = true
-			}
+			st.memorySaid(c, got.memory)
 			return nil
 		}
 		p := picks[i-len(asks)]
@@ -915,7 +911,6 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 	if err != nil {
 		return t, err
 	}
-	heard()
 	if len(pool) > 0 {
 		r.doing(StepSorting, "")
 		got, err := r.narrow(ctx, st, pool, answers)
@@ -925,6 +920,11 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 		t.Facts, t.Dropped, t.Cut, t.Unsorted = got.added, got.dropped, got.cut, got.unfit
 	}
 	t.Closed = st.fromNotes(answers)
+	// What was asked beside the pages is taken up now they are read, so the plan is for
+	// what nobody knows yet.
+	heard()
+	r.lookUpOpen(ctx, st, 0)
+	r.lookAgain(ctx, st, c, 0)
 	// No turn reads what the last one would plan, so it only says which
 	// questions its facts answer, the last of sorting them. Links a page
 	// gave stay for Research again, whose first turn plans anew.

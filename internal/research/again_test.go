@@ -105,6 +105,7 @@ func TestAHeldSentenceKeepsItsNumbers(t *testing.T) {
 	run := Run{Model: m.ask, Archive: ArchiveFrom(slices.Values(briefs(nil, []store.Item{{ID: "f", Kind: "finding", URL: "https://list.example", Title: "Devnet 3 leads in deposits", Text: answer, Numbers: []store.Number{n}}})), nil)}
 	var c Counts
 	run.remember(t.Context(), st, &c, st.wanted())
+	run.lookAgain(t.Context(), st, &c, 0)
 	held := st.res.Questions[0].Held
 	if len(held) != 1 || !slices.Equal(held[0].Numbers, []store.Number{n}) || len(st.res.Facts) != 1 || !slices.Equal(st.res.Facts[0].Numbers, []store.Number{n}) {
 		t.Errorf("held %+v, and the facts are %+v, want %+v on both", held, st.res.Facts, n)

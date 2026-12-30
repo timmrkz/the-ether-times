@@ -149,7 +149,7 @@ func (m *Memory) Deck() (Deck, error) {
 			return d, err
 		}
 		w := reads.wordsOf(id, earlier)
-		w.fact, w.cut = facts, marks.Cut
+		w.fact = facts
 		if id == ids[len(ids)-1] {
 			b, err := w.read()
 			if err != nil {
@@ -177,6 +177,9 @@ func (m *Memory) Deck() (Deck, error) {
 		})
 		mixIn(cards, d.Pressed[kind])
 		d.Cards[kind] = cards[:min(deckMost, len(cards))]
+		if kind == store.ChoiceAnswers {
+			markIn(d.Cards[kind], marks.Cut)
+		}
 	}
 	return d, nil
 }
@@ -382,8 +385,6 @@ type words struct {
 	open    bool
 	earlier map[string]store.Told
 	fact    func(id string, earlier map[string]store.Told) (store.Known, bool)
-	// cut finds the answer in a sentence, nil where nobody asks for it.
-	cut *grammar.Cutter
 	// read is the brief, nil for a damaged one. It is read once something of it is
 	// needed that the index of what was told does not say, since the page waits.
 	read func() (*read, error)
@@ -475,9 +476,6 @@ func (w words) fill(c *Card) (bool, error) {
 		}
 		c.Story, c.Grew, c.One = w.told(s).Words, bare(grewFrom(s, q)), Side{Words: q.Text}
 		c.Other = onPage(Side{Words: bare(of.Words), More: of.Title, Day: of.Day}, of.Page)
-		if w.cut != nil {
-			c.Other.Answer = answerIn(w.cut, q.Text, c.Other.Words)
-		}
 	case store.ChoiceGoesOn:
 		if s == nil {
 			return false, nil
@@ -498,6 +496,14 @@ func (w words) fill(c *Card) (bool, error) {
 		}
 	}
 	return c.One.Words != "" && c.Other.Words != "", nil
+}
+
+// markIn marks the answer in the sentence of each of cards. It reads the grammar of both,
+// so only of the cards that are dealt.
+func markIn(cards []Card, cut *grammar.Cutter) {
+	for i, c := range cards {
+		cards[i].Other.Answer = answerIn(cut, c.One.Words, c.Other.Words)
+	}
 }
 
 // answerIn is where words say what question asks, nothing where the grammar is not
@@ -668,7 +674,7 @@ func siteOf(link string) string {
 
 // Press keeps what the user said on the card p is of, in place of what they said of
 // it before. What it makes of the story is internal/review's, see review.Guided.
-func (m *Memory) Press(p store.Press) error {
+func (m *Memory) Press(brief string, p store.Press) error {
 	if err := Pressable(p); err != nil {
 		return err
 	}
@@ -676,8 +682,10 @@ func (m *Memory) Press(p store.Press) error {
 	if err != nil {
 		return err
 	}
-	_, err = m.Store.Decisions().Append(store.Decision{Act: store.ActGuide, After: after})
-	return err
+	if _, err = m.Store.Decisions().Append(store.Decision{Act: store.ActGuide, After: after}); err != nil {
+		return err
+	}
+	return m.keepMark(brief, p)
 }
 
 // worthPressed is p as a press on whether a question is worth asking has to be.

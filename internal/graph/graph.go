@@ -42,8 +42,6 @@ type Fact struct {
 	Day   time.Time
 	// Numbers are those in it the app knows whole.
 	Numbers []store.Number
-	// Told are the briefs that went out with it.
-	Told []Told
 	// Things are what it names, and Nodes the names among them, see Names.
 	Things []grammar.Thing
 	Nodes  []string
@@ -51,12 +49,6 @@ type Fact struct {
 	Asks *grammar.Parts
 	// said and titled are the words of Words and of Title, to look a name up in.
 	said, titled spelled
-}
-
-// Told is a brief that went out with a fact, and its day.
-type Told struct {
-	Brief string
-	Day   time.Time
 }
 
 // Take takes f's words apart.
@@ -217,6 +209,17 @@ func spell(text string) spelled {
 	return out
 }
 
+// pairs is every two words that stand together and may be one name.
+func (s spelled) pairs() []string {
+	var out []string
+	for i := 1; i < len(s.words); i++ {
+		if s.may[i-1] && s.may[i] {
+			out = append(out, s.words[i-1]+s.words[i])
+		}
+	}
+	return out
+}
+
 // name is the words from i that make up a name is knows, the longest there is, and how
 // many they are, 0 for none.
 func (s spelled) name(i int, is func(string) bool) (string, int) {
@@ -233,15 +236,18 @@ func (s spelled) name(i int, is func(string) bool) (string, int) {
 
 // has says that node stands in the text. That is how a name found in one text is found
 // in every other, also where nothing there tells one, like at the start of a sentence.
-func (s spelled) has(node string) bool {
+func (s spelled) has(node string) bool { return s.spells(node) != "" }
+
+// spells is the words of the text that name node, empty where none do.
+func (s spelled) spells(node string) string {
 	for i, w := range s.words {
 		if strings.HasPrefix(node, w) {
 			if _, n := s.name(i, func(name string) bool { return name == node }); n > 0 {
-				return true
+				return strings.Join(s.words[i:i+n], " ")
 			}
 		}
 	}
-	return false
+	return ""
 }
 
 // Names says that f names node, in its words or in its page's title.
@@ -253,7 +259,8 @@ func (f Fact) Names(node string) bool {
 type Graph struct {
 	facts []Fact
 	by    map[string][]int
-	// saying is which facts have a word, in their own or in their page's title.
+	// saying is which facts have a word, in their own or in their page's title, and
+	// which have it written as two, "Up Shift".
 	saying map[string][]int
 }
 
@@ -269,7 +276,7 @@ func New(facts []Fact) *Graph {
 				g.by[n] = append(g.by[n], i)
 			}
 		}
-		for _, w := range slices.Concat(f.said.words, f.titled.words) {
+		for _, w := range slices.Concat(f.said.words, f.said.pairs(), f.titled.words, f.titled.pairs()) {
 			if in := g.saying[w]; len(in) == 0 || in[len(in)-1] != i {
 				g.saying[w] = append(in, i)
 			}
@@ -278,16 +285,9 @@ func New(facts []Fact) *Graph {
 	return g
 }
 
-// Knows is how many facts name node.
-func (g *Graph) Knows(node string) int { return len(g.by[node]) }
-
-// Named are the names in text the graph knows from at least namedLeast facts, found
+// named are the names in a text the graph knows from at least namedLeast facts, found
 // by the words alone, so also where nothing else tells one: in small letters, in a
 // link, in a headline that gives every word a capital. The longest at a place counts.
-func (g *Graph) Named(text string) []string {
-	return g.named(spell(text))
-}
-
 func (g *Graph) named(in spelled) []string {
 	var out []string
 	for i := 0; i < len(in.words); i++ {
@@ -311,7 +311,7 @@ func (g *Graph) naming(node string, in spelled) []int {
 		}
 		// The rarest of its words has the fewest facts to look at.
 		rarest := slices.MinFunc(in.words[i:i+n], func(a, b string) int { return cmp.Compare(len(g.saying[a]), len(g.saying[b])) })
-		for _, at := range g.saying[rarest] {
+		for _, at := range slices.Concat(g.saying[rarest], g.saying[node]) {
 			if !slices.Contains(out, at) && g.facts[at].Names(node) {
 				out = append(out, at)
 			}
@@ -333,13 +333,15 @@ const (
 type Near struct {
 	Fact Fact
 	Says
+	// Named is the names of the one asked about that Fact has too, as they are spelled
+	// there: "upshift" where Fact says Up Shift. Whoever counts shared words counts these.
+	Named []string
 }
 
 // Find is the most facts like about, the likest first: those that name what it
 // names, a name few facts have counting for more. A name the graph knows is found in
-// about's words too, and a name of about in every fact that has its words. close is how near a fact's words
-// are in meaning, from 0 to 1, and may be nil. Not among them is about itself.
-func (g *Graph) Find(about Fact, most int, close func(Fact) float64) []Near {
+// about's words too, and a name of about in every fact that has its words. Not among them is about itself.
+func (g *Graph) Find(about Fact, most int) []Near {
 	worth := map[int]float64{}
 	whole := 0.0
 	nodes := about.Nodes
@@ -348,12 +350,15 @@ func (g *Graph) Find(about Fact, most int, close func(Fact) float64) []Near {
 			nodes = append(slices.Clip(nodes), n)
 		}
 	}
+	named := map[int][]string{}
 	for _, n := range nodes {
 		in := g.naming(n, about.said)
+		as := about.said.spells(n)
 		rare := math.Log(1 + float64(len(g.facts))/float64(1+len(in)))
 		whole += rare
 		for _, i := range in {
 			worth[i] += rare
+			named[i] = append(named[i], as)
 		}
 	}
 	type scored struct {
@@ -365,18 +370,14 @@ func (g *Graph) Find(about Fact, most int, close func(Fact) float64) []Near {
 		if g.facts[i].ID == about.ID && about.ID != "" {
 			continue
 		}
-		s := scored{i, w / whole}
-		if close != nil {
-			s.sum += close(g.facts[i])
-		}
-		all = append(all, s)
+		all = append(all, scored{i, w / whole})
 	}
 	slices.SortFunc(all, func(a, b scored) int {
 		return cmp.Or(cmp.Compare(b.sum, a.sum), g.facts[b.at].Day.Compare(g.facts[a.at].Day), cmp.Compare(a.at, b.at))
 	})
 	out := make([]Near, 0, min(most, len(all)))
 	for _, s := range all[:min(most, len(all))] {
-		out = append(out, Near{Fact: g.facts[s.at], Says: Compare(about, g.facts[s.at])})
+		out = append(out, Near{Fact: g.facts[s.at], Says: Compare(about, g.facts[s.at]), Named: named[s.at]})
 	}
 	return out
 }

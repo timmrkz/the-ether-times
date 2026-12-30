@@ -60,7 +60,7 @@ func (w *world) press(c *Card, grade int) {
 	w.t.Helper()
 	p := c.On()
 	p.Grade = grade
-	if err := w.Press(p); err != nil {
+	if err := w.Press(c.Brief, p); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -120,14 +120,14 @@ func TestACardMarksTheAnswerInItsSentence(t *testing.T) {
 	}
 	p := c.On()
 	p.Grade, p.Marked = store.GradeRight, store.Letters{From: 0, To: 15}
-	if err := w.Press(p); err != nil {
+	if err := w.Press(brief, p); err != nil {
 		t.Fatal(err)
 	}
 	if was, err := w.Standing(c.On()); err != nil || was.Marked != p.Marked {
 		t.Errorf("kept is %+v, %v, want the words marked", was, err)
 	}
 	p.Grade, p.Marked = store.GradeWrong, store.Letters{}
-	if err := w.Press(p); err != nil {
+	if err := w.Press("", p); err != nil {
 		t.Fatal(err)
 	}
 	if c = w.next(store.ChoiceAnswers); c == nil || c.Other.Words != unsure.Words || c.Other.Answer != (store.Letters{}) {
@@ -156,7 +156,7 @@ func TestACardSaysWhatItsQuestionGrewFrom(t *testing.T) {
 	})
 	c := grew(`Acme calls it "the bridge".`)
 	bad := store.Press{Kind: store.ChoiceWorth, About: "s", Of: c.About, Grade: store.GradeWrong}
-	if err := w.Press(bad); err != nil {
+	if err := w.Press("", bad); err != nil {
 		t.Fatal(err)
 	}
 	if c := w.next(store.ChoiceAnswers); c != nil {
@@ -167,7 +167,7 @@ func TestACardSaysWhatItsQuestionGrewFrom(t *testing.T) {
 		t.Errorf("taken back it has no card, %v", err)
 	}
 	bad.About = "other"
-	if err := w.Press(bad); err == nil {
+	if err := w.Press("", bad); err == nil {
 		t.Error("a press on the question of another story was kept")
 	}
 }
@@ -213,7 +213,7 @@ func TestAPressOnWhatAToolSaidIsOfTheToolToo(t *testing.T) {
 			}
 		}
 		for of, grade := range map[string]int{first.ID(): c.first, second.ID(): c.second} {
-			if err := w.Press(store.Press{Kind: store.ChoiceAnswers, About: whoPaid, Of: of, Grade: grade}); err != nil {
+			if err := w.Press("", store.Press{Kind: store.ChoiceAnswers, About: whoPaid, Of: of, Grade: grade}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -338,7 +338,7 @@ func TestAPressOfNoCardIsRefused(t *testing.T) {
 		{Kind: store.ChoiceAnswers, About: whoPaid, Of: first.ID(), Grade: store.GradeRight, Marked: store.Letters{From: 4, To: 4}},
 		{Kind: store.ChoiceGoesOn, About: "a", Of: "b", Grade: store.GradeRight, Marked: store.Letters{From: 1, To: 4}},
 	} {
-		if err := w.Press(p); err == nil {
+		if err := w.Press("", p); err == nil {
 			t.Errorf("the press %+v was taken", p)
 		}
 	}

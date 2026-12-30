@@ -2,6 +2,7 @@ package memory
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"ethertimes/internal/grammar"
@@ -51,7 +52,7 @@ func TestAMarkIsALessonOfWhereTheAnswerStands(t *testing.T) {
 		c := w.next(store.ChoiceAnswers)
 		p := c.On()
 		p.Grade, p.Marked, p.Shown = grade, marked, c.Other.Answer
-		if err := w.Press(p); err != nil {
+		if err := w.Press(brief, p); err != nil {
 			t.Fatal(err)
 		}
 		return p
@@ -63,9 +64,9 @@ func TestAMarkIsALessonOfWhereTheAnswerStands(t *testing.T) {
 	if len(got.Of) != 2 || !got.Of[0].Same || got.Of[1].Same || got.Used || got.Cut != grammar.Shipped() {
 		t.Fatalf("the lessons are %+v, want the app's mark and the one by hand, not in use yet", got)
 	}
-	for i, want := range []string{"$3", "Acme’s attacker"} {
-		if a := got.Of[i]; a.Question != asks || a.Brief != brief || a.Sentence[a.From:a.From+len(want)] != want {
-			t.Errorf("lesson %d is %q of %+v, want %q", i, a.Sentence[a.From:a.To], a, want)
+	for i, want := range []int{21, 0} {
+		if a := got.Of[i]; a.Brief != brief || a.From != want || len(a.Options) == 0 {
+			t.Errorf("lesson %d is %+v, want the answer from %d", i, a, want)
 		}
 	}
 	all, err := w.Learnt()
@@ -74,6 +75,12 @@ func TestAMarkIsALessonOfWhereTheAnswerStands(t *testing.T) {
 	}
 	if l := all[len(all)-1]; l.Kind != LearntMarks || l.Lessons != 2 || len(l.Judged) != 1 || l.Judged[0] != (Judged{brief, 2, 1}) {
 		t.Errorf("Performance has %+v", l)
+	}
+	// It holds no word, so it is still there once the sentence is forgotten.
+	w.update(brief, func(s *store.Story) { s.Research = nil })
+	w.Memory = &Memory{Store: w.Store}
+	if kept := w.marks(); len(kept.Of) != 2 || !slices.Equal(kept.Of[0].Options[0].Cues, got.Of[0].Options[0].Cues) {
+		t.Errorf("with the words forgotten the lessons are %+v", kept.Of)
 	}
 	was, err := w.Standing(byHand)
 	if err != nil {
@@ -100,7 +107,7 @@ func TestTheAppMarksAsTheUserTaughtIt(t *testing.T) {
 	for i := range 39 {
 		p := store.Press{Kind: store.ChoiceAnswers, About: store.AskedOf("s", store.Question{ID: i + 1, Text: "How much did the attacker take?"}), Of: store.Sentence{Words: sentences[i], Page: said}.ID(), Grade: store.GradeRight}
 		p.Shown, p.Marked = store.Letters{From: 21, To: 34}, store.Letters{From: 21, To: 34 + len(whole)}
-		if err := w.Press(p); err != nil {
+		if err := w.Press(brief, p); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -2,6 +2,8 @@ package memory
 
 import (
 	"cmp"
+	"fmt"
+	"math"
 	"slices"
 	"sync"
 
@@ -32,7 +34,7 @@ type Marks struct {
 // Mark is one lesson, the brief of its question, and whether the app had marked the
 // same by itself.
 type Mark struct {
-	grammar.Answered
+	grammar.Marked
 	Brief string
 	Same  bool
 }
@@ -60,9 +62,9 @@ func (m *Memory) Marks() (Marks, error) {
 	if err != nil {
 		return Marks{Cut: grammar.Shipped()}, err
 	}
-	cases := make([]grammar.Answered, len(of))
+	cases := make([]grammar.Marked, len(of))
 	for i, a := range of {
-		cases[i] = a.Answered
+		cases[i] = a.Marked
 	}
 	made := Marks{Of: of}
 	made.Cut, made.Trial = grammar.Learn(cases)
@@ -71,8 +73,48 @@ func (m *Memory) Marks() (Marks, error) {
 	return made, nil
 }
 
-// marksOf is the lessons of pressed, in their order, but for one whose question or
-// sentence is in no brief any more.
+// keepMark keeps what p, a press on a card of brief, can teach of where answers stand: the
+// pieces of its sentence, each by where it is and what speaks for it, and which the app
+// had marked. Which is right is the press's to say. It holds no word, so the lesson
+// stays once the sentence is forgotten.
+func (m *Memory) keepMark(brief string, p store.Press) error {
+	if p.Answer() == (store.Letters{}) {
+		return nil
+	}
+	chosen, err := m.Store.Choices(brief)
+	if err != nil || slices.ContainsFunc(chosen, marksIn(p)) {
+		return err
+	}
+	c := Card{Kind: p.Kind, About: p.About, Of: p.Of}
+	if full, err := m.readsOf([]string{brief}).wordsOf(brief, nil).fill(&c); err != nil || !full {
+		return err
+	}
+	kept := store.Choice{Kind: store.ChoiceMarks, Way: grammar.CuesWay, About: p.About, Said: []string{p.Of}, By: store.ChosenByWeights, Sure: 1}
+	for i, o := range grammar.Options(c.One.Words, c.Other.Words) {
+		at := store.LettersOf(c.Other.Words, o.From, o.To)
+		cues := make([]float64, len(o.Cues))
+		for j, x := range o.Cues {
+			cues[j] = float64(x)
+		}
+		kept.Of, kept.Hints = append(kept.Of, fmt.Sprintf("%d-%d", at.From, at.To)), append(kept.Hints, cues)
+		if at == p.Shown {
+			kept.Best = i + 1
+		}
+	}
+	if len(kept.Of) == 0 {
+		return nil
+	}
+	return m.Store.AddChoices(brief, []store.Choice{kept})
+}
+
+// marksIn says of a choice that it is the pieces of the sentence p was pressed on.
+func marksIn(p store.Press) func(store.Choice) bool {
+	return func(c store.Choice) bool {
+		return c.Kind == store.ChoiceMarks && c.Way == grammar.CuesWay && c.About == p.About && slices.Contains(c.Said, p.Of)
+	}
+}
+
+// marksOf is the lessons of pressed, in their order.
 func (m *Memory) marksOf(pressed []store.Pressed) ([]Mark, error) {
 	if len(pressed) == 0 {
 		return nil, nil
@@ -81,35 +123,21 @@ func (m *Memory) marksOf(pressed []store.Pressed) ([]Mark, error) {
 	if err != nil {
 		return nil, err
 	}
-	reads, found := m.readsOf(ids), make([]*Mark, len(pressed))
-	left := len(pressed)
+	found := make([]*Mark, len(pressed))
 	for _, id := range slices.Backward(ids) {
-		if left == 0 {
+		if !slices.Contains(found, nil) {
 			break
 		}
 		chosen, err := m.Store.Choices(id)
 		if err != nil {
 			return nil, err
 		}
-		w := reads.wordsOf(id, nil)
+		chosen = slices.DeleteFunc(chosen, func(c store.Choice) bool { return c.Kind != store.ChoiceMarks })
 		for i, p := range pressed {
-			if found[i] != nil || !slices.ContainsFunc(chosen, func(c store.Choice) bool { return c.Kind == p.Kind && c.About == p.About }) {
-				continue
+			if at := slices.IndexFunc(chosen, marksIn(p.Press)); found[i] == nil && at >= 0 {
+				right := p.Answer()
+				found[i] = &Mark{grammar.Marked{Options: optionsOf(chosen[at]), From: right.From, To: right.To}, id, right == p.Shown}
 			}
-			c := Card{Kind: p.Kind, About: p.About, Of: p.Of}
-			full, err := w.fill(&c)
-			if err != nil {
-				return nil, err
-			}
-			if !full {
-				continue
-			}
-			from, to, ok := p.Answer().In(c.Other.Words)
-			if !ok {
-				continue
-			}
-			found[i] = &Mark{grammar.Answered{Question: c.One.Words, Sentence: c.Other.Words, From: from, To: to}, id, p.Answer() == p.Shown}
-			left--
 		}
 	}
 	out := make([]Mark, 0, len(found))
@@ -119,6 +147,21 @@ func (m *Memory) marksOf(pressed []store.Pressed) ([]Mark, error) {
 		}
 	}
 	return out, nil
+}
+
+// optionsOf is the pieces c holds, none where it is damaged.
+func optionsOf(c store.Choice) []grammar.Option {
+	out := make([]grammar.Option, len(c.Of))
+	for i, at := range c.Of {
+		o := &out[i]
+		if _, err := fmt.Sscanf(at, "%d-%d", &o.From, &o.To); err != nil || i >= len(c.Hints) || o.To <= o.From {
+			return nil
+		}
+		for _, x := range c.Hints[i] {
+			o.Cues = append(o.Cues, uint32(max(0, min(x, math.MaxUint32))))
+		}
+	}
+	return out
 }
 
 // learntOfMarks is what became of them, for Performance.
