@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -549,4 +551,83 @@ func TestAStoryIsMarkedOnlyOnAWord(t *testing.T) {
 		now = now.Add(time.Hour)
 		writeItems(t, st, id, store.Item{ID: fmt.Sprint("number", i), Kind: "finding", Title: "A number", At: now})
 	}
+}
+
+// A post on a matter earlier briefs told in many stories asks one question and not one
+// for each: of the nearest story, whose answer says whether it was told. Unanswered, a
+// mark on another of them stays.
+func TestAStoryIsAskedAboutOnceHoweverOftenItWasTold(t *testing.T) {
+	t.Parallel()
+	now := day
+	st := openClock(t, &now)
+	told, states := []store.Item{}, map[string]string{}
+	near := map[string]float64{}
+	for i := range 20 {
+		id := fmt.Sprint("t", i)
+		told, states[id] = append(told, post(id, "Matter told as number "+id, day)), store.StateReject
+		near[id] = 0.90 + float64(i%13)/1000
+	}
+	first := tellBefore(t, st, day, states, told...)
+	now = day.AddDate(0, 0, 1)
+	id := withItems(t, st, now, post("new", "The matter again", now))
+	// The new post lies as near to each told one as near says, t12 the nearest.
+	embed := func(_ context.Context, texts []string) ([][]float32, error) {
+		out := make([][]float32, len(texts))
+		for i, text := range texts {
+			out[i] = make([]float32, 22)
+			out[i][21] = 1
+			if strings.Contains(text, "The matter again") {
+				out[i][21], out[i][20] = 0, 1
+			}
+			for j := range 20 {
+				if words := strings.Fields(text); slices.Contains(words, fmt.Sprint("t", j)) {
+					c := near[fmt.Sprint("t", j)]
+					out[i][21], out[i][20], out[i][j] = 0, float32(c), float32(math.Sqrt(1-c*c))
+				}
+			}
+		}
+		return out, nil
+	}
+	var asked []string
+	one, there := true, true
+	same := func(_ context.Context, _ string, pairs []Pair) (map[[2]string]bool, error) {
+		out := map[[2]string]bool{}
+		for _, p := range pairs {
+			if p.Marks {
+				if asked = append(asked, p.A.ID+" "+p.B.ID); !there {
+					continue
+				}
+			}
+			out[p.Key()] = one
+		}
+		return out, nil
+	}
+	run := func(step, want string) {
+		t.Helper()
+		asked = nil
+		if _, err := (&Editor{Store: st, Embed: embed, Same: same}).Run(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(asked, []string{"t12 new"}) {
+			t.Errorf("%s: asked of %q, want the nearest alone", step, asked)
+		}
+		if got := againIn(t, st, id)["new"]; got != want {
+			t.Errorf("%s: the story tells again %q, want %q", step, got, want)
+		}
+		// A new item each time, so the next run groups.
+		now = now.Add(time.Hour)
+		writeItems(t, st, id, store.Item{ID: fmt.Sprint("number", now.Unix()), Kind: "finding", Title: "A number", At: now})
+	}
+	run("told", first+" t12")
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return slices.Contains(s.Items, "new") })
+		b.Stories[i].Again = &store.Again{Brief: first, Story: "t3"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	there = false
+	run("nobody answers", first+" t3")
+	one, there = false, true
+	run("news", "")
 }

@@ -268,9 +268,10 @@ func (p *Pair) toldFirst(was map[string]bool) {
 	p.Hints[hintTold] = 1
 }
 
-// markPairs is what each story of b that markAgain would mark is marked by: for every
-// story of before more than half of it ties to, the nearest of the pairs that tie them,
-// and by the pair's key which stories of b hang on it, and on which story of before.
+// markPairs is what each story of b that markAgain would mark is marked by: of all the
+// pairs that tie it to a story of before more than half of it ties to, the nearest one
+// alone, so a matter told in many stories asks no more than one told once. By the
+// pair's key it says which stories of b hang on it.
 func markPairs(b *store.Brief, before []earlier, back lookBack, named map[string]bool) ([]Pair, map[[2]string][]hang) {
 	items, told, _ := beside(b, before)
 	at, was := map[string]int{}, map[string]bool{}
@@ -286,35 +287,54 @@ func markPairs(b *store.Brief, before []earlier, back lookBack, named map[string
 		if !markable(b, s, named) {
 			continue
 		}
-		for _, k := range back.mostOf(s, len(before)) {
-			var post string
-			var best toldAt
+		h := hang{story: s, most: back.mostOf(s, len(before))}
+		var post string
+		var best toldAt
+		for _, k := range h.most {
 			for _, id := range s.Told() {
 				if x, there := back.at[besideTold{id, k}]; there && (post == "" || x.near > best.near) {
-					post, best = id, x
+					post, best, h.of = id, x, k
 				}
 			}
-			p := pair(at[best.id], at[post], best.near)
-			p.toldFirst(was)
-			p.Marks = true
-			if hangs[p.Key()] == nil {
-				pairs = append(pairs, p)
-			}
-			hangs[p.Key()] = append(hangs[p.Key()], hang{story: s, of: k})
 		}
+		if post == "" {
+			continue
+		}
+		p := pair(at[best.id], at[post], best.near)
+		p.toldFirst(was)
+		p.Marks = true
+		if hangs[p.Key()] == nil {
+			pairs = append(pairs, p)
+		}
+		hangs[p.Key()] = append(hangs[p.Key()], h)
 	}
 	return pairs, hangs
 }
 
-// hang is a story that is marked by a pair, see markPairs, and its place in before of
-// the one it would tell again.
+// hang is a story that is marked by a pair, see markPairs, the place in before of the
+// one it would tell again, and those of all it ties to.
 type hang struct {
 	story *store.Story
 	of    int
+	most  []int
+}
+
+// marks is the place in before of the story h is marked by, where one is what was said
+// of its pair and there that anybody said it, and false for none. Unsaid, it keeps the
+// mark it had, whichever of those it ties to that is.
+func (h hang) marks(before []earlier, one, there bool) (int, bool) {
+	if there || h.story.Again == nil {
+		return h.of, one
+	}
+	i := slices.IndexFunc(h.most, func(k int) bool { return before[k].by == *h.story.Again })
+	if i < 0 {
+		return 0, false
+	}
+	return h.most[i], true
 }
 
 // agreed is back with nothing in it but what whoever e.Same is said yes to: each story
-// of b it would mark is asked about once, by its nearest pair with what was told, see
+// of b it would mark is asked about once, by its nearest pair with all that was told, see
 // markPairs. Closeness and the weights propose a mark and never make one, since
 // what comes next in a matter lies as close to what was told as the same news does: on
 // 30 December 2026 the weights alone hid that a law was signed, since a brief had told
@@ -333,12 +353,13 @@ func (e *Editor) agreed(ctx context.Context, b *store.Brief, before []earlier, b
 	for _, p := range pairs {
 		one, there := said[p.Key()]
 		for _, h := range hangs[p.Key()] {
-			if there && !one || !there && (h.story.Again == nil || *h.story.Again != before[h.of].by) {
+			k, marked := h.marks(before, one, there)
+			if !marked {
 				continue
 			}
 			for _, id := range h.story.Told() {
-				if slices.Contains(back.by[id], h.of) && !slices.Contains(out.by[id], h.of) {
-					out.by[id] = append(out.by[id], h.of)
+				if slices.Contains(back.by[id], k) && !slices.Contains(out.by[id], k) {
+					out.by[id] = append(out.by[id], k)
 				}
 			}
 		}
