@@ -42,8 +42,6 @@ type Fact struct {
 	Day   time.Time
 	// Numbers are those in it the app knows whole.
 	Numbers []store.Number
-	// Told are the briefs that went out with it.
-	Told []Told
 	// Things are what it names, and Nodes the names among them, see Names.
 	Things []grammar.Thing
 	Nodes  []string
@@ -51,12 +49,6 @@ type Fact struct {
 	Asks *grammar.Parts
 	// said and titled are the words of Words and of Title, to look a name up in.
 	said, titled spelled
-}
-
-// Told is a brief that went out with a fact, and its day.
-type Told struct {
-	Brief string
-	Day   time.Time
 }
 
 // Take takes f's words apart.
@@ -290,16 +282,9 @@ func New(facts []Fact) *Graph {
 	return g
 }
 
-// Knows is how many facts name node.
-func (g *Graph) Knows(node string) int { return len(g.by[node]) }
-
-// Named are the names in text the graph knows from at least namedLeast facts, found
+// named are the names in a text the graph knows from at least namedLeast facts, found
 // by the words alone, so also where nothing else tells one: in small letters, in a
 // link, in a headline that gives every word a capital. The longest at a place counts.
-func (g *Graph) Named(text string) []string {
-	return g.named(spell(text))
-}
-
 func (g *Graph) named(in spelled) []string {
 	var out []string
 	for i := 0; i < len(in.words); i++ {
@@ -349,9 +334,8 @@ type Near struct {
 
 // Find is the most facts like about, the likest first: those that name what it
 // names, a name few facts have counting for more. A name the graph knows is found in
-// about's words too, and a name of about in every fact that has its words. close is how near a fact's words
-// are in meaning, from 0 to 1, and may be nil. Not among them is about itself.
-func (g *Graph) Find(about Fact, most int, close func(Fact) float64) []Near {
+// about's words too, and a name of about in every fact that has its words. Not among them is about itself.
+func (g *Graph) Find(about Fact, most int) []Near {
 	worth := map[int]float64{}
 	whole := 0.0
 	nodes := about.Nodes
@@ -377,11 +361,7 @@ func (g *Graph) Find(about Fact, most int, close func(Fact) float64) []Near {
 		if g.facts[i].ID == about.ID && about.ID != "" {
 			continue
 		}
-		s := scored{i, w / whole}
-		if close != nil {
-			s.sum += close(g.facts[i])
-		}
-		all = append(all, s)
+		all = append(all, scored{i, w / whole})
 	}
 	slices.SortFunc(all, func(a, b scored) int {
 		return cmp.Or(cmp.Compare(b.sum, a.sum), g.facts[b.at].Day.Compare(g.facts[a.at].Day), cmp.Compare(a.at, b.at))

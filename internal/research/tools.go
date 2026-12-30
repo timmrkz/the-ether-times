@@ -440,7 +440,8 @@ func (r Run) askEach(ctx context.Context, st *state, question string, picks []to
 	wait.Wait()
 	st.tools.spent += time.Since(waited)
 	for i, p := range picks {
-		if gave[i] == nil {
+		// One called off, since a page gave the answer first, says nothing of its tool.
+		if gave[i] == nil || ctx.Err() != nil && gave[i].Outcome == data.NotRead {
 			continue
 		}
 		st.tools.gave[p.name()] = *gave[i]
@@ -699,15 +700,22 @@ func (r Run) nearAChange(ctx context.Context, headline, why string) bool {
 	return false
 }
 
-// lookUpOpen asks the tools for the questions still wanted that lookAgain goes
-// through next, and has what they say shown there, see untold.
-func (r Run) lookUpOpen(ctx context.Context, st *state) {
-	if r.Tools != nil {
-		r.doing(StepPlanning, "")
+// lookUpOpen has what the tools say to the questions still wanted shown as lookAgain
+// goes through them, see untold: to each they were asked already, and to most more.
+func (r Run) lookUpOpen(ctx context.Context, st *state, most int) {
+	if r.Tools == nil {
+		return
 	}
+	most += len(st.tools.order)
 	for _, q := range st.wanted() {
 		if !toolsAnswer(q) {
 			continue
+		}
+		if _, asked := st.tools.questions[q.Text]; !asked {
+			if len(st.tools.order) >= most {
+				continue
+			}
+			r.doing(StepPlanning, "")
 		}
 		for _, t := range r.askTools(ctx, st, q.Text, toolsMost) {
 			link := clean(t.URL)
@@ -719,9 +727,6 @@ func (r Run) lookUpOpen(ctx context.Context, st *state) {
 			st.had = append(st.had, Page{Link: link, Title: t.By, Text: t.Text, Numbers: t.Numbers})
 			st.count(link, t.Numbers)
 		}
-		if len(st.tools.order) >= againQuestions {
-			break
-		}
 	}
 }
 
@@ -731,9 +736,10 @@ func (r Run) lookUpOpen(ctx context.Context, st *state) {
 func toolsAnswer(q store.Question) bool { return !q.Reason && q.Text != stories.WhenQuestion }
 
 // askToolsAhead asks the tools what the run would ask them once its first pages are
-// read, while they load: why the story happened, which reads the blocks of a chain for
-// up to 40 s, and the questions there are. What they say is held against a question
-// where it was before. heard waits for them, and stop ends those nobody waits for.
+// read, while they load: the questions there are, and then why the story happened, which
+// reads the blocks of a chain for up to 40 s. What they say is held against a question
+// where it was before. heard waits for them, but not for why where a page said so by
+// then, and stop ends those nobody waits for.
 func (r Run) askToolsAhead(ctx context.Context, st *state) (heard, stop func()) {
 	if r.Tools == nil || r.Embed == nil {
 		return func() {}, func() {}
@@ -750,25 +756,33 @@ func (r Run) askToolsAhead(ctx context.Context, st *state) (heard, stop func()) 
 		}
 	}
 	asking, cancel := context.WithCancel(ctx)
+	whying, known := context.WithCancel(asking)
 	// A fault comes out where the run waits, which its caller recovers from.
-	heard = sync.OnceFunc(func() {
-		if why != "" {
-			if picks := r.whyAsks(asking, st, why); len(picks) > 0 {
-				r.hearWhy(asking, st, why, picks)
-			}
-		}
+	hear := sync.OnceFunc(func() {
 		for _, q := range open {
 			if asking.Err() == nil {
 				r.hearTools(asking, st, q, toolsMost)
 			}
+		}
+		if why == "" || whying.Err() != nil {
+			return
+		}
+		if picks := r.whyAsks(whying, st, why); len(picks) > 0 {
+			r.hearWhy(whying, st, why, picks)
 		}
 	})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		defer func() { _ = recover() }()
-		heard()
+		hear()
 	}()
+	heard = func() {
+		if st.whyOpen() == nil {
+			known()
+		}
+		hear()
+	}
 	return heard, func() {
 		cancel()
 		<-done

@@ -493,6 +493,10 @@ type Question struct {
 	Best int       `json:"best,omitempty"`
 	Sure float64   `json:"sure,omitempty"`
 	Day  time.Time `json:"day,omitzero"`
+	// Goes says the app goes by Best though another story brought it, on a page that
+	// never names whom this one is about: the user said so, or what they said of others
+	// speaks for it. So Write is handed it like any other.
+	Goes bool `json:"goes,omitempty"`
 	// Held is the sentences it was held against last, the best first, for the
 	// user to say on Memory how near each comes to answering it.
 	Held []Sentence `json:"held,omitempty"`

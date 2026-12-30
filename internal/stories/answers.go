@@ -67,7 +67,8 @@ const (
 // on 24 to 28 December 2026, 21 had an answer no draft ever saw: it stood on a
 // page about something wider, or far down its own. A sentence whose page never
 // names whom the story is about stands alone here and would count as the story's,
-// so it stays out, but for one the user said is right, see store.Question.Confirmed.
+// so it stays out, but for one the user said is right, see store.Question.Confirmed, and
+// one the app goes by all the same, see store.Question.Goes.
 func answersText(s store.Story, told string) string {
 	found := s.Found()
 	if found == nil {
@@ -86,7 +87,7 @@ func answersText(s store.Story, told string) string {
 			continue
 		}
 		f := found.Facts[i]
-		if found.LeftOut(f) || f.Beside != "" || len(f.Unnamed) > 0 && !q.Confirmed() || !strings.HasPrefix(f.Page, "https://") || strings.Contains(told+w.String(), strings.Join(strings.Fields(f.Quote), " ")) {
+		if found.LeftOut(f) || f.Beside != "" || len(f.Unnamed) > 0 && !q.Confirmed() && !q.Goes || !strings.HasPrefix(f.Page, "https://") || strings.Contains(told+w.String(), strings.Join(strings.Fields(f.Quote), " ")) {
 			continue
 		}
 		n++
