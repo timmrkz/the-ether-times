@@ -1,20 +1,15 @@
 // Command teach makes the weights the package grammar takes sentences apart
 // with, internal/grammar/model.bin, from trees in the CoNLL-U format:
 //
-//	go run ./internal/grammar/teach -out internal/grammar/model.bin 1?:ewt-train.conllu 1?:public.conllu 1:made.conllu 6:own.conllu
+//	go run ./internal/grammar/teach -out internal/grammar/model.bin 1?:ewt-train.conllu 1?:questions.conllu 1:wikipedia.conllu 2:made.conllu
 //
 // The number in front of a file is how often its trees are gone through, and
 // with a question mark its questions two times more. It is run by hand when the
 // parser is taught again, a few minutes, and never by make, CI or the app.
 //
-// With -answers it makes the weights that cut an answer out of its sentence,
-// internal/grammar/answers.bin, from questions with their answers marked, each file a
-// list in JSON of grammar.Answered, and the rate in front of it after the rounds:
-//
-//	go run ./internal/grammar/teach -answers -out internal/grammar/answers.bin 2@0.03:made.json 3@0.05:squad.json 4@0.02:own.json
-//
 // With -kinds it makes the weights that say which kind of thing a question asks for,
-// internal/grammar/kinds.bin, from files of the same form:
+// internal/grammar/kinds.bin, from questions with their answers marked, a list in JSON of
+// grammar.Answered:
 //
 //	go run ./internal/grammar/teach -kinds -out internal/grammar/kinds.bin squad.json
 //
@@ -23,7 +18,8 @@
 //
 //	go run ./internal/grammar/teach -verbs -out internal/grammar/verbs.bin data.verb index.verb verb.exc
 //
-// The files are not in the repository. What is in each, who made it and under
+// Every file is made of public texts, since the repository is public and a word somebody
+// guesses can be checked against the weights. They are not in the repository. What is in each, who made it and under
 // which licence is in the decision record,
 // docs/decisions/2026-12-29-sentences-taken-apart-in-go.md.
 package main
@@ -43,7 +39,6 @@ func main() {
 	out := flag.String("out", "internal/grammar/model.bin", "the file to write")
 	rounds := flag.Int("rounds", 4, "how often the trees are gone through")
 	least := flag.Float64("least", grammar.Least, "the smallest weight kept")
-	answers := flag.Bool("answers", false, "teach the cutting of answers")
 	of := flag.Bool("kinds", false, "teach which kind of thing a question asks for")
 	same := flag.Bool("verbs", false, "make the dictionary of verbs")
 	flag.Parse()
@@ -56,13 +51,6 @@ func main() {
 	}
 	if *of {
 		if err := teachKinds(*out, flag.Args()); err != nil {
-			fmt.Fprintln(os.Stderr, "teach:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if *answers {
-		if err := teachAnswers(*out, flag.Args()); err != nil {
 			fmt.Fprintln(os.Stderr, "teach:", err)
 			os.Exit(1)
 		}
@@ -109,27 +97,6 @@ func read(name string) ([]grammar.Tree, error) {
 	}
 	defer f.Close()
 	return grammar.ReadTrees(f)
-}
-
-func teachAnswers(out string, args []string) error {
-	var lots []grammar.AnswerLot
-	for _, arg := range args {
-		how, name, _ := strings.Cut(arg, ":")
-		var lot grammar.AnswerLot
-		if _, err := fmt.Sscanf(how, "%d@%g", &lot.Rounds, &lot.Rate); err != nil {
-			return fmt.Errorf("%q is not rounds, an @, a rate, a colon and a file", arg)
-		}
-		b, err := os.ReadFile(name)
-		if err != nil {
-			return err
-		}
-		if err := json.Unmarshal(b, &lot.Cases); err != nil {
-			return err
-		}
-		lots = append(lots, lot)
-		fmt.Printf("%7d answers from %s\n", len(lot.Cases), name)
-	}
-	return os.WriteFile(out, grammar.TeachAnswers(lots), 0o644)
 }
 
 func teachKinds(out string, names []string) error {

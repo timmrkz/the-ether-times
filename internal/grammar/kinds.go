@@ -24,23 +24,6 @@ func (k Kinds) Same(o Kinds) float64 {
 	return k.Amount*o.Amount + k.Day*o.Day + k.Name*o.Name + k.Thing*o.Thing
 }
 
-// most is the likeliest kind in a word, with a mark where it is hardly in doubt.
-func (k Kinds) most() string {
-	name, best := "", 0.0
-	for _, x := range []struct {
-		name string
-		p    float64
-	}{{"amount", k.Amount}, {"day", k.Day}, {"name", k.Name}, {"thing", k.Thing}} {
-		if x.p > best {
-			name, best = x.name, x.p
-		}
-	}
-	if best > 0.8 {
-		name += "!"
-	}
-	return name
-}
-
 // The kinds as the weights count them.
 const (
 	amountKind = iota
@@ -65,24 +48,20 @@ var kindWeights = sync.OnceValue(func() *Scorer {
 	return s
 })
 
-// kindSays is the kind a question asks for by its own words, "who", "when", "how many",
-// "what year", "what amount of", and none where what and which leave it open.
+// kindSays is the kind a question asks for by its question word, "who", "when", "how
+// many", or a day it names, "what year", and none where what and which leave it open.
 func (t *tree) kindSays(r reading) int {
 	thing := at(t.words, r.heads[0])
 	switch {
-	case r.Kind == "when" || when(thing) || is(thing, "date", "time"):
+	case r.Kind == "when" || when(thing):
 		return dayKind
-	case is(r.Kind, "how much", "how") || is(thing, measures...):
+	case is(r.Kind, "how much", "how"):
 		return amountKind
-	case is(r.Kind, "who", "whom", "whose") || is(thing, "name", "title") || is(at(t.words, r.heads[2]), "called", "named", "titled"):
+	case is(r.Kind, "who", "whom", "whose"):
 		return nameKind
 	}
 	return none
 }
-
-// measures are the words that only say that something is counted or measured, so "what
-// amount of XRP" is "how much XRP". English has few.
-var measures = []string{"amount", "number", "sum", "share", "percentage", "percent", "proportion", "portion", "fraction", "quantity", "size"}
 
 // degree says that the "how" at q asks how much of something there is, "how big", "how
 // often", and not in which way.
