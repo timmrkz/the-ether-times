@@ -156,3 +156,19 @@ func TestADoubtedPickWaitsForTheUser(t *testing.T) {
 		t.Errorf("a doubted link says %+v", r)
 	}
 }
+
+// What the user taught of the model's picks leaves an answer the very same question had
+// before in use, though another story brought it, until they say otherwise of those too.
+func TestTheSameQuestionsAnswerIsGoneByOnceTheUserTaught(t *testing.T) {
+	t.Parallel()
+	trust, err := taughtOf(t, 20, true).Trust(store.ChoiceAnswers)
+	if err != nil || !trust.Learned {
+		t.Fatalf("nothing was learned: %+v, %v", trust, err)
+	}
+	for same, doubted := range map[float64]bool{0.95: false, 0: true} {
+		c := store.Choice{Kind: store.ChoiceAnswers, About: "new?1", Of: []string{"a"}, Way: 4, Hints: [][]float64{{0.62, 0.5, 0, 0, 0, 0, 0, same}}, Best: 1, Sure: 0.8, By: store.ChosenByWeights}
+		if got := trust.Doubts(c); got != doubted {
+			t.Errorf("of a question the same for %v it doubts the answer: %v, after %+v", same, got, trust)
+		}
+	}
+}

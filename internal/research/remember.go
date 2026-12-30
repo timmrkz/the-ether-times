@@ -88,9 +88,9 @@ type remembering struct {
 	q    store.Question
 	news string
 	of   []found
-	// same names the question answered before that this one is, empty for none. Its
-	// answer is the pick, and nobody is asked.
-	same string
+	// same is the question answered before that this one is, nil for none. Its answer
+	// is the pick, and nobody is asked.
+	same *Answered
 	pick int
 	sure float64
 	err  error
@@ -116,7 +116,7 @@ func (r Run) toRemember(ctx context.Context, st *state, questions []store.Questi
 		// Without the known questions the search still says what it finds.
 		known, _ := r.nearest(ctx, st, q)
 		if len(known) > 0 && r.settles(known[0], q) {
-			out = append(out, remembering{q: q, same: known[0].About, of: []found{known[0].found}, sure: known[0].hints[hintLinked]})
+			out = append(out, remembering{q: q, same: &known[0].Answered, of: []found{known[0].found}, sure: known[0].hints[hintLinked]})
 			continue
 		}
 		if of := withLinked(known, r.kept(st, q)); len(of) > 0 {
@@ -206,7 +206,7 @@ func (st *state) ofStory(page Page, words string, q store.Question) bool {
 // model say which does, but for one answered before. It reads nothing of the run's state,
 // so several are asked side by side, and beside the pages of a turn.
 func (r Run) recalling(ctx context.Context, a remembering) remembering {
-	if a.same != "" {
+	if a.same != nil {
 		return a
 	}
 	ctx, step := trace.Start(ctx, "ask memory", trace.Int("sentences", len(a.of)))
@@ -256,15 +256,17 @@ func (r Run) remembered(st *state, c *Counts, a remembering) {
 		return
 	}
 	choice, held := st.choiceOf(a.q, a.of, a.pick, a.sure, r.now())
-	if a.same != "" {
+	if a.same != nil {
 		choice.By = store.ChosenByWeights
 		c.Before++
 	}
-	if a.pick >= 0 && a.same == "" && !a.of[a.pick].story {
+	if a.pick >= 0 && a.same == nil && !a.of[a.pick].story {
 		c.Offered++
 	}
 	r.take(st, c, a.q, a.of, choice, held, a.pick)
-	st.question(a.q.ID).Same = a.same
+	if st.question(a.q.ID).Same = ""; a.same != nil {
+		st.question(a.q.ID).Same = a.same.About
+	}
 }
 
 // rarity is the words of a question and how rare each is in the archive.

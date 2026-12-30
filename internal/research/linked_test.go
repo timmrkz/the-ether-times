@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -84,6 +85,9 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 		return store.Brief{ID: "2026-12-02", Stories: []store.Story{{ID: "later", Research: &store.Research{
 			Trail: []store.Read{{Link: "https://news.example/ink", Day: at}}, Facts: []store.Fact{{ID: 1, Page: "https://news.example/ink", Quote: words}}}}}}
 	}
+	// One that took the answer over from the first. The user took it away there since.
+	copied := store.Brief{ID: "2026-12-02", Stories: []store.Story{{ID: "copy", Research: &store.Research{
+		Questions: []store.Question{{ID: 4, Text: laterAsk, Own: true, State: store.QuestionOpen, Same: about}}}}}}
 	for name, c := range map[string]struct {
 		change func(*store.Question)
 		words  string
@@ -94,28 +98,32 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 		other  *store.Brief
 		want   bool
 	}{
-		"in other words":                {want: true},
-		"in the same words":             {asked: knownAsk, want: true},
-		"one of the user's note":        {change: func(q *store.Question) { q.Own, q.Note = false, true }, want: true},
-		"not one that lies far":         {far: 40},
-		"not of another number":         {asked: "Which firm is behind Ink's rollup since 2024?"},
-		"not where none was picked":     {change: func(q *store.Question) { q.Best = 0 }},
-		"not where it stayed open":      {change: func(q *store.Question) { q.State = store.QuestionOpen }},
-		"not where nobody knew":         {change: func(q *store.Question) { q.Unsaid = true }},
-		"not why a story happened":      {change: func(q *store.Question) { q.Reason = true }},
-		"not one of Settings":           {change: func(q *store.Question) { q.Own = false }},
-		"not when it happened":          {change: func(q *store.Question) { q.Text = stories.WhenQuestion }, asked: stories.WhenQuestion},
-		"not where the two name nobody": {change: func(q *store.Question) { q.Text = unnamedAsk }, asked: unnamedAsk},
-		"not where only one names whom": {change: func(q *store.Question) { q.Text = unnamedAsk }},
-		"not an amount as it is now":    {change: func(q *store.Question) { q.Text = "What is Ink's TVL?" }, asked: "What is Ink's TVL?", words: "Ink holds $40 million."},
-		"but an amount that was taken":  {change: func(q *store.Question) { q.Text = "How much was stolen from Ink?" }, asked: "How much was stolen from Ink?", words: "Thieves took $40 million from Ink.", want: true},
-		"not whether something is so":   {change: func(q *store.Question) { q.Text = "Is Ink live?" }, asked: "Is Ink live?"},
-		"not of the story itself":       {story: "before"},
-		"not one said wrong then":       {graded: map[string]map[string]int{about: {sentence: store.GradeWrong}}},
-		"not of a bad question":         {graded: map[string]map[string]int{about: {"": store.GradeWrong}}},
-		"not one said wrong for this":   {graded: map[string]map[string]int{store.AskedOf("s", store.Question{ID: 9, Text: laterAsk}): {sentence: store.GradeWrong}}},
-		"not once a later fact differs": {asked: knownAsk, other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, 3)))},
-		"but an earlier one may differ": {asked: knownAsk, other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, -3))), want: true},
+		"in other words":                        {want: true},
+		"in the same words":                     {asked: knownAsk, want: true},
+		"one of the user's note":                {change: func(q *store.Question) { q.Own, q.Note = false, true }, want: true},
+		"not one that lies far":                 {far: 40},
+		"not of another number":                 {asked: "Which firm is behind Ink's rollup since 2024?"},
+		"not where none was picked":             {change: func(q *store.Question) { q.Best = 0 }},
+		"not where it stayed open":              {change: func(q *store.Question) { q.State = store.QuestionOpen }},
+		"not where nobody knew":                 {change: func(q *store.Question) { q.Unsaid = true }},
+		"not why a story happened":              {change: func(q *store.Question) { q.Reason = true }},
+		"not one of Settings":                   {change: func(q *store.Question) { q.Own = false }},
+		"not when it happened":                  {change: func(q *store.Question) { q.Text = stories.WhenQuestion }, asked: stories.WhenQuestion},
+		"not where the two name nobody":         {change: func(q *store.Question) { q.Text = unnamedAsk }, asked: unnamedAsk},
+		"not where only it names whom":          {change: func(q *store.Question) { q.Text = unnamedAsk }},
+		"not where only the known one does":     {asked: unnamedAsk},
+		"not once a copy was said wrong":        {other: new(copied), graded: map[string]map[string]int{store.AskedOf("copy", store.Question{ID: 4, Text: laterAsk}): {sentence: store.GradeWrong}}},
+		"but with a copy nobody minded":         {other: new(copied), want: true},
+		"not an amount as it is now":            {change: func(q *store.Question) { q.Text = "What is Ink's TVL?" }, asked: "What is Ink's TVL?", words: "Ink holds $40 million."},
+		"but an amount that was taken":          {change: func(q *store.Question) { q.Text = "How much was stolen from Ink?" }, asked: "How much was stolen from Ink?", words: "Thieves took $40 million from Ink.", want: true},
+		"not whether something is so":           {change: func(q *store.Question) { q.Text = "Is Ink live?" }, asked: "Is Ink live?"},
+		"not of the story itself":               {story: "before"},
+		"not one said wrong then":               {graded: map[string]map[string]int{about: {sentence: store.GradeWrong}}},
+		"not of a bad question":                 {graded: map[string]map[string]int{about: {"": store.GradeWrong}}},
+		"not one said wrong for this":           {graded: map[string]map[string]int{store.AskedOf("s", store.Question{ID: 9, Text: laterAsk}): {sentence: store.GradeWrong}}},
+		"not once a later fact differs":         {asked: knownAsk, other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, 3)))},
+		"nor where it differs by the known one": {other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, 3)))},
+		"but an earlier one may differ":         {asked: knownAsk, other: new(fact("Coinbase runs Ink.", day.AddDate(0, 0, -3))), want: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -144,8 +152,8 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 			}
 			run := Run{Embed: embed, Known: embed, Archive: archive, Graded: func(about string) map[string]int { return c.graded[about] }}
 			got, calls := remembers(t, run, newState(&store.Research{}, s, items, nil, nil), asked)
-			if (got.same != "") != c.want {
-				t.Fatalf("it was asked before: %q, want %v, %+v", got.same, c.want, got.of)
+			if (got.same != nil) != c.want {
+				t.Fatalf("it was asked before: %+v, want %v, %+v", got.same, c.want, got.of)
 			}
 			if c.want && (calls != 0 || len(got.of) != 1 || got.pick != 0 || got.of[0].words != words || got.sure < sameSure || !got.of[0].day.Equal(day)) {
 				t.Errorf("after %d asks of the model it is %+v", calls, got)
@@ -198,7 +206,7 @@ func TestAnswersOfQuestionsLikeItStandBesideTheSearch(t *testing.T) {
 					other = append(other, f.words)
 				}
 			}
-			if (got.same != "") || calls == 0 || !slices.Equal(known, c.want) || len(other) != stories.AnswerMost {
+			if got.same != nil || calls == 0 || !slices.Equal(known, c.want) || len(other) != stories.AnswerMost {
 				t.Errorf("after %d asks of the model the known are %q, want %q, beside %q", calls, known, c.want, other)
 			}
 		})
@@ -243,5 +251,88 @@ func TestTheKnownAnswerReachesWrite(t *testing.T) {
 	s.Research = &res
 	if given := stories.DraftAsk(s, "", "", "", stories.Angles[:1], 60, day, map[string]store.Item{items[0].ID: items[0]}, nil, "", nil); !strings.Contains(given.User, knownWords) {
 		t.Errorf("Write was not given it:\n%s", given.User)
+	}
+}
+
+// Only the four nearest known questions are held against a new one, and none of a page
+// that may not answer it: code, a page of the story itself, a sentence that is a
+// question, and what an earlier brief told, which is no page.
+func TestWhichKnownQuestionsAreLookedAt(t *testing.T) {
+	t.Parallel()
+	const own = "https://news.example/devnet"
+	b := store.Brief{Items: []store.Item{{URL: "https://code.example", Code: true, Text: "Kraken wrote it."}}}
+	r := &store.Research{}
+	lies := map[string]float64{}
+	add := func(far float64, page, words string) {
+		id := len(r.Questions) + 1
+		ask := fmt.Sprintf("Who built part %d of Ink?", id)
+		lies[ask] = far
+		r.Questions = append(r.Questions, store.Question{ID: id, Text: ask, Own: true, State: store.QuestionAnswered, Best: id})
+		r.Facts = append(r.Facts, store.Fact{ID: id, Page: page, Quote: words})
+	}
+	add(1, "https://code.example", "Kraken wrote it.")
+	add(2, own, "Kraken built it.")
+	add(3, "https://asks.example", "Did Kraken build it?")
+	add(4, earlierScheme+"x", "Kraken made it.")
+	for i := range 6 {
+		add(float64(40-i), fmt.Sprintf("https://page%d.example", i), fmt.Sprintf("Kraken built part %d.", i))
+	}
+	b.Stories = []store.Story{{ID: "before", Research: r}}
+	s, items := story()
+	st := newState(&store.Research{}, s, items, nil, nil)
+	run := Run{Embed: placedAt(lies), Known: placedAt(lies), Archive: ArchiveFrom(slices.Values([]store.Brief{b}), nil)}
+	known, stop := run.placeKnown(t.Context(), s.ID)
+	defer stop()
+	st.answered = known
+	near, err := run.nearest(t.Context(), st, store.Question{ID: 9, Text: laterAsk, Own: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range near {
+		got = append(got, l.words)
+	}
+	slices.Sort(got)
+	if want := []string{"Kraken built part 2.", "Kraken built part 3.", "Kraken built part 4.", "Kraken built part 5."}; !slices.Equal(got, want) {
+		t.Errorf("looked at %q, want %q", got, want)
+	}
+}
+
+// What the run itself read since stands over an answer from before.
+func TestWhatTheRunFoundStandsOverAnAnswerFromBefore(t *testing.T) {
+	t.Parallel()
+	for fact, want := range map[string]bool{"Coinbase runs Ink.": true, "Ink went live in December.": false} {
+		s, items := story()
+		st := newState(&store.Research{Facts: []store.Fact{{ID: 1, Page: "https://today.example", Quote: fact}}}, s, items, nil, nil)
+		a := remembering{q: store.Question{Text: knownAsk}, same: &Answered{Text: knownAsk}, of: []found{{again: again{page: knownPage, title: "Kraken in 2026", words: "Kraken runs Ink."}}}}
+		if got := (Run{}).overtaken(st, a); got != want {
+			t.Errorf("after %q it is overtaken: %v, want %v", fact, got, want)
+		}
+	}
+}
+
+// Every choice kept is read, those from before a sign was there with nothing for it.
+func TestAChoiceOfAnOlderWayStillTeaches(t *testing.T) {
+	t.Parallel()
+	c := store.Choice{Kind: store.ChoiceAnswers, Of: []string{"a"}, Way: 3, Hints: [][]float64{{1, 2, 3, 4, 5, 6, 7}}}
+	if got, want := AnswerHints(c, 0), []float64{1, 2, 3, 4, 5, 6, 7, 0}; !slices.Equal(got, want) {
+		t.Errorf("its hints are %v, want %v", got, want)
+	}
+}
+
+// So a run whose story says who runs it now does not take the kept answer over.
+func TestAKeptAnswerIsLeftWhereTheRunKnowsBetter(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: laterAsk, Own: true, State: store.QuestionOpen}},
+		Facts: []store.Fact{{ID: 1, Page: "https://today.example", Quote: "Coinbase runs Ink."}}}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` }}
+	embed := placedAt(map[string]float64{knownAsk: 0})
+	res, c, err := Run{Model: m.ask, Read: pages{}.read, Embed: embed, Known: embed, Archive: ArchiveFrom(slices.Values([]store.Brief{briefWithAnswer(nil)}), nil)}.Research(t.Context(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Before != 0 || res.Questions[0].Same != "" {
+		t.Errorf("after %+v the question is %+v", c, res.Questions[0])
 	}
 }

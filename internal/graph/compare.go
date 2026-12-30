@@ -99,6 +99,8 @@ func Compare(a, b Fact, verbs *Verbs) Says {
 		if a.Day.Equal(b.Day) {
 			out.Is = Against
 		}
+	// What was done on Tuesday and again on Wednesday is two things.
+	case out.Act && a.whenOf(x.act).Apart(b.whenOf(y.act)):
 	// A headline tells what is done as now: "Aave pauses", "Aave paused".
 	case out.Act && (x.act.Time == y.act.Time || settled(x.act.Time) && settled(y.act.Time)):
 		out.Is = Same

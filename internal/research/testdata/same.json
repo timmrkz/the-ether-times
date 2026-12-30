@@ -52,7 +52,8 @@
     0.00485
    ]
   },
-  "sure": false
+  "sure": false,
+  "chance": 0.206
  },
  {
   "new": "When did the Fusaka upgrade go live on mainnet?",
@@ -107,7 +108,8 @@
     0.00061
    ]
   },
-  "sure": false
+  "sure": false,
+  "chance": 0.832
  },
  {
   "new": "How much did the attacker steal from Balancer?",
@@ -162,7 +164,8 @@
     -0.0013
    ]
   },
-  "sure": true
+  "sure": true,
+  "chance": 0.912
  },
  {
   "new": "Which bank issues the EURCV stablecoin?",
@@ -217,7 +220,8 @@
     -0.00086
    ]
   },
-  "sure": true
+  "sure": true,
+  "chance": 0.919
  },
  {
   "new": "Who audited the Balancer vault contracts?",
@@ -259,7 +263,8 @@
     -0.00073
    ]
   },
-  "sure": false
+  "sure": false,
+  "chance": 0.209
  },
  {
   "new": "Who runs the Ink rollup?",
@@ -314,7 +319,8 @@
     0.00928
    ]
   },
-  "sure": false
+  "sure": false,
+  "chance": 0.009
  },
  {
   "new": "How much was stolen from Balancer?",
@@ -369,7 +375,8 @@
     0.00016
    ]
   },
-  "sure": false
+  "sure": false,
+  "chance": 0.51
  },
  {
   "new": "How much ETH did Lido stake over the past week?",
@@ -424,7 +431,8 @@
     0.0001
    ]
   },
-  "sure": false
+  "sure": false,
+  "chance": 0.839
  },
  {
   "new": "How many seats at the CFTC are vacant?",
@@ -479,7 +487,8 @@
     -0.00061
    ]
   },
-  "sure": false
+  "sure": false,
+  "chance": 0.829
  },
  {
   "new": "When did Aave pause the market?",
@@ -534,7 +543,8 @@
     -0.0006
    ]
   },
-  "sure": false
+  "sure": false,
+  "chance": 0.282
  },
  {
   "new": "How high was the ETH price on 3 December?",
@@ -589,7 +599,8 @@
     -9e-05
    ]
   },
-  "sure": false
+  "sure": false,
+  "chance": 0.0
  },
  {
   "new": "Who audited the Balancer vault contracts?",
@@ -644,6 +655,7 @@
     -0.00298
    ]
   },
-  "sure": false
+  "sure": false,
+  "chance": 0.115
  }
 ]

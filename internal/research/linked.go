@@ -236,8 +236,8 @@ func (r Run) settles(l led, q store.Question) bool {
 	if l.hints[hintLinked] < sameSure {
 		return false
 	}
-	asks := graph.Ask("", q.Text)
-	if len(asks.Nodes) == 0 || len(graph.Ask("", l.Text).Nodes) == 0 || gapOf(asks) == nil {
+	asks, known := graph.Ask("", q.Text), graph.Ask("", l.Text)
+	if len(asks.Nodes) == 0 || len(known.Nodes) == 0 || gapOf(asks) == nil {
 		return false
 	}
 	short := l.Short
@@ -248,13 +248,18 @@ func (r Run) settles(l led, q store.Question) bool {
 	if asks.Asks.Act.Time != grammar.Done && stories.Counts(short) {
 		return false
 	}
-	var later []graph.Fact
-	for _, n := range r.Archive.Knows().Find(asks, rememberNamed) {
-		if n.Fact.Day.After(l.day) {
-			later = append(later, n.Fact)
+	for _, a := range []graph.Fact{asks, known} {
+		var later []graph.Fact
+		for _, n := range r.Archive.Knows().Find(a, rememberNamed) {
+			if n.Fact.Day.After(l.day) {
+				later = append(later, n.Fact)
+			}
+		}
+		if r.otherwise(a, l.found, later) {
+			return false
 		}
 	}
-	return !r.otherwise(asks, l.found, later)
+	return true
 }
 
 // otherwise says that one of facts fills the place asks asks for with something else than
@@ -268,7 +273,8 @@ func (r Run) otherwise(asks graph.Fact, f found, facts []graph.Fact) bool {
 }
 
 // overtaken says that what the run itself found says otherwise than a, an answer from
-// before.
+// before. The two questions are one, so a fact that fills either says so: "Coinbase runs
+// Ink" fills "Who runs Ink?" and not "Which firm is behind Ink?".
 func (r Run) overtaken(st *state, a remembering) bool {
 	facts := make([]graph.Fact, 0, len(st.res.Facts))
 	for _, f := range st.res.Facts {
@@ -276,5 +282,6 @@ func (r Run) overtaken(st *state, a remembering) bool {
 			facts = append(facts, graph.Fact{Words: f.Words(), Title: st.titles[f.Page], Numbers: f.Numbers})
 		}
 	}
-	return r.otherwise(graph.Ask("", a.q.Text), a.of[0], graph.TakeAll(facts))
+	took := graph.TakeAll(facts)
+	return r.otherwise(graph.Ask("", a.q.Text), a.of[0], took) || r.otherwise(graph.Ask("", a.same.Text), a.of[0], took)
 }

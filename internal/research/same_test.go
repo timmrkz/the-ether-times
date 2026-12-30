@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"testing"
 )
@@ -11,9 +12,11 @@ import (
 // samePair is two questions with the points the embedding model gave their texts,
 // recorded once and turned so that a few numbers hold every closeness among them.
 type samePair struct {
-	New    string               `json:"new"`
-	Known  string               `json:"known"`
-	Sure   bool                 `json:"sure"`
+	New   string `json:"new"`
+	Known string `json:"known"`
+	Sure  bool   `json:"sure"`
+	// Chance is what the six signs came to when it was recorded, so each of them counts.
+	Chance float64              `json:"chance"`
 	Points map[string][]float32 `json:"points"`
 }
 
@@ -63,8 +66,8 @@ func (p samePair) chance(t *testing.T) float64 {
 func TestLookalikesAreNotTheSameQuestion(t *testing.T) {
 	t.Parallel()
 	for _, p := range samePairs(t) {
-		if got := p.chance(t); got >= sameSure != p.Sure {
-			t.Errorf("%q and %q are the same for %.3f sure, want it sure: %v", p.New, p.Known, got, p.Sure)
+		if got := p.chance(t); got >= sameSure != p.Sure || math.Abs(got-p.Chance) > 0.01 {
+			t.Errorf("%q and %q are the same for %.3f sure, want %.3f, surely: %v", p.New, p.Known, got, p.Chance, p.Sure)
 		}
 	}
 }

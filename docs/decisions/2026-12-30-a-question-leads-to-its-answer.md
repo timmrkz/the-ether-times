@@ -82,7 +82,7 @@ fact says something else by now.
 ## The decision
 
 - **Every question research answered is known, with the one sentence picked as its
-  answer.** One closed without a pick has none anybody stands for. Not why a story
+  answer.** One closed without a pick has none anybody stands for. Not why or when a story
   happened, which is a question of that story alone, and not those of Settings, which
   every story asks in the same words. `AnsweredOf` in `internal/research/linked.go`, a
   part of each brief, made again when the brief changes.
@@ -90,18 +90,26 @@ fact says something else by now.
   held against it**, `internal/research/same.go`. Not among them is one whose answer the
   user called wrong, for either question, or that they called a bad question.
 - **Where it is the same question for nine in ten sure, its answer is taken as it is.**
-  Nothing kept is searched, and no language model asked. It counts as an answer though
-  another story brought it, since the doubt there was whether it is about the same thing.
-- **Not where a later fact says otherwise**, one that fills the place the question asks
-  for with something else, by the graph.
-- **What today's pages say comes first**, as with everything from memory: they tell how a
-  thing stands now. Those are still asked with the language model, see
-  [what it leaves open](#what-it-leaves-open).
-- **Less sure, the sentences of the two likest stand beside the four of the search** and
-  take no place of theirs, and the language model says which answers.
+  That is looked at first. Nothing kept is searched then, no page of the day is asked for
+  it, and no language model. It counts as an answer though another story brought it,
+  since the doubt there was whether it is about the same thing.
+- **Only where the answer can't have moved**, `Run.settles`. Both questions name whom
+  they are about, since "How much was stolen?" is another question in every story. What
+  is asked for is a place of a fact, not whether something is so. An amount is taken only
+  where it tells of something done: what was stolen stays stolen, what a fund holds does
+  not. And no later fact fills that place with something else, by the graph, for either
+  of the two wordings, nor does one the story found itself.
+- **Otherwise it is one more candidate.** The sentences of the two likest stand beside
+  the four of the search and take no place of theirs, and the language model says which
+  answers. What the day's pages say comes first there, as with everything from memory.
+- **An answer taken over names where it came from**, `Question.Same`. A chain of stories
+  that ask the same leads to the one answer somebody found, and Wrong on any of them is
+  Wrong for all.
 - **How sure it was is one more hint** of the choice kept. The answer stands on Memory
   like every other, and Right and Wrong there teach how far to trust a link, used only
   once it does better on briefs it never saw.
+- **The known questions are placed once a run, while it reads its first page**, and kept
+  for as long as the app is open.
 
 ## Is it the same question
 
@@ -110,8 +118,8 @@ they are about, how close by what they ask for, how close what only one says lie
 only the other says, how many words that is, whether the empty places take one kind of
 thing, and whether the verbs mean one act. Never where one has a number or a month the
 other lacks. The second is the new one: the embedding model takes an instruction, so it
-is asked to place only what a question asks for. Without it the rule knows next to
-nothing.
+is asked to place only what a question asks for. On the same 322 rewordings held out the
+rule knows 35 without that and 96 with it.
 
 Each trial had its setup checked by an agent before it ran. A writer turned sentences no
 trial had used into questions, and wrote beside each a lookalike, another question about
@@ -138,9 +146,18 @@ knowing at least half again with none of another's answer, and in beating closen
 
 **What is built** was taught on those too, 4,276 pairs, three signs fewer that brought
 nothing, and answers by itself only from nine in ten on. On pairs held out while teaching
-it then knows 96 of 322 again and takes 3 of 361 lookalikes. That bar was chosen after
-seeing the numbers, so it is a count and no trial. The other two thirds are not lost:
-their answers stand beside the search's.
+it then knows 96 of 322 again and takes 3 of 361 lookalikes. With the 447 rewordings of
+older rounds it is 175 of 769, not quite one in four. That bar was chosen after seeing the
+numbers, on the same pairs, so it is a count and no trial. The rest are not lost: their
+answers stand beside the search's.
+
+**The agent that checked the trial advised against this step.** With the line for
+lookalikes failed it would have the rule propose an answer and the language model confirm
+it. It is built all the same, since not asking again is what the user wants, with the bar
+higher and with the rules above on what can't have moved, which the trial did not have.
+Every answer given this way stands on Memory and is counted, `answered_before` in the log.
+It is wrong, and goes back to proposing, when more than one in ten of those pressed there
+are Wrong.
 
 **In use it will answer rarely at first.** Of 621 questions the app raised in December at
 least 4 ask what an earlier one had asked, and 3 of those 4 hold a number the other one
@@ -172,8 +189,12 @@ link two of its own, where here one both found counts as the search's.
 
 - **How long an answer holds.** It was to be counted: how often the place a question asks
   for was filled with something else on another day. Of 938 questions of 20 briefs the
-  graph fills the place of 10 for sure, and 3 of those on two days. So today's pages are
-  asked first, and nothing goes by age. It can be counted once the graph fills more.
+  graph fills the place of 10 for sure, and 3 of those on two days. So nothing goes by
+  age, and an amount as it is now is always looked up. It can be counted once the graph
+  fills more. The 10 are in the project's files, `experiments/question-gaps/holds.json`.
 - Whether it knows real questions of the app again, since 4 are too few to say.
 - Whether the language model picks as well from six sentences as from four.
-- Questions from gaps, a place most things of a kind have filled and this one has not.
+- Questions from gaps, a place most facts of a kind have filled and this one has not. A
+  first look at 278 stories found 149 such gaps in 74 of them. Most make no question worth
+  asking, "For what does Circle set up a unit?", so what a reader misses is not said by
+  what others have. Its setup was not checked, and the idea stays open.

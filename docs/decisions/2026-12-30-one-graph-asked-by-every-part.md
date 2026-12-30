@@ -191,6 +191,24 @@ right answer to the top for 34 and 35 of 97, and added nothing beside the search
 sentences, 74 and 57 with them against 76 and 62. Many read badly, "Mainnet is what?".
 Not shown, and open for better made ones.
 
+**The whole pages research read** are asked too, not only the sentences it noted of them,
+`research.ReadOf`. Of 57 questions the app had left open, one blind reader found an answer
+or a part of one for 7 among the four nearest noted sentences, and for 11 with the whole
+pages, none lost. That is a first look. What a question never meets does no harm: with four
+times as many sentences the nearest one was right for 169 of 194 practice questions instead
+of 175, and the sentences handed on by their words still held the right one for 193, as
+before. So no part guesses which sentence is worth keeping.
+
+**When a fact is so is read from its own words,** `graph.Fact.When` on `stories.SpanOf`: a
+day, a month, "yesterday", "since 3 December", "by August". The day of its page only says
+from where to count, since "the date of a page does not automatically equal the date of the
+event", as the user said on 30 December 2026, and a fact that says no day has none. It is
+worked out each time, so a page whose day is put right puts right every "yesterday" on it.
+What was done on Tuesday and again on Wednesday is not one fact. Of 1500 kept sentences 405
+name a time and 277 have a small fact with one. The session that built it read 70 of those
+and found 6 wrong, a year of another number or the day of what came before. The rest name
+the time of a thing, "the April 2026 exploit", or the parser misses its place.
+
 ## Can it confirm itself?
 
 "I don't want to be the single point of failure, and I can't be automated", the user said

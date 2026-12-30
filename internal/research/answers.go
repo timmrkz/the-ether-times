@@ -109,7 +109,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 			continue
 		}
 		// One answered before needs no page, unless one of this run says otherwise.
-		if a, is := st.recalled[q.ID]; is && a.same != "" {
+		if a, is := st.recalled[q.ID]; is && a.same != nil {
 			delete(st.recalled, q.ID)
 			if !r.overtaken(st, a) {
 				r.remembered(st, c, a)
