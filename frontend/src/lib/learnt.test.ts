@@ -37,7 +37,7 @@ it("the questions stories raise have a card that says how many were worth asking
   const [card] = learntCards([asked], briefsOf([asked]), -1);
   expect([card.label, card.value, card.sub, card.corner]).toEqual(["Questions", "11 of 27", "worth asking", "27 of 90 lessons"]);
   expect(card.bars[0].label).toBe("Questions, brief of 30 Dec: 11 of 27 worth asking");
-  expect(learntCards([{ ...asked, judged: [] }], [], -1)[0].sub).toBe("counted once a brief went out");
+  expect(learntCards([{ ...asked, judged: [] }], [], -1)[0].sub).toBe("counted once a story raised some");
 });
 
 it("what was learned says whether it is used, and what it did beside the app without it", () => {

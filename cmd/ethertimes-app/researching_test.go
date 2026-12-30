@@ -3555,6 +3555,66 @@ func TestResearchLearnsFromTheBriefsAndLogsIt(t *testing.T) {
 	has(t, said[0], map[string]any{"sites_left": []any{"wall.example"}})
 }
 
+// What came of the questions other stories asked reaches a run: how often one of its
+// kind paid off is among what the choice kept says of each question raised.
+func TestResearchGoesByWhatCameOfOtherQuestions(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.memory = &memory.Memory{Store: s.store.data}
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	id := before.LeftOut[0].ID
+	found := &istore.Research{Facts: []istore.Fact{{ID: 1, Quote: "The rollup cuts its fees.", Page: "https://rollup.example"}}}
+	paid := istore.Question{ID: 1, Text: "Who audited the bridge?", Own: true, State: istore.QuestionAnswered, Best: 1, Sure: 1}
+	if err := s.store.data.UpdateBrief(before.Brief, func(b *istore.Brief) error {
+		for i := range b.Stories {
+			if b.Stories[i].ID == id {
+				b.Stories[i].Research = found
+			}
+		}
+		b.Stories = append(b.Stories, istore.Story{ID: "asked", Headline: "Another story", Research: &istore.Research{
+			Questions: []istore.Question{paid, {ID: 2, Text: "How much was lost?", Own: true, State: istore.QuestionDead}},
+			Facts:     []istore.Fact{{ID: 1, Quote: "Two firms looked at it.", Page: "https://audits.example"}}}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	story, err := s.store.data.Brief(before.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := story.Stories[len(story.Stories)-1].Research.Questions
+	if err := s.store.data.AddChoices(before.Brief, []istore.Choice{{Kind: istore.ChoiceWorth, About: "asked", Way: 1, Took: []int{1, 2}, Best: 1, By: istore.ChosenByWeights,
+		Of: []string{istore.AskedOf("asked", asked[0]), istore.AskedOf("asked", asked[1])}, Hints: [][]float64{{0, 0, 0, 0, 0}, {0, 0, 0, 1, 0}}}}); err != nil {
+		t.Fatal(err)
+	}
+	ask := s.askModel
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"own"`) {
+			from := regexp.MustCompile(`(?m)^Facts by id:\n(\d+)\.`).FindStringSubmatch(a.User)
+			if from == nil {
+				return `{"open":[],"own":[]}`, nil
+			}
+			return fmt.Sprintf(`{"open":[],"own":[{"text":"Who runs the sequencer?","serves":1,"from":%s,"guess":"","links":[]}]}`, from[1]), nil
+		}
+		return ask(ctx, a)
+	}
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	kept, err := s.store.data.Choices(before.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := slices.IndexFunc(kept, func(c istore.Choice) bool { return c.Kind == istore.ChoiceWorth && c.About == id })
+	if at < 0 {
+		t.Fatalf("no choice of the questions of %s among %+v", id, kept)
+	}
+	if h := kept[at].Hints[0]; h[len(h)-1] <= 0 {
+		t.Errorf("the hints are %v, and the last knows nothing of other questions that ask who", h)
+	}
+}
+
 // A note written on a story before its first Research steers it to the
 // drafts: the web is searched for what the note asks before anything else,
 // the page found is read in that run, and the drafts are asked to tell its

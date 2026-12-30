@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"regexp"
 	"slices"
+	"strings"
 
 	"ethertimes/internal/grammar"
+	"ethertimes/internal/graph"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 	"ethertimes/internal/weigh"
@@ -19,9 +21,9 @@ import (
 // first the language model named. See
 // docs/decisions/2026-12-30-the-best-of-six-questions-is-asked.md.
 //
-// No sign throws a question away: with room for all, all are asked. Of the 29 that
-// asked for a forecast or an opinion since 26 December 2026, 5 were good ones, the
-// same share as of the others.
+// No sign throws a question away: with room for all, all are asked. Of 29 that
+// asked for a forecast or an opinion since 26 December 2026, a reader called 11 worth
+// asking all the same.
 
 const (
 	// raisedFor is how many questions the plan may raise for each there is room for.
@@ -33,16 +35,18 @@ const (
 	// counted up whenever one changes.
 	raisingWay = 1
 	// raisingLeast is the fewest lessons of other briefs what was learned is tried
-	// with: about three briefs, a rule of thumb. That it is no luck the trial says.
+	// with, a rule of thumb. That it is no luck the trial says.
 	raisingLeast = 90
 	// RaisingNeeds is that number, for the page that says how far it is.
 	RaisingNeeds = raisingLeast
 )
 
 // What came of a question counts for as many cases as it says something of the
-// question itself. What the user says and what a brief told say most. That nobody
-// had the answer says little: "that the app did not find it doesn't make it a bad
-// question", as they said on 29 December 2026.
+// question itself. What the user says says most, then what a brief told. An answer
+// counts only as far as the app was sure of it, see store.Question.Sure: of 107 it
+// called answered in December 2026 a reader found 16 answered whole and 33 in part.
+// That nobody had the answer says little: "that the app did not find it doesn't make
+// it a bad question", as the user said on 29 December 2026.
 const (
 	cameSaid   = 2
 	cameTold   = 2
@@ -51,12 +55,15 @@ const (
 	cameNobody = 0.25
 )
 
-// raisingStart is where the weights begin, for each hint of raisedHints. That a
-// forecast stands last and a guess the story states already counts against its
-// question come from 100 pairs of questions a reader marked on 29 December 2026.
-// How often questions of the kind paid off counts for nothing until it is learned.
+// raisingStart is where the weights begin, for each hint of raisedHints, set by hand:
+// what the story answers already counts most against a question, a forecast and one
+// like another half as much. On 53 pairs of questions of one story a reader marked in
+// December 2026, one worth asking and not known yet and one not, they put the better
+// one first in 57 of 100 and the language model's own order in 55, so they begin as
+// good as it and no better. How often questions of the kind paid off counts for
+// nothing until it is learned.
 var raisingStart = weigh.Start{
-	Weights: weigh.Weights{Of: []float64{-4, -2, -1, -0.2, 0}},
+	Weights: weigh.Weights{Of: []float64{-1, -2, -1, -0.2, 0}},
 	Spread:  []float64{0.3, 0.3, 0.2, 1.7, 0.1},
 	Pull:    30,
 }
@@ -69,16 +76,17 @@ type Raising struct {
 	// not for Right, and the start alone for Start.
 	Learned             bool
 	Tried, Right, Start float64
-	// Lessons is how many questions there are to learn from, and Briefs how many of
-	// each of the briefs, and how many of those paid off.
+	// Lessons is how many questions there are to learn from, and Briefs what came of
+	// those of each brief.
 	Lessons int
 	Briefs  []RaisedIn
 	kinds   map[string]paidOff
 }
 
-// RaisedIn is how many of the questions asked for a brief something is known of, and
-// how many of those paid off.
-type RaisedIn struct{ Asked, Paid int }
+// RaisedIn is how many of the questions asked for a brief were answered or judged, how
+// many of those paid off, and how many nobody had an answer to, which is no word on
+// them.
+type RaisedIn struct{ Asked, Paid, Nobody int }
 
 // paidOff is how many questions paid off, of how many, each counted for as much as
 // it says.
@@ -113,18 +121,27 @@ type Came struct {
 	Paid   bool
 	Counts float64
 	Kind   string
+	// Nobody says no answer was found, Known that the story had it already.
+	Nobody, Known bool
+	// By are the sentences its answer stands in, by their ID.
+	By []string
 }
 
-// CameOf is what came of each question the stories b ran raised, by the name a
-// choice has for it, see store.AskedOf. None while the brief is being made, and
-// none of one set aside, of which only the user's word says anything.
+// CameOf is what came of each question the stories of b raised, by the name a choice
+// has for it, see store.AskedOf, whether or not b ran the story: a wasted question was
+// wasted either way. That a brief told the answer shows only once it went out. Of one
+// set aside only the user's word says anything.
 func CameOf(b store.Brief) map[string]Came {
 	out := map[string]Came{}
 	byID := make(map[string]store.Item, len(b.Items))
 	for _, it := range b.Items {
 		byID[it.ID] = it
 	}
+	ran := map[string]bool{}
 	for _, s := range b.Ran() {
+		ran[s.ID] = true
+	}
+	for _, s := range b.Stories {
 		found := s.Found()
 		if found == nil {
 			continue
@@ -141,18 +158,28 @@ func CameOf(b store.Brief) map[string]Came {
 			if !q.Own || q.Reason {
 				continue
 			}
-			c := Came{Counts: cameNobody, Kind: kindAsked(q)}
+			c := Came{Kind: kindAsked(q)}
 			at := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return f.ID == q.Best })
 			switch {
 			case q.State == store.QuestionAside:
-				c.Counts = 0
 			case q.Best == 0 || at < 0 || q.Unsaid:
-			case brought(found.Facts[at].Words()):
-				c.Paid, c.Counts = true, cameTold
-			case own[found.Facts[at].Page]:
-				c.Counts = cameKnown
+				c = c.unanswered()
 			default:
-				c.Paid, c.Counts = true, cameFound
+				best := found.Facts[at]
+				c.By = []string{best.Sentence().ID()}
+				for _, h := range q.Held {
+					if h.In(best) {
+						c.By = append(c.By, h.ID())
+					}
+				}
+				c.Known = own[best.Page] || inHand(q, best)
+				c.Paid, c.Counts = !c.Known, cameFound
+				if c.Known {
+					c.Counts = cameKnown
+				} else if ran[s.ID] && brought(best.Words()) {
+					c.Counts = cameTold
+				}
+				c.Counts *= q.Sure
 			}
 			out[store.AskedOf(s.ID, q)] = c
 		}
@@ -160,9 +187,47 @@ func CameOf(b store.Brief) map[string]Came {
 	return out
 }
 
-// TurnedDown is c once the user said the question is a bad one.
-func (c Came) TurnedDown() Came {
-	c.Paid, c.Counts = false, cameSaid
+// inHand says that the story had best, the answer of q, when q was raised: the fact
+// itself, the one q grew from, or another page telling that one again.
+func inHand(q store.Question, best store.Fact) bool {
+	if best.ID == q.From || best.ID <= q.Had {
+		return true
+	}
+	if q.Grew.Words == "" {
+		return false
+	}
+	return strings.Contains(best.Quote, q.Grew.Words) || strings.Contains(q.Grew.Words, best.Quote) ||
+		graph.Compare(graph.Take(graph.Fact{Words: q.Grew.Words}), graph.Take(graph.Fact{Words: best.Words(), Numbers: best.Numbers})).Is == graph.Same
+}
+
+// unanswered is c where nobody had the answer.
+func (c Came) unanswered() Came {
+	c.Paid, c.Nobody, c.Known, c.Counts = false, true, false, cameNobody
+	return c
+}
+
+// Said is c once the user said something of it on Memory: that the question itself is
+// a bad one, which stands over all, or how near sentences come to answering it, the
+// grade of each by its ID. One that answers it makes the question worth asking, but
+// for one the story had the answer of, and a No to the answer the app had leaves it
+// without one.
+func (c Came) Said(bad bool, of map[string]int) Came {
+	if bad {
+		c.Paid, c.Nobody, c.Known, c.Counts = false, false, false, cameSaid
+		return c
+	}
+	best := store.GradeLeft
+	for _, grade := range of {
+		best = max(best, grade)
+	}
+	switch {
+	case best > store.GradeLeft && c.Known:
+		c.Counts = cameSaid
+	case best > store.GradeLeft:
+		c.Paid, c.Nobody, c.Counts = true, false, cameSaid
+	case slices.ContainsFunc(c.By, func(id string) bool { return of[id] < store.GradeLeft }):
+		return c.unanswered()
+	}
 	return c
 }
 
@@ -206,16 +271,23 @@ func RaisingOf(briefs [][]store.Choice, came map[string]Came) Raising {
 					continue
 				}
 				seen[name] = true
+				switch in := &r.Briefs[b]; {
+				case is.Nobody:
+					in.Nobody++
+				case is.Paid:
+					in.Paid++
+					in.Asked++
+				default:
+					in.Asked++
+				}
 				of = append(of, raisedCase{weigh.Case{Hints: c.Hints[at-1], Right: is.Paid, Counts: is.Counts}, is.Kind})
 			}
 			for _, one := range of {
 				lessons[b] = append(lessons[b], one.Case)
 				p := r.kinds[one.kind]
 				p.of += one.Counts
-				r.Briefs[b].Asked++
 				if one.Right {
 					p.paid += one.Counts
-					r.Briefs[b].Paid++
 				}
 				r.kinds[one.kind] = p
 				r.Lessons++
@@ -268,7 +340,7 @@ type raisedOne struct {
 // the others and the choice itself. link gives the link the plan numbered so.
 func (r Run) raise(st *state, own []raisedOne, link func(n int) (string, bool)) {
 	free := ownOpen - st.ownOpen()
-	if free <= 0 || len(own) == 0 {
+	if len(own) == 0 {
 		return
 	}
 	for i := range own {
@@ -290,6 +362,7 @@ func (r Run) raise(st *state, own []raisedOne, link func(n int) (string, bool)) 
 	}
 	for n, at := range order {
 		o := own[at]
+		o.Had = st.lastFact
 		st.res.Passed = slices.DeleteFunc(st.res.Passed, func(q store.Question) bool { return q.ID == o.ID })
 		if n >= free {
 			st.res.Passed = append(st.res.Passed, o.Question)
@@ -304,8 +377,11 @@ func (r Run) raise(st *state, own []raisedOne, link func(n int) (string, bool)) 
 		}
 	}
 	st.res.Passed = st.res.Passed[max(0, len(st.res.Passed)-passedMost):]
-	choice.Best = choice.Took[0]
-	st.chose = append(st.chose, choice)
+	// With no room nothing was chosen.
+	if len(choice.Took) > 0 {
+		choice.Best = choice.Took[0]
+		st.chose = append(st.chose, choice)
+	}
 }
 
 // raisedID is the number of a question the plan raises at the place at: the one it
@@ -319,8 +395,7 @@ func (st *state) raisedID(text string, at int) int {
 
 // raisedHints is what is known of q before anybody looks for its answer, the place
 // at which the plan raised it among it: whether it asks for a forecast or an
-// opinion, how much of the plan's guess at the answer the story states already, how
-// many words it shares with a question asked anyway, its place, and how often
+// opinion, how far the story answers it already, how many words it shares with a question asked anyway, its place, and how often
 // questions of its kind paid off.
 func (st *state) raisedHints(r Raising, q store.Question, at int) []float64 {
 	foresees, near := 0.0, 0.0
@@ -330,7 +405,7 @@ func (st *state) raisedHints(r Raising, q store.Question, at int) []float64 {
 	for _, o := range st.res.Questions {
 		near = max(near, sharedWords(o.Text, q.Text))
 	}
-	return []float64{foresees, stated(q, st.said+"\n"+q.Grew.Words), near, float64(at), r.kind(kindAsked(q))}
+	return []float64{foresees, st.knows(q), near, float64(at), r.kind(kindAsked(q))}
 }
 
 // The words by which a question asks for what no page states as a fact: what will
@@ -346,6 +421,18 @@ var (
 // reader marked among 100 it finds 30, and it is wrong on 8 of the 67 others.
 func asksToForesee(question string) bool {
 	return !asksDay.MatchString(question) && (asksFuture.MatchString(question) || asksOpinion.MatchString(question))
+}
+
+// knows is how far the story answers q already, 0 to 1: whole where one of its facts
+// holds the part q asks for, see graph.Fills, else as far as it states the guess.
+func (st *state) knows(q store.Question) float64 {
+	asked := graph.Ask("", q.Text)
+	if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool {
+		return graph.Compare(asked, graph.Take(graph.Fact{Words: f.Words(), Numbers: f.Numbers})).Is == graph.Fills
+	}) {
+		return 1
+	}
+	return stated(q, st.said+"\n"+q.Grew.Words)
 }
 
 // statedLeast is how many letters a word has to be counted by stated: shorter ones

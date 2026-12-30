@@ -2,7 +2,8 @@
 
 30 December 2026. It builds on
 [sentences taken apart in Go](2026-12-29-sentences-taken-apart-in-go.md),
-[one memory that learns](2026-12-29-one-memory-that-learns.md) and
+[one memory that learns](2026-12-29-one-memory-that-learns.md),
+[the graph](2026-12-30-one-graph-asked-by-every-part.md) and
 [the user guides the memory](2026-12-29-the-user-guides-the-memory.md), for the
 issue "Many of the questions research asks are not worth asking".
 
@@ -63,9 +64,8 @@ twelve and did not show that it picks well. It learns nothing from what came of 
 ### 5. What a test has to build: rules that throw away
 
 A list of words that never may be asked. A test is a table. But of 29 questions such
-words caught since 26 December 5 were good, the same share as of the others, so a rule
-that throws away loses as much good as bad, and a question never asked never shows
-that the rule was wrong.
+words caught since 26 December a reader called 11 worth asking, so a rule that throws
+away loses good ones, and a question never asked never shows that the rule was wrong.
 
 ## What converges
 
@@ -79,22 +79,37 @@ are dropped, for having one caller and for one ask a turn more.
 - **The plan raises twice as many** questions as there is room for, six for three,
   written in the same ask. It is asked for six outright. Told that it may raise up to
   six and that three of them are asked, Gemma stopped at two or three.
-- **Code orders them** by five signs, `internal/research/raising.go`: whether it asks
-  for a forecast or an opinion, how much of the plan's own guess at the answer the
-  story states already, a number however short, how many words it shares with a question asked anyway, the
-  place it was raised at, and how often questions of its kind paid off, who, how much,
-  how. The first three signs have a weight set by hand, the place breaks a tie and
-  the last counts for nothing until it is learned.
+- **Code orders them** by five signs, `internal/research/raising.go`:
+  - how far the story answers it already: whole where the graph says that one of its
+    facts holds the part asked for, else by how much of the plan's own guess at the
+    answer the story states, a number however short
+  - whether it asks for a forecast or an opinion
+  - how many words it shares with a question asked anyway
+  - the place it was raised at
+  - how often questions of its kind paid off, who, how much, how. This one counts for
+    nothing until it is learned.
 - **No sign throws a question away.** With room for all, all are asked.
 - **The whole choice is kept,** a `ChoiceWorth` with every question in the order the
   model raised them, the signs of each, and which were taken, `Took`. So the
   model's own first three can always be read beside the three that were asked. The words
   of the others are `Research.Passed`.
-- **What came of a question grades it,** `research.CameOf`, once the brief went out:
-  its answer was told in the brief, or found and not told, or the story said it from
-  the start, which makes it a wasted question. That nobody had the answer counts a
-  quarter, since a question can be good and have no answer in the sources. Bad
-  question on Memory stands over all of it.
+- **What came of a question grades it,** `research.CameOf`, whether or not its story
+  went out:
+  - The story had the answer when the question was raised: a wasted question. That is
+    the fact it grew from, any other the file held by then, `Question.Had`, or another
+    page telling the same again, by the graph.
+  - The answer was new: a question worth asking, and twice so once a brief told it.
+  - Nobody had it: it counts a quarter, since a question can be good and have no answer
+    in the sources.
+- **An answer counts as far as the app was sure of it.** "Answered" alone is a poor
+  lesson: of 107 questions called so in December one reader found 16 answered whole, 33
+  in part and 58 not.
+- **What the user pressed stands over it** on every story. Bad question makes it a bad
+  one. Right or Closer on a sentence makes it one worth asking, unless the story had it.
+  Wrong on the app's answer leaves it without one.
+- Grading by what a sent brief told alone was weighed and dropped. It says nothing of
+  five of the eight questions the user called bad, whose stories were in no brief, and
+  gives less than half the lessons.
 - **The weights learn from that** in `internal/memory/`, with `internal/weigh/`, and are
   used only once they put the better one of two questions of a story first more often
   than the start does, on briefs they never saw and by more than chance gives.
@@ -112,18 +127,28 @@ are dropped, for having one caller and for one ask a turn more.
 - **It costs** about 230 tokens more that Gemma writes at each plan with room
   for three, 719 in place of 483 and 826 in place of 599 on two stories of 29 December,
   one run each. Worked out from how fast the user's Mac writes, that is some 4 seconds
-  a plan and at most 12 on a research of 6.6 minutes, about 3 % slower, not measured
+  a plan and at most 9 on a research of 6.6 minutes, 2 to 3 % slower, not measured
   there.
 - **It buys** a choice where there was none, so that every brief that goes out, and
   every press on Bad question, says something about the next questions.
 - **What is not shown:** that the three taken are better than the first three the
   model names, that learning makes them better, and that better questions make a better
-  brief. The weights of the start come from pairs of questions a reader marked, not
-  from questions asked by this plan.
-- **What it cannot see:** only a question that was asked has an outcome. A sign that
-  keeps good questions back would not show in the weights. It shows to somebody who
-  reads what was passed over, which is why the words are kept.
-- **It is wrong** when readers told nothing find the three it took no better than the
-  model's first three, on 40 stories or more where the two differ. The log's line "what
-  was chosen for the story's questions is kept" says how often they do, `moved_up`.
-  Then `raisedFor` goes back to 1, and nothing else has to change.
+  brief.
+- **It begins as good as what it replaces, not better.** The first weights are set by
+  hand. On questions of one story since 26 December that one reader marked, one worth
+  asking and not known yet and one not, 53 pairs, they put the better one first in 57 of
+  100 and the model's own order in 55. Only "the story answers it already" shows a use of
+  its own there. Of what is worth asking whether known or not, 89 pairs, the model's
+  order is right in 70 and the weights in 53. The marks were made for another trial and
+  the setup of this count was checked by nobody, so it is a hint. The forecast had four
+  times the weight at first and lost it by this count.
+- **It takes a while to learn.** The trial needs 90 graded questions of other briefs. In
+  made-up rounds with 27 a brief a fairly strong effect was in use after 10 briefs in 81
+  of 200 and after 20 in 165. Since every story counts now, there are more than 27.
+- **It cannot see** what it did not ask: only a question that was asked has an outcome. A
+  sign that keeps good questions back would not show in the weights. It shows to somebody
+  who reads what was passed over, which is why the words are kept.
+- **It is wrong** when readers told nothing find the three it took clearly worse than the
+  model's first three, by the rules for trials in the review skill. As good is good
+  enough, since this one learns. The log's line "what was chosen for the story's questions
+  is kept" says how often the two differ, `moved_up`.

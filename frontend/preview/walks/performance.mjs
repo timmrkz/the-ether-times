@@ -96,7 +96,7 @@ try {
   });
   expect(card.bars === 1 && card.corner === "" && !card.sub.includes("usually"), `after one Collect, its tile says ${JSON.stringify(card)}`);
   await here.locator(".stat", { hasText: "Memory, right by itself" }).waitFor();
-  await here.locator(".stat", { hasText: "Memory, lessons in use" }).getByText("0 of 5", { exact: true }).waitFor();
+  await here.locator(".stat", { hasText: "Memory, lessons in use" }).getByText("0 of 6", { exact: true }).waitFor();
 
   say("No box comes up behind the bar at the right end under the pointer, the one the card stands on");
   const last = page.locator('[data-log="Run of Collect"]').last();

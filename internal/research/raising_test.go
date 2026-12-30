@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
+	"ethertimes/internal/weigh"
 )
 
 // planned is an answer of the plan that raises questions, each with a guess at its
@@ -107,6 +109,74 @@ func TestAForecastIsAskedWhereThereIsRoom(t *testing.T) {
 	}
 }
 
+// What was learned decides once it is in use, and a sign that says nothing at the
+// start can come to decide: here questions of a kind that pays off are asked first.
+func TestWhatWasLearnedDecidesWhatIsAsked(t *testing.T) {
+	t.Parallel()
+	questions := []string{"Which auditor checked Gondi?|", "Who runs the affected vault?|", "Which wallet took the loan?|", "How much insurance did Gondi hold?|"}
+	raising := Raising{Weights: weigh.Weights{Of: []float64{0, 0, 0, 0, 1}}, kinds: map[string]paidOff{"how much": {20, 20}, "who": {10, 20}, "which": {1, 20}}}
+	for learned, want := range map[bool][]string{
+		false: {"Which auditor checked Gondi?", "Who runs the affected vault?", "Which wallet took the loan?"},
+		true:  {"How much insurance did Gondi hold?", "Who runs the affected vault?", "Which auditor checked Gondi?"},
+	} {
+		raising.Learned = learned
+		if own, _, _ := askingOf(t, &store.Research{}, raising, questions...); !slices.Equal(own, want) {
+			t.Errorf("learned %v: asked %q, want %q", learned, own, want)
+		}
+	}
+}
+
+// A question like one asked anyway stands behind the others.
+func TestARepeatIsNotAskedFirst(t *testing.T) {
+	t.Parallel()
+	_, passed, _ := askingOf(t, &store.Research{}, Raising{}, "Which auditor checked Gondi?|", "Who runs the affected vault?|", "What did the thief do next?|", "How much insurance did Gondi hold?|")
+	if want := []string{"What did the thief do next?"}; !slices.Equal(passed, want) {
+		t.Errorf("passed over %q, want %q", passed, want)
+	}
+}
+
+// What the story answers already stands last, by a fact that holds the part asked for
+// or a guess the sentence it grew from states, though the plan's guess says nothing.
+func TestWhatTheStoryAnswersIsNotAskedFirst(t *testing.T) {
+	t.Parallel()
+	others := []string{"Which auditor checked Gondi?|", "How much insurance did Gondi hold?|", "When was the contract deployed?|"}
+	for asked, fact := range map[string]string{
+		"Who bought Deribit?|":                            "Coinbase bought Deribit for $2.9 billion.",
+		"Where do its lenders keep loans?|vault contract": "Every vault is a contract of its own.",
+	} {
+		res := &store.Research{Questions: []store.Question{{ID: 1, Text: "What exactly happened?", State: store.QuestionOpen}}, Facts: []store.Fact{{ID: 1, Quote: fact, Page: "https://news.example/other"}}}
+		_, passed, _ := askingOf(t, res, Raising{}, append([]string{asked}, others...)...)
+		if want, _, _ := strings.Cut(asked, "|"); !slices.Equal(passed, []string{want}) {
+			t.Errorf("with %q known it passed over %q, want %q", fact, passed, want)
+		}
+	}
+}
+
+// A question asked keeps the links the plan gave it and which facts there were, one
+// passed over gives its links to nobody, and a story copied keeps its own.
+func TestAQuestionAskedKeepsItsLinks(t *testing.T) {
+	t.Parallel()
+	const first, second = "https://a.example/1", "https://a.example/2"
+	res := &store.Research{Facts: []store.Fact{{ID: 7}}, Frontier: []store.Lead{{Link: first}, {Link: second}}}
+	st := newState(res, store.Story{ID: "s"}, nil, nil, nil)
+	link := func(n int) (string, bool) { return []string{first, second}[n-1], true }
+	asks := func(text string, links ...int) raisedOne {
+		return raisedOne{Question: store.Question{Text: text, Own: true, State: store.QuestionOpen}, links: links}
+	}
+	Run{}.raise(st, []raisedOne{asks("Will anybody trust it?", 2), asks("Who runs the vault?", 1), asks("Which auditor checked it?"), asks("When was it deployed?")}, link)
+	if len(res.Questions) != 3 || res.Questions[0].Had != 7 || !slices.Equal(res.Frontier[0].For, []int{res.Questions[0].ID}) || len(res.Frontier[1].For) != 0 {
+		t.Errorf("asked %+v, with the links %+v", res.Questions, res.Frontier)
+	}
+	if copied := clone(*res); len(copied.Passed) != 1 || &copied.Passed[0] == &res.Passed[0] {
+		t.Errorf("a copy has %+v", copied.Passed)
+	}
+	// With no room nothing is chosen, and what was raised is kept all the same.
+	Run{}.raise(st, []raisedOne{asks("How much insurance was there?")}, link)
+	if len(st.chose) != 1 || len(res.Passed) != 2 {
+		t.Errorf("%d choices, passed over %+v", len(st.chose), res.Passed)
+	}
+}
+
 // One passed over can be raised again and then be asked, under the name it had.
 func TestAQuestionPassedOverCanStillBeAsked(t *testing.T) {
 	t.Parallel()
@@ -183,37 +253,84 @@ func TestWhatAsksForAForecastOrAnOpinion(t *testing.T) {
 	}
 }
 
-// What came of a question is told by the brief that ran: its answer sent, found and
-// not sent, said by the story from the start, or found by nobody. One set aside says
-// nothing, and neither does a brief still being made.
+// What came of a question: its answer sent, found and not sent, in hand before it was
+// asked, or found by nobody. One set aside says nothing.
 func TestWhatCameOfAQuestion(t *testing.T) {
 	t.Parallel()
 	const own, other = "https://news.example/gondi", "https://audits.example/gondi"
+	grew := store.Sentence{Words: "Gondi keeps its loans in one contract."}
 	b := store.Brief{ID: "b", Order: []string{"s"}, Step: store.StepSent, Items: []store.Item{{ID: "i", Title: "Gondi drained", Text: "A thief drained Gondi of $3 million.", URL: own}}}
 	b.Stories = []store.Story{{ID: "s", Headline: "Gondi drained", Items: []string{"i"}, State: store.StateBrief,
 		Drafts: []store.Draft{{Headline: "Gondi drained", Blurb: "A thief took $3 million. Trail of Bits had audited 12 contracts in July."}},
-		Research: &store.Research{
-			Facts: []store.Fact{{ID: 1, Quote: "Trail of Bits audited 12 contracts of Gondi.", Page: other}, {ID: 2, Quote: "Gondi employs 40 people.", Page: other}, {ID: 3, Quote: "A thief drained Gondi of $3 million.", Page: own}},
-			Questions: []store.Question{
-				{ID: 1, Text: "Who audited Gondi?", Own: true, State: store.QuestionAnswered, Best: 1},
-				{ID: 2, Text: "How many people work there?", Own: true, State: store.QuestionAnswered, Best: 2},
-				{ID: 3, Text: "How much was taken?", Own: true, State: store.QuestionAnswered, Best: 3},
-				{ID: 4, Text: "Who runs the vault?", Own: true, State: store.QuestionDead},
-				{ID: 5, Text: "Who is the thief?", Own: true, State: store.QuestionAside},
-				{ID: 6, Text: "What happened?", State: store.QuestionAnswered, Best: 3},
-			}}}}
-	came := CameOf(b)
-	if len(came) != 5 {
-		t.Errorf("something came of %d questions", len(came))
-	}
-	for i, want := range []Came{{true, cameTold, "who"}, {true, cameFound, "how much"}, {false, cameKnown, "how much"}, {false, cameNobody, "who"}, {false, 0, "who"}} {
-		if got := came[store.AskedOf("s", b.Stories[0].Research.Questions[i])]; got != want {
-			t.Errorf("%q: %+v, want %+v", b.Stories[0].Research.Questions[i].Text, got, want)
+		Research: &store.Research{Facts: []store.Fact{
+			{ID: 1, Quote: "A thief drained Gondi of $3 million.", Page: own},
+			{ID: 2, Quote: "Gondi keeps its loans in one contract.", Page: other},
+			{ID: 3, Quote: "Lenders on Gondi set their own rates.", Page: other},
+			{ID: 4, Quote: "Trail of Bits audited 12 contracts of Gondi.", Page: other},
+			{ID: 5, Quote: "Gondi employs 40 people.", Page: other},
+			{ID: 7, Quote: "Coinbase launched a tokenized Nvidia pool on Base.", Page: other},
+			{ID: 6, Quote: "A report says Gondi keeps its loans in one contract.", Page: "https://copies.example"},
+		}}}}
+	kept := &b.Stories[0].Research.Questions
+	for i, c := range []struct {
+		why  string
+		q    store.Question
+		want Came
+	}{
+		{"the brief told it", store.Question{Best: 4, Sure: 1}, Came{Paid: true, Counts: 2}},
+		{"found and not told", store.Question{Best: 5, Sure: 1}, Came{Paid: true, Counts: 1}},
+		{"found, and hardly sure of it", store.Question{Best: 5, Sure: 0.5}, Came{Paid: true, Counts: 0.5}},
+		{"the story says it", store.Question{Best: 1, Sure: 1}, Came{Known: true, Counts: 1}},
+		{"it grew from it", store.Question{Best: 2, Sure: 1, From: 2}, Came{Known: true, Counts: 1}},
+		{"it was in hand", store.Question{Best: 3, Sure: 1, Had: 3}, Came{Known: true, Counts: 1}},
+		{"another page tells again what it grew from", store.Question{Best: 6, Sure: 1, Had: 3, Grew: grew}, Came{Known: true, Counts: 1}},
+		{"another page tells that in words of its own", store.Question{Best: 7, Sure: 1, Had: 3, Grew: store.Sentence{Words: "Coinbase has launched a tokenized Nvidia pool on Base."}}, Came{Known: true, Counts: 1}},
+		{"nobody had it", store.Question{State: store.QuestionDead}, Came{Nobody: true, Counts: 0.25}},
+		{"a page says nobody knows", store.Question{Best: 5, Sure: 1, Unsaid: true}, Came{Nobody: true, Counts: 0.25}},
+		{"set aside", store.Question{State: store.QuestionAside}, Came{}},
+	} {
+		c.q.ID, c.q.Text, c.q.Own, c.want.Kind = i+1, "Who audited the lender?", true, "who"
+		*kept = []store.Question{{ID: 90, Text: "What happened?", State: store.QuestionAnswered, Best: 1}, c.q}
+		came := CameOf(b)
+		got := came[store.AskedOf("s", c.q)]
+		got.By = nil
+		if len(came) != 1 || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", c.why, got, c.want)
 		}
 	}
-	b.Step = ""
-	if got := CameOf(b); len(got) != 0 {
-		t.Errorf("a brief being made teaches %v", got)
+	// A story the brief did not run teaches as well, but for what a brief told.
+	b.Order = nil
+	q := store.Question{ID: 1, Text: "Who audited the lender?", Own: true, Best: 4, Sure: 1}
+	*kept = []store.Question{q}
+	if got := CameOf(b)[store.AskedOf("s", q)]; !got.Paid || got.Counts != 1 {
+		t.Errorf("of a story the brief did not run it is %+v", got)
+	}
+}
+
+// What the user says on Memory stands over what the app made of a question.
+func TestWhatTheUserSaysOfAQuestionStands(t *testing.T) {
+	t.Parallel()
+	found, known := Came{Paid: true, Counts: 1, By: []string{"a"}}, Came{Known: true, Counts: 1, By: []string{"a"}}
+	none := Came{Nobody: true, Counts: 0.25}
+	for why, c := range map[string]struct {
+		came         Came
+		bad          bool
+		of           map[string]int
+		paid, nobody bool
+		counts       float64
+	}{
+		"nothing said":                  {found, false, nil, true, false, 1},
+		"a bad question":                {found, true, map[string]int{"a": store.GradeRight}, false, false, 2},
+		"the answer is right":           {found, false, map[string]int{"a": store.GradeRight}, true, false, 2},
+		"the answer is wrong":           {found, false, map[string]int{"a": store.GradeWrong}, false, true, 0.25},
+		"another sentence is wrong":     {found, false, map[string]int{"b": store.GradeWrong}, true, false, 1},
+		"another sentence holds it":     {none, false, map[string]int{"b": store.GradeCloser}, true, false, 2},
+		"right, and the story had it":   {known, false, map[string]int{"a": store.GradeRight}, false, false, 2},
+		"left alone, and the story had": {known, false, map[string]int{"a": store.GradeLeft}, false, false, 1},
+	} {
+		if got := c.came.Said(c.bad, c.of); got.Paid != c.paid || got.Nobody != c.nobody || got.Counts != c.counts {
+			t.Errorf("%s: %+v", why, got)
+		}
 	}
 }
 
@@ -280,6 +397,21 @@ func TestTheAppLearnsWhichQuestionsToAsk(t *testing.T) {
 	}
 	if r := RaisingOf(briefs, came); r.Lessons != 0 {
 		t.Errorf("choices of another way teach %d lessons", r.Lessons)
+	}
+}
+
+// A question two briefs chose teaches once, and a brief is judged by what the others
+// taught: here each brief's questions pay off the other way round than the next one's,
+// so its own lessons would help it and those of the others cannot.
+func TestABriefIsNotJudgedByItsOwnLessons(t *testing.T) {
+	t.Parallel()
+	briefs, came := taughtRaising(4, func(b int, h []float64) bool { return (h[2] > 0.25) == (b%2 == 0) })
+	r := RaisingOf(briefs, came)
+	if r.Learned || r.Right > r.Tried/2 {
+		t.Errorf("of %v it put %v right, with the start %v", r.Tried, r.Right, r.Start)
+	}
+	if twice := RaisingOf(append(briefs, briefs[0]), came); twice.Lessons != r.Lessons || twice.Briefs[4] != (RaisedIn{}) {
+		t.Errorf("%d lessons, and %d once one is there twice", r.Lessons, twice.Lessons)
 	}
 }
 

@@ -473,6 +473,10 @@ type Question struct {
 	// Grew is what From stated, kept with the question since the fact may leave the
 	// file: it is what says what the question was asked of.
 	Grew Sentence `json:"grew,omitzero"`
+	// Had is the last fact there was when the story raised it, so an answer no newer
+	// than that was in hand already, see research.CameOf. 0 for one kept from before
+	// 30 December 2026.
+	Had int `json:"had,omitempty"`
 	// State is open, answered, unfound when no page had a lead to it,
 	// dead after DeadPages pages read for it gave nothing, or aside for one
 	// nobody asks any more, by the user's word on Memory too.

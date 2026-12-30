@@ -38,7 +38,7 @@ function lessonsTold(l: MemoryLearnt): string {
 
 const intro = (l: MemoryLearnt): string =>
   l.kind === "worth asking"
-    ? "Each story raises more questions than research asks, and the app picks. Of those it asked, how many were worth it: the answer was found, and the story had not said it already. An answer the brief told and your Bad question on Answers count most."
+    ? "Each story raises more questions than research asks, and the app picks. Of those it asked and has an answer or your word on, how many were worth it: the answer was new to the story. One the story answered already was not. One nobody had an answer to is left out, since that makes it no bad question. Your Bad question and your presses on its answer count most."
     : l.kind === "asks"
     ? "To answer a question, research also looks a chain, an app or an address up itself, with tools. Your presses on what they said, on Answers, teach which tool to go by. Of those questions, how many the app had right by itself."
     : "Of what you said something of, how much the app had right by itself. It asks you first what it doubts most, so of all its picks more are right.";
@@ -92,7 +92,7 @@ export function learntCards(all: MemoryLearnt[], briefs: string[], at: number): 
       kind: l.kind,
       label: tab,
       value: n ? `${same} of ${n}` : "None",
-      sub: n ? counted(l.kind).card : l.kind === "worth asking" ? "counted once a brief went out" : none,
+      sub: n ? counted(l.kind).card : l.kind === "worth asking" ? "counted once a story raised some" : none,
       corner: lessonsSaid(l),
       bars: briefs.map((brief) => {
         const j = l.judged.find((j) => j.brief === brief);

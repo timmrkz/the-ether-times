@@ -33,7 +33,8 @@ type Learnt struct {
 
 // Judged is of how many things the app asked itself for a brief the user said
 // something, Of, and of how many of those it had been right by itself, Same. Of the
-// questions a story raised it is how many were asked, and how many were worth it.
+// questions a story raised it is how many of those asked were answered or judged, and
+// how many of them were worth it.
 type Judged struct {
 	Brief string `json:"brief"`
 	Of    int    `json:"of"`

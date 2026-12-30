@@ -8,12 +8,13 @@ import (
 )
 
 // Which of the questions a story raises to ask, learned from what came of those asked
-// before: whether a sentence was found that answers one, whether the brief that went
-// out told it, or the user said on Memory that it is a bad question. What a question
+// before: whether a sentence was found that answers one and was no part of the story
+// yet, whether the brief that went out told it, and what the user said on Memory of the
+// question and of its answers. What a question
 // is weighed by, and when what was learned is used, are research's, see
 // research.RaisingOf.
 
-// Raising is what the briefs that went out teach of it, of the newest
+// Raising is what the briefs teach of it, the newest
 // store.ProbationBriefs. A brief is read again only once it was written since.
 func (m *Memory) Raising() (research.Raising, error) {
 	r, _, err := m.raising()
@@ -59,17 +60,24 @@ func (m *Memory) raising() (research.Raising, []string, error) {
 	if err != nil {
 		return research.Raising{}, nil, err
 	}
-	for q, c := range came {
-		if graded[worthOf(q)] == store.GradeWrong {
-			came[q] = c.TurnedDown()
+	of := map[string]map[string]int{}
+	for p, grade := range graded {
+		if p.Kind == store.ChoiceAnswers {
+			if of[p.About] == nil {
+				of[p.About] = map[string]int{}
+			}
+			of[p.About][p.Of] = grade
 		}
+	}
+	for q, c := range came {
+		came[q] = c.Said(graded[worthOf(q)] == store.GradeWrong, of[q])
 	}
 	return research.RaisingOf(chosen, came), ids, nil
 }
 
 // learntOfRaising is what became of the questions stories raised, for the tab Memory of
-// Performance: of those asked for a brief, how many were worth it. A press there is
-// Bad question, on a card of Answers.
+// Performance: of those of a brief that were answered or judged, how many were worth
+// it. A press there is Bad question, on a card of Answers.
 func (m *Memory) learntOfRaising(graded map[store.Press]int) (Learnt, error) {
 	l := Learnt{Kind: store.ChoiceWorth, Judged: []Judged{}, Needs: research.RaisingNeeds}
 	for p, grade := range graded {
