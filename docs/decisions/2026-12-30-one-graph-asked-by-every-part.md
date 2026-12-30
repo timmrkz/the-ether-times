@@ -191,6 +191,14 @@ right answer to the top for 34 and 35 of 97, and added nothing beside the search
 sentences, 74 and 57 with them against 76 and 62. Many read badly, "Mainnet is what?".
 Not shown, and open for better made ones.
 
+**The whole pages research read** are asked too, not only the sentences it noted of them,
+`research.ReadOf`. Of 57 questions the app had left open, one blind reader found an answer
+or a part of one for 7 among the four nearest noted sentences, and for 11 with the whole
+pages, none lost. That is a first look. What a question never meets does no harm: with four
+times as many sentences the nearest one was right for 169 of 194 practice questions instead
+of 175, and the sentences handed on by their words still held the right one for 193, as
+before. So no part guesses which sentence is worth keeping.
+
 ## Can it confirm itself?
 
 "I don't want to be the single point of failure, and I can't be automated", the user said

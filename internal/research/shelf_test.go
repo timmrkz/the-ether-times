@@ -254,3 +254,27 @@ func BenchmarkShelfFor(b *testing.B) {
 	}
 	b.ReportMetric(kept/1e6, "MB-kept")
 }
+
+// TestWhatOneStoryReadAnswersTheNext: research noted one sentence of a page for one
+// story. Another sentence of it answers another story's question, and the page is none
+// to open again.
+func TestWhatOneStoryReadAnswersTheNext(t *testing.T) {
+	const page = "https://fund.example/etfs"
+	noted, passed := "Ondo Finance signed an agreement with Asset Management One.", "Only investors outside Japan and the United States can buy the tokenized funds."
+	s := &shelfBriefs{briefs: map[string]store.Brief{}, writes: map[string]uint64{}, read: map[string]int{}, pages: map[string][]store.ResearchPage{
+		"a": {{Link: page, Title: "Japanese funds on Ethereum", Text: noted + "\n" + passed}},
+	}}
+	s.write(store.Brief{ID: "2026-12-29", Stories: []store.Story{{ID: "a", Research: &store.Research{Facts: []store.Fact{{ID: 1, Quote: noted, Page: page}}}}}})
+	s.write(store.Brief{ID: "2026-12-30"})
+	_, a, _, err := new(Shelf).For(s, "2026-12-30", day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := a.said(a.asks("Which investors can buy the tokenized funds?"), 1, nil)
+	if len(got) != 1 || got[0].words != passed || got[0].page.Title != "Japanese funds on Ethereum" {
+		t.Errorf("memory says %+v, want the sentence nobody noted, with its page's title", got)
+	}
+	if found := a.Search("investors outside Japan", 5, nil); len(found) != 0 {
+		t.Errorf("a search for pages to open gives %+v, whose every sentence memory has", found)
+	}
+}
