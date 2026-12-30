@@ -184,6 +184,20 @@ func amountsOf(news string) []amount {
 	return out
 }
 
+// SameAmounts says that a and b state the same amounts, one maybe rounded further than
+// the other, as two sites tell $13.58 and $13.6 million of one theft.
+func SameAmounts(a, b string) bool {
+	x, y := amounts(a), amounts(b)
+	in := func(all, of []amount) bool {
+		return !slices.ContainsFunc(all, func(m amount) bool {
+			return !slices.ContainsFunc(of, func(n amount) bool {
+				return m.percent == n.percent && (shorterSaid(m.value, n.value) || shorterSaid(n.value, m.value))
+			})
+		})
+	}
+	return in(x, y) && in(y, x)
+}
+
 // Stated says every amount text names is one the sources, from, state.
 func Stated(text, from string) bool { return unstatedRule(from)(store.Draft{Blurb: text}) == "" }
 

@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"ethertimes/internal/graph"
+	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
 )
 
@@ -15,7 +18,7 @@ import (
 // name the story too. What the model picks is kept for the user and answers
 // nothing by itself: the question stays open, no fact is added, and so nothing
 // reaches a draft.
-func TestAQuestionLeftOpenIsAskedOfAllTheAppHolds(t *testing.T) {
+func TestAQuestionIsAskedOfAllTheAppHolds(t *testing.T) {
 	t.Parallel()
 	const page, answer = "https://labs.example/audit", "Acme Labs audited the deposit contract for $2 million."
 	const question = "Who audited the deposit contract?"
@@ -53,8 +56,8 @@ func TestAQuestionLeftOpenIsAskedOfAllTheAppHolds(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if shown != c.shown || (got.Everywhere == 1) != c.shown {
-				t.Errorf("the sentence was shown: %v, %d questions asked, want %v", shown, got.Everywhere, c.shown)
+			if shown != c.shown || (got.Remembered == 1) != c.shown {
+				t.Errorf("the sentence was shown: %v, %d questions asked, want %v", shown, got.Remembered, c.shown)
 			}
 			q := res.Questions[slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Text == question })]
 			if q.State == store.QuestionAnswered || q.Best != 0 || len(q.Answer) != 0 || len(res.Facts) != 0 {
@@ -85,11 +88,11 @@ func TestEverywhereLeavesOutWhatWasLookedThrough(t *testing.T) {
 	st := newState(&store.Research{Trail: []store.Read{{Link: "https://read.example"}}}, s, items, nil, nil)
 	st.own["https://own.example"] = true
 	var all []store.Item
-	for _, link := range []string{"https://own.example", "https://read.example", earlierScheme + "2026-12-01/a", "https://other.example"} {
+	for _, link := range []string{"https://own.example", "https://read.example", "https://other.example"} {
 		all = append(all, store.Item{URL: link, Text: words})
 	}
 	run := Run{Archive: ArchiveFrom(slices.Values([]store.Brief{{Items: all}}), nil)}
-	got := run.everywhere(st, store.Question{ID: 1, Text: "Who audited the deposit contract?"})
+	got := run.kept(st, store.Question{ID: 1, Text: "Who audited the deposit contract?"})
 	if len(got) != 1 || got[0].page != "https://other.example" || got[0].words != words {
 		t.Errorf("it gives %+v, want the other page alone", got)
 	}
@@ -97,15 +100,15 @@ func TestEverywhereLeavesOutWhatWasLookedThrough(t *testing.T) {
 	st.res.Questions = []store.Question{{ID: 1, Text: "Why was the deposit contract audited?", Reason: true, State: store.QuestionOpen}}
 	var c Counts
 	run.Model = (&model{}).ask
-	if run.askEverywhere(t.Context(), st, &c); c.Everywhere != 0 {
-		t.Errorf("%d questions were asked, want none", c.Everywhere)
+	if run.remember(t.Context(), st, &c, st.openOnes()); c.Remembered != 0 {
+		t.Errorf("%d questions were asked, want none", c.Remembered)
 	}
 }
 
 // Every question left open is asked, one with a link nobody read too, but no more
 // than a run may, and none that has a pick for the user already. Each sentence is
 // placed behind its page's title, and says whom its page never names and its day.
-func TestWhichQuestionsAreAskedEverywhere(t *testing.T) {
+func TestWhichQuestionsAreAskedOfMemory(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	s.Headline, items[0].Title, items[0].Text = "The client Lodestar passes a test", "The client Lodestar passes a test", "The client Lodestar passes a test of the foundation."
@@ -134,7 +137,7 @@ func TestWhichQuestionsAreAskedEverywhere(t *testing.T) {
 			return out, nil
 		}}
 	var c Counts
-	run.askEverywhere(t.Context(), st, &c)
+	run.remember(t.Context(), st, &c, st.openOnes())
 	var asked []int
 	for _, q := range st.res.Questions {
 		if len(q.Held) == 0 {
@@ -147,7 +150,7 @@ func TestWhichQuestionsAreAskedEverywhere(t *testing.T) {
 			}
 		}
 	}
-	if want := []int{1, 4, 5, 6}; !slices.Equal(asked, want) || c.Everywhere != 4 || c.Offered != 4 || len(st.chose) != 5 {
+	if want := []int{1, 4, 5, 6}; !slices.Equal(asked, want) || c.Remembered != 4 || c.Offered != 4 || len(st.chose) != 5 {
 		t.Errorf("the questions %v were asked, want %v: %+v", asked, want, c)
 	}
 	if !slices.Contains(placed, "Audits of 2026 | "+words) {
@@ -171,7 +174,7 @@ func TestTheArchiveGivesItsSentences(t *testing.T) {
 	}
 	a := ArchiveFrom(slices.Values([]store.Brief{{Items: pages}}), nil)
 	words := func(most int) (out []string) {
-		for _, l := range a.Said("Who audited the bridge of Acme?", most, func(p Page) bool { return p.Link == "https://x3.example" }) {
+		for _, l := range a.said(a.asks("Who audited the bridge of Acme?"), most, func(p Page) bool { return p.Link == "https://x3.example" }) {
 			out = append(out, l.words)
 		}
 		return out
@@ -184,7 +187,8 @@ func TestTheArchiveGivesItsSentences(t *testing.T) {
 	}
 	// One rare word says more than two that are everywhere.
 	lanes := append(slices.Clone(pages[4:]), store.Item{URL: "https://e.example", Title: "Markets", Text: "Acme rose."})
-	if got := ArchiveFrom(slices.Values([]store.Brief{{Items: lanes}}), nil).Said("Which lane of the bridge is of Acme?", 1, nil); len(got) != 1 || got[0].words != "Acme rose." {
+	rare := ArchiveFrom(slices.Values([]store.Brief{{Items: lanes}}), nil)
+	if got := rare.said(rare.asks("Which lane of the bridge is of Acme?"), 1, nil); len(got) != 1 || got[0].words != "Acme rose." {
 		t.Errorf("the best sentence is %+v, want the one with the rare word", got)
 	}
 	// A link two briefs have is read as the newer has it, and a row of a table that
@@ -193,7 +197,7 @@ func TestTheArchiveGivesItsSentences(t *testing.T) {
 		{Items: []store.Item{{URL: "https://a.example", Text: "Acme audited the farm.\n\n" + store.RowMark + "Acme audited bridges for 3 years"}}},
 		{Items: []store.Item{{URL: "https://a.example", Text: "Acme audited the bank."}}},
 	}), nil)
-	if got := twice.Said("Who audited it, Acme?", 9, nil); len(got) != 1 || got[0].words != "Acme audited the farm." {
+	if got := twice.said(twice.asks("Who audited it, Acme?"), 9, nil); len(got) != 1 || got[0].words != "Acme audited the farm." {
 		t.Errorf("of a link kept twice it gives %+v", got)
 	}
 	// All its words on one page say less than two of them in one sentence.
@@ -201,13 +205,13 @@ func TestTheArchiveGivesItsSentences(t *testing.T) {
 		{URL: "https://a.example", Title: "Markets", Text: "The bridge is open today. Prices of Acme rose. Somebody audited a bank."},
 		{URL: "https://b.example", Title: "Markets", Text: "Acme audited a farm."},
 	}}}), nil)
-	if got := spread.Said("Who audited the bridge of Acme?", 1, nil); len(got) != 1 || got[0].words != "Acme audited a farm." {
+	if got := spread.said(spread.asks("Who audited the bridge of Acme?"), 1, nil); len(got) != 1 || got[0].words != "Acme audited a farm." {
 		t.Errorf("the best sentence is %+v", got)
 	}
-	if got := a.Said("Who pays?", 4, nil); len(got) != 0 {
+	if got := a.said(a.asks("Who pays?"), 4, nil); len(got) != 0 {
 		t.Errorf("a question that shares no word gives %+v", got)
 	}
-	if got := (*Archive)(nil).Said("Who audited the bridge?", 4, nil); len(got) != 0 {
+	if got := (*Archive)(nil).said(rarity{}, 4, nil); len(got) != 0 {
 		t.Errorf("no archive gives %+v", got)
 	}
 }
@@ -221,8 +225,97 @@ func BenchmarkSaid(b *testing.B) {
 	}
 	a := ArchiveFrom(slices.Values([]store.Brief{{Items: items}}), nil)
 	for b.Loop() {
-		if len(a.Said("Which team audited contract42 of client 42 for the network?", everywhereRead, nil)) == 0 {
+		if len(a.said(a.asks("Which team audited contract42 of client 42 for the network?"), rememberRead, nil)) == 0 {
 			b.Fatal("nothing found")
 		}
+	}
+}
+
+// A run asks memory and the tools while its first page loads, so what they say costs
+// it no time. What memory says is held against the story's own page once that is
+// read, and the better of the two is the answer.
+func TestMemoryAndToolsAreAskedWhileThePagesLoad(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	const kept, own = "Metric runs devnet 3 with Acme.", "Metric runs devnet 3 with Acme and the foundation."
+	s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: "Who runs devnet 3 on Metric, by volume?", Own: true, State: store.QuestionOpen}}}
+	remembered, looked := make(chan struct{}), make(chan struct{})
+	box, points, asked := lookups(t, data.Answer{Outcome: data.Nothing})
+	for i, tool := range box.Tools {
+		if tool.Name == "trades" {
+			box.Tools[i].Ask = func(ctx context.Context, q data.Question) data.Answer {
+				defer close(looked)
+				return tool.Ask(ctx, q)
+			}
+		}
+	}
+	var once sync.Once
+	best := func(user string) string {
+		if strings.Contains(user, own) {
+			return own
+		}
+		if strings.Contains(user, kept) {
+			once.Do(func() { close(remembered) })
+			return kept
+		}
+		return ""
+	}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` }, again: best}
+	run := Run{Model: m.ask, Embed: points, Tools: box, Slots: 2, Archive: ArchiveFrom(slices.Values(briefs(nil, []store.Item{{ID: "k", URL: "https://kept.example", Title: "Devnet 3", Text: kept}})), nil),
+		Read: func(ctx context.Context, link string) (Page, error) {
+			// No page is there before both were asked.
+			<-remembered
+			<-looked
+			return Page{Link: link, Title: "Devnet 3", Text: own}, nil
+		}}
+	res, c, err := run.Research(t.Context(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := res.Questions[0]
+	at := slices.IndexFunc(res.Facts, func(f store.Fact) bool { return f.ID == q.Best })
+	if q.State != store.QuestionAnswered || c.Remembered != 1 || at < 0 || res.Facts[at].Quote != own {
+		t.Errorf("the question is %+v with the facts %+v after %+v, tools %q", q, res.Facts, c, asked())
+	}
+}
+
+// What research found on the page of an item is found again, by its words and by
+// whom it names, under the title and the day of the item, though the item itself
+// holds the first lines of that page alone.
+func TestWhatResearchFoundOnAnItemsPageIsFoundAgain(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	const found = "Acme Labs audited the deposit contract."
+	on := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	b := store.Brief{
+		Items:   []store.Item{{URL: "https://labs.example/audit", Title: "The devnet 3 audit", Text: "An audit is done.", At: on}},
+		Stories: []store.Story{{ID: "other", Research: &store.Research{Facts: []store.Fact{{ID: 1, Page: "https://labs.example/audit", Quote: found}}}}},
+	}
+	a := ArchiveFrom(slices.Values([]store.Brief{b}), nil)
+	got := Run{Archive: a}.kept(newState(&store.Research{}, s, items, nil, nil), store.Question{ID: 1, Text: "Who audited the deposit contract?"})
+	if len(got) != 1 || got[0].words != found || got[0].title != "The devnet 3 audit" {
+		t.Errorf("memory gives %+v", got)
+	}
+	if f := a.Knows().Find(graph.Ask("", "Who audited devnet 3 for Acme Labs?"), 5, nil); len(f) != 1 || f[0].Fact.Words != found || !f[0].Fact.Day.Equal(on) {
+		t.Errorf("the graph gives %+v", f)
+	}
+}
+
+// A second page that gives the same short answer in its own words speaks for a
+// sentence, each page once. A copy of it, its own page and one with another answer do not.
+func TestASecondPageWithTheSameAnswerSpeaksForIt(t *testing.T) {
+	t.Parallel()
+	of := func(page, words string) found { return foundOf(again{page: page, words: words}, 1) }
+	first := of("https://a.example", "Coinbase bought Deribit for $2.93 billion on Monday.")
+	all := []found{
+		first,
+		of("https://a.example", "The exchange got its options business when it paid $2.93 billion."),
+		of("https://copy.example", "Coinbase bought Deribit for $2.93 billion on Monday morning."),
+		of("https://b.example", "In the largest deal of the year $2.9 billion went to the owners of Deribit."),
+		of("https://c.example", "A rival had offered $1.5 billion in cash and stock a month before."),
+	}
+	got := agreeing("How much did Coinbase pay for Deribit?", all, all)
+	if want := []float64{0.5, 0.5, 2. / 3, 0.5, 0}; !slices.Equal(got, want) {
+		t.Errorf("others agree with %v, want %v", got, want)
 	}
 }

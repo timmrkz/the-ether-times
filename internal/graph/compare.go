@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"ethertimes/internal/grammar"
 	"ethertimes/internal/store"
@@ -42,7 +41,16 @@ type Says struct {
 	Is    Relation
 	Nodes []string
 	Act   bool
-	Days  float64
+	// Things is how much of what both events name is the same, who does it, what it is
+	// done to and what stands beside the act, from 0 to 1, and Amounts whether the
+	// amounts of both agree, unknown where one states none.
+	Things  float64
+	Amounts stories.Agreement
+	Days    float64
+	// Fit is how much of what a question says the fact has, from 0 to 1: a third
+	// each for its names, in its own words or its page's title, its act and a part of the kind it asks for. All of it is
+	// Fills. It is 0 between two facts.
+	Fit float64
 }
 
 // Compare is what b says of a, part by part. b is the later one where the order
@@ -51,9 +59,15 @@ func Compare(a, b Fact) Says {
 	if a.Asks == nil && a.Day.After(b.Day) && !b.Day.IsZero() {
 		a, b = b, a
 	}
-	out := Says{Nodes: common(a.Nodes, b.Nodes)}
+	out := Says{Nodes: both(a, b)}
 	x, y := core(a), core(b)
 	out.Act = x.act.Word != "" && root(x.act.Word) == root(y.act.Word)
+	out.Things = x.share(y)
+	if stories.Counts(a.Words) && stories.Counts(b.Words) {
+		if out.Amounts = stories.AgreeNot; stories.SameAmounts(a.Words, b.Words) {
+			out.Amounts = stories.AgreeSame
+		}
+	}
 	numbers := stories.AgreeUnknown
 	for _, m := range a.Numbers {
 		for _, n := range b.Numbers {
@@ -67,7 +81,7 @@ func Compare(a, b Fact) Says {
 	}
 	switch {
 	case a.Asks != nil:
-		if fills(a, b, out) {
+		if out.Fit = fit(a, b); out.Fit == 1 {
 			out.Is = Fills
 		}
 	case numbers == stories.AgreeNot:
@@ -77,7 +91,7 @@ func Compare(a, b Fact) Says {
 	case len(a.Nodes) > 0 && len(b.Nodes) > 0 && len(out.Nodes) == 0:
 		out.Is = Other
 	case !x.sure || !y.sure || !x.alike(y) || !sharesName(x, out.Nodes) || !x.telling(y, out.Nodes):
-	case !sameAmounts(a.Words, b.Words):
+	case !stories.SameAmounts(a.Words, b.Words):
 	case out.Act && x.act.Not != y.act.Not:
 		// Denied today and told yesterday may both have been right.
 		if a.Day.Equal(b.Day) {
@@ -86,7 +100,8 @@ func Compare(a, b Fact) Says {
 	// A headline tells what is done as now: "Aave pauses", "Aave paused".
 	case out.Act && (x.act.Time == y.act.Time || settled(x.act.Time) && settled(y.act.Time)):
 		out.Is = Same
-	case b.Day.After(a.Day) && settled(y.act.Time) && (out.Act && !settled(x.act.Time) || !out.Act):
+	// What was to come or only asked is so now, or another act on what was so before.
+	case b.Day.After(a.Day) && settled(y.act.Time) && out.Act != settled(x.act.Time):
 		out.Is = NextStep
 	}
 	return out
@@ -132,37 +147,87 @@ func CompareAll(news, known []Fact) Relation {
 	return Unknown
 }
 
-// event is who does what to whom in a sentence, by the thing its main act hangs on,
-// and beside those what else hangs on the act, by its small word: "on", "for".
+// event is who does what to whom in a sentence, by the thing its act hangs on, and
+// beside those what else hangs on the act, by its small word: "on", "for".
 type event struct {
-	doer, object string
+	doer, object thing
 	beside       map[string]string
 	act          grammar.Act
 	sure         bool
 }
 
+// thing is what an event is about: its words with those that hang on it, see whole,
+// as they are compared, and one by one.
+type thing struct {
+	words string
+	said  spelled
+}
+
+// holds says that one of names is in t, and more that t has a word that is in none.
+func (t thing) holds(names []string) (one, more bool) {
+	for i := 0; i < len(t.said.words); {
+		_, n := t.said.name(i, func(name string) bool { return slices.Contains(names, name) })
+		one, more = one || n > 0, more || n == 0
+		i += max(1, n)
+	}
+	return one, more
+}
+
+// core is the event a sentence tells. "Lido says that Launchnodes is exiting" tells
+// that it exits, so what is said, wanted or planned comes before the saying of it,
+// and stands with its own time. Whoever says it does it where nobody else is named.
 func core(f Fact) event {
-	e := event{sure: true, beside: map[string]string{}}
+	var acts []grammar.Act
 	for _, t := range f.Things {
-		if t.Part != grammar.Doer && t.Part != grammar.Object || t.Act.Word == "" || e.act.Word != "" && t.Act != e.act {
+		if (t.Part == grammar.Doer || t.Part == grammar.Object) && t.Act.Word != "" && !slices.Contains(acts, t.Act) {
+			acts = append(acts, t.Act)
+		}
+	}
+	if len(acts) == 0 {
+		return event{}
+	}
+	e := eventOf(f, acts[0])
+	for _, told := range acts[1:] {
+		if told.Under == e.act.Word {
+			by := e.doer
+			if e = eventOf(f, told); e.doer.words == "" {
+				e.doer = by
+			}
+		}
+	}
+	return e
+}
+
+// eventOf is the event of act in f.
+func eventOf(f Fact, act grammar.Act) event {
+	e := event{act: act, sure: true, beside: map[string]string{}}
+	for _, t := range f.Things {
+		if t.Act != act {
 			continue
 		}
 		to := &e.doer
-		if t.Part == grammar.Object {
+		switch t.Part {
+		case grammar.Doer:
+		case grammar.Object:
 			to = &e.object
+		default:
+			if e.beside[t.Part] == "" {
+				e.beside[t.Part] = words(whole(f, t, 0))
+			}
+			continue
 		}
-		if *to != "" {
+		if to.words != "" {
 			continue // the first of a list says which it is
 		}
-		*to, e.act = whole(f, t, 0), t.Act
+		all := whole(f, t, 0)
+		*to = thing{words: words(all)}
+		for _, o := range all {
+			for _, w := range o.Words {
+				to.said.words, to.said.may = append(to.said.words, key(w.Text)), append(to.said.may, true)
+			}
+		}
 		e.sure = e.sure && !t.Unsure
 	}
-	for _, t := range f.Things {
-		if t.Act == e.act && t.Part != grammar.Doer && t.Part != grammar.Object && e.beside[t.Part] == "" {
-			e.beside[t.Part] = whole(f, t, 0)
-		}
-	}
-	e.sure = e.sure && e.act.Word != "" && (e.doer != "" || e.object != "")
 	return e
 }
 
@@ -175,10 +240,34 @@ func (e event) alike(o event) bool {
 			return false
 		}
 	}
-	if (e.doer == "" || e.object == "") && (o.doer == "" || o.object == "") {
-		return e.doer+e.object == o.doer+o.object
+	x, y := e.doer.words, e.object.words
+	z, w := o.doer.words, o.object.words
+	if (x == "" || y == "") && (z == "" || w == "") {
+		return x+y == z+w
 	}
-	return e.doer == o.doer && e.object == o.object
+	return x == z && y == w
+}
+
+// share is how much of what both events name is the same.
+func (e event) share(o event) float64 {
+	same, both := 0, 0
+	hold := func(a, b string) {
+		if a != "" && b != "" {
+			both++
+			if a == b {
+				same++
+			}
+		}
+	}
+	hold(e.doer.words, o.doer.words)
+	hold(e.object.words, o.object.words)
+	for part, thing := range e.beside {
+		hold(thing, o.beside[part])
+	}
+	if both == 0 {
+		return 0
+	}
+	return float64(same) / float64(both)
 }
 
 // telling says that what the two events have in common tells one event from another:
@@ -186,33 +275,34 @@ func (e event) alike(o event) bool {
 // itself does much, and "the SEC said" is said of everything, so a name alone needs
 // something more that both say of it.
 func (e event) telling(o event, nodes []string) bool {
-	if e.doer != "" && e.object != "" {
+	if e.doer.words != "" && e.object.words != "" {
 		return true
+	}
+	for _, t := range []thing{e.doer, e.object} {
+		if _, more := t.holds(nodes); more {
+			return true
+		}
 	}
 	for part, thing := range e.beside {
 		if o.beside[part] == thing {
 			return true
 		}
 	}
-	thing := " " + e.doer + e.object + " "
-	for _, n := range nodes {
-		thing = strings.ReplaceAll(thing, " "+rooted(n)+" ", " ")
-	}
-	return strings.ContainsFunc(thing, unicode.IsLetter)
+	return false
 }
 
 // whole is the thing t with those that hang on it: the vote on Aave's fee switch,
 // which is another than the vote on its budget.
-func whole(f Fact, t grammar.Thing, deep int) string {
-	out := phrase(t)
+func whole(f Fact, t grammar.Thing, deep int) []grammar.Thing {
+	out := []grammar.Thing{t}
 	if deep == mostDeep {
 		return out
 	}
 	for _, o := range f.Things {
 		if o.From() > t.From() && o.Act.Word == t.Words[t.Head].Text {
-			out += " / " + whole(f, o, deep+1)
+			out = append(out, whole(f, o, deep+1)...)
 		} else if o.Part == "of" && o.From() < t.From() && o.Act.Word == t.Words[t.Head].Text {
-			out += " / " + phrase(o)
+			out = append(out, o)
 		}
 	}
 	return out
@@ -221,65 +311,79 @@ func whole(f Fact, t grammar.Thing, deep int) string {
 // mostDeep is how far a thing is followed into those that hang on it.
 const mostDeep = 3
 
-// phrase is a thing as it is compared: small, every word without its ending.
-func phrase(t grammar.Thing) string {
-	var out []string
-	for _, w := range t.Words {
-		out = append(out, root(key(w.Text)))
+// words is things as they are compared: small, every word without its ending, and one
+// name in two spellings alike, see key.
+func words(things []grammar.Thing) string {
+	var out strings.Builder
+	for i, t := range things {
+		if i > 0 {
+			out.WriteByte('/')
+		}
+		for _, w := range t.Words {
+			out.WriteString(root(key(w.Text)))
+		}
 	}
-	return strings.Join(out, " ")
+	return out.String()
 }
 
 // sharesName says that who or what the event is about has a name both facts share, so
 // two funds that both launched are not one.
 func sharesName(e event, nodes []string) bool {
-	return slices.ContainsFunc(nodes, func(n string) bool {
-		n = " " + rooted(n) + " "
-		return strings.Contains(" "+e.doer+" ", n) || strings.Contains(" "+e.object+" ", n)
-	})
-}
-
-// rooted is a name as phrase writes it.
-func rooted(name string) string {
-	words := strings.Fields(name)
-	for i, w := range words {
-		words[i] = root(w)
-	}
-	return strings.Join(words, " ")
+	doer, _ := e.doer.holds(nodes)
+	object, _ := e.object.holds(nodes)
+	return doer || object
 }
 
 // settled says that an act is so, not only planned or thought of.
 func settled(t grammar.Time) bool { return t == grammar.Done || t == grammar.Now }
 
-// sameAmounts says that neither text has an amount the other does not.
-func sameAmounts(a, b string) bool { return stories.Stated(a, b) && stories.Stated(b, a) }
+// fit is Says.Fit of the fact b for the question a. A question that names nobody has
+// that third of no fact, and one that only asks what is or has something no act: a
+// fact about anything says that much.
+func fit(a, b Fact) float64 {
+	p, parts := a.Asks, 0.0
+	if len(a.Nodes) > 0 {
+		parts += float64(count(a.Nodes, b.Names)) / float64(len(a.Nodes))
+	}
+	acts := func(t grammar.Thing) bool { return root(t.Act.Word) == root(p.Verb) }
+	act := p.Verb != "" && !empty[strings.ToLower(p.Verb)] && slices.ContainsFunc(b.Things, acts)
+	if act {
+		parts++
+	}
+	if len(p.Unsure) == 0 && holds(a, b, func(t grammar.Thing) bool { return !act || acts(t) }) {
+		parts++
+	}
+	return parts / 3
+}
 
-// fills says that b has what a asks for: it names all the question names, tells
-// the act asked about where the question has one, and holds a part of the kind that
-// is asked for.
-func fills(a, b Fact, says Says) bool {
-	if len(a.Nodes) == 0 || len(says.Nodes) < len(a.Nodes) {
-		return false
+// empty are the words that tell no act by themselves.
+var empty = map[string]bool{"be": true, "is": true, "are": true, "was": true, "were": true, "been": true, "being": true, "have": true, "has": true, "had": true, "do": true, "does": true, "did": true}
+
+// holds says that b has a part of the kind a asks for, one a does not name itself.
+// counts says of a thing that it hangs on the act asked about.
+func holds(a, b Fact, counts func(grammar.Thing) bool) bool {
+	var asked strings.Builder
+	for w := range strings.FieldsSeq(a.Words) {
+		asked.WriteString(" " + key(w))
 	}
-	p := a.Asks
-	if p.Verb == "" || len(p.Unsure) > 0 || !slices.ContainsFunc(b.Things, func(t grammar.Thing) bool { return root(t.Act.Word) == root(p.Verb) }) {
-		return false
-	}
-	acts := func(part string) bool {
+	asked.WriteString(" ")
+	other := func(part string) bool {
 		return slices.ContainsFunc(b.Things, func(t grammar.Thing) bool {
-			return t.Part == part && root(t.Act.Word) == root(p.Verb) && !t.Unsure && !strings.Contains(key(a.Words), phraseOf(t))
+			return t.Part == part && counts(t) && !t.Unsure && !strings.Contains(asked.String(), " "+phraseOf(t)+" ")
 		})
 	}
-	switch p.Kind {
+	switch p := a.Asks; p.Kind {
 	case "how much":
 		return stories.Counts(b.Words)
+	case "when":
+		return len(stories.Days(b.Words)) > 0
 	case "who", "what", "which", "whom":
 		if p.Doer == "" {
-			return acts(grammar.Doer)
+			return other(grammar.Doer)
 		}
-		return acts(grammar.Object)
+		return other(grammar.Object)
 	}
-	return false // when, where, why and how are not read off the parts yet
+	return false // where, why and how are not read off the parts yet
 }
 
 func phraseOf(t grammar.Thing) string {
@@ -313,14 +417,26 @@ func shared(a, b store.Number) float64 {
 	return both / (days(af, at) + days(bf, bt) - both)
 }
 
-func common(a, b []string) []string {
+// both are the names two facts share. One found in either is looked up in the words of
+// the other.
+func both(a, b Fact) []string {
 	var out []string
-	for _, n := range a {
-		if slices.Contains(b, n) {
+	for _, n := range slices.Concat(a.Nodes, b.Nodes) {
+		if !slices.Contains(out, n) && (slices.Contains(a.Nodes, n) || a.said.has(n)) && (slices.Contains(b.Nodes, n) || b.said.has(n)) {
 			out = append(out, n)
 		}
 	}
 	return out
+}
+
+func count(all []string, is func(string) bool) int {
+	n := 0
+	for _, a := range all {
+		if is(a) {
+			n++
+		}
+	}
+	return n
 }
 
 // root is a word without the ending its time or number gives it: passes, passed and
@@ -336,4 +452,13 @@ func root(w string) string {
 		}
 	}
 	return w
+}
+
+// OneAnswer says that a and b, the short answers of two sentences to one question, say
+// the same: one name in any spelling, or one amount, one maybe cut shorter.
+func OneAnswer(a, b string) bool {
+	if stories.Counts(a) && stories.Counts(b) {
+		return stories.SameAmounts(a, b)
+	}
+	return key(a) != "" && key(a) == key(b)
 }

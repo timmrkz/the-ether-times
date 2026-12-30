@@ -3,6 +3,7 @@ package research
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -246,24 +247,28 @@ func (a toolAsk) name() string {
 
 // lookedUp is a question the tools were asked: the sentences shown for it, the best
 // first, and the choice among them. shown says the language model was asked whether
-// one of them answers, and taught that what it said teaches something of the tools.
+// one of them answers, taught that what it said teaches something of the tools, and
+// handed that whoever asks was given what they said, see askTools.
 type lookedUp struct {
 	choice store.Choice
 	told   []told
 	shown  bool
 	taught bool
+	handed bool
 }
 
 // toolsAsked is what a run knows of the tools it asked: whom its story names, what
 // each gave, and each question they were asked, in their order. had is what they
 // would say that was read behind the story's own number, see data.Behind, and
-// spent how long the run waited for them.
+// spent how long the run waited for them. placed are the answers to why the story
+// happened that are among its pages, see lookUpWhy.
 type toolsAsked struct {
 	had       map[string]data.Answer
 	ready     bool
 	names     data.Names
 	about     []data.Thing
 	gave      map[string]data.Answer
+	placed    map[string]bool
 	questions map[string]*lookedUp
 	order     []string
 	spent     time.Duration
@@ -271,27 +276,41 @@ type toolsAsked struct {
 
 // askTools gives at most most sentences that may answer question, from the tools
 // that could know, none where the question names nothing they know or none is
-// near enough to it. Whoever takes one as the answer says so, see toolAnswered.
+// near enough to it. Each question's are given once. Whoever takes one as the answer
+// says so, see toolAnswered.
 func (r Run) askTools(ctx context.Context, st *state, question string, most int) []told {
 	if r.Tools == nil || r.Embed == nil || most < 1 || ctx.Err() != nil {
 		return nil
 	}
+	r.hearTools(ctx, st, question, most)
+	q := st.tools.questions[question]
+	if q == nil || q.handed {
+		return nil
+	}
+	q.handed = true
+	return q.told
+}
+
+// hearTools asks the tools question and keeps the best of what they say, most
+// sentences at most, for askTools. Of the run's state it reads and writes what it
+// knows of the tools alone, but for the story's own words, which stand still.
+func (r Run) hearTools(ctx context.Context, st *state, question string, most int) {
 	box := r.Tools
 	named := r.whom(st)
 	a := &st.tools
 	if a.questions[question] != nil {
-		return nil
+		return
 	}
 	about := a.names.In(question)
 	if len(about) == 0 {
 		about = named[:min(len(named), asksOf)]
 	}
 	if len(about) == 0 {
-		return nil
+		return
 	}
 	y, near, err := r.toolsNear(ctx, question)
 	if err != nil {
-		return nil
+		return
 	}
 	may := func(i int) bool {
 		return slices.ContainsFunc(about, func(of data.Thing) bool { return box.Tools[i].For(of) })
@@ -318,9 +337,8 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 		}
 	}
 	if len(picks) == 0 {
-		return nil
+		return
 	}
-	r.doing(StepPlanning, "")
 	at, step := trace.Start(ctx, "ask the tools", trace.Int("tools", len(picks)))
 	defer step.End(nil)
 	r.askEach(at, st, question, picks)
@@ -341,11 +359,11 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 		}
 	}
 	if len(all) == 0 {
-		return nil
+		return
 	}
 	points, err := pointsOf(ctx, r.Embed, texts)
 	if err != nil {
-		return nil
+		return
 	}
 	best := math.Inf(-1)
 	for i := range all {
@@ -353,7 +371,7 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 		best = max(best, byNearness(all[i].hints))
 	}
 	if best < asksFloor {
-		return nil
+		return
 	}
 	a.order = append(a.order, question)
 	slices.SortStableFunc(all, func(x, y option) int {
@@ -364,7 +382,6 @@ func (r Run) askTools(ctx context.Context, st *state, question string, most int)
 		q.choice.Of, q.choice.Hints = append(q.choice.Of, o.tool), append(q.choice.Hints, o.hints)
 		q.choice.Said = append(q.choice.Said, store.Sentence{Words: o.Text, Page: clean(o.URL)}.ID())
 	}
-	return q.told
 }
 
 // whom is the chains, the apps, the addresses and the transactions the story of st
@@ -376,7 +393,7 @@ func (r Run) whom(st *state) []data.Thing {
 			n := r.Archive.usage(word)
 			return int(n.small), int(n.capital)
 		})
-		*a = toolsAsked{ready: true, had: a.had, names: names, about: names.In(st.headline), gave: map[string]data.Answer{}, questions: map[string]*lookedUp{}, spent: a.spent}
+		*a = toolsAsked{ready: true, had: a.had, names: names, about: names.In(st.headline), gave: map[string]data.Answer{}, placed: map[string]bool{}, questions: map[string]*lookedUp{}, spent: a.spent}
 		// An address and a transaction are told by their digits, which a
 		// headline hardly has.
 		for _, t := range names.In(st.said) {
@@ -474,8 +491,13 @@ func (r Run) toolsNear(ctx context.Context, question string) (yard, []float64, e
 	return y, out, nil
 }
 
+var errNoEmbed = errors.New("there is no embedding model")
+
 // pointsOf is embed's point for each of texts, or why there is not one for each.
 func pointsOf(ctx context.Context, embed stories.Embed, texts []string) ([][]float32, error) {
+	if embed == nil {
+		return nil, errNoEmbed
+	}
 	points, err := embed(ctx, texts)
 	if err == nil && len(points) != len(texts) {
 		err = fmt.Errorf("the embedding model gave %d points for %d texts", len(points), len(texts))
@@ -505,7 +527,7 @@ func asAsked(question string) string { return stories.PagesThatAnswer(oneLine(qu
 // untold is the sentences the tools gave for question that nobody was asked about
 // yet: each was looked up for it, so it is shown whatever words the two share.
 func (st *state) untold(question string) []told {
-	if q := st.tools.questions[question]; q != nil && !q.shown {
+	if q := st.tools.questions[question]; q != nil && q.handed && !q.shown {
 		return q.told
 	}
 	return nil
@@ -571,32 +593,19 @@ const toolsMost = 4
 // question lies nearer to every tool of fees, whose numbers only tell the change
 // again.
 func (r Run) lookUpWhy(ctx context.Context, st *state) int {
-	q := st.reason()
-	if r.Tools == nil || r.Embed == nil || q == nil || q.State == store.QuestionAnswered || st.settled(q.Answer) || ctx.Err() != nil {
+	q := st.whyOpen()
+	if r.Tools == nil || r.Embed == nil || q == nil || ctx.Err() != nil {
 		return 0
 	}
-	var picks []toolAsk
-	about := r.whom(st)
-	about = about[:min(len(about), asksOf)]
-	if !r.nearAChange(ctx, st.headline, q.Text) {
-		about = slices.DeleteFunc(slices.Clone(about), func(t data.Thing) bool { return t.Kind == data.Chain })
-	}
-	for _, of := range about {
-		for _, t := range r.Tools.Tools {
-			if _, had := st.tools.gave[data.AskedAs(t.Name, of)]; t.Explains && t.For(of) && !had {
-				picks = append(picks, toolAsk{tool: t, of: of})
-			}
-		}
-	}
+	picks := r.whyAsks(ctx, st, q.Text)
 	if len(picks) == 0 {
 		return 0
 	}
 	r.doing(StepPlanning, "")
-	at, step := trace.Start(ctx, "ask the tools why", trace.Int("tools", len(picks)))
-	defer step.End(nil)
-	r.askEach(at, st, q.Text, picks)
+	r.hearWhy(ctx, st, q.Text, picks)
 	n := 0
 	for _, p := range picks {
+		st.tools.placed[p.name()] = true
 		for _, t := range st.tools.gave[p.name()].Says {
 			link := clean(t.URL)
 			if link == "" || st.read(link) {
@@ -619,6 +628,39 @@ func (r Run) lookUpWhy(ctx context.Context, st *state) int {
 	return n
 }
 
+// whyOpen is the question for why the story happened while nobody answered it.
+func (st *state) whyOpen() *store.Question {
+	if q := st.reason(); q != nil && q.State != store.QuestionAnswered && !st.settled(q.Answer) {
+		return q
+	}
+	return nil
+}
+
+// hearWhy asks picks question, those not asked in this run yet.
+func (r Run) hearWhy(ctx context.Context, st *state, question string, picks []toolAsk) {
+	at, step := trace.Start(ctx, "ask the tools why", trace.Int("tools", len(picks)))
+	defer step.End(nil)
+	r.askEach(at, st, question, picks)
+}
+
+// whyAsks is the tools to ask why the story happened, and about whom.
+func (r Run) whyAsks(ctx context.Context, st *state, question string) []toolAsk {
+	var picks []toolAsk
+	about := r.whom(st)
+	about = about[:min(len(about), asksOf)]
+	if !r.nearAChange(ctx, st.headline, question) {
+		about = slices.DeleteFunc(slices.Clone(about), func(t data.Thing) bool { return t.Kind == data.Chain })
+	}
+	for _, of := range about {
+		for _, t := range r.Tools.Tools {
+			if t.Explains && t.For(of) && !st.tools.placed[data.AskedAs(t.Name, of)] {
+				picks = append(picks, toolAsk{tool: t, of: of})
+			}
+		}
+	}
+	return picks
+}
+
 // nearAChange says the news of headline is of what a chain is used for, so that who
 // moved it may be why: most news that names a chain is of something on it.
 func (r Run) nearAChange(ctx context.Context, headline, why string) bool {
@@ -635,12 +677,13 @@ func (r Run) nearAChange(ctx context.Context, headline, why string) bool {
 }
 
 // lookUpOpen asks the tools for the questions still wanted that lookAgain goes
-// through next, and has what they say shown there, see untold. It says whether
-// there is anything new.
-func (r Run) lookUpOpen(ctx context.Context, st *state) bool {
-	any := false
+// through next, and has what they say shown there, see untold.
+func (r Run) lookUpOpen(ctx context.Context, st *state) {
+	if r.Tools != nil {
+		r.doing(StepPlanning, "")
+	}
 	for _, q := range st.wanted() {
-		if q.Reason || q.Text == stories.WhenQuestion {
+		if !toolsAnswer(q) {
 			continue
 		}
 		for _, t := range r.askTools(ctx, st, q.Text, toolsMost) {
@@ -648,7 +691,6 @@ func (r Run) lookUpOpen(ctx context.Context, st *state) bool {
 			if link == "" {
 				continue
 			}
-			any = true
 			st.led[link] = store.Lead{Link: link, Why: FromTool, Step: 1, For: []int{q.ID}}
 			st.titles[link] = t.By
 			st.had = append(st.had, Page{Link: link, Title: t.By, Text: t.Text, Numbers: t.Numbers})
@@ -658,5 +700,54 @@ func (r Run) lookUpOpen(ctx context.Context, st *state) bool {
 			break
 		}
 	}
-	return any
+}
+
+// toolsAnswer says that q is asked of the tools by what they said: why it happened is
+// asked of those that explain a change, see lookUpWhy, and the day of news is on its
+// page.
+func toolsAnswer(q store.Question) bool { return !q.Reason && q.Text != stories.WhenQuestion }
+
+// askToolsAhead asks the tools what the run would ask them once its first pages are
+// read, while they load: why the story happened, which reads the blocks of a chain for
+// up to 40 s, and the questions there are. What they say is held against a question
+// where it was before. heard waits for them, and stop ends those nobody waits for.
+func (r Run) askToolsAhead(ctx context.Context, st *state) (heard, stop func()) {
+	if r.Tools == nil || r.Embed == nil {
+		return func() {}, func() {}
+	}
+	// The questions change as the pages come in, so they are taken down first.
+	why := ""
+	if q := st.whyOpen(); q != nil {
+		why = q.Text
+	}
+	var open []string
+	for _, q := range st.wanted() {
+		if toolsAnswer(q) && len(open) < againQuestions {
+			open = append(open, q.Text)
+		}
+	}
+	asking, cancel := context.WithCancel(ctx)
+	// A fault comes out where the run waits, which its caller recovers from.
+	heard = sync.OnceFunc(func() {
+		if why != "" {
+			if picks := r.whyAsks(asking, st, why); len(picks) > 0 {
+				r.hearWhy(asking, st, why, picks)
+			}
+		}
+		for _, q := range open {
+			if asking.Err() == nil {
+				r.hearTools(asking, st, q, toolsMost)
+			}
+		}
+	})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() { _ = recover() }()
+		heard()
+	}()
+	return heard, func() {
+		cancel()
+		<-done
+	}
 }

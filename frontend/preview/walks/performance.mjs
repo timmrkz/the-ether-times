@@ -140,10 +140,11 @@ try {
   await tab("model");
   expect((await here.locator(".cards .stat").count()) === 4, "Model does not have its four cards");
 
-  say("Memory has a card for each kind of choice the user guides");
+  say("Memory has a card for each kind of choice the user guides, and one for the questions stories raise");
   await tab("memory");
   await here.locator(".stat", { hasText: "Storylines" }).waitFor();
-  expect((await here.locator(".stat").count()) === 5, "Memory does not have its five cards");
+  await here.locator(".stat", { hasText: "Questions" }).waitFor();
+  expect((await here.locator(".stat").count()) === 6, "Memory does not have its six cards");
 
   say("Mac draws the day: the memory the app held, which the pointer reads out, and the Collect under it, whose bar opens it on Runs");
   await tab("mac");

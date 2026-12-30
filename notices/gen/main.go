@@ -407,8 +407,8 @@ func treebanks() error {
 	for _, w := range []struct{ name, version, licence, url, note string }{
 		{"Universal Dependencies English EWT", "2026-12-29", "CC-BY-SA-4.0", "https://github.com/UniversalDependencies/UD_English-EWT",
 			"The weights that take a question apart, internal/grammar/model.bin, are made from it, and are themselves under CC BY-SA 4.0. By Natalia Silveira, Timothy Dozat, Christopher Manning and others."},
-		{"SQuAD", "1.1", "CC-BY-SA-4.0", "https://rajpurkar.github.io/SQuAD-explorer/",
-			"The weights that take a question apart learned from 7,000 of its questions. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang."},
+		{"SQuAD", "2.0", "CC-BY-SA-4.0", "https://rajpurkar.github.io/SQuAD-explorer/",
+			"The weights that take a question apart learned from 7,000 of its questions. Those that cut an answer out of its sentence, internal/grammar/answers.bin, are made from 48,684 of its answers, and are themselves under CC BY-SA 4.0. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang."},
 		{"Stanza", "1.15.1", "Apache-2.0", "https://github.com/stanfordnlp/stanza",
 			"It took apart the questions the weights in internal/grammar learned from. No part of it is in the app. By the Stanford NLP Group."},
 	} {

@@ -127,6 +127,9 @@ func middle(out []string, w string) []string {
 			return append(middle(out, w[:len(w)-len(e)]), w[len(w)-len(e):])
 		}
 	}
+	if l == "cannot" {
+		return append(out, w[:3], w[3:])
+	}
 	if name(w) {
 		return append(out, w)
 	}

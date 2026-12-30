@@ -28,7 +28,7 @@ const first = (what: string) => what;
 const story = (id: string) => `story ${id}`;
 const source = (id: number) => `source ${id}`;
 const tag = (id: number) => `tag ${id}`;
-const pressed = (p: { kind: string; about: string; of: string }) => `${p.kind}, ${p.about} and ${p.of}`;
+const pressed = (p: { kind: string; about: string; of: string; marked?: unknown }) => `${p.kind}, ${p.about} and ${p.of}${p.marked ? ", its answer marked" : ""}`;
 const kept = <Says>(says: Says) => says;
 
 export const CALLS = {

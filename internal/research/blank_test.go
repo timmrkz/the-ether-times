@@ -133,7 +133,7 @@ func TestAPageOfOtherNewsKeepsItsPlace(t *testing.T) {
 	st.lead(store.Lead{Link: "https://news.example/court", From: "https://news.example/a", Step: 1})
 	m := &model{plan: noPlan, note: func(string) string { return `{"facts":[],"links":[]}` }}
 	picked := []pick{{lead: store.Lead{Link: "https://news.example/coinbase", From: "https://news.example/a", Step: 1}}}
-	got, err := (Run{Model: m.ask, Read: read.read}).turn(t.Context(), st, picked, 1, false)
+	got, err := (Run{Model: m.ask, Read: read.read}).turn(t.Context(), st, new(Counts), picked, 1, false)
 	if err != nil || got.Other != 1 || got.Pages != 0 || m.asks["note"] != 0 {
 		t.Errorf("%+v with %d pages noted, %v, want the one page left out and none in its place", got, m.asks["note"], err)
 	}
@@ -173,7 +173,7 @@ func TestASiteThatLetsNobodyInWaitsAtTheBack(t *testing.T) {
 			picks = append(picks, pick{lead: store.Lead{Link: link}})
 		}
 		run := Run{Read: func(_ context.Context, link string) (Page, error) { return c.read(link) }, Model: (&model{plan: noPlan, note: func(string) string { return `{"facts":[],"links":[]}` }}).ask}
-		if _, err := run.turn(t.Context(), st, picks, 1, false); err != nil {
+		if _, err := run.turn(t.Context(), st, new(Counts), picks, 1, false); err != nil {
 			t.Fatal(err)
 		}
 		if got := st.back(host(c.site)); got != c.waits {

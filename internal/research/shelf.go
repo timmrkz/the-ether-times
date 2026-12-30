@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"ethertimes/internal/graph"
 	"ethertimes/internal/store"
 )
 
@@ -35,12 +36,14 @@ type shelved struct {
 	teaches lesson
 	facts   *Part
 	notes   []Noted
+	// known is what of b goes into the graph, made when it is first asked for.
+	known func() []graph.Fact
 }
 
 // shelve makes what a Shelf keeps of b.
 func shelve(b store.Brief) shelved {
 	ran := StoriesRan(b)
-	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b), facts: FactsOf(b), notes: NotesOf(b), teaches: lessonOf(b)}
+	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b), facts: FactsOf(b), notes: NotesOf(b), teaches: lessonOf(b), known: KnownOf(b)}
 }
 
 // For is the earlier stories research of a story of brief reads, see
@@ -90,11 +93,13 @@ func (sh *Shelf) For(st Briefs, brief string, now time.Time) ([]Earlier, *Archiv
 	}
 	var facts []*Part
 	var notes []Noted
+	var known []func() []graph.Fact
 	for i := len(ids) - 1; i >= 0; i-- {
 		if k, ok := part(ids[i]); ok {
 			parts = append(parts, k.items)
 			facts = append(facts, k.facts)
 			notes = append(notes, k.notes...)
+			known = append(known, k.known)
 		}
 	}
 	var lessons []lesson
@@ -111,5 +116,6 @@ func (sh *Shelf) For(st Briefs, brief string, now time.Time) ([]Earlier, *Archiv
 	}
 	archive := Join(append(parts, facts...)...)
 	archive.notes = notes
+	archive.know(known)
 	return earlier, archive, learnedOf(lessons, open, now), nil
 }

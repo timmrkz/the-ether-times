@@ -1,11 +1,14 @@
 package graph
 
 import (
+	"fmt"
+	"math"
 	"slices"
 	"testing"
 	"time"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 func day(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
@@ -24,7 +27,15 @@ func TestTwoFactsAreHeldAgainstEachOther(t *testing.T) {
 		{"a headline tells it as now, and small", "aave paused its v2 markets.", "Aave pauses its V2 markets.", Same},
 		{"a vote that was open has passed", "The vote on Aave's fee switch is open.", "The vote on Aave's fee switch has passed.", NextStep},
 		{"what was planned is done", "Binance will list Plasma on Monday.", "Binance listed Plasma.", NextStep},
+		{"one says what the other tells", "Paribu says it covered the loss.", "Paribu covered the loss.", Same},
+		{"what was said to come is done", "Aave says it will raise the fee.", "Aave raised the fee.", NextStep},
+		{"a name written as one word, an amount cut shorter", "Hackers drained ButterNetwork for $13.58 million.", "Hackers drained Butter Network for $13.6 million.", Same},
+		{"a name without its accents", "In June Nestlé launched a stablecoin on Base.", "In June Nestle launched a stablecoin on Base.", Same},
+		{"the one who says it is not the one who does it", "Lido says Launchnodes left the market.", "Lido left the market.", Unknown},
+		{"denied by whom it is told of", "Paribu denies it lost the funds.", "Paribu lost the funds.", Unknown},
+		{"what was only asked is so", "Paribu asked whether it lost the funds.", "Paribu lost the funds.", NextStep},
 		{"other names", "Coinbase bought Deribit.", "Kraken bought NinjaTrader.", Other},
+		{"an old act after one to come", "Google will shut down its node engine.", "Google launched its node engine.", Unknown},
 		{"the vote is on something else", "The vote on Aave's fee switch is open.", "The vote on Aave's budget has passed.", Unknown},
 		{"on another chain", "Coinbase launched a tokenized Nvidia pool on Base.", "Coinbase launched a tokenized Nvidia pool on Arbitrum.", Unknown},
 		{"another amount", "Coinbase bought Deribit for $2.9 billion.", "Coinbase bought Deribit for $3.1 billion.", Unknown},
@@ -126,8 +137,13 @@ func TestFindGivesTheFactsOnTheRarestNamesFirst(t *testing.T) {
 	if !slices.Equal(ids, []string{"2", "3", "1"}) {
 		t.Errorf("the one on Deribit, then the newest on Coinbase, and none on Kraken: %v", ids)
 	}
-	if got := g.Find(Ask("q", "who bought deribit?"), 1, nil); len(got) != 1 || got[0].Is != Fills {
+	if got := g.Find(Ask("q", "what did coinbase open in paris?"), 1, nil); len(got) != 1 || got[0].Fact.ID != "3" || got[0].Is != Fills {
 		t.Errorf("asked in small letters: %+v", got)
+	}
+	// Nothing in "Echo has a new owner" tells a name, but the question does.
+	owned := New([]Fact{fact("5", "Echo has a new owner.", 23), fact("6", "An echo was heard in the call of Kraken.", 23)})
+	if got := owned.Find(Ask("q", "Which exchange now owns Echo?"), 9, nil); len(got) != 1 || got[0].Fact.ID != "5" {
+		t.Errorf("a name found in the question alone: %+v", got)
 	}
 	near := func(f Fact) float64 { return map[string]float64{"1": 2}[f.ID] }
 	if got := g.Find(Ask("q", "What did Coinbase do with Deribit?"), 1, near); got[0].Fact.ID != "1" {
@@ -147,6 +163,85 @@ func TestNamesAreFoundWithAndWithoutCapitals(t *testing.T) {
 	} {
 		if got := Nodes(text); !slices.Equal(got, want) {
 			t.Errorf("%q: %v, not %v", text, got, want)
+		}
+	}
+}
+
+// A name known already is found in a text by its words alone, where neither a capital
+// nor the grammar tells one, the longest there is, and none that hardly any fact has.
+func TestANameKnownIsFoundInAnyText(t *testing.T) {
+	t.Parallel()
+	var facts []Fact
+	for i := range 3 {
+		facts = append(facts, fact(fmt.Sprint(i), "Coinbase and Uniswap Labs opened a pool.", i+1), fact(fmt.Sprint("u", i), "Uniswap raised its fee.", i+1))
+	}
+	g := New(append(facts, fact("once", "Deribit was bought.", 9)))
+	for text, want := range map[string][]string{
+		"https://news.example/coinbase-and-uniswap-labs-open-pool": {"coinbase", "uniswaplabs"},
+		"UNISWAP RAISES ITS FEE, SAYS COINBASE":                    {"uniswap", "coinbase"},
+		"deribit was sold":                                         nil,
+	} {
+		if got := g.Named(text); !slices.Equal(got, want) {
+			t.Errorf("%q names %q, not %q", text, got, want)
+		}
+	}
+	if got := Nodes("Read it on mempoolbrief.com before Coinbase does."); !slices.Equal(got, []string{"coinbase"}) {
+		t.Errorf("a site's address gives the names %q", got)
+	}
+}
+
+// How much of a question a fact has counts its names, in the title of its page too, its
+// act and the part that is asked for, and a question of what is has no act to share.
+func TestHowMuchOfAQuestionAFactHas(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		question, title, fact string
+		fit                   float64
+	}{
+		{"Who bought Deribit?", "", "Coinbase bought Deribit.", 1},
+		{"Who bought Deribit?", "Deribit has a new owner", "Coinbase bought it.", 1},
+		{"Who bought Deribit?", "", "Coinbase bought it.", 2. / 3},
+		{"What is Aztec on Ethereum?", "", "Uniswap is an exchange on Ethereum.", 1. / 2},
+		{"When does Glamsterdam activate?", "", "Glamsterdam activates on 26 January 2027.", 1},
+		{"Who bought Deribit?", "", "It rained.", 0},
+	} {
+		got := Compare(Ask("", c.question), Take(Fact{Title: c.title, Words: c.fact}))
+		if math.Abs(got.Fit-c.fit) > 1e-9 || (got.Is == Fills) != (c.fit == 1) {
+			t.Errorf("%q has %.2f of %q and is %v, want %.2f", c.fact, got.Fit, c.question, got.Is, c.fit)
+		}
+	}
+}
+
+func TestManyFactsAreTakenApartInTheirOrder(t *testing.T) {
+	t.Parallel()
+	in := make([]Fact, 3*takeAtOnce+1)
+	for i := range in {
+		in[i] = Fact{ID: fmt.Sprint(i), Words: fmt.Sprintf("Coinbase listed %d coins.", i)}
+	}
+	for i, f := range TakeAll(in) {
+		if f.ID != in[i].ID || !slices.Equal(f.Nodes, []string{"coinbase"}) {
+			t.Fatalf("at %d stands %+v", i, f)
+		}
+	}
+}
+
+// What two facts share is told by degree too, for a choice to weigh where Compare
+// alone can't say what they are to each other.
+func TestWhatTwoFactsShareIsToldByDegree(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		a, b    string
+		things  float64
+		amounts stories.Agreement
+	}{
+		{"Congress approved the restriction.", "Congress passed the restriction.", 1, stories.AgreeUnknown},
+		{"Coinbase bought Deribit for $2.9 billion.", "Coinbase bought Echo for $375 million.", 0.5, stories.AgreeNot},
+		{"Thieves drained the bridge for $13.58 million.", "Thieves emptied the bridge for $13.6 million.", 1, stories.AgreeSame},
+		{"It rained.", "Coinbase bought Echo.", 0, stories.AgreeUnknown},
+	} {
+		got := Compare(fact("a", c.a, 20), fact("b", c.b, 21))
+		if math.Abs(got.Things-c.things) > 1e-9 || got.Amounts != c.amounts {
+			t.Errorf("%q and %q share %.2f of their things and amounts %v, want %.2f and %v", c.a, c.b, got.Things, got.Amounts, c.things, c.amounts)
 		}
 	}
 }

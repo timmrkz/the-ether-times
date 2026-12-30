@@ -1035,6 +1035,15 @@ export interface MemoryPress {
   about: string;
   of: string;
   grade: number;
+  // The words the user marked as the answer.
+  marked?: Letters;
+}
+
+// Where words stand in a text, counted in letters as [...text] counts them, see
+// store.Letters.
+export interface Letters {
+  from: number;
+  to: number;
 }
 
 export interface MemorySide {
@@ -1044,6 +1053,8 @@ export interface MemorySide {
   from: string;
   page: string;
   day?: string;
+  // The words that say what was asked, not there where the app is not sure.
+  answer?: Letters;
 }
 
 export interface MemoryCard {

@@ -591,8 +591,8 @@ const stubTimedStories: Record<string, string> = Object.fromEntries(Array.from({
 const guidedPresses = new Set<string>();
 const guidedCards: Record<string, [MemorySide, MemorySide][]> = {
   answers: [
-    [side("Who paid the users back?"), side("Acme covered every loss from its own treasury within a day.", { more: "The bridge, a week on", from: "news.example" })],
-    [side("How many people use the wallet?"), side("Active addresses reached 40,000 on Monday.", { from: "defillama.com" })],
+    [side("Who paid the users back?"), side("Acme covered every loss from its own treasury within a day.", { more: "The bridge, a week on", from: "news.example", answer: { from: 29, to: 45 } })],
+    [side("How many people use the wallet?"), side("Active addresses reached 40,000 on Monday.", { from: "defillama.com", answer: { from: 25, to: 31 } })],
   ],
   "goes on": [[side("The bridge opens again", { more: "Two weeks after it was drained, users can withdraw." }), side("A bridge was drained", { more: "Somebody took $4 million.", brief: "2026-12-10" })]],
   "same event": [[side("Bridge back online", { more: "Withdrawals work again.", from: "acme" }), side("Acme restarts its bridge", { more: "The bridge is live after two weeks.", from: "news.example" })]],
