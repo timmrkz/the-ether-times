@@ -81,7 +81,12 @@ dozen places, all by `Run.takesIn`. The old one goes once every Mac has it.
   come first is still weighed, and none is left out for being unlikely.
 - **Questions** come from the user's note, from why the news happened, asked in the news'
   own words, from the gaps of what the story says, and once a run from the language model,
-  shown the story's own lines and no page, `Run.wonder`. Those of Settings are not asked.
+  `Run.wonder`. It is shown the first four sentences of the story's items and the twelve of
+  the pages that lie closest to the news and say more than the items do. Those of Settings
+  are not asked.
+- **What the story's items say already answers no question it raised.** The user has read it
+  and Write is handed it whole. Nine words in ten of a sentence standing in the items is
+  the line, `state.saidAlready`. What the note asks may be answered by them.
 - **The language model says by a letter which sentence answers**, as before, of the few
   that lie closest. The reading model was to do it alone and was tried first, see What was
   tried. It marks the words in the sentence that was picked.
@@ -132,6 +137,22 @@ for the Mac's larger one, which a cloud machine can't hold.
 Questions of gaps alone left the first two stories tried with one question each. Readers
 called 1 of 16 good for an empty place, 4 of 8 for a name and 36 of 83 of the language
 model's. So it raises some until the gaps are better.
+
+## The first trial, and what it changed
+
+14 stories of 28 and 29 December were researched both ways and two blind AI readers marked
+the sentences each way hands Write. Of the 14 from before both called 6 useful, of the 20
+from this change 1. Only the sentences were compared, no draft was written, so it says
+nothing of the drafts.
+
+The questions were raised of the posts alone, so their answers said again what the posts
+say, 14 of the 20. All 6 useful sentences stood on pages this change had opened whole. So
+the questions are raised of what the pages say too, and what the items say is no answer.
+That was made after looking at these 14 stories, so they can't show whether it works.
+
+What is compared next is finished drafts, in the [Laboratory](2026-12-27-a-laboratory-in-the-app.md):
+the user's own model writes the drafts of a story from both researches, and the user says
+which are better, not knowing which is which.
 
 ## What follows
 

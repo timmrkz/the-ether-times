@@ -170,10 +170,17 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 		may := st.mayAnswer(q)
 		since := st.looked[q.ID]
 		fresh := slices.DeleteFunc(slices.Clone(all), func(p again) bool { return p.at < since || !may(p) || q.Reason && st.refused(p.words) })
+		// What the story's own items say already is no answer to what they left open, but
+		// the user's note may ask for just that.
+		if st.takes && !q.Note && !q.Reason {
+			fresh = slices.DeleteFunc(fresh, func(p again) bool { return st.saidAlready(p.words) })
+		}
 		// A second source is one beside the first, so a likely answer is held against all
 		// again, but only once there is something new.
 		if q.Likely && len(fresh) > 0 {
-			fresh = slices.DeleteFunc(slices.Clone(all), func(p again) bool { return !may(p) || q.Reason && st.refused(p.words) })
+			fresh = slices.DeleteFunc(slices.Clone(all), func(p again) bool {
+				return !may(p) || q.Reason && st.refused(p.words) || st.takes && !q.Note && !q.Reason && st.saidAlready(p.words)
+			})
 		}
 		st.looked[q.ID] = len(st.had) + 1
 		own := func(p again) bool { return st.near[p.page] }

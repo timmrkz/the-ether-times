@@ -449,3 +449,40 @@ func TestAReasonTheCheckRefusedIsLookedForAgain(t *testing.T) {
 		t.Errorf("the second run offers the web %+v, want the reason too", sought)
 	}
 }
+
+// The questions are raised of what the pages say beside the story's own items: raised of
+// the items alone, their answers mostly said again what the items say.
+func TestTheStorysQuestionsAreRaisedOfWhatThePagesSay(t *testing.T) {
+	t.Parallel()
+	s, items, read := drained()
+	var asked []string
+	run := takingIn(read.read, &asked)
+	model, shown := run.Model, ""
+	run.Model = func(ctx context.Context, a stories.Ask) (string, error) {
+		if a.Name == raisesQuestions {
+			shown = a.User
+		}
+		return model(ctx, a)
+	}
+	if _, _, err := run.Research(t.Context(), s, items); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(shown, truebitWhy) {
+		t.Errorf("the questions were raised of\n%s\nwant what the page said beside the items in it", shown)
+	}
+}
+
+// A sentence the story's own items say already answers nothing they left open.
+func TestWhatTheItemsSayIsNoAnswer(t *testing.T) {
+	t.Parallel()
+	st := &state{headline: "Spark burned 203.8 million SPK", said: "Spark burned 203.8 million SPK, cutting supply to 9.79 billion tokens."}
+	for words, want := range map[string]bool{
+		"Spark has burned 203.8 million SPK tokens.":                     true,
+		"Spark burned 203.8 million SPK after a vote of its holders.":    false,
+		"Spark burned 101.2 million SPK, cutting supply to 9.79 billion": false,
+	} {
+		if got := st.saidAlready(words); got != want {
+			t.Errorf("%q said already: %v, want %v", words, got, want)
+		}
+	}
+}

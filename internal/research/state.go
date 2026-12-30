@@ -165,6 +165,8 @@ type state struct {
 	// often none could be made, since the embedding
 	// model gave no points.
 	gapsAsked, gapsFailed int
+	// toldBy is the words the story's own items say, see state.saidAlready.
+	toldBy map[string]bool
 	// takes is Run.takesIn.
 	takes bool
 	// tools is what the run asked the tools, see Run.askTools, and chose which

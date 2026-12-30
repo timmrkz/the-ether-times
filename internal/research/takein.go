@@ -1,6 +1,7 @@
 package research
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -114,11 +115,13 @@ func (r Run) askMemory(ctx context.Context, st *state, c *Counts, t *Turn) error
 	return ctx.Err()
 }
 
-// wonder has the language model raise questions of the story's own lines, once a run. The
-// app makes its own of what those lines leave open, see Run.gaps, and is not good enough
-// at it yet: of 16 for an empty place readers called 1 good and of 8 for a name 4, of 83 of
-// the language model's 36, and alone they left a story with one question. It is shown no
-// page. One it has no fitting answer for costs the run those questions and nothing else.
+// wonder has the language model raise questions once a run, of the first lines of the
+// story's items and of the few sentences of the pages that lie closest to the news and say
+// more, see newOnNews. Raised of the items alone, what answered them mostly said again what
+// the items say. The app makes its own of what the news leaves open, see Run.gaps, and is
+// not good enough at it yet: of 16 for an empty place readers called 1 good and of 8 for a
+// name 4, of 83 of the language model's 36, and alone they left a story with one question.
+// One it has no fitting answer for costs the run those questions and nothing else.
 func (r Run) wonder(ctx context.Context, st *state, c *Counts) ([]raisedOne, error) {
 	room := ownOpen - st.ownOpen()
 	if c.Turns > 0 || room <= 0 {
@@ -126,8 +129,11 @@ func (r Run) wonder(ctx context.Context, st *state, c *Counts) ([]raisedOne, err
 	}
 	r.doing(StepPlanning, "")
 	var lines []store.Fact
-	for _, l := range firstOf(stories.Sentences(st.said), newsLines) {
+	for _, l := range firstOf(stories.Sentences(st.said), wonderNews) {
 		lines = append(lines, store.Fact{ID: len(lines) + 1, Quote: l})
+	}
+	for _, p := range r.newOnNews(ctx, st, wonderNew) {
+		lines = append(lines, store.Fact{ID: len(lines) + 1, Quote: p.words, Page: p.page})
 	}
 	var w strings.Builder
 	st.questions(&w)
@@ -146,6 +152,61 @@ func (r Run) wonder(ctx context.Context, st *state, c *Counts) ([]raisedOne, err
 		raised[i].From = 0 // a line of the story is no fact of its file
 	}
 	return raised, nil
+}
+
+// What wonder shows the language model: the first sentences of the story's own items and
+// what the pages say beside them.
+const (
+	wonderNews = 4
+	wonderNew  = 12
+	// toldShare is the share of a sentence's words that stand in the story's own items from
+	// which it tells nothing more than they do. Of 33 sentences two readers marked, 16 were
+	// over it and one of those was useful, 7 of the 17 others were.
+	toldShare = 0.9
+)
+
+// saidAlready says the story's own items say already what words does, by the words of both. The
+// user has read them, and Write is handed them whole.
+func (st *state) saidAlready(words string) bool {
+	if st.toldBy == nil {
+		st.toldBy = telling(st.headline + "\n" + st.said)
+	}
+	has, all := 0, 0
+	for w := range telling(words) {
+		all++
+		if st.toldBy[w] {
+			has++
+		}
+	}
+	return float64(has) >= toldShare*float64(all)
+}
+
+// newOnNews is the most sentences of the pages that lie closest to the news and say more
+// than the story's own items, no two of nearly the same words. Without the points of the
+// embedding model there are none.
+func (r Run) newOnNews(ctx context.Context, st *state, most int) []again {
+	all := slices.DeleteFunc(st.passages(), func(p again) bool { return asks(p.words) || st.saidAlready(p.words) })
+	near := byWords(all, st.headline+" "+st.news(), answersRead)
+	texts := []string{stories.PagesOn(st.news())}
+	for _, f := range near {
+		texts = append(texts, f.words)
+	}
+	if len(near) == 0 || st.point(ctx, r.Embed, texts) != nil {
+		return nil
+	}
+	slices.SortStableFunc(near, func(a, b found) int {
+		return cmp.Compare(stories.Dot(st.points[texts[0]], st.points[b.words]), stories.Dot(st.points[texts[0]], st.points[a.words]))
+	})
+	var out []again
+	for _, f := range near {
+		if len(out) == most {
+			break
+		}
+		if !slices.ContainsFunc(out, func(o again) bool { return alike(o.words, f.words) }) {
+			out = append(out, f.again)
+		}
+	}
+	return out
 }
 
 // everyQuestion has lookAgain look for every question still open.
