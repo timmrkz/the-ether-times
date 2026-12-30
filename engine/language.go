@@ -2,7 +2,9 @@ package engine
 
 import (
 	"bufio"
+	"cmp"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -62,6 +64,12 @@ type LanguageModel struct {
 	// then the check is that what arrived is a model at all rather than
 	// that it is exactly the one expected.
 	SHA256 string `json:"-"`
+	// MadeFrom is the SHA-256 of what URL gives where that is another file, which the app
+	// makes the model of once it is here. SHA256 is of the made one then,
+	// and Download the bytes that are fetched.
+	MadeFrom string `json:"-"`
+	// Make makes the model of what was fetched, all its bytes, where there is a MadeFrom.
+	Make func(from io.ReaderAt, size int64, to io.Writer) error `json:"-"`
 	// OnTrial is a model being tried against the one a machine is offered,
 	// on real stories. It can be downloaded and chosen like any other, and
 	// it is never the one recommended until a test says it judges and
@@ -528,9 +536,14 @@ func (mc *Machine) installFile(ctx context.Context, log *runlog.Log, m LanguageM
 		if err != nil {
 			return err
 		}
-		if m.SHA256 != "" && !strings.EqualFold(sum, m.SHA256) {
+		if want := cmp.Or(m.MadeFrom, m.SHA256); want != "" && !strings.EqualFold(sum, want) {
 			return wrong(renderErr("%s did not arrive as expected. It should be %s and came to %s.",
-				m.Title, m.SHA256, sum))
+				m.Title, want, sum))
+		}
+		if m.MadeFrom != "" {
+			if err := makeModel(part, m); err != nil {
+				return wrong(err)
+			}
 		}
 		// Whether a checksum is pinned or not, what arrived has to be a
 		// model. A page saying no, saved under a model's name, is the
