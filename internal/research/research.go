@@ -751,7 +751,7 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 	picks = append(slices.Clone(picks), st.spares(picks, places)...)
 	// Memory and the tools need no page, so they are asked while the pages load, memory
 	// in every turn, the tools in the first.
-	asks := r.toRemember(st, st.wanted(), rememberMost)
+	asks := r.toRemember(ctx, st, st.wanted(), rememberMost)
 	heard := func() {}
 	if n == 1 {
 		h, stop := r.askToolsAhead(ctx, st)

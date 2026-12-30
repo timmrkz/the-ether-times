@@ -48,7 +48,8 @@ const everywhereWay = 2
 // AnswerHints is what was known of the option at of c, a choice of an answer, as
 // answersWay counts it, whatever way it was made, and nil where it is none. Nobody
 // knew yet how much of its question a sentence of an older way has, so that says
-// nothing for or against it, nor who gave the same answer or how old it was.
+// nothing for or against it, nor who gave the same answer, how old it was or if it
+// answered a question before.
 func AnswerHints(c store.Choice, at int) []float64 {
 	if c.Kind != store.ChoiceAnswers || at < 0 || at >= len(c.Hints) {
 		return nil
@@ -58,7 +59,7 @@ func AnswerHints(c store.Choice, at int) []float64 {
 	case c.Way == answersWay && len(hints) == answerHints:
 		return hints
 	case (c.Way == 1 || c.Way == everywhereWay) && len(hints) == hintOwn+1:
-		return append(slices.Clone(hints), float64(2-c.Way), 0.5, 0, 0)
+		return append(slices.Clone(hints), float64(2-c.Way), 0.5, 0, 0, 0)
 	}
 	return nil
 }
@@ -88,7 +89,7 @@ type remembering struct {
 // toRemember is the next questions memory was not asked in this run, most at most,
 // each with what may answer it. One that has a pick for the user already is not
 // asked: that is likelier right.
-func (r Run) toRemember(st *state, questions []store.Question, most int) []remembering {
+func (r Run) toRemember(ctx context.Context, st *state, questions []store.Question, most int) []remembering {
 	if r.Archive.Len() == 0 {
 		return nil
 	}
@@ -102,7 +103,7 @@ func (r Run) toRemember(st *state, questions []store.Question, most int) []remem
 			continue
 		}
 		st.remembered[q.ID] = true
-		if of := r.kept(st, q); len(of) > 0 {
+		if of := withLinked(r.linked(ctx, st, q), r.kept(st, q)); len(of) > 0 {
 			out = append(out, remembering{q: q, news: st.news(), of: of})
 		}
 	}
@@ -118,11 +119,7 @@ func (r Run) kept(st *state, q store.Question) []found {
 	add := func(page Page, words string) {
 		if id := (store.Sentence{Words: words, Page: page.Link}).ID(); !had[id] {
 			had[id] = true
-			if _, is := st.titles[page.Link]; !is {
-				st.titles[page.Link], st.unnamed[page.Link], st.days[page.Link] = page.Title, st.neverNamed(page.Link, page), page.At
-			}
-			st.count(page.Link, page.Numbers)
-			all = append(all, again{page: page.Link, title: st.titles[page.Link], words: words, story: st.ofStory(page, words, q), day: page.At})
+			all = append(all, st.keptAt(page, words, q))
 		}
 	}
 	for _, p := range st.archived(r.Archive, q) {
@@ -155,6 +152,24 @@ func (r Run) kept(st *state, q store.Question) []found {
 	return out
 }
 
+// keptAt is a sentence of a page the app kept, with what the run has to know of it.
+func (st *state) keptAt(page Page, words string, q store.Question) again {
+	if _, is := st.titles[page.Link]; !is {
+		st.titles[page.Link], st.unnamed[page.Link], st.days[page.Link] = page.Title, st.neverNamed(page.Link, page), page.At
+	}
+	st.count(page.Link, page.Numbers)
+	return again{page: page.Link, title: st.titles[page.Link], words: words, story: st.ofStory(page, words, q), day: page.At}
+}
+
+// withLinked is all with the sentences of linked, those it has already marked as such.
+// One the search missed is added.
+func withLinked(linked, all []found) []found {
+	for i := len(linked) - 1; i >= 0; i-- {
+		all = slices.DeleteFunc(all, func(f found) bool { return f.page == linked[i].page && f.words == linked[i].words })
+	}
+	return append(linked, all...)
+}
+
 // ofStory says that a sentence of page is about the story of st.
 func (st *state) ofStory(page Page, words string, q store.Question) bool {
 	lead := store.Lead{Link: page.Link, For: []int{q.ID}}
@@ -177,7 +192,7 @@ func (r Run) recalling(ctx context.Context, a remembering) remembering {
 // remember asks memory the next of questions, as many at a time as there are slots,
 // where no page loads beside it: before the web is paid, and as a run ends.
 func (r Run) remember(ctx context.Context, st *state, c *Counts, questions []store.Question) {
-	asks := r.toRemember(st, questions, rememberMost)
+	asks := r.toRemember(ctx, st, questions, rememberMost)
 	if len(asks) == 0 {
 		return
 	}

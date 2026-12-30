@@ -50,6 +50,7 @@ const (
 	hintFit
 	hintAgree
 	hintOld
+	hintLinked
 	answerHints
 )
 
@@ -70,11 +71,13 @@ const (
 type found struct {
 	again
 	hints []float64
+	// linked says it answered a question like this one before, see Run.linked.
+	linked bool
 }
 
 // foundOf is p, which has share of the question's words.
 func foundOf(p again, share float64) found {
-	f := found{p, make([]float64, answerHints)}
+	f := found{again: p, hints: make([]float64, answerHints)}
 	f.hints[hintWords] = share
 	if p.story {
 		f.hints[hintStory] = 1
@@ -362,6 +365,9 @@ func (r Run) pressed(st *state, q store.Question, all []again) []again {
 // each placed by itself behind its page's title. points gives the embedding model's
 // point of each text. It reads nothing of the run's state.
 func theNearest(ctx context.Context, cut *grammar.Cutter, news string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
+	// What answered a question like it before comes first, but never alone.
+	first := slices.DeleteFunc(slices.Clone(best), func(f found) bool { return !f.linked })
+	first = first[:min(len(first), linkedShown)]
 	texts := make([]string, 0, len(best)+1)
 	texts = append(texts, stories.PagesThatAnswer(oneLine(news, 120)+". "+oneLine(q.Text, 300)))
 	for _, f := range best {
@@ -383,7 +389,7 @@ func theNearest(ctx context.Context, cut *grammar.Cutter, news string, q store.Q
 		}
 	}
 	var out []found
-	for _, f := range best {
+	for _, f := range append(first, best...) {
 		if !slices.ContainsFunc(out, func(o found) bool { return strings.Contains(o.words, f.words) || strings.Contains(f.words, o.words) }) {
 			out = append(out, f)
 		}

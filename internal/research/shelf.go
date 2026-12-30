@@ -33,6 +33,8 @@ type Kept interface {
 // ready to use, and it is safe for runs at once.
 type Shelf struct {
 	kept store.PerBrief[shelved]
+	// placed is where the number space has the questions known, see linked.
+	placed places
 }
 
 // shelved is what a Shelf keeps of one brief.
@@ -45,13 +47,14 @@ type shelved struct {
 	notes   []Noted
 	// known is what of b goes into the graph, made when it is first asked for.
 	known func() []graph.Fact
+	asked []Answered
 }
 
 // shelve makes what a Shelf keeps of b, a brief of st.
 func shelve(st Kept, b store.Brief) shelved {
 	b = withTitles(st, b)
 	ran := StoriesRan(b)
-	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b), facts: FactsOf(b), notes: NotesOf(b), teaches: lessonOf(b), known: KnownOf(b)}
+	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b), facts: FactsOf(b), notes: NotesOf(b), teaches: lessonOf(b), known: KnownOf(b), asked: AnsweredOf(b)}
 }
 
 // For is the earlier stories research of a story of brief reads, see
@@ -102,12 +105,14 @@ func (sh *Shelf) For(st Kept, brief string, now time.Time) ([]Earlier, *Archive,
 	var facts []*Part
 	var notes []Noted
 	var known []func() []graph.Fact
+	var asked [][]Answered
 	for i := len(ids) - 1; i >= 0; i-- {
 		if k, ok := part(ids[i]); ok {
 			parts = append(parts, k.items)
 			facts = append(facts, k.facts)
 			notes = append(notes, k.notes...)
 			known = append(known, k.known)
+			asked = append(asked, k.asked)
 		}
 	}
 	var lessons []lesson
@@ -123,7 +128,7 @@ func (sh *Shelf) For(st Kept, brief string, now time.Time) ([]Earlier, *Archive,
 		}
 	}
 	archive := Join(append(parts, facts...)...)
-	archive.notes = notes
+	archive.notes, archive.asked, archive.placed = notes, asked, &sh.placed
 	archive.know(known)
 	return earlier, archive, learnedOf(lessons, open, now), nil
 }

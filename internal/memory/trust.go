@@ -28,7 +28,7 @@ import (
 // ways too, see research.AnswerHints.
 var (
 	trustSpread = map[string][]float64{
-		store.ChoiceAnswers: {1.5, 0.06, 0.2, 0.5, 0.5, 0.35, 0.25, 0.3},
+		store.ChoiceAnswers: {1.5, 0.06, 0.2, 0.5, 0.5, 0.35, 0.25, 0.3, 0.2},
 		store.ChoiceGoesOn:  {1.5, 0.06, 0.4, 0.4},
 		store.ChoiceKnown:   {1.5, 0.06},
 	}
