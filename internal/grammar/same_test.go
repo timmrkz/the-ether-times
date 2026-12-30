@@ -34,7 +34,7 @@ func TestTwoPlacesAreOneTwoOrCantBeTold(t *testing.T) {
 		{"a name and itself", "Kraken runs Ink.", "Kraken", "Ink was launched by Kraken.", "Kraken", one, 0},
 		{"two names", "Kraken runs Ink.", "Kraken", "Coinbase runs Base.", "Coinbase", two, 0},
 		{"a name told shorter", "Hylo raised $5 million.", "Hylo", "Hylo Protocol raised $5 million.", "Hylo", one, 1},
-		{"two of one family", "World Liberty Financial sold tokens.", "World Liberty", "World Liberty Payments sold tokens.", "World Liberty", two, 0},
+		{"two of one family", "World Liberty Financial raised $5 million.", "World Liberty", "World Liberty Payments raised $5 million.", "World Liberty", two, 0},
 		{"a thing in other letters", "It offers direct staking.", "staking", "It offers Direct Staking.", "Staking", one, 0},
 		{"an amount told rounder", "BitMine holds 6 million ETH.", "6 million", "BitMine holds 6,109,405 ETH.", "6,109,405", one, 1},
 		{"an amount and one near it", "It raised $900 million.", "900", "It raised $899.35 million.", "899.35", one, 1},

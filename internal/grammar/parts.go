@@ -67,7 +67,7 @@ func (t *tree) phrase(i int) string {
 				if t.labels[c] == "amod" && c > j {
 					continue // "a percentage relative to"
 				}
-				if wh(t.words[c]) == "" && !(t.labels[c] == "advmod" && c > j) && !is(t.words[c], "how", "much", "many", "specifically", "primarily") {
+				if wh(t.words[c]) == "" && !(t.labels[c] == "advmod" && c > j) && !is(t.words[c], "how", "much", "many") {
 					take(c)
 				}
 			case "punct":
@@ -80,7 +80,7 @@ func (t *tree) phrase(i int) string {
 	take(i)
 	var b strings.Builder
 	for j, w := range t.words {
-		if !in[j] || w == "specific" || w == "exact" {
+		if !in[j] {
 			continue
 		}
 		if b.Len() > 0 {
@@ -233,10 +233,6 @@ func (t *tree) verb(q int) (verb, act, first int) {
 	return aux, act, first
 }
 
-// ties are the acts that say how two things stand to each other: "Is the loss
-// linked to a flaw" is about the loss and the flaw, and nobody links them.
-var ties = []string{"linked", "related", "tied", "connected", "concentrated", "compared", "attributed", "associated", "correlated", "limited", "exposed", "restricted"}
-
 // roles is who does what is done and what it is done to.
 func (t *tree) roles(q, act, verb, first int) (doer, object int) {
 	doer, object = t.kid(act, "nsubj", "csubj"), t.kid(act, "obj")
@@ -244,12 +240,7 @@ func (t *tree) roles(q, act, verb, first int) (doer, object int) {
 	switch {
 	case done >= 0:
 		object, doer = done, t.agent(act)
-		if q < 0 && doer < 0 && is(t.words[act], ties...) {
-			if c := t.through(act, "to", "with", "in", "from"); c >= 0 {
-				doer, object = done, c
-			}
-		}
-	case first >= 0 && doer < 0 && object < 0 && participle(t.words[act]):
+	case first >= 0 && doer < 0 && object < 0 && t.participle(act):
 		object, doer = first, t.agent(act)
 	case first >= 0 && doer < 0 && object < 0:
 		doer = first
@@ -375,9 +366,19 @@ func (t *tree) run(i int) int {
 	return last
 }
 
-func participle(w string) bool {
-	w = strings.ToLower(w)
-	return strings.HasSuffix(w, "ed") || strings.HasSuffix(w, "en") || is(w, "held", "sold", "built", "made", "paid", "lost", "sent", "kept", "bought", "drawn", "known", "shown", "cut", "put", "set", "spent", "led", "met", "won", "run", "bound", "backed")
+// participle says that the verb at i can stand behind "is", "held", "hacked": the model
+// took it for a past form, or the dictionary has it as one.
+func (t *tree) participle(i int) bool {
+	return t.past[i] || pastForm(strings.ToLower(t.words[i]))
+}
+
+// pastForm says that the dictionary has w as the past form of a verb, "held" of "hold".
+func pastForm(w string) bool {
+	d := verbs()
+	if of, odd := d.odd[w]; odd {
+		return of != w && !strings.HasSuffix(w, "ing")
+	}
+	return strings.HasSuffix(w, "ed") && d.plain(w) != w
 }
 
 // mend gives the verb the opening asks for where the one at r can't be it, -1
@@ -396,7 +397,7 @@ func (t *tree) mend(r, q int) int {
 	}
 	if !be && !is(t.words[o], "has", "have", "had") {
 		for i := r + 1; i+1 < len(t.words); i++ {
-			if is(t.words[i], "be") && t.kid(r, "aux:pass", "aux") != o && (participle(t.words[r]) || strings.HasSuffix(strings.ToLower(t.words[r]), "ing")) {
+			if is(t.words[i], "be") && t.kid(r, "aux:pass", "aux") != o && (t.participle(r) || strings.HasSuffix(strings.ToLower(t.words[r]), "ing")) {
 				be, from = true, i
 				break
 			}
@@ -408,9 +409,9 @@ func (t *tree) mend(r, q int) int {
 			return true
 		}
 		if be {
-			return participle(w) || strings.HasSuffix(w, "ing")
+			return t.participle(i) || strings.HasSuffix(w, "ing")
 		}
-		return !strings.HasSuffix(w, "ing") && !is(w, "held", "sold", "built", "made", "paid", "lost", "sent", "kept", "bought", "drawn", "known", "shown", "spent") && (!strings.HasSuffix(w, "ed") || is(w, "need", "exceed", "proceed", "succeed", "embed", "feed", "speed"))
+		return !strings.HasSuffix(w, "ing") && !pastForm(w)
 	}
 	if from == r && (fits(r) || t.kid(r, "aux:pass", "cop") >= 0) {
 		return none
@@ -455,7 +456,7 @@ func (t *tree) belongs(h int) int {
 			if x := t.kid(c, "obj"); x >= 0 && !t.day(x) && marked {
 				return x
 			}
-			if !marked && (!participle(t.words[c]) || t.kid(c, "obl:agent") >= 0) {
+			if !marked && (!t.participle(c) || t.kid(c, "obl:agent") >= 0) {
 				continue
 			}
 			if x := t.kid(c, "obl"); x >= 0 && !t.day(x) {
