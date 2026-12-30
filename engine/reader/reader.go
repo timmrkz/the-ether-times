@@ -36,20 +36,29 @@ const mostPieces = 25
 //go:embed head.f32
 var headBytes []byte
 
-// head is headBytes read.
+// taughtBytes is the same layer once more people's answers taught it, see Teach.
+//
+//go:embed taught.f32
+var taughtBytes []byte
+
+// head is a last layer read.
 type head struct {
 	from, to [wide]float64
 }
 
-var shipped = func() (h head) {
+// taught says which words answer. How sure they are is maker's to say, since the answers
+// that taught it say where an answer stands and never that there is none.
+var maker, taught = headOf(headBytes), headOf(taughtBytes)
+
+func headOf(raw []byte) (h head) {
 	at := func(i int) float64 {
-		return float64(math.Float32frombits(binary.LittleEndian.Uint32(headBytes[4*i:])))
+		return float64(math.Float32frombits(binary.LittleEndian.Uint32(raw[4*i:])))
 	}
 	for i := range wide {
 		h.from[i], h.to[i] = at(i), at(wide+i)
 	}
 	return h
-}()
+}
 
 // Ask is a question beside a sentence, as the model is handed it.
 type Ask struct {
@@ -90,21 +99,16 @@ type Mark struct {
 }
 
 // Mark reads the answer off states, one for each of the ask's pieces, which come from
-// another program. Any that aren't what was asked for are refused. by says which words, nil
-// for the maker's own step, and how sure they are is the maker's to say either way, since
-// a person marks words and never how sure they are.
-func (a Ask) Mark(states [][]float64, by *Layer) (Mark, error) {
+// another program. Any that aren't what was asked for are refused.
+func (a Ask) Mark(states [][]float64) (Mark, error) {
 	if err := a.fits(states); err != nil || len(a.of) == 0 {
 		return Mark{}, err
 	}
-	said, h := states[a.start:a.start+len(a.of)], &shipped
-	if by != nil {
-		h = &by.head
-	}
-	from, to := h.best(said)
-	lead := dot(&shipped.from, said[from]) + dot(&shipped.to, said[to])
+	said := states[a.start : a.start+len(a.of)]
+	from, to := taught.best(said)
+	lead := dot(&maker.from, said[from]) + dot(&maker.to, said[to])
 	// The first piece stands for "no answer here".
-	lead -= dot(&shipped.from, states[0]) + dot(&shipped.to, states[0])
+	lead -= dot(&maker.from, states[0]) + dot(&maker.to, states[0])
 	return Mark{From: a.of[from].from, To: a.of[to].to, Sure: chance(lead)}, nil
 }
 
@@ -118,7 +122,7 @@ func (a Ask) fits(states [][]float64) error {
 		return nil // Nothing of them is looked at.
 	}
 	for _, s := range states {
-		if len(s) != wide || bad(dot(&shipped.from, s)) || bad(dot(&shipped.to, s)) {
+		if len(s) != wide || bad(dot(&maker.from, s)) || bad(dot(&maker.to, s)) {
 			return errStates
 		}
 	}

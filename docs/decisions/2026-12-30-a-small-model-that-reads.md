@@ -84,30 +84,46 @@ where on its words count, 0.1, was chosen on these questions.
 
 **It takes the place of the grammar's cutter.** The user asked on 30 December 2026 how a
 design that lists words can ever be complete, and how much of English is tested. So both
-were held against the development part of QA-SRL Gold Standard (Roit and others, 2020, MIT
-licence): 7,188 questions three trained people asked of 1,000 sentences of Wikinews and
-Wikipedia, with their answers marked. Neither learned from it. The grammar's cutter touched
-the answer for 55 of 100 and mostly had it for 40, the reading model for 73 and 55, and it
-was ahead in every kind of question. So the cutter is out, with its weights and its lists
-of words. One run, setup not checked.
+were held against QA-SRL Gold Standard (Roit and others, 2020, MIT licence): questions
+trained people asked of sentences of Wikinews and Wikipedia, with their answers marked.
+Neither learned from it. On its development part, 7,188 questions of 1,000 sentences, and on
+the app's own 256, each way showing only what it is sure enough of in the app:
 
-**The user's marks teach its last step.** That step is 768 weights over the numbers the
-model gives for each piece of a sentence. All before it stays the maker's. A mark moves the
-weights by the usual rule, held to where they began, `reader.Learn`, and what came of it is
-used once it won on marks it had not seen, by more than chance gives. How sure a mark is
-stays the maker's to say. Tried on the same public questions, lessons and exam from
-different sentences, the right words mostly had of 1,415, the mean of three draws:
+| | Cutter | Reading model | Change |
+| --- | ---: | ---: | ---: |
+| public, right and shown | 2,440 | 2,462 | 1 % more |
+| public, wrong and shown | 2,614 | 1,299 | 50 % fewer |
+| the app's own, right and shown | 150 | 204 | 36 % more |
+| the app's own, wrong and shown | 64 | 38 | 41 % fewer |
 
-| Marks | Public questions, of 100 | The app's own 159, of 100 |
-| ---: | ---: | ---: |
-| 0 | 57 | 86 |
-| 40 | 61 | 87 |
-| 160 | 64 | 87 |
-| 2,808 | 67 | 90 |
+So the cutter is out, with its weights and its lists of words. 1,195 of the public ones
+only the cutter showed right, so the two are not alike, and nobody has tried them together.
 
-By the gate the app goes by, 160 marks won in 4 of 12 draws and 320 in 9. Setup not
-checked. The lessons were of the same kind as the exam, and the user's marks are of the
-app's own questions, so on those it may take more or fewer.
+**Its last layer was taught once more, by those public answers.** That layer is 768 weights
+over the numbers the model gives for each piece of a sentence. All before it stays the
+maker's, and so does saying how sure it is, since these answers say where one stands and
+never that there is none. The weights are held to where they began, `reader.Teach`, and lie
+in `engine/reader/taught.f32`. Taught with 7,103 answers of the development part. The exam
+was the other part, never opened before, 7,102 questions of 999 sentences of other articles,
+once, with its line written first:
+
+| | Maker's layer | Taught | Change |
+| --- | ---: | ---: | ---: |
+| right and shown | 2,519 | 2,485 | 1 % fewer, from 3 fewer to 0 |
+| wrong and shown | 1,254 | 759 | 39 % fewer, from 43 to 36 fewer |
+| the app's own 256, right and shown | 204 | 211 | 3 % more |
+| the app's own 256, wrong and shown | 38 | 28 | 26 % fewer |
+
+The spread is 95 of 100 draws of whole sentences. The line was: right no more than 3 % fewer,
+wrong at least 20 % fewer, the app's own no fewer right. It held. The setup of an earlier
+round was checked by an agent, and this exam follows what it asked for. The exam itself is
+not checked yet. The app's own 256 were used before.
+
+**The user's marks do not teach it.** That was built and tried, with marks as they would
+come: one a sentence, left where the app was right, corrected where not, and used once they
+won by more than luck. It took 100 to 270 marks before they were used, and in 3 of 10 rounds
+they were not in use after 320. Marks dealt out at random were used for a while in 4 of 10
+rounds, where the line was 1. So it was taken out. The marks stay in the decision log.
 
 ## What follows
 
@@ -119,7 +135,6 @@ app's own questions, so on those it may take more or fewer.
   Memory shows the sentence alone.
 - It was tried in llama.cpp b13177, the version the app ships: it marks the same words as
   the original for 598 of 600 sentences. A newer llama.cpp has to pass that again.
-- It learns from the user's marks alone, when the model is next asked after a new one, some
-  4 s for 160 marks on the same cloud machine, reckoned from the time of one question.
+- The layer is made again by `go run ./engine/reader/teach`, some 3 minutes on four cores.
 - **What would show it was wrong**: answers put forward by it that the user calls wrong
   on Memory as often as those without it.

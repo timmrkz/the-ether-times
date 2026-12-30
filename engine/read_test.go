@@ -94,7 +94,7 @@ func TestTheReadingModelIsAskedInBatches(t *testing.T) {
 	for i := range sentences {
 		sentences[i] = strings.Repeat("Aave ", i) + "paid."
 	}
-	marks, err := held.Read(ctx, nil, "Who paid?", sentences)
+	marks, err := held.Read(ctx, "Who paid?", sentences)
 	if err != nil || len(marks) != len(sentences) {
 		t.Fatalf("%d marks for %d sentences, %v", len(marks), len(sentences), err)
 	}
@@ -103,7 +103,7 @@ func TestTheReadingModelIsAskedInBatches(t *testing.T) {
 			t.Errorf("%+v marks nothing in %q", m, sentences[i])
 		}
 	}
-	if marks, err := held.Read(ctx, nil, "Who paid?", nil); err != nil || len(marks) != 0 {
+	if marks, err := held.Read(ctx, "Who paid?", nil); err != nil || len(marks) != 0 {
 		t.Errorf("no sentence gave %v, %v", marks, err)
 	}
 	held.Stop()
@@ -121,7 +121,7 @@ func TestTheReadingModelIsAskedInBatches(t *testing.T) {
 func marksOf(raw []byte, asks []reader.Ask) ([]reader.Mark, error) {
 	out := make([]reader.Mark, len(asks))
 	return out, eachState(raw, len(asks), func(i int, states [][]float64) (err error) {
-		out[i], err = asks[i].Mark(states, nil)
+		out[i], err = asks[i].Mark(states)
 		return err
 	})
 }

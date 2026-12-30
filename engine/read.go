@@ -97,8 +97,7 @@ func (r *Reading) Stop() { r.on.Stop() }
 
 // Read marks in each of sentences the words that fit question best, and says how sure it
 // is that they answer it, in the order given. The bytes are always of the very sentence.
-// by is the last step the user's marks taught, nil for the maker's.
-func (r *Reading) Read(ctx context.Context, by *reader.Layer, question string, sentences []string) (marks []reader.Mark, err error) {
+func (r *Reading) Read(ctx context.Context, question string, sentences []string) (marks []reader.Mark, err error) {
 	ctx, step := trace.Start(ctx, "ask the reading model", trace.Int("sentences", len(sentences)))
 	defer step.EndWith(&err)
 	asks, out := make([]reader.Ask, len(sentences)), make([]reader.Mark, len(sentences))
@@ -106,7 +105,7 @@ func (r *Reading) Read(ctx context.Context, by *reader.Layer, question string, s
 		asks[i] = reader.NewAsk(question, s)
 	}
 	err = r.states(ctx, asks, func(i int, states [][]float64) (err error) {
-		out[i], err = asks[i].Mark(states, by)
+		out[i], err = asks[i].Mark(states)
 		return err
 	})
 	if err != nil {
@@ -115,10 +114,11 @@ func (r *Reading) Read(ctx context.Context, by *reader.Layer, question string, s
 	return out, nil
 }
 
-// Lessons are the answers of asked as the last step learns from them, see reader.Learn.
+// Lessons are the answers of asked as the last layer learns from them, for the command
+// engine/reader/teach.
 // One whose words no piece of its sentence has is left out.
 func (r *Reading) Lessons(ctx context.Context, asked []reader.Asked) (lessons []reader.Lesson, err error) {
-	ctx, step := trace.Start(ctx, "read the marks", trace.Int("marks", len(asked)))
+	ctx, step := trace.Start(ctx, "read the lessons", trace.Int("lessons", len(asked)))
 	defer step.EndWith(&err)
 	asks := make([]reader.Ask, len(asked))
 	for i, a := range asked {

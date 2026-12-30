@@ -25,21 +25,22 @@ const presses = (n: number): string => `${n} ${n === 1 ? "press" : "presses"}`;
 
 // How far the lessons are, in a word or two, and in a sentence.
 export function lessonsSaid(l: MemoryLearnt): string {
+  if (l.kind === "marks") return "";
   if (l.used) return "Lessons in use";
   return l.lessons < l.needs ? `${l.lessons} of ${l.needs} lessons` : `${l.lessons} lessons`;
 }
 
 function lessonsTold(l: MemoryLearnt): string {
+  if (l.kind === "marks") return "";
   const beside = `On picks it had not seen it is right ${l.right} of ${l.tried} times with them, and ${l.start} without.`;
   if (l.used) return `What it learned is in use. ${beside}`;
-  if (l.kind === "marks" && l.tried === 0 && l.lessons >= l.needs) return "It tries what it learned as the next research starts. In a trial it took some 300 lessons to do better by more than luck.";
   if (l.tried > 0) return `What it learned is not in use, since it has to win by more than luck. ${beside}`;
   return l.lessons < l.needs ? `It needs ${l.needs} lessons before it tries what it learned.` : "It tries what it learned once the lessons are of more briefs.";
 }
 
 const intro = (l: MemoryLearnt): string =>
   l.kind === "marks"
-    ? "An answer is marked in its sentence on Answers. Words you mark instead teach where answers stand, and so does Right with the mark left as it is. Of those, how many the app had marked by itself."
+    ? "An answer is marked in its sentence on Answers. Of those you marked yourself or said Right to, how many the app had marked by itself. They teach it nothing yet."
     : l.kind === "asks"
     ? "To answer a question, research also looks a chain, an app or an address up itself, with tools. Your presses on what they said, on Answers, teach which tool to go by. Of those questions, how many the app had right by itself."
     : "Of what you said something of, how much the app had right by itself. It asks you first what it doubts most, so of all its picks more are right.";
@@ -97,7 +98,7 @@ export function learntCards(all: MemoryLearnt[], briefs: string[], at: number): 
         const j = l.judged.find((j) => j.brief === brief);
         return { share: j ? j.same / j.of : 0, says: j ? `${j.same}/${j.of}` : "", label: `${tab}, brief of ${dayOfBrief(brief)}: ${j ? `${j.same} of ${j.of} right` : "none"}` };
       }),
-      about: `${intro(l)} ${lessonsTold(l)}${modelsToo[l.kind] ?? ""}`,
+      about: `${intro(l)} ${lessonsTold(l)}${modelsToo[l.kind] ?? ""}`.trim(),
     };
   });
 }

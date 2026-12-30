@@ -18,15 +18,15 @@ func saying(a Ask, one, other int, lead float64) [][]float64 {
 	// what each has that the other hasn't.
 	var ff, tt, ft float64
 	for i := range wide {
-		ff, tt, ft = ff+shipped.from[i]*shipped.from[i], tt+shipped.to[i]*shipped.to[i], ft+shipped.from[i]*shipped.to[i]
+		ff, tt, ft = ff+maker.from[i]*maker.from[i], tt+maker.to[i]*maker.to[i], ft+maker.from[i]*maker.to[i]
 	}
 	only := func(s []float64, by float64, w, not *[wide]float64, ww, nn float64) {
 		for i := range wide {
 			s[i] += by * (w[i] - ft/nn*not[i]) / (ww - ft*ft/nn)
 		}
 	}
-	only(states[a.start+one], lead/2, &shipped.from, &shipped.to, ff, tt)
-	only(states[a.start+other], lead/2, &shipped.to, &shipped.from, tt, ff)
+	only(states[a.start+one], lead/2, &maker.from, &maker.to, ff, tt)
+	only(states[a.start+other], lead/2, &maker.to, &maker.from, tt, ff)
 	return states
 }
 
@@ -55,7 +55,7 @@ func TestTheWordsPointedAtComeBack(t *testing.T) {
 	before := 0.0
 	for i, words := range []string{"$13 billion", "Zürich", "Café Protocol"} {
 		from, to := at(words)
-		m, err := a.Mark(saying(a, from, to, float64(8*(i+1))), nil)
+		m, err := a.Mark(saying(a, from, to, float64(8*(i+1))))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,12 +82,12 @@ func TestStatesOfTheWrongShapeAreRefused(t *testing.T) {
 		"no number": append(right()[:len(a.Pieces)-1], append(make([]float64, wide-1), math.NaN())),
 		"endless":   append(right()[:len(a.Pieces)-1], append(make([]float64, wide-1), math.Inf(1))),
 	} {
-		if m, err := a.Mark(states, nil); err == nil {
+		if m, err := a.Mark(states); err == nil {
 			t.Errorf("%s was read as %+v", name, m)
 		}
 	}
 	empty := NewAsk("Who?", " \n")
-	m, err := empty.Mark(make([][]float64, len(empty.Pieces)), nil)
+	m, err := empty.Mark(make([][]float64, len(empty.Pieces)))
 	if err != nil {
 		// It has states for the question alone, whose shape is not looked at.
 		t.Fatal(err)
@@ -128,7 +128,7 @@ func FuzzMark(f *testing.F) {
 			seed = seed*6364136223846793005 + 1442695040888963407
 			states[i][seed>>32%wide] = size * float64(int64(seed)) / (1 << 62)
 		}
-		m, err := a.Mark(states, nil)
+		m, err := a.Mark(states)
 		if err != nil {
 			return
 		}

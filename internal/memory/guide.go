@@ -171,7 +171,7 @@ func (m *Memory) Deck() (Deck, error) {
 		mixIn(cards, d.Pressed[kind])
 		d.Cards[kind] = cards[:min(deckMost, len(cards))]
 		if kind == store.ChoiceAnswers {
-			m.marks.markIn(d.Cards[kind])
+			m.marked.markIn(d.Cards[kind])
 		}
 	}
 	return d, nil

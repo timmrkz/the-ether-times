@@ -7,8 +7,6 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"ethertimes/engine"
-	"ethertimes/engine/reader"
 	"ethertimes/internal/memory"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -154,20 +152,6 @@ func (s *EtherTimes) trusted(kind string) memory.Trust {
 	}
 	sayTrust(t)
 	return t
-}
-
-// readerTaught is the last step of the reading model on, as the user's marks taught it, nil for
-// the maker's.
-func (s *EtherTimes) readerTaught(ctx context.Context, on *engine.Reading) *reader.Layer {
-	if s.memory == nil {
-		return nil
-	}
-	by, how, err := s.memory.Taught(ctx, on.Lessons)
-	if err != nil && ctx.Err() == nil {
-		theLog.line(zerolog.WarnLevel, "memory").Err(err).Msg("the answers the user marked could not be learned from")
-	}
-	sayTrust(how)
-	return by
 }
 
 // MemoryMarks has the reading model mark the answers in the cards of Answers research
