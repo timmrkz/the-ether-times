@@ -12,12 +12,11 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// The questions a story raises come first from the gaps in what it tells, and with no
-// language model: a fact has places, who did it, which one of several, how many, and
-// where one says nothing the question that asks for just that is made of the fact's own
-// words, see graph.Graph.Gaps. "How can a question be odd or broad that way if the
+// A story raises questions from the gaps in what it tells, with no language model: a
+// fact has places, who did it, which one of several, how many, and where one says nothing
+// the question that asks for just that is made of the fact's own words, see graph.Gaps. "How can a question be odd or broad that way if the
 // question is designed to just point at the gap itself?", the user, on 30 December 2026.
-// Only what room they leave is the language model's to fill, see Run.ask. See
+// They stand beside the plan's in one choice, see Run.ask and Run.raise. See
 // docs/decisions/2026-12-30-a-question-is-made-of-a-gap.md.
 
 const (
