@@ -214,7 +214,8 @@ func (m *Memory) events(over Settled) (Events, error) {
 
 // Paired is what became of the pairs of one Collect, for the log: how many there
 // were, Told of them with a post a brief before told, ToldAsked and ToldOff what Asked
-// and Off are of those, of how many the model or the user had said before, how many
+// and Off are of those, Marks how many a story would be called told before by and
+// Unmarked how many of these were said to be news, of how many the model or the user had said before, how many
 // the weights settled, how many of those they were in doubt of, and how many the model was
 // asked about. Off is how many of those it said other than they did, Checked how
 // many of those asked they were sure of, and CheckedOff how many of them it said
@@ -225,6 +226,8 @@ type Paired struct {
 	Told       int     `json:"told"`
 	ToldAsked  int     `json:"told_asked"`
 	ToldOff    int     `json:"told_off"`
+	Marks      int     `json:"marks"`
+	Unmarked   int     `json:"unmarked"`
 	Known      int     `json:"known"`
 	Settled    int     `json:"settled"`
 	InDoubt    int     `json:"in_doubt"`
@@ -250,7 +253,7 @@ type inHand struct {
 // SameEvent settles every pair of brief, see stories.Same: by what the model or
 // the user said of it before, by the model where the weights are least sure, and
 // else by the weights. So it settles them all with no model too, or with one that
-// stopped halfway, and what that had said is kept. It is asked slots at once. A
+// stopped halfway, but for one with Marks, which is left out, and what that had said is kept. It is asked slots at once. A
 // press of the user beside the middle moves how sure any of them was, see moved.
 func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, brief string, pairs []stories.Pair, now func() time.Time) (map[[2]string]bool, Paired, error) {
 	did := Paired{Pairs: len(pairs)}
@@ -288,9 +291,15 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 		if p.Told {
 			did.Told++
 		}
+		if p.Marks {
+			did.Marks++
+		}
 		if c, there := said[p.Key()]; there && c.By != store.ChosenByWeights {
 			out[p.Key()] = moved(p, c.Best == 1, c.Sure, over.graded)
 			did.Known++
+			if p.Marks && !out[p.Key()] {
+				did.Unmarked++
+			}
 			continue
 		}
 		one, doubt := learned.Says(p.Hints)
@@ -302,8 +311,8 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 	slices.SortStableFunc(open, func(a, b inHand) int { return cmp.Compare(b.doubt, a.doubt) })
 	var ask []inHand
 	if model != nil {
-		day, before := apartTold(open)
-		ask = slices.Concat(toAsk(day, askedMost), toAsk(before, toldMost))
+		day, before, marks := apartTold(open)
+		ask = slices.Concat(marks, toAsk(day, askedMost), toAsk(before, toldMost))
 	}
 	began := now()
 	sures, failed := asked(ctx, model, slots, ask)
@@ -329,6 +338,11 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 					did.CheckedOff++
 				}
 			}
+			if o.pair.Marks && !one {
+				did.Unmarked++
+			}
+		} else if o.pair.Marks {
+			continue
 		} else {
 			did.Settled++
 		}
@@ -394,17 +408,21 @@ func (m *Memory) carried(brief string, over Settled) (map[[2]string]store.Choice
 	return out, nil
 }
 
-// apartTold is the pairs of one day and those with a post an earlier brief told, each
-// in the order they had.
-func apartTold(open []inHand) (day, before []inHand) {
+// apartTold is the pairs of one day, those with a post an earlier brief told, and of
+// these the ones a story would be called told before by, which are all asked about,
+// each in the order they had.
+func apartTold(open []inHand) (day, before, marks []inHand) {
 	for _, o := range open {
-		if o.pair.Told {
+		switch {
+		case o.pair.Marks:
+			marks = append(marks, o)
+		case o.pair.Told:
 			before = append(before, o)
-		} else {
+		default:
 			day = append(day, o)
 		}
 	}
-	return day, before
+	return day, before, marks
 }
 
 // toAsk is the pairs of open, those in most doubt first, the model is asked

@@ -22,11 +22,13 @@ import (
 const surelySame = 0.85
 
 // Pair is two posts in doubt, the earlier one first, and what is known of them,
-// see hintsOf. Told says a brief before told one of them, see toldPairs.
+// see hinted. Told says a brief before told one of them, see toldPairs, and Marks
+// that a story is called told before by it, see Editor.agreed: the weights settle
+// no such pair, so without an answer it is left out.
 type Pair struct {
-	A, B  store.Item
-	Hints []float64
-	Told  bool
+	A, B        store.Item
+	Hints       []float64
+	Told, Marks bool
 }
 
 // Key names the pair.
@@ -60,10 +62,7 @@ func doubted(items []store.Item, meant func(i, j int) float32, asked func(i, j i
 		return nil
 	}
 	tells := happenings(items)
-	vecs := weighed(items)
-	heads := make([]map[string]float64, len(items))
-	numbers := make([]map[string]bool, len(items))
-	ready := make([]bool, len(items))
+	pair := hinted(items)
 	var out []Pair
 	for i := range items {
 		for j := i + 1; j < len(items); j++ {
@@ -75,18 +74,31 @@ func doubted(items []store.Item, meant func(i, j int) float32, asked func(i, j i
 			if near < meaningTie || near >= surelySame || tells[i].apartFrom(tells[j]) {
 				continue
 			}
-			for _, k := range []int{i, j} {
-				if !ready[k] {
-					ready[k], numbers[k], heads[k] = true, numbersIn(textOf(items[k])), headWords(items[k], vecs[k])
-				}
-			}
-			if b.At.Before(a.At) {
-				a, b = b, a
-			}
-			out = append(out, Pair{A: a, B: b, Hints: []float64{float64(near), cosine(vecs[i], vecs[j]), shared(numbers[i], numbers[j]), cosine(heads[i], heads[j]), daysApart(a, b), 0}})
+			out = append(out, pair(i, j, near))
 		}
 	}
 	return out
+}
+
+// hinted gives two of items, by their places and how close they lie, as a pair with
+// its Hints. The words of all of them say how rare each is.
+func hinted(items []store.Item) func(i, j int, near float32) Pair {
+	vecs := weighed(items)
+	heads := make([]map[string]float64, len(items))
+	numbers := make([]map[string]bool, len(items))
+	ready := make([]bool, len(items))
+	return func(i, j int, near float32) Pair {
+		for _, k := range []int{i, j} {
+			if !ready[k] {
+				ready[k], numbers[k], heads[k] = true, numbersIn(textOf(items[k])), headWords(items[k], vecs[k])
+			}
+		}
+		a, b := items[i], items[j]
+		if b.At.Before(a.At) {
+			a, b = b, a
+		}
+		return Pair{A: a, B: b, Hints: []float64{float64(near), cosine(vecs[i], vecs[j]), shared(numbers[i], numbers[j]), cosine(heads[i], heads[j]), daysApart(a, b), 0}}
+	}
 }
 
 // headWords is the words of it's headline, each by its weight in vec, and the
