@@ -21,8 +21,8 @@ type Answer struct {
 	Chance   float64
 }
 
-// Sure is the chance from which on an answer is worth showing. In 79 sentences of
-// research that had the answer it was there for 40, and right for 24 of them.
+// Sure is the chance from which on an answer is worth showing: of the public questions
+// it never learned from, two of three it is that sure of are right.
 const Sure = 0.3
 
 // AnswerIn is the words of sentence that answer question best. It does not know
@@ -31,10 +31,12 @@ const Sure = 0.3
 // says false for a question of yes or no, whose answer is in no words, and for a
 // sentence with nothing to choose from.
 func AnswerIn(question, sentence string) (Answer, bool) {
-	return weights().answerIn(answering(), question, sentence)
+	return Shipped().AnswerIn(question, sentence)
 }
 
-func (m *Model) answerIn(c *cutter, question, sentence string) (Answer, bool) {
+// AnswerIn is AnswerIn by the weights of c.
+func (c *Cutter) AnswerIn(question, sentence string) (Answer, bool) {
+	m := weights()
 	q := m.ask(question)
 	w := words(sentence)
 	if q == nil || q.Kind == "yes" || len(w) == 0 || len(w) > MostWords {
@@ -51,19 +53,16 @@ func (m *Model) answerIn(c *cutter, question, sentence string) (Answer, bool) {
 	return Answer{Text: sentence[from:to], From: from, To: to, Chance: chance}, true
 }
 
-// cutter is what each cue is worth for a piece that is the answer, at the place its
-// hash gives it. It was taught on SQuAD 2.0, whose answers people marked, and then
-// on 355 questions of research.
-type cutter struct {
-	step   float32
-	weight []byte
-}
+// Cutter is what each cue is worth for a piece that is the answer, at the place its
+// hash gives it.
+type Cutter struct{ weight []float32 }
 
 //go:embed answers.bin
 var answersBin []byte
 
-// answering is the cutter in the program.
-var answering = sync.OnceValue(func() *cutter {
+// Shipped is the cutter in the program. It was taught on SQuAD 2.0, whose answers people
+// marked, and then on 81 questions of research.
+var Shipped = sync.OnceValue(func() *Cutter {
 	c, err := readCutter(answersBin)
 	if err != nil {
 		panic("grammar: answers.bin: " + err.Error()) // It is in the program, so a test finds it.
@@ -74,21 +73,25 @@ var answering = sync.OnceValue(func() *cutter {
 // cueSlots is how many weights a cutter has.
 const cueSlots = 1 << 18
 
-func readCutter(b []byte) (*cutter, error) {
+func readCutter(b []byte) (*Cutter, error) {
 	if len(b) != 4+cueSlots {
 		return nil, errors.New("it has not the size of one")
 	}
-	return &cutter{step: math.Float32frombits(binary.LittleEndian.Uint32(b)), weight: b[4:]}, nil
+	step, c := math.Float32frombits(binary.LittleEndian.Uint32(b)), &Cutter{weight: make([]float32, cueSlots)}
+	for i, w := range b[4:] {
+		c.weight[i] = float32(int8(w)) * step
+	}
+	return c, nil
 }
 
 // choose is the piece the cues speak for most, -1 for none, and its chance among
 // them all.
-func (c *cutter) choose(cues [][]uint32) (best int, chance float64) {
+func (c *Cutter) choose(cues [][]uint32) (best int, chance float64) {
 	best = -1
 	sums := make([]float64, len(cues))
 	for i, f := range cues {
 		for _, x := range f {
-			sums[i] += float64(int8(c.weight[x])) * float64(c.step)
+			sums[i] += float64(c.weight[x])
 		}
 		if best < 0 || sums[i] > sums[best] {
 			best = i
@@ -228,6 +231,11 @@ func stem(w string) string {
 	return w
 }
 
+// year says a word can be one of ours, 1900 to 2099.
+func year(w string) bool {
+	return len(w) == 4 && (w[:2] == "19" || w[:2] == "20") && strings.Trim(w, "0123456789") == ""
+}
+
 // when says a word tells a day or a time.
 func when(w string) bool {
 	switch strings.ToLower(w) {
@@ -237,7 +245,7 @@ func when(w string) bool {
 		"day", "week", "month", "quarter", "year", "decade", "century":
 		return true
 	}
-	return len(w) == 4 && (w[0] == '1' || w[0] == '2') && strings.Trim(w, "0123456789") == ""
+	return year(w)
 }
 
 // cues are what is known of each piece when it is held to the question: what it is,

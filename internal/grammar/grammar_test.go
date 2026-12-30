@@ -36,9 +36,14 @@ func TestAQuestionIsTakenApart(t *testing.T) {
 // Whoever reads the parts counts one in doubt for less, so it is named, and it
 // stays, since more of them are right than wrong.
 func TestAPartInDoubtStaysAndIsNamed(t *testing.T) {
-	got := Apart("Will the vote fund audit work for bridge design changes?")
-	if !slices.Contains(got.Unsure, "object") || got.Verb != "fund" || got.Object != "audit work" {
+	got := Apart("Did the bridge deal hit fees?")
+	if !slices.Equal(got.Unsure, []string{"verb", "doer"}) || got.Verb != "hit" || got.Doer != "bridge deal" {
 		t.Errorf("it is sure about %+v", got)
+	}
+	for sentence, unsure := range map[string]bool{"Kraken lists wrapped stakes.": true, "Kraken launched the token.": false} {
+		if got := Things(sentence); len(got) != 2 || got[0].Unsure != unsure || got[0].Part != Doer {
+			t.Errorf("%s: %+v", sentence, got)
+		}
 	}
 }
 
@@ -83,16 +88,38 @@ func TestAVoteThatIsOpenAndOneThatHasPassedAreTwoActs(t *testing.T) {
 		{"The vote will close on Friday.", Act{Word: "close", Time: Coming}},
 		{"The vote did not pass.", Act{Word: "pass", Not: true, Time: Done}},
 		{"The vote could fail.", Act{Word: "fail", Time: Maybe}},
-		// What an office confirms is in the clause under it.
+		{"The vote may fail.", Act{Word: "fail", Time: Maybe}},
+		{"The vote is planned for March.", Act{Word: "planned", Time: Now}},
+		{"The notes are to be sold in June.", Act{Word: "sold", Time: Coming}},
+		// The past of a verb is learned, not read off its ending.
+		{"Rules tighten in January.", Act{Word: "tighten", Time: Now}},
+		{"The court upheld the ruling.", Act{Word: "upheld", Time: Done}},
+		{"Attackers stole 8,535 ETH from Truebit.", Act{Word: "stole", Time: Done}},
+		// It is denied as often at who does it, or at what it is done to.
+		{"No funds were lost.", Act{Word: "lost", Not: true, Time: Done}},
+		{"No user funds are at risk.", Act{Word: "are", Not: true, Time: Now}},
+		{"Nobody passed the vote.", Act{Word: "passed", Not: true, Time: Done}},
+		{"The team found no evidence of a breach.", Act{Word: "found", Not: true, Time: Done}},
+		{"Kraken cannot list the token.", Act{Word: "list", Not: true, Time: Maybe}},
+		{"The app no longer supports the chain.", Act{Word: "supports", Not: true, Time: Now}},
+		{"The team found no evidence that the bank paid the fee.", Act{Word: "paid", Not: true, Time: Done, Under: "evidence"}},
+		// What is said under another act is as that act has it: denied it is not so, and failing to pay is not paying.
+		{"The fund says that the bank paid the fee.", Act{Word: "paid", Time: Done, Under: "says"}},
+		{"The fund denies the bank paid the fee.", Act{Word: "paid", Not: true, Time: Done, Under: "denies"}},
+		{"The fund did not say that the bank paid the fee.", Act{Word: "paid", Time: Maybe, Under: "say"}},
+		{"The court will decide whether the ban applies.", Act{Word: "applies", Time: Maybe, Under: "decide"}},
+		{"The fund failed to pay the fee.", Act{Word: "pay", Not: true, Time: Done, Under: "failed"}},
+		{"The fund plans to pay the fee.", Act{Word: "pay", Time: Coming, Under: "plans"}},
+		// Drained it was, with no warning.
+		{"The wallet was drained with no warning.", Act{Word: "drained", Time: Done}},
 	} {
-		if got := Things(c.sentence); len(got) == 0 || got[0].Act != c.want {
+		got := Things(c.sentence)
+		if !slices.ContainsFunc(got, func(x Thing) bool { return x.Act == c.want }) {
 			t.Errorf("%s: got %+v, want %+v", c.sentence, got, c.want)
 		}
 	}
 }
 
-// Memory shows the sentence with its answer marked, so the answer is the concrete
-// words and not what stands around them, at its very place.
 // "The office confirmed that the notes qualify" tells two acts, and what is new is in
 // the one under the other. The day is when, and nothing it was done to.
 func TestWhatIsConfirmedStandsUnderTheConfirming(t *testing.T) {
@@ -113,6 +140,39 @@ func TestWhatIsConfirmedStandsUnderTheConfirming(t *testing.T) {
 	}
 }
 
+// In a brief about money half the sentences count something: what is counted hangs on
+// what was done, and a number is a year only where nothing is counted by it.
+func TestWhatIsCountedHangsOnWhatWasDone(t *testing.T) {
+	type thing struct {
+		words, part, act string
+		when             bool
+	}
+	for _, c := range []struct {
+		sentence string
+		want     []thing
+	}{
+		{"BlackRock bought 10,000 ETH.", []thing{{"BlackRock", Doer, "bought", false}, {"ETH", Object, "bought", false}}},
+		{"Circle froze $12 million in USDC.", []thing{{"Circle", Doer, "froze", false}, {"USDC", "in", "froze", false}}},
+		{"The bridge lost 2048 ETH in 2026.", []thing{{"bridge", Doer, "lost", false}, {"ETH", Object, "lost", false}, {"2026", "in", "lost", true}}},
+		{"Day traders sold the token.", []thing{{"Day traders", Doer, "sold", false}, {"token", Object, "sold", false}}},
+		// What was done by somebody and to whom, whichever stands first, and in a headline.
+		{"Ink is a rollup built by Kraken", []thing{{"Ink", Doer, "is", false}, {"rollup", Object, "is", false}, {"Kraken", Doer, "built", false}}},
+		{"SEC Delays Decision", []thing{{"SEC", Doer, "delays", false}, {"Decision", Object, "delays", false}}},
+		// A name that ends like "other" does, at the start of its sentence.
+		{"tether launched a token", []thing{{"tether", Doer, "launched", false}, {"token", Object, "launched", false}}},
+	} {
+		var got []thing
+		for _, x := range Things(c.sentence) {
+			got = append(got, thing{c.sentence[x.From():x.To()], x.Part, x.Act.Word, x.When})
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s\n got %v\nwant %v", c.sentence, got, c.want)
+		}
+	}
+}
+
+// Memory shows the sentence with its answer marked, so the answer is the concrete
+// words and not what stands around them, at its very place.
 func TestTheAnswerIsCutOutOfItsSentence(t *testing.T) {
 	for _, c := range []struct{ question, sentence, want string }{
 		{"How much did the attacker take?", "The attacker took $39.3 million from the bridge’s pool on Monday.", "$39.3 million"},
@@ -202,12 +262,47 @@ func TestTheCutterLearnsWhichWordsAreTheAnswer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, _ := weights().answerIn(c, at(want).Question, sentence); got.Text != want {
+		if got, _ := c.AnswerIn(at(want).Question, sentence); got.Text != want {
 			t.Errorf("taught %q, it cuts out %q", want, got.Text)
 		}
 	}
 	if _, err := readCutter(answersBin[1:]); err == nil {
 		t.Error("a file cut short was read")
+	}
+}
+
+// What the user marks on Memory is worth marking only if the app gets better by it, and
+// it must not get worse by a few marks or by marks that say nothing.
+func TestAnswersAreCutTheWayTheyAreMarkedOnceThatIsBetter(t *testing.T) {
+	marks := func(n int, answer func(i int, payer, city string) string) (out []Answered) {
+		for i := range n {
+			payer, city := []string{"fund", "bank", "bridge", "team", "court"}[i%5], []string{"Oslo", "Paris", "Lima"}[i%3]
+			sentence := "The " + payer + " paid Lena a fee of 40 dollars in " + city + "."
+			a := answer(i, payer, city)
+			from := strings.Index(sentence, a)
+			out = append(out, Answered{Question: "What did the " + payer + " pay?", Sentence: sentence, From: from, To: from + len(a)})
+		}
+		return out
+	}
+	place := func(_ int, _, city string) string { return city }
+	got, trial := Learn(marks(40, place))
+	if a, _ := got.AnswerIn("What did the club pay?", "The club paid Ines a sum of 9 dollars in Rome."); !trial.Won() || a.Text != "Rome" {
+		t.Errorf("after 40 marks it cuts out %q, %+v", a.Text, trial)
+	}
+	agreed := marks(40, place)
+	for i, m := range agreed {
+		a, _ := AnswerIn(m.Question, m.Sentence)
+		agreed[i].From, agreed[i].To = a.From, a.To
+	}
+	for why, few := range map[string][]Answered{
+		"none":           nil,
+		"two":            marks(2, place),
+		"what it cuts":   agreed,
+		"no place at it": {{Question: "Who paid?", Sentence: "Lena paid.", From: 3, To: 99}},
+	} {
+		if got, _ := Learn(few); got != Shipped() {
+			t.Errorf("%s: it left the shipped weights", why)
+		}
 	}
 }
 
@@ -292,7 +387,7 @@ func FuzzAnswerIn(f *testing.F) {
 
 func BenchmarkAnswerIn(b *testing.B) {
 	weights()
-	answering()
+	Shipped()
 	for b.Loop() {
 		AnswerIn("How much did the attacker take?", "The attacker took $39.3 million from the bridge’s pool on Monday, a fifth of what it held.")
 	}
