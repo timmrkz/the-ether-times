@@ -12,7 +12,10 @@ package graph
 
 import (
 	"cmp"
+	"context"
 	"math"
+	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -20,6 +23,7 @@ import (
 
 	"ethertimes/internal/grammar"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // Fact is one sentence and what it says, taken apart by Take. A question is one
@@ -27,9 +31,13 @@ import (
 type Fact struct {
 	// ID names it for who asks, and Words are its page's own.
 	ID, Words string
-	// Page is where it stands, and Day when that was published.
-	Page string
-	Day  time.Time
+	// Page is where it stands, Title that page's own and Day when it was published.
+	// Of are the names in the title: a page mostly says there alone whom all of its
+	// sentences are about.
+	Page  string
+	Title string
+	Of    []string
+	Day   time.Time
 	// Numbers are those in it the app knows whole.
 	Numbers []store.Number
 	// Told are the briefs that went out with it.
@@ -51,12 +59,41 @@ type Told struct {
 func Take(f Fact) Fact {
 	f.Things = grammar.Things(f.Words)
 	f.Nodes = names(f.Words, f.Things)
+	if f.Title != "" {
+		f.Of = Nodes(f.Title)
+	}
 	for _, n := range f.Numbers {
 		if of := key(n.Of); of != "" && !slices.Contains(f.Nodes, of) {
 			f.Nodes = append(f.Nodes, of)
 		}
 	}
 	return f
+}
+
+// takeAtOnce is how many facts one core takes apart before it is handed more.
+const takeAtOnce = 64
+
+// TakeAll takes each of facts apart, as many at a time as the machine has cores: a
+// month of them is some thousand, at about a millisecond each.
+func TakeAll(facts []Fact) []Fact {
+	out := make([]Fact, 0, len(facts))
+	_ = stories.SideBySide(context.Background(), runtime.GOMAXPROCS(0), func(i int) (func(context.Context) []Fact, bool) {
+		if i*takeAtOnce >= len(facts) {
+			return nil, false
+		}
+		some := facts[i*takeAtOnce : min(len(facts), (i+1)*takeAtOnce)]
+		return func(context.Context) []Fact {
+			taken := make([]Fact, len(some))
+			for j, f := range some {
+				taken[j] = Take(f)
+			}
+			return taken
+		}, true
+	}, func(_ int, taken []Fact) error {
+		out = append(out, taken...)
+		return nil
+	})
+	return out
 }
 
 // Ask takes a question apart.
@@ -80,6 +117,9 @@ const named = 0.5
 func names(text string, things []grammar.Thing) []string {
 	says := capitalsSay(text)
 	var out []string
+	// A site's address is no name, and of what stands beside one in the words of a
+	// link the grammar can't tell where it ends.
+	address := func(w string) bool { return siteLike.MatchString(w) }
 	for _, t := range things {
 		var run []string
 		end := func() {
@@ -90,6 +130,10 @@ func names(text string, things []grammar.Thing) []string {
 		}
 		for i, w := range t.Words {
 			capital := says && w.From > 0 && strings.ContainsFunc(w.Text, unicode.IsUpper) && !opens(text, w.From)
+			if address(w.Text) {
+				end()
+				continue
+			}
 			if (w.Name >= named || capital) && strings.ContainsFunc(w.Text, unicode.IsLetter) {
 				if i > 0 && len(run) > 0 && t.Words[i-1].To < w.From-1 {
 					end()
@@ -103,6 +147,9 @@ func names(text string, things []grammar.Thing) []string {
 	}
 	return out
 }
+
+// siteLike is the address of a site or a page as it stands in a text.
+var siteLike = regexp.MustCompile(`(?i)^(?:https?://\S+|(?:[a-z0-9-]+\.)+(?:com|org|net|io|xyz|fi|eth|app|co|dev|news|finance|exchange|network)(?:/\S*)?)$`)
 
 // capitalsSay says that text gives some words a capital and not most of them.
 func capitalsSay(text string) bool {
@@ -138,14 +185,29 @@ func key(name string) string {
 type Graph struct {
 	facts []Fact
 	by    map[string][]int
+	// plain is each name by its words alone, without the hyphens an address has
+	// between every two words.
+	plain map[string]string
 }
 
 // New is the graph of facts, each taken apart, see Take.
 func New(facts []Fact) *Graph {
-	g := &Graph{facts: facts, by: map[string][]int{}}
+	g := &Graph{facts: facts, by: map[string][]int{}, plain: map[string]string{}}
 	for i, f := range facts {
 		for _, n := range f.Nodes {
 			g.by[n] = append(g.by[n], i)
+		}
+		for _, n := range f.Of {
+			if !slices.Contains(f.Nodes, n) {
+				g.by[n] = append(g.by[n], i)
+			}
+		}
+	}
+	for n, in := range g.by {
+		words := strings.Join(strings.Fields(strings.ReplaceAll(n, "-", " ")), " ")
+		// Of two that differ in a hyphen alone the one more facts have.
+		if o, is := g.plain[words]; !is || cmp.Or(cmp.Compare(len(g.by[o]), len(in)), strings.Compare(o, n)) < 0 {
+			g.plain[words] = n
 		}
 	}
 	return g
@@ -153,6 +215,39 @@ func New(facts []Fact) *Graph {
 
 // Knows is how many facts name node.
 func (g *Graph) Knows(node string) int { return len(g.by[node]) }
+
+// Named are the names in text the graph knows from at least namedLeast facts, found
+// by the words alone, so also where nothing else tells one: in small letters, in a
+// link, in a headline that gives every word a capital. The longest at a place counts.
+func (g *Graph) Named(text string) []string {
+	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".'’&", r)
+	})
+	for i, w := range words {
+		words[i] = key(w)
+	}
+	var out []string
+	for i := 0; i < len(words); i++ {
+		for n := min(longestName, len(words)-i); n > 0; n-- {
+			if name := g.plain[strings.Join(words[i:i+n], " ")]; len(g.by[name]) >= namedLeast {
+				if !slices.Contains(out, name) {
+					out = append(out, name)
+				}
+				i += n - 1
+				break
+			}
+		}
+	}
+	return out
+}
+
+const (
+	// namedLeast is how many facts have to name a thing before a text is searched for
+	// it: what one fact alone calls a name may be a word taken for one.
+	namedLeast = 3
+	// longestName is the most words of a name looked for.
+	longestName = 5
+)
 
 // Near is a fact Find gives and what it says of the one asked about.
 type Near struct {

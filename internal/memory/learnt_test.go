@@ -78,7 +78,7 @@ func TestAnAnswerFromEverywhereIsAskedOfTheUserFirst(t *testing.T) {
 	w.update(brief, func(s *store.Story) {
 		s.Research.Questions = append(s.Research.Questions, store.Question{ID: 5, Text: text, Own: true, State: store.QuestionUnfound, Held: []store.Sentence{first, second}})
 	})
-	everywhere := store.Choice{Kind: store.ChoiceAnswers, About: about, Of: []string{first.ID(), second.ID()}, Way: research.EverywhereWay, Hints: [][]float64{{0.7, 0.5, 0}, {0.6, 0.5, 0}}, Best: 2, Sure: 0.98, By: store.ChosenByModel, Doubted: true}
+	everywhere := store.Choice{Kind: store.ChoiceAnswers, About: about, Of: []string{first.ID(), second.ID()}, Way: 2, Hints: [][]float64{{0.7, 0.5, 0}, {0.6, 0.5, 0}}, Best: 2, Sure: 0.98, By: store.ChosenByModel, Doubted: true}
 	if !research.FromEverywhere(everywhere) {
 		t.Fatal("the choice is of another kind")
 	}
@@ -89,11 +89,11 @@ func TestAnAnswerFromEverywhereIsAskedOfTheUserFirst(t *testing.T) {
 	if c == nil || c.One.Words != text || c.Other.Words != second.Words {
 		t.Fatalf("the first card is %+v, want what was found in all the app holds", c)
 	}
-	if c.Teaches || !c.Everywhere {
-		t.Errorf("the card says it is a lesson: %+v", c)
+	if !c.Teaches || !c.Everywhere {
+		t.Errorf("the card says it is no lesson: %+v", c)
 	}
 	w.press(c, store.GradeRight)
-	if l := learntOf(t, w, store.ChoiceAnswers); l.Pressed != 1 || len(l.Judged) != 0 || l.Lessons != 0 {
+	if l := learntOf(t, w, store.ChoiceAnswers); l.Pressed != 1 || len(l.Judged) != 0 || l.Lessons != 1 {
 		t.Errorf("a pick nobody went by counts as the app's: %+v", l)
 	}
 }

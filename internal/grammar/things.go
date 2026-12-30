@@ -20,6 +20,8 @@ type Thing struct {
 	// Act is what it hangs on, what is done or the thing it belongs to, and
 	// without a word for what the whole sentence is about.
 	Act Act
+	// When says that it is a time, "Dec. 15, 2026", and nothing done or doing.
+	When bool
 	// Unsure says that the parser nearly read its part otherwise.
 	Unsure bool
 }
@@ -31,6 +33,9 @@ type Act struct {
 	Word string
 	Not  bool
 	Time Time
+	// Under is the act this one is what is said, wanted or planned of: "qualify"
+	// stands under "confirmed" in "the office confirmed that the notes qualify".
+	Under string
 }
 
 // Time is when an act is by the form of its verb. A headline that says "Congress
@@ -70,7 +75,7 @@ func (t Thing) From() int { return t.Words[0].From }
 func (t Thing) To() int { return t.Words[len(t.Words)-1].To }
 
 // Things are the things a sentence names, in their order: who, what and to whom.
-// Words like "it" and "they" are none, and neither is a number by itself. It needs no
+// Words like "it" and "they" are none, and neither is a number, but for a year. It needs no
 // capital letters. A text of more than MostWords words is read in pieces.
 func Things(sentence string) []Thing { return weights().Things(sentence) }
 
@@ -100,10 +105,19 @@ func (m *Model) things(w []word) []Thing {
 			continue
 		}
 		x := Thing{Part: p.part, Unsure: unsure[i]}
-		for _, j := range t.span(i) {
+		span := t.span(i)
+		if when(t.words[i]) {
+			span = t.date(span)
+			if p.on > i && p.on <= span[len(span)-1] {
+				// "on Dec. 15": both hang on what was done that day.
+				x.Part, p.on = t.place(p.on)
+			}
+		}
+		for _, j := range span {
 			if j == i {
 				x.Head = len(x.Words)
 			}
+			x.When = x.When || when(w[j].text)
 			x.Words = append(x.Words, Word{Text: w[j].text, From: w[j].from, To: w[j].to, Name: nameChance(named[j])})
 		}
 		if p.on >= 0 {
@@ -112,6 +126,18 @@ func (m *Model) things(w []word) []Thing {
 		out = append(out, x)
 	}
 	return out
+}
+
+// date is the words of a time with the numbers behind it, "Dec. 15, 2026".
+func (t *tree) date(span []int) []int {
+	for i := span[len(span)-1] + 1; i < len(t.words); i++ {
+		mark := is(t.words[i], ".", ",") && i+1 < len(t.words) && t.tags[i+1] == "NUM"
+		if t.tags[i] != "NUM" && !mark {
+			break
+		}
+		span = append(span, i)
+	}
+	return span
 }
 
 // told is the act or the thing at i, with its time and whether it is denied.
@@ -125,7 +151,7 @@ func (t *tree) told(i int) Act {
 	}
 	a := Act{Word: t.act(i), Time: Now}
 	switch {
-	case is(t.words[verb], "was", "were", "had", "did", "been") || t.tags[verb] == "VERB" && participle(t.words[verb]):
+	case is(t.words[verb], "was", "were", "had", "did", "been") || t.tags[verb] == "VERB" && (participle(t.words[verb]) || past(t.words[verb])):
 		a.Time = Done
 	case is(t.words[verb], "am", "is", "are", "be"):
 	case t.tags[verb] == "VERB" && t.kid(i, "mark") >= 0 && is(t.words[t.kid(i, "mark")], "to"):
@@ -150,7 +176,15 @@ func (t *tree) told(i int) Act {
 	if being && a.Time == Done {
 		a.Time = Now
 	}
+	if h := t.heads[i]; h >= 0 && is(t.labels[i], "ccomp", "xcomp") {
+		a.Under = t.act(h)
+	}
 	return a
+}
+
+// past says a verb has its past in a form of its own, without -ed.
+func past(w string) bool {
+	return is(w, "said", "told", "took", "gave", "went", "came", "saw", "rose", "fell", "grew", "began", "became", "got", "found", "left", "wrote", "spoke", "chose", "drew", "ran", "brought", "thought", "broke", "stole", "froze", "drove", "swore", "stood", "withdrew", "sank", "hit")
 }
 
 // nameChance is how often a word so far over the other kinds is a name, counted on
@@ -184,6 +218,9 @@ func (t *tree) places() []place {
 func (t *tree) head(i int) bool {
 	switch t.tags[i] {
 	case "NOUN", "PROPN", "X":
+	case "NUM":
+		// A year stands by itself, the one behind a month is part of its date.
+		return when(t.words[i]) && (i == 0 || t.tags[i-1] == "ADP")
 	default:
 		return false
 	}

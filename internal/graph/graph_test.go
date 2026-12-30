@@ -1,6 +1,8 @@
 package graph
 
 import (
+	"fmt"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -147,6 +149,64 @@ func TestNamesAreFoundWithAndWithoutCapitals(t *testing.T) {
 	} {
 		if got := Nodes(text); !slices.Equal(got, want) {
 			t.Errorf("%q: %v, not %v", text, got, want)
+		}
+	}
+}
+
+// A name known already is found in a text by its words alone, where neither a capital
+// nor the grammar tells one, the longest there is, and none that hardly any fact has.
+func TestANameKnownIsFoundInAnyText(t *testing.T) {
+	t.Parallel()
+	var facts []Fact
+	for i := range 3 {
+		facts = append(facts, fact(fmt.Sprint(i), "Coinbase and Uniswap Labs opened a pool.", i+1), fact(fmt.Sprint("u", i), "Uniswap raised its fee.", i+1))
+	}
+	g := New(append(facts, fact("once", "Deribit was bought.", 9)))
+	for text, want := range map[string][]string{
+		"https://news.example/coinbase-and-uniswap-labs-open-pool": {"coinbase", "uniswap labs"},
+		"UNISWAP RAISES ITS FEE, SAYS COINBASE":                {"uniswap", "coinbase"},
+		"deribit was sold":                                     nil,
+	} {
+		if got := g.Named(text); !slices.Equal(got, want) {
+			t.Errorf("%q names %q, not %q", text, got, want)
+		}
+	}
+	if got := Nodes("Read it on mempoolbrief.com before Coinbase does."); !slices.Equal(got, []string{"coinbase"}) {
+		t.Errorf("a site's address gives the names %q", got)
+	}
+}
+
+// How much of a question a fact has counts its names, in the title of its page too, its
+// act and the part that is asked for, and a question of what is has no act to share.
+func TestHowMuchOfAQuestionAFactHas(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		question, title, fact string
+		fit                   float64
+	}{
+		{"Who bought Deribit?", "", "Coinbase bought Deribit.", 1},
+		{"Who bought Deribit?", "Deribit has a new owner", "Coinbase bought it.", 1},
+		{"Who bought Deribit?", "", "Coinbase bought it.", 2. / 3},
+		{"What is Aztec on Ethereum?", "", "Uniswap is an exchange on Ethereum.", 1. / 2},
+		{"When does Glamsterdam activate?", "", "Glamsterdam activates on 26 January 2027.", 1},
+		{"Who bought Deribit?", "", "It rained.", 0},
+	} {
+		got := Compare(Ask("", c.question), Take(Fact{Title: c.title, Words: c.fact}))
+		if math.Abs(got.Fit-c.fit) > 1e-9 || (got.Is == Fills) != (c.fit == 1) {
+			t.Errorf("%q has %.2f of %q and is %v, want %.2f", c.fact, got.Fit, c.question, got.Is, c.fit)
+		}
+	}
+}
+
+func TestManyFactsAreTakenApartInTheirOrder(t *testing.T) {
+	t.Parallel()
+	in := make([]Fact, 3*takeAtOnce+1)
+	for i := range in {
+		in[i] = Fact{ID: fmt.Sprint(i), Words: fmt.Sprintf("Coinbase listed %d coins.", i)}
+	}
+	for i, f := range TakeAll(in) {
+		if f.ID != in[i].ID || !slices.Equal(f.Nodes, []string{"coinbase"}) {
+			t.Fatalf("at %d stands %+v", i, f)
 		}
 	}
 }

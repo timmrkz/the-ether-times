@@ -81,10 +81,9 @@ Design 2, with the gap of design 4 closed.
 - **Every choice is kept** with how close each sentence was, its words and whether
   it stands on the story's own pages, for the user to grade and the app to learn.
 
-Added later the same day: a question still open as the run ends is held against
-every sentence the app holds, whatever story brought it, `askEverywhere`. What the
-model picks there closes nothing and reaches no draft. It is a card on Memory, and
-only Right makes it the answer.
+Changed on 30 December 2026: what the app has kept is asked first and once a run,
+beside the first pages, whatever story brought it, see
+[one graph, asked by every part](2026-12-30-one-graph-asked-by-every-part.md).
 
 ## What follows
 

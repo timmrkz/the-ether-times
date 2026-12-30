@@ -11,28 +11,43 @@ import (
 	"time"
 
 	"ethertimes/engine/trace"
+	"ethertimes/internal/graph"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
-// Every question a story leaves open is answered one way. The app looks where the
-// answer is likeliest first: the pages of the story itself, then what a tool looked
-// up for it, every other page the run read, and all the app has kept. In each it holds the question against
-// the four sentences closest to it, and the language model says which of them
-// answers it, or none, see stories.AnswerOf. One still open as the run ends is asked
-// of every sentence the app holds, for the user to say what that is worth, see
-// askEverywhere. What it said is kept as a
-// store.Choice, so the app can learn from it and the user can say it was wrong.
+// Every question a story leaves open is answered one way. The app looks in what the
+// run read where the answer is likeliest first, the pages of the story itself, then
+// what a tool looked up for it and every other page, and it asks its memory, see
+// remember. In each it holds the question against the four sentences closest to it,
+// and the language model says which of them answers it, or none, see
+// stories.AnswerOf. What it said is kept as a store.Choice, so the app can learn from
+// it and the user can say it was wrong.
 //
 // Of 45 questions research had left open on 25 to 28 December 2026, 8 had their
 // answer among the four closest sentences of the story's own pages, and all else
 // the app had read added 2.
 
 // answersWay counts the ways the hints of a store.ChoiceAnswers were worked out:
-// how close the sentence lies to the question, how much of the question's words,
-// the rare ones above all, it has, and whether it stands on the story's own
-// pages.
-const answersWay = 1
+// how close the sentence behind its page's title lies to the question, how much of
+// the question's words the two have, the rare ones above all, whether it stands on
+// the story's own pages, whether it is about the story at all, and how much of what
+// the question says it has, part by part, see graph.Says.Fit. Way 1 had the first
+// three, of the sentence alone, and only of sentences about the story.
+//
+// Which of them comes first goes by the first two. The last one put no more answers
+// first on 26 questions with a known one, 13 of 26 without it and 12 with it, so it
+// is there for what the user says to teach what it is worth.
+const answersWay = 3
+
+const (
+	hintClose = iota
+	hintWords
+	hintOwn
+	hintStory
+	hintFit
+	answerHints
+)
 
 const (
 	// answersRead is how many sentences are held against a question by meaning,
@@ -53,16 +68,26 @@ type found struct {
 	hints []float64
 }
 
+// foundOf is p, which has share of the question's words.
+func foundOf(p again, share float64) found {
+	f := found{p, make([]float64, answerHints)}
+	f.hints[hintWords] = share
+	if p.story {
+		f.hints[hintStory] = 1
+	}
+	return f
+}
+
 // lookAgain looks for the answer to each question still wanted in what the
 // run has read, the facts of its file and the whole text of its pages, before
-// anybody else is asked, and with kept in what the app has kept too. Of the 46
+// anybody else is asked. Of the 46
 // questions the stories of 24 and 25 December 2026 left open six had theirs in
 // what was read: how much Upshift manages stood on the page its story came from.
 // Each page is noted once, for the questions open then and from its first 3,000
 // letters, so a question raised later never saw it. Each question is held against
 // everything once, and then only against the pages read since. A look that fails
 // costs the run nothing.
-func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int, kept bool) {
+func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	all := st.passages()
 	asked := 0
 	for _, q := range st.wanted() {
@@ -75,15 +100,12 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int, kept
 		own := func(p again) bool { return st.near[p.page] }
 		var tools []again
 		for _, t := range st.untold(q.Text) {
-			tools = append(tools, again{page: clean(t.URL), words: t.Text, looked: true})
+			tools = append(tools, again{page: clean(t.URL), words: t.Text, title: st.titles[clean(t.URL)], looked: true, story: true})
 		}
 		fresh = slices.DeleteFunc(fresh, func(p again) bool {
 			return slices.ContainsFunc(tools, func(t again) bool { return strings.Contains(t.words, p.words) })
 		})
 		places := [][]again{slices.DeleteFunc(slices.Clone(fresh), func(p again) bool { return !own(p) }), tools, slices.DeleteFunc(fresh, own)}
-		if kept {
-			places = append(places, slices.DeleteFunc(st.archived(r.Archive, q), func(p again) bool { return !may(p) }))
-		}
 		looked := false
 		for _, place := range places {
 			of := r.closest(ctx, st, q, place)
@@ -105,12 +127,13 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int, kept
 // closest to them, as every other is, confirmMost at most: the plan that named
 // their answer was right for 22 of 51. What the model picks is their Best. One it
 // finds none for stays closed, so nobody searches on for it, and Write is handed
-// nothing for it.
+// nothing for it. One that memory answered beside the first pages is among them: the
+// story's own were not read yet, and may say it better.
 func (r Run) confirm(ctx context.Context, st *state, c *Counts) {
 	all := st.passages()
 	asked := 0
 	for _, q := range slices.Clone(st.res.Questions) {
-		if q.State != store.QuestionAnswered || q.Best > 0 || q.Reason || !q.Own && !q.Note || asked == confirmMost || ctx.Err() != nil {
+		if q.State != store.QuestionAnswered || q.Best > 0 && !st.early[q.ID] || q.Reason || !q.Own && !q.Note || asked == confirmMost || ctx.Err() != nil {
 			continue
 		}
 		may := st.mayAnswer(q)
@@ -121,39 +144,57 @@ func (r Run) confirm(ctx context.Context, st *state, c *Counts) {
 	}
 }
 
-// holds has the model say which of what was found answers q, as stories.AnswerOf
-// does, and gives that with the choice it makes and the sentences it was among.
-// It is false where the model gave no answer.
-func (r Run) holds(ctx context.Context, st *state, c *Counts, q store.Question, of []found, way int) (choice store.Choice, held []store.Sentence, pick int, _ bool) {
-	r.doing(StepPlanning, "")
-	choice = store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(st.id, q), Way: way, By: store.ChosenByModel}
-	var said []string
+// choiceOf is the choice of pick among of for q, how sure whoever picked was, with the
+// sentences it was among.
+func (st *state) choiceOf(q store.Question, of []found, pick int, sure float64, now time.Time) (store.Choice, []store.Sentence) {
+	choice := store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(st.id, q), Way: answersWay, By: store.ChosenByModel, Best: pick + 1, Sure: sure, At: now}
+	var held []store.Sentence
 	for _, f := range of {
-		said = append(said, st.titled(f.page)+f.words)
-		held = append(held, store.Sentence{Words: f.words, Page: f.page, Title: oneLine(st.titles[f.page], 160), Day: st.published(f.page), Kind: KindOf(f.page), Unnamed: st.unnamed[f.page], Numbers: store.NumbersIn(f.words, st.counted[f.page])})
+		if st.near[f.page] {
+			f.hints[hintOwn] = 1
+		}
+		held = append(held, store.Sentence{Words: f.words, Page: f.page, Title: oneLine(f.title, 160), Day: st.published(f.page), Kind: KindOf(f.page), Unnamed: st.unnamed[f.page], Numbers: store.NumbersIn(f.words, st.counted[f.page])})
 		choice.Of, choice.Hints = append(choice.Of, held[len(held)-1].ID()), append(choice.Hints, f.hints)
 	}
-	at, looking := trace.Start(ctx, "hold a question against sentences", trace.Int("sentences", len(of)))
-	pick, sure, err := stories.AnswerOf(at, r.Model, st.news(), q.Text, said)
-	looking.End(err)
-	if err != nil {
-		c.AgainFailed = c.AgainFailed || !errors.Is(err, context.Canceled)
-		return choice, held, pick, false
-	}
-	choice.Best, choice.Sure, choice.At = pick+1, sure, r.now()
-	return choice, held, pick, true
+	return choice, held
 }
 
-// answered has the model say which of what was found answers q, keeps what it
-// said, and closes q by the sentence it chose. One that says nobody knows it yet
-// closes q too and is no answer, so nobody is asked for it again in this run and
-// no draft is told that somebody knew.
+// pickOf has the model say which of what was found answers q, as stories.AnswerOf
+// does, news being what the story tells. It reads nothing of the run's state.
+func (r Run) pickOf(ctx context.Context, news string, q store.Question, of []found) (pick int, sure float64, err error) {
+	var said []string
+	for _, f := range of {
+		said = append(said, f.titled()+f.words)
+	}
+	at, looking := trace.Start(ctx, "hold a question against sentences", trace.Int("sentences", len(of)))
+	pick, sure, err = stories.AnswerOf(at, r.Model, news, q.Text, said)
+	looking.End(err)
+	return pick, sure, err
+}
+
+// answered has the model say which of what was found answers q, and keeps what it
+// said, see take.
 func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Question, of []found) bool {
-	choice, held, pick, ok := r.holds(ctx, st, c, q, of, answersWay)
-	if !ok {
+	r.doing(StepPlanning, "")
+	pick, sure, err := r.pickOf(ctx, st.news(), q, of)
+	if err != nil {
+		c.AgainFailed = c.AgainFailed || !errors.Is(err, context.Canceled)
 		return false
 	}
-	if choice.Doubted = pick >= 0 && of[pick].pressed <= store.GradeLeft && r.Doubts != nil && r.Doubts(choice); choice.Doubted {
+	choice, held := st.choiceOf(q, of, pick, sure, r.now())
+	return r.take(st, c, q, of, choice, held, pick)
+}
+
+// take keeps choice, what the model said of which of what was found answers q, and
+// closes q by the sentence it picked. One that says nobody knows it yet
+// closes q too and is no answer, so nobody is asked for it again in this run and
+// no draft is told that somebody knew.
+func (r Run) take(st *state, c *Counts, q store.Question, of []found, choice store.Choice, held []store.Sentence, pick int) bool {
+	doubts := r.Doubts
+	if doubts == nil {
+		doubts = OfAnother
+	}
+	if choice.Doubted = pick >= 0 && of[pick].pressed <= store.GradeLeft && doubts(choice); choice.Doubted {
 		c.Doubted++
 		pick = stories.Unsure
 	}
@@ -245,7 +286,7 @@ func (st *state) archived(a *Archive, q store.Question) []again {
 		lead.Link = page.Link
 		for _, l := range linesOf(page.Title, page.Text) {
 			if words := factOf(cmp.Or(l.fact, l.text)); words != "" && !store.Tabled(l.text) && st.tells(lead, page, words) {
-				out = append(out, again{page: page.Link, words: words})
+				out = append(out, again{page: page.Link, words: words, title: page.Title, story: true})
 			}
 		}
 	}
@@ -259,7 +300,16 @@ func (st *state) archived(a *Archive, q store.Question) []again {
 // wrong for q is out, and one they moved closer or farther counts that much more
 // or less.
 func (r Run) closest(ctx context.Context, st *state, q store.Question, all []again) []found {
-	return r.nearest(ctx, st, q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(p again) string { return p.words })
+	return theNearest(ctx, st.news(), q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(ctx context.Context, texts []string) ([][]float32, error) {
+		if err := st.point(ctx, r.Embed, texts); err != nil {
+			return nil, err
+		}
+		points := make([][]float32, len(texts))
+		for i, t := range texts {
+			points[i] = st.points[t]
+		}
+		return points, nil
+	})
 }
 
 // pressed is all without those the user said are wrong for q, each of the others
@@ -280,26 +330,28 @@ func (r Run) pressed(st *state, q store.Question, all []again) []again {
 	return all
 }
 
-// nearest is the stories.AnswerMost of best that lie closest to q, see closest,
-// each placed by what text makes of it.
-func (r Run) nearest(ctx context.Context, st *state, q store.Question, best []found, text func(again) string) []found {
+// theNearest is the stories.AnswerMost of best that lie closest to q, see closest,
+// each placed by itself behind its page's title. points gives the embedding model's
+// point of each text. It reads nothing of the run's state.
+func theNearest(ctx context.Context, news string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
 	texts := make([]string, 0, len(best)+1)
-	texts = append(texts, stories.PagesThatAnswer(oneLine(st.news(), 120)+". "+oneLine(q.Text, 300)))
+	texts = append(texts, stories.PagesThatAnswer(oneLine(news, 120)+". "+oneLine(q.Text, 300)))
 	for _, f := range best {
-		texts = append(texts, text(f.again))
-	}
-	if len(best) > 1 && st.point(ctx, r.Embed, texts) == nil {
-		for i := range best {
-			best[i].hints[0] = float64(stories.Dot(st.points[texts[0]], st.points[texts[i+1]]))
+		if f.title != "" {
+			texts = append(texts, f.title+" | "+f.words)
+		} else {
+			texts = append(texts, f.words)
 		}
-		near, words := spreadOf(best, 0), spreadOf(best, 1)
-		slices.SortStableFunc(best, func(a, b found) int {
-			return cmp.Compare(near(b)+words(b)/2+float64(b.pressed), near(a)+words(a)/2+float64(a.pressed))
-		})
 	}
-	for i := range best {
-		if st.near[best[i].page] {
-			best[i].hints[2] = 1
+	if len(best) > 1 {
+		if at, err := points(ctx, texts); err == nil {
+			for i := range best {
+				best[i].hints[hintClose] = float64(stories.Dot(at[0], at[i+1]))
+			}
+			near, words := spreadOf(best, hintClose), spreadOf(best, hintWords)
+			slices.SortStableFunc(best, func(a, b found) int {
+				return cmp.Compare(near(b)+words(b)/2+float64(b.pressed), near(a)+words(a)/2+float64(a.pressed))
+			})
 		}
 	}
 	var out []found
@@ -310,6 +362,10 @@ func (r Run) nearest(ctx context.Context, st *state, q store.Question, best []fo
 		if len(out) == stories.AnswerMost {
 			break
 		}
+	}
+	asks := graph.Ask("", q.Text)
+	for i, f := range out {
+		out[i].hints[hintFit] = graph.Compare(asks, graph.Take(graph.Fact{Words: f.words, Title: f.title})).Fit
 	}
 	return out
 }
@@ -358,9 +414,9 @@ func byWords(all []again, question string, most int) []found {
 			}
 		}
 		if worth > 0 || p.looked {
-			out = append(out, found{p, []float64{0, worth / max(whole, 1e-9), 0}})
+			out = append(out, foundOf(p, worth/max(whole, 1e-9)))
 		}
 	}
-	slices.SortStableFunc(out, func(a, b found) int { return cmp.Compare(b.hints[1], a.hints[1]) })
+	slices.SortStableFunc(out, func(a, b found) int { return cmp.Compare(b.hints[hintWords], a.hints[hintWords]) })
 	return out[:min(most, len(out))]
 }

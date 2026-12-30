@@ -36,8 +36,8 @@ func TestAQuestionIsTakenApart(t *testing.T) {
 // Whoever reads the parts counts one in doubt for less, so it is named, and it
 // stays, since more of them are right than wrong.
 func TestAPartInDoubtStaysAndIsNamed(t *testing.T) {
-	got := Apart("Does the audit cover smart contract change requests?")
-	if !slices.Contains(got.Unsure, "verb") || got.Verb != "cover" || got.Object != "smart contract change requests" {
+	got := Apart("Will the vote fund audit work for bridge design changes?")
+	if !slices.Contains(got.Unsure, "object") || got.Verb != "fund" || got.Object != "audit work" {
 		t.Errorf("it is sure about %+v", got)
 	}
 }
@@ -83,10 +83,49 @@ func TestAVoteThatIsOpenAndOneThatHasPassedAreTwoActs(t *testing.T) {
 		{"The vote will close on Friday.", Act{Word: "close", Time: Coming}},
 		{"The vote did not pass.", Act{Word: "pass", Not: true, Time: Done}},
 		{"The vote could fail.", Act{Word: "fail", Time: Maybe}},
+		// What an office confirms is in the clause under it.
 	} {
 		if got := Things(c.sentence); len(got) == 0 || got[0].Act != c.want {
 			t.Errorf("%s: got %+v, want %+v", c.sentence, got, c.want)
 		}
+	}
+}
+
+// Memory shows the sentence with its answer marked, so the answer is the concrete
+// words and not what stands around them, at its very place.
+// "The office confirmed that the notes qualify" tells two acts, and what is new is in
+// the one under the other. The day is when, and nothing it was done to.
+func TestWhatIsConfirmedStandsUnderTheConfirming(t *testing.T) {
+	sentence := "The office confirmed on Dec. 15, 2026 that the notes qualify."
+	type thing struct {
+		words string
+		act   Act
+		when  bool
+	}
+	var got []thing
+	for _, x := range Things(sentence) {
+		got = append(got, thing{sentence[x.From():x.To()], x.Act, x.When})
+	}
+	confirmed := Act{Word: "confirmed", Time: Done}
+	want := []thing{{"office", confirmed, false}, {"Dec. 15, 2026", confirmed, true}, {"notes", Act{Word: "qualify", Time: Now, Under: "confirmed"}, false}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestTheAnswerIsCutOutOfItsSentence(t *testing.T) {
+	for _, c := range []struct{ question, sentence, want string }{
+		{"How much did the attacker take?", "The attacker took $39.3 million from the bridge’s pool on Monday.", "$39.3 million"},
+		{"Who built the rollup?", "The rollup — live since May — was built by Kraken.", "Kraken"},
+		{"When did the malware reach the exchange?", "The malware reached the exchange in late October, its report says.", "late October"},
+	} {
+		got, ok := AnswerIn(c.question, c.sentence)
+		if !ok || !strings.HasSuffix(got.Text, c.want) || got.Chance < Sure || c.sentence[got.From:got.To] != got.Text {
+			t.Errorf("%s: got %+v, want %q", c.question, got, c.want)
+		}
+	}
+	if got, ok := AnswerIn("Did the vote pass?", "The vote passed on Monday."); ok {
+		t.Errorf("a question for yes or no was answered with %q", got.Text)
 	}
 }
 
@@ -150,6 +189,27 @@ const taught = `# text = Who drained it?
 4	?	?	PUNCT	_	_	3	punct	_	_
 
 `
+
+// The user can mark the answer themselves one day, and what they mark is a lesson.
+func TestTheCutterLearnsWhichWordsAreTheAnswer(t *testing.T) {
+	sentence := "The fund paid Lena a fee of 40 dollars in Oslo."
+	at := func(answer string) Answered {
+		from := strings.Index(sentence, answer)
+		return Answered{Question: "What did the fund pay?", Sentence: sentence, From: from, To: from + len(answer)}
+	}
+	for _, want := range []string{"Oslo", "Lena"} {
+		c, err := readCutter(TeachAnswers([]AnswerLot{{Cases: []Answered{at(want)}, Rounds: 30, Rate: 0.1}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := weights().answerIn(c, at(want).Question, sentence); got.Text != want {
+			t.Errorf("taught %q, it cuts out %q", want, got.Text)
+		}
+	}
+	if _, err := readCutter(answersBin[1:]); err == nil {
+		t.Error("a file cut short was read")
+	}
+}
 
 func TestADamagedModelIsNotRead(t *testing.T) {
 	for name, b := range map[string][]byte{"none": nil, "another file": []byte("PK\x03\x04 not a model"), "cut short": modelFile[:len(modelFile)/2], "without its names": modelFile[:len(modelFile)-3]} {
@@ -217,6 +277,25 @@ func FuzzThings(f *testing.F) {
 			}
 		}
 	})
+}
+
+func FuzzAnswerIn(f *testing.F) {
+	f.Add("How much did it take?", "It took “$39.3 million” — on Monday.")
+	f.Add("?", "é’s % - $")
+	f.Fuzz(func(t *testing.T, question, sentence string) {
+		a, ok := AnswerIn(question, sentence)
+		if ok && (a.From < 0 || a.From >= a.To || a.To > len(sentence) || sentence[a.From:a.To] != a.Text || !(a.Chance > 0 && a.Chance <= 1)) {
+			t.Errorf("%q in %q: %+v", question, sentence, a)
+		}
+	})
+}
+
+func BenchmarkAnswerIn(b *testing.B) {
+	weights()
+	answering()
+	for b.Loop() {
+		AnswerIn("How much did the attacker take?", "The attacker took $39.3 million from the bridge’s pool on Monday, a fifth of what it held.")
+	}
 }
 
 func BenchmarkThings(b *testing.B) {

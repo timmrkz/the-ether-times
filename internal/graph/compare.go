@@ -43,6 +43,10 @@ type Says struct {
 	Nodes []string
 	Act   bool
 	Days  float64
+	// Fit is how much of what a question says the fact has, from 0 to 1: a third
+	// each for its names, in its own words or its page's title, its act and a part of the kind it asks for. All of it is
+	// Fills. It is 0 between two facts.
+	Fit float64
 }
 
 // Compare is what b says of a, part by part. b is the later one where the order
@@ -67,7 +71,7 @@ func Compare(a, b Fact) Says {
 	}
 	switch {
 	case a.Asks != nil:
-		if fills(a, b, out) {
+		if out.Fit = fit(a, b); out.Fit == 1 {
 			out.Is = Fills
 		}
 	case numbers == stories.AgreeNot:
@@ -254,32 +258,49 @@ func settled(t grammar.Time) bool { return t == grammar.Done || t == grammar.Now
 // sameAmounts says that neither text has an amount the other does not.
 func sameAmounts(a, b string) bool { return stories.Stated(a, b) && stories.Stated(b, a) }
 
-// fills says that b has what a asks for: it names all the question names, tells
-// the act asked about where the question has one, and holds a part of the kind that
-// is asked for.
-func fills(a, b Fact, says Says) bool {
-	if len(a.Nodes) == 0 || len(says.Nodes) < len(a.Nodes) {
-		return false
+// fit is Says.Fit of the fact b for the question a. A question that names nobody has
+// that third of no fact, and one that only asks what is or has something no act: a
+// fact about anything says that much.
+func fit(a, b Fact) float64 {
+	p, parts := a.Asks, 0.0
+	if len(a.Nodes) > 0 {
+		parts += float64(len(common(a.Nodes, slices.Concat(b.Nodes, b.Of)))) / float64(len(a.Nodes))
 	}
-	p := a.Asks
-	if p.Verb == "" || len(p.Unsure) > 0 || !slices.ContainsFunc(b.Things, func(t grammar.Thing) bool { return root(t.Act.Word) == root(p.Verb) }) {
-		return false
+	acts := func(t grammar.Thing) bool { return root(t.Act.Word) == root(p.Verb) }
+	act := p.Verb != "" && !empty[strings.ToLower(p.Verb)] && slices.ContainsFunc(b.Things, acts)
+	if act {
+		parts++
 	}
-	acts := func(part string) bool {
+	if len(p.Unsure) == 0 && holds(a, b, func(t grammar.Thing) bool { return !act || acts(t) }) {
+		parts++
+	}
+	return parts / 3
+}
+
+// empty are the words that tell no act by themselves.
+var empty = map[string]bool{"be": true, "is": true, "are": true, "was": true, "were": true, "been": true, "being": true, "have": true, "has": true, "had": true, "do": true, "does": true, "did": true}
+
+// holds says that b has a part of the kind a asks for, one a does not name itself.
+// counts says of a thing that it hangs on the act asked about.
+func holds(a, b Fact, counts func(grammar.Thing) bool) bool {
+	asked := " " + key(a.Words) + " "
+	other := func(part string) bool {
 		return slices.ContainsFunc(b.Things, func(t grammar.Thing) bool {
-			return t.Part == part && root(t.Act.Word) == root(p.Verb) && !t.Unsure && !strings.Contains(key(a.Words), phraseOf(t))
+			return t.Part == part && counts(t) && !t.Unsure && !strings.Contains(asked, " "+phraseOf(t)+" ")
 		})
 	}
-	switch p.Kind {
+	switch p := a.Asks; p.Kind {
 	case "how much":
 		return stories.Counts(b.Words)
+	case "when":
+		return len(stories.Days(b.Words)) > 0
 	case "who", "what", "which", "whom":
 		if p.Doer == "" {
-			return acts(grammar.Doer)
+			return other(grammar.Doer)
 		}
-		return acts(grammar.Object)
+		return other(grammar.Object)
 	}
-	return false // when, where, why and how are not read off the parts yet
+	return false // where, why and how are not read off the parts yet
 }
 
 func phraseOf(t grammar.Thing) string {
