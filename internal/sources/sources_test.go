@@ -174,6 +174,7 @@ func TestPlain(t *testing.T) {
 		{"  lines\n\n\tand   space ", "lines and space"},
 		{"bad \xff byte", "bad byte"},
 		{"a\x00b", "ab"},
+		{"fees fell to 𝟲𝟴 𝗴𝘄𝗲𝗶", "fees fell to 68 gwei"}, // as people write bold on X
 	} {
 		if got := Plain(c.in, 100); got != c.want {
 			t.Errorf("Plain(%q) = %q, want %q", c.in, got, c.want)
@@ -233,6 +234,7 @@ func oneLine(t *testing.T, got string, most int) {
 func FuzzPlain(f *testing.F) {
 	f.Add("gas <1 gwei &amp; more", 50)
 	f.Add("\xff\x00 a", 0)
+	f.Add("𝟲𝟴 ℎ", 9)
 	f.Fuzz(func(t *testing.T, s string, most int) {
 		oneLine(t, Plain(s, most), most)
 	})

@@ -10,6 +10,8 @@ import (
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"ethertimes/engine/runes"
 )
 
 // MaxText is the most of an item's text that is kept, in runes. A blurb
@@ -23,8 +25,8 @@ const MaxTitle = 300
 
 // Plain is a piece of plain text, a post or a cast, as one line of words:
 // its entities read, every run of space made one space, invalid UTF-8 and
-// control characters dropped, and cut to most runes. A < in it is a <,
-// never the start of a tag.
+// control characters dropped, bold letters made plain, see runes.Styled, and
+// cut to most runes. A < in it is a <, never the start of a tag.
 //
 // What it gives is text, not markup: it is escaped wherever it becomes
 // HTML, by Svelte on a screen and by the brief's template in an email.
@@ -101,9 +103,13 @@ func (w *words) full() bool { return w.runes > w.most }
 func (w *words) part() { w.space = w.runes > 0 }
 
 func (w *words) put(text string) {
+	styled := runes.Styled(text)
 	for _, r := range text {
 		if w.full() {
 			return
+		}
+		if styled {
+			r = runes.Unstyle(r)
 		}
 		if r == utf8.RuneError || unicode.IsControl(r) && !unicode.IsSpace(r) {
 			continue
