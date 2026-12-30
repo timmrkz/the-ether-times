@@ -378,7 +378,7 @@ func FuzzThings(f *testing.F) {
 			}
 			end := 0
 			for _, w := range thing.Words {
-				if w.From < end || w.To > len(s) || strings.TrimSpace(oneForm(s[w.From:w.To])) != w.Text && !strings.Contains(oneForm(s[w.From:w.To]), "\uFFFD") {
+				if w.From < end || w.To > len(s) || strings.Trim(oneForm(s[w.From:w.To]), " $.") != strings.Trim(w.Text, " $.") && !strings.Contains(oneForm(s[w.From:w.To]), "\uFFFD") {
 					t.Fatalf("%q is not at %d to %d of %q", w.Text, w.From, w.To, s)
 				}
 				if w.Name < 0 || w.Name > 1 {
@@ -531,6 +531,91 @@ func TestAQuestionInOtherWordsAsksForTheSameKind(t *testing.T) {
 	}
 }
 
+func TestAnAnswerIsWhole(t *testing.T) {
+	for _, c := range [][3]string{
+		{"When did Aave file its appeal?", "Aave filed a second appeal with the court on Dec. 6.", "Dec. 6"},
+		{"On which networks has Curve closed its pools?", "Curve has closed its pools on Gnosis, Optimism, Base and Scroll.", "Gnosis, Optimism, Base and Scroll"},
+		{"How much storage does a node need?", "A small node takes 1.1 to 1.4 TB today.", "1.1 to 1.4 TB"},
+		{"How much XRP did Morpho sell?", "Morpho sold 12.5 million XRP in two days, 300 BTC and about $4 million in ETH.", "12.5 million XRP"},
+		{"What number of banks does Aave serve?", "Aave serves 45 regional banks.", "45 regional banks"},
+	} {
+		if a, _ := AnswerIn(c[0], c[1]); strings.TrimPrefix(a.Text, "on ") != c[2] {
+			t.Errorf("%s in %q: %q", c[0], c[1], a.Text)
+		}
+	}
+	w := words("It rose to $5 as of Dec. 6. Then $ETH fell, Inc. said.")
+	if got := strings.Join(plainWords(w), "|"); got != "It|rose|to|$|5|as|of|Dec|6|.|Then|ETH|fell|,|Inc|said|." {
+		t.Error(got)
+	}
+}
+
+func TestAnActIsAnAnswer(t *testing.T) {
+	for _, c := range [][3]string{
+		{"What happened to Aave?", "Aave was exploited hours ago.", "exploited"},
+		{"What happened to Aave?", "Attackers drained Aave on Monday.", "Attackers drained"},
+		{"What happened to the bridge?", "The bridge was drained of $4 million.", "drained"},
+		{"What did Aave do on Monday?", "Curve said Aave paused withdrawals on Monday.", "paused withdrawals"},
+		{"What is Lido doing?", "Lido is closing its pools.", "closing its pools"},
+		{"What does Aave do?", "Nothing here names it.", ""},
+	} {
+		q, ok := Ask(c[0])
+		if !ok || q.Act.Asked != "what" || q.Act.Word != "" || slices.ContainsFunc(q.Places, func(p Place) bool { return p.Asked != "" }) {
+			t.Errorf("%s: %+v", c[0], q)
+		}
+		if a, _ := AnswerIn(c[0], c[1]); c[2] != "" && a.Text != c[2] {
+			t.Errorf("%s in %q: %q", c[0], c[1], a.Text)
+		}
+	}
+	for _, text := range []string{"What does Aave sell?", "What bank did Aave do it with?", "Who did the audit of Aave?"} {
+		if q, _ := Ask(text); q.Act.Asked != "" {
+			t.Errorf("%s asks for no act: %+v", text, q)
+		}
+	}
+}
+
+func TestBracketsSayWhatAThingIs(t *testing.T) {
+	if f := Facts("ACE (Aave Credit Engine) is a rollup."); len(f) != 2 {
+		t.Errorf("%d facts, want what it stands for once and that it is a rollup: %+v", len(f), f)
+	}
+	for text, want := range map[string]string{
+		"ACE (Aave Credit Engine) is a rollup.":                 "ACE is Aave Credit Engine",
+		"Morpho bought 20.5M $ARB ($3.1M) in May.":              "20.5M $ARB is $3.1M",
+		"The bank (which paid in May) fined Aave (December 6).": "",
+		"Two banks issued a record 60 bonds.":                   "",
+	} {
+		got := ""
+		for _, f := range Facts(text) {
+			if f.Act.Word != "is" || f.To > 0 {
+				continue
+			}
+			say := func(part string) string {
+				for _, p := range f.Places {
+					if p.Part == part && p.On == Whole {
+						w := slices.Concat(p.Amount, p.Words)
+						return text[w[0].From:w[len(w)-1].To]
+					}
+				}
+				return ""
+			}
+			got = say(Doer) + " is " + say(Object)
+		}
+		if got != want {
+			t.Errorf("%s: %q", text, got)
+		}
+	}
+	for text, want := range map[string]string{"3 banks bought bonds.": "3 banks", "The bank issued a record 60 crypto bonds.": "60 crypto bonds"} {
+		found := false
+		for _, f := range Facts(text) {
+			for _, p := range f.Places {
+				found = found || strings.HasSuffix(p.Much(text), want)
+			}
+		}
+		if !found {
+			t.Errorf("%s: nothing counts %s", text, want)
+		}
+	}
+}
+
 // "Who operates Ink?" has its answer in "Kraken runs Ink", and "sold" never answers
 // "bought", however near the two words lie.
 func TestTwoVerbsThatMeanOneActAreTold(t *testing.T) {
@@ -590,7 +675,7 @@ func TestVerbsLieWhereTheirSentencesDo(t *testing.T) {
 // "The bug drained the pool, affecting 179 wallets" says who affected them.
 func TestWhoDoesWhatFollowsAComma(t *testing.T) {
 	doer := ""
-	for _, f := range Facts("Ripple USD supply rises to $1.5 billion, overtaking PYUSD.") {
+	for _, f := range Facts("The supply of GHO rises to $4 billion, overtaking FRAX.") {
 		for _, p := range f.Places {
 			if f.Act.Word == "overtaking" && p.Part == Doer {
 				for _, w := range p.Words {

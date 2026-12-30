@@ -35,6 +35,9 @@ type Act struct {
 	// Under is the act this one is what is said, wanted or planned of: "qualify"
 	// stands under "confirmed" in "the office confirmed that the notes qualify".
 	Under string
+	// Asked is how a question asks for the act itself, the "what" of "What happened to
+	// Aave?" and "What did Aave do?", whose Word is then empty.
+	Asked string
 }
 
 // Time is when an act is by the form of its verb. A headline that says "Congress
@@ -331,6 +334,17 @@ func (t *tree) span(i int) []int {
 		}
 	}
 	take(i)
+	// What stands in brackets is said beside a thing and no word of it.
+	for j := i - 1; j >= from; j-- {
+		if is(t.words[j], "(", ")") {
+			from = j + 1
+		}
+	}
+	for j := i + 1; j <= to; j++ {
+		if is(t.words[j], "(", ")") {
+			to = j - 1
+		}
+	}
 	out := make([]int, 0, to-from+1)
 	for j := from; j <= to; j++ {
 		out = append(out, j)

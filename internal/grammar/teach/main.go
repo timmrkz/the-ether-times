@@ -11,7 +11,7 @@
 // internal/grammar/answers.bin, from questions with their answers marked, each file a
 // list in JSON of grammar.Answered, and the rate in front of it after the rounds:
 //
-//	go run ./internal/grammar/teach -answers -out internal/grammar/answers.bin 3@0.05:squad.json 4@0.02:own.json
+//	go run ./internal/grammar/teach -answers -out internal/grammar/answers.bin 2@0.03:made.json 3@0.05:squad.json 4@0.02:own.json
 //
 // With -kinds it makes the weights that say which kind of thing a question asks for,
 // internal/grammar/kinds.bin, from files of the same form:
