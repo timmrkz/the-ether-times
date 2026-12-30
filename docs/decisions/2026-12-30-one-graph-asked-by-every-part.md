@@ -76,7 +76,8 @@ internal/store      the briefs, which hold the facts
   sentences closest in meaning.
 - **Who asks today:** research alone, for the facts on whom a question names and for how
   much of it a sentence has. Which questions are worth asking reads Same and Fills in the
-  next pull request of the chain, and news told before weighs the degrees in the one after.
+  next pull request of the chain. News told before was tried with the degrees and does not
+  weigh them yet, see [its record](2026-12-22-news-of-a-recent-brief-comes-back.md).
   A draft's sentence, two posts on one event and the next page to read still ask in ways of
   their own, and follow one by one.
 

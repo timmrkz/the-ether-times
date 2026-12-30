@@ -226,9 +226,18 @@ func toldPairs(b *store.Brief, before []earlier, points map[string][]float32, as
 	pairs := doubted(items, nearIn(items, points), func(i, j int) bool {
 		return i < told && j >= told && asked(items[j].ID)
 	})
+	was := map[string]bool{}
+	for _, it := range items[:told] {
+		was[it.ID] = true
+	}
 	for i := range pairs {
-		pairs[i].Told = true
-		pairs[i].Hints[hintTold] = 1
+		p := &pairs[i]
+		// What was told stands first, though a post found late is the older one.
+		if !was[p.A.ID] {
+			p.A, p.B = p.B, p.A
+		}
+		p.Told = true
+		p.Hints[hintTold] = 1
 	}
 	// A post two briefs told is one post.
 	seen := map[[2]string]bool{}
