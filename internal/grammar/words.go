@@ -67,7 +67,11 @@ func plainly(s string) (line string, at []int) {
 	for _, mark := range []*regexp.Regexp{listMark, factMark} {
 		for _, m := range slices.Backward(mark.FindAllStringIndex(line, -1)) {
 			from, to := m[0], m[1]
-			if r, _ := utf8.DecodeRuneInString(line[to:]); from > 0 && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
+			behind := line[to:]
+			if i := strings.IndexFunc(behind, unicode.IsSpace); i >= 0 {
+				behind = behind[:i]
+			}
+			if from > 0 && strings.ContainsFunc(behind, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
 				// What stood on both sides of it is no one word.
 				line = line[:from] + " " + line[from+1:]
 				from++
