@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+
+	"ethertimes/internal/weigh"
 )
 
 // Answered is a question with a sentence that answers it, and the bytes of the
@@ -39,7 +41,7 @@ func TeachAnswers(lots []AnswerLot) []byte {
 	weight := make([]float64, cueSlots)
 	order := rand.New(rand.NewSource(1)) //nolint:gosec // the same order each time, so the same weights
 	for _, lot := range lots {
-		cases := hold(lot.Cases)
+		cases := holdAll(lot.Cases)
 		moved, sum, taken := make([]float64, cueSlots), make([]float64, cueSlots), 0.0
 		for round := range lot.Rounds {
 			for n, i := range order.Perm(len(cases)) {
@@ -94,13 +96,72 @@ func (h held) learn(weight, moved []float64, rate float64) {
 	}
 }
 
-// hold reads the questions and their sentences, several at a time, and leaves out
+// How marks are learned from: markRounds times through them at markRate, as with the
+// questions of research the shipped weights learned last, in markBlocks parts, each but
+// the first cut by what the ones before it taught.
+const (
+	markRounds = 4
+	markRate   = 0.02
+	markBlocks = 5
+)
+
+// Learn starts at the shipped weights and moves them by answers somebody marked, the
+// oldest first. The cutter it gives has learned from them all where that did better, by
+// more than chance, on marks it had not seen yet. Until then it is the shipped one. The
+// trial says how both did. A few marks move little: the cues they share are kinds of
+// questions and of words, and no words themselves.
+func Learn(marked []Answered) (*Cutter, weigh.Trial) {
+	var cases []held
+	for _, c := range marked {
+		if h := weights().hold(c); h.cues != nil {
+			cases = append(cases, h)
+		}
+	}
+	var trial weigh.Trial
+	for block := 1; block < markBlocks; block++ {
+		from, to := len(cases)*block/markBlocks, len(cases)*(block+1)/markBlocks
+		if from == to {
+			continue
+		}
+		learned := Shipped().after(cases[:from])
+		for _, h := range cases[from:to] {
+			ours, _ := learned.choose(h.cues)
+			theirs, _ := Shipped().choose(h.cues)
+			trial.Add(h.right[ours], h.right[theirs], 1)
+		}
+	}
+	if !trial.Won() {
+		return Shipped(), trial
+	}
+	return Shipped().after(cases), trial
+}
+
+// after is c once it learned from cases.
+func (c *Cutter) after(cases []held) *Cutter {
+	weight, moved := make([]float64, cueSlots), make([]float64, cueSlots)
+	for i, w := range c.weight {
+		weight[i] = float64(w)
+	}
+	for range markRounds {
+		for _, h := range cases {
+			h.learn(weight, moved, markRate)
+		}
+	}
+	out := &Cutter{weight: make([]float32, cueSlots)}
+	for i, w := range weight {
+		out.weight[i] = float32(w)
+	}
+	return out
+}
+
+// holdAll reads the questions and their sentences, several at a time, and leaves out
 // those whose answer is near none of the pieces.
-func hold(cases []Answered) []held {
+func holdAll(cases []Answered) []held {
 	m := weights()
 	out := make([]held, len(cases))
 	var wait sync.WaitGroup
 	for from := range runtime.NumCPU() {
+		// No recover: only the command teach runs it, never the app.
 		wait.Go(func() {
 			for i := from; i < len(cases); i += runtime.NumCPU() {
 				out[i] = m.hold(cases[i])
@@ -111,9 +172,10 @@ func hold(cases []Answered) []held {
 	return slices.DeleteFunc(out, func(h held) bool { return h.cues == nil })
 }
 
+// hold is one of them, without cues where none of its pieces is near the answer.
 func (m *Model) hold(c Answered) held {
 	q, w := m.ask(c.Question), words(c.Sentence)
-	if q == nil || len(w) == 0 || len(w) > MostWords {
+	if q == nil || q.Kind == "yes" || c.From < 0 || c.To <= c.From || c.To > len(c.Sentence) || len(w) == 0 || len(w) > MostWords {
 		return held{}
 	}
 	k := &taker{}

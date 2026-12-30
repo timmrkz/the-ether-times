@@ -25,10 +25,11 @@ var weights = sync.OnceValue(func() *Model {
 	return m
 })
 
-// Model is the three choosers of the parser: the kind of each word, the moves
-// that hang the words on each other, and what each word is to the one it hangs on.
+// Model is the four choosers of the parser: the kind of each word, the moves
+// that hang the words on each other, what each word is to the one it hangs on, and
+// whether a verb stands in its past form.
 type Model struct {
-	Tags, Moves, Labels *Scorer
+	Tags, Moves, Labels, Pasts *Scorer
 	// Names is what a word can be to another, in the order Labels counts them.
 	Names []string
 }
@@ -92,7 +93,7 @@ func (s *Scorer) score(hints []uint64, out []float32) {
 	}
 }
 
-const magic = "ETGR1"
+const magic = "ETGR2"
 
 var errShort = errors.New("it ends too early")
 
@@ -102,13 +103,13 @@ func Read(b []byte) (*Model, error) {
 		return nil, errors.New("it is no model of this kind")
 	}
 	r := &reader{b: b[len(magic):]}
-	m := &Model{Tags: r.scorer(), Moves: r.scorer(), Labels: r.scorer()}
+	m := &Model{Tags: r.scorer(), Moves: r.scorer(), Labels: r.scorer(), Pasts: r.scorer()}
 	m.Names = strings.Split(string(r.take(int(r.number()))), " ")
 	switch {
 	case r.err != nil:
 		return nil, r.err
-	case m.Tags.Classes != len(Tags) || m.Moves.Classes != moves || m.Labels.Classes != len(m.Names):
-		return nil, fmt.Errorf("it has %d kinds of words, %d moves and %d names for %d", m.Tags.Classes, m.Moves.Classes, len(m.Names), m.Labels.Classes)
+	case m.Tags.Classes != len(Tags) || m.Moves.Classes != moves || m.Labels.Classes != len(m.Names) || m.Pasts.Classes != tenses:
+		return nil, fmt.Errorf("it has %d kinds of words, %d moves, %d names for %d and %d forms of a verb", m.Tags.Classes, m.Moves.Classes, len(m.Names), m.Labels.Classes, m.Pasts.Classes)
 	}
 	return m, nil
 }

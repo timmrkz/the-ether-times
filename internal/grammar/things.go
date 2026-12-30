@@ -8,7 +8,7 @@ import (
 )
 
 // Thing is something a sentence speaks of, as a phrase of its own words without
-// "the" and "a". It is what a link between two facts can hang on.
+// "the" and "a" and without how many. It is what a link between two facts can hang on.
 type Thing struct {
 	// Words are the words of the phrase, "Ethereum node operators", and Head the
 	// one the others belong to.
@@ -104,9 +104,12 @@ func (m *Model) things(w []word) []Thing {
 		if !p.is {
 			continue
 		}
-		x := Thing{Part: p.part, Unsure: unsure[i]}
+		x := Thing{Part: p.part, Unsure: unsure[i], When: when(t.words[i])}
 		span := t.span(i)
-		if when(t.words[i]) {
+		for len(span) > 1 && t.labels[span[0]] == "nummod" {
+			span = span[1:] // of "10,000 ETH" the ETH, the same with every number
+		}
+		if x.When {
 			span = t.date(span)
 			if p.on > i && p.on <= span[len(span)-1] {
 				// "on Dec. 15": both hang on what was done that day.
@@ -117,7 +120,6 @@ func (m *Model) things(w []word) []Thing {
 			if j == i {
 				x.Head = len(x.Words)
 			}
-			x.When = x.When || when(w[j].text)
 			x.Words = append(x.Words, Word{Text: w[j].text, From: w[j].from, To: w[j].to, Name: nameChance(named[j])})
 		}
 		if p.on >= 0 {
@@ -149,42 +151,84 @@ func (t *tree) told(i int) Act {
 	if t.tags[verb] != "VERB" && t.tags[verb] != "AUX" {
 		return Act{Word: t.words[i]}
 	}
-	a := Act{Word: t.act(i), Time: Now}
-	switch {
-	case is(t.words[verb], "was", "were", "had", "did", "been") || t.tags[verb] == "VERB" && (participle(t.words[verb]) || past(t.words[verb])):
-		a.Time = Done
-	case is(t.words[verb], "am", "is", "are", "be"):
-	case t.tags[verb] == "VERB" && t.kid(i, "mark") >= 0 && is(t.words[t.kid(i, "mark")], "to"):
-		a.Time = Coming // "plans to launch"
+	at := i // where the small words around it hang, for "the funds are safe" at "safe"
+	if t.labels[i] == "cop" {
+		at = t.heads[i]
 	}
-	being := false
-	for _, c := range t.kids[i] {
-		switch w := t.words[c]; {
-		case is(w, "not", "n't", "never", "no"):
-			a.Not = true
-		case t.labels[c] != "aux" && t.labels[c] != "aux:pass" && t.labels[c] != "cop":
-		case is(w, "will", "shall", "'ll", "wo"):
-			a.Time = Coming
-		case is(w, "would", "could", "may", "might", "can", "should", "must", "ca"):
-			a.Time = Maybe
-		case is(w, "is", "are", "am", "'s", "'re") && a.Time == Done:
-			being = true // "is planned": that is so now
-		case is(w, "has", "have", "had", "did", "was", "were") && a.Time == Now:
-			a.Time = Done
+	a := Act{Word: t.act(i), Time: t.time(verb, at), Not: t.denied(at)}
+	h := t.heads[at]
+	if h < 0 || !is(t.labels[at], "ccomp", "xcomp") && (t.labels[at] != "acl" || t.kid(at, "mark") < 0) {
+		return a
+	}
+	a.Under = t.act(h)
+	// What the act above makes of this one: it denies it, or leaves it open.
+	switch over := stem(t.words[h]); {
+	case t.tags[h] != "VERB":
+		a.Not = a.Not || t.denied(h) // "no sign that funds were lost"
+	case slices.Contains(denying, over):
+		if t.denied(h) {
+			a.Time = Maybe // "did not deny that it lost the funds"
+		} else {
+			a.Not = !a.Not
 		}
-	}
-	if being && a.Time == Done {
-		a.Time = Now
-	}
-	if h := t.heads[i]; h >= 0 && is(t.labels[i], "ccomp", "xcomp") {
-		a.Under = t.act(h)
+		if a.Time == Coming && t.labels[at] == "xcomp" {
+			a.Time = t.time(h, h) // "failed to pay" is not paid, by then
+		}
+	case slices.Contains(wondering, over), t.denied(h):
+		a.Time = Maybe // "did not say that it lost the funds"
 	}
 	return a
 }
 
-// past says a verb has its past in a form of its own, without -ed.
-func past(w string) bool {
-	return is(w, "said", "told", "took", "gave", "went", "came", "saw", "rose", "fell", "grew", "began", "became", "got", "found", "left", "wrote", "spoke", "chose", "drew", "ran", "brought", "thought", "broke", "stole", "froze", "drove", "swore", "stood", "withdrew", "sank", "hit")
+// denying are the verbs that say what hangs under them is not so, or was not done, and
+// wondering those that leave it open, by their stems. English has few of either.
+var (
+	denying   = []string{"den", "refut", "disput", "reject", "rebut", "fail", "refus", "declin"}
+	wondering = []string{"ask", "wonder", "doubt", "question", "consider", "hope", "fear", "suspect"}
+)
+
+// time is when the act of the verb is, whose small words hang at the word at.
+func (t *tree) time(verb, at int) Time {
+	// The first small word before the verb says when: "will have been sold" is to come,
+	// "is planned" is so now, and "are to be sold" is to come again.
+	helped := false
+	for _, c := range t.kids[at] {
+		switch w := t.words[c]; {
+		case t.labels[c] == "mark" && is(w, "whether", "if"):
+			return Maybe
+		case t.labels[c] == "mark" && is(w, "to"):
+			return Coming // "plans to launch"
+		case !is(t.labels[c], "aux", "aux:pass", "cop"):
+		case is(w, "will", "shall", "'ll", "wo"):
+			return Coming
+		case is(w, "would", "could", "may", "might", "can", "should", "must", "ca"):
+			return Maybe
+		case is(w, "has", "have", "had", "'ve", "did", "was", "were"):
+			return Done
+		default:
+			helped = true
+		}
+	}
+	if t.past[verb] && !helped {
+		return Done
+	}
+	return Now
+}
+
+// denied says that the sentence denies the act at i, by a word at it, "did not pass",
+// or at who does it or what it is done to: "no funds were lost", "nobody passed".
+func (t *tree) denied(i int) bool {
+	for _, c := range t.kids[i] {
+		switch {
+		case is(t.words[c], "not", "n't", "never"):
+			return true
+		case !is(t.labels[c], "nsubj", "nsubj:pass", "csubj", "obj", "iobj", "advmod", "det"):
+		case is(t.words[c], "no", "nobody", "none", "nothing", "neither", "nowhere"),
+			slices.ContainsFunc(t.kids[c], func(k int) bool { return is(t.words[k], "no", "neither") && t.labels[k] != "conj" }):
+			return true
+		}
+	}
+	return false
 }
 
 // nameChance is how often a word so far over the other kinds is a name, counted on
@@ -219,8 +263,9 @@ func (t *tree) head(i int) bool {
 	switch t.tags[i] {
 	case "NOUN", "PROPN", "X":
 	case "NUM":
-		// A year stands by itself, the one behind a month is part of its date.
-		return when(t.words[i]) && (i == 0 || t.tags[i-1] == "ADP")
+		// A year stands by itself, the one behind a month is part of its date, and one
+		// before a thing is how many: "in 2026", not "2048 validators".
+		return i > 0 && when(t.words[i]) && t.tags[i-1] == "ADP" && t.labels[i] != "nummod"
 	default:
 		return false
 	}
@@ -257,6 +302,15 @@ func (t *tree) place(i int) (part string, on int) {
 			continue
 		}
 		by := t.preposition(i)
+		if t.heads[h] >= 0 && is(t.tags[h], "NUM", "SYM") {
+			// "bought 10,000 ETH", "froze $12 million in USDC": what is counted hangs
+			// where its amount does.
+			amount, on := t.place(h)
+			if by == "" {
+				by = amount
+			}
+			return by, on
+		}
 		if by == "by" && t.labels[i] == "obl" && participle(t.words[h]) && !t.day(i) {
 			return Doer, h
 		}

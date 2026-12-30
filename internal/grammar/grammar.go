@@ -1,7 +1,7 @@
 // Package grammar takes a sentence apart: which word is a name and which a
 // verb, what hangs on what, and from that what a question asks for, of what,
 // who does it and to whom. It asks no language model. It is a small parser in
-// plain Go with its weights in the program, model.bin, and it takes less than a
+// plain Go with its weights in the program, model.bin, and it takes about a
 // millisecond, so it can be asked of every question and every sentence the app
 // keeps.
 //

@@ -13,7 +13,15 @@ type sentence struct {
 	tags   []string
 	heads  []int
 	labels []string
+	// past says of each verb that it stands in its past form, "stole", "stolen".
+	past []bool
 }
+
+// past is the class of a verb in its past form, the other one that of any other.
+const (
+	past   = 1
+	tenses = 2
+)
 
 // The moves of an arc-hybrid parser: the next word goes on the stack, or the top
 // of the stack is hung on the one under it, a word to its left, or on the next
@@ -307,7 +315,7 @@ func (m *Model) read(w []string, k *taker) *tree {
 // parse finds the kinds of the words and hangs each on its head. k says which
 // choice to turn, and hears of every one made.
 func (m *Model) parse(w []string, k *taker) sentence {
-	s := sentence{words: w, tags: make([]string, len(w)), labels: make([]string, len(w))}
+	s := sentence{words: w, tags: make([]string, len(w)), labels: make([]string, len(w)), past: make([]bool, len(w))}
 	low, shapes := make([]string, len(w)), make([]string, len(w))
 	for i, x := range w {
 		low[i], shapes[i] = same(x), shape(x)
@@ -325,6 +333,13 @@ func (m *Model) parse(w []string, k *taker) sentence {
 		}
 		s.tags[i] = Tags[k.take(ofTag, i, score[:m.Tags.Classes], nil)]
 		before, last = last, s.tags[i]
+	}
+	for i, kind := range s.tags {
+		if kind == "VERB" {
+			f = tagHints(f, low, shapes, i, at(s.tags, i-1), at(s.tags, i-2))
+			m.Pasts.score(f, score[:tenses])
+			s.past[i] = score[past] > score[0]
+		}
 	}
 	st := newState(low, s.tags)
 	for n := 0; ; n++ {
