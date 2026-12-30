@@ -107,18 +107,19 @@ func alike(a, b string) bool {
 		grammar.Lemma(act) != "be" && grammar.SameAct(act, other, grammar.Unplaced) >= 0.5 // being something is no act
 }
 
-// asksKind is what fills the gap of a question: an amount, a day, a reason, or who or what,
-// which are one here since "which firm" and "who" ask the same. 0 where it has no such gap.
+// asksKind is what fills the gap of a question: an amount, a day, a reason, or who or
+// what, which are one here since "which firm" and "who" ask the same. 0 where it has no
+// such gap.
 func asksKind(f graph.Fact) int {
 	switch gap := gapOf(f); {
 	case gap == nil:
 		return 0
+	case gap.Asked == "why":
+		return 4
 	case gap.Kinds.Amount > 0.5:
 		return 1
 	case gap.Kinds.Day > 0.5:
 		return 2
-	case gap.Asked == "why":
-		return 4
 	default:
 		return 3
 	}
