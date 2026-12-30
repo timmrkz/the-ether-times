@@ -390,6 +390,144 @@ func FuzzThings(f *testing.F) {
 	})
 }
 
+// said is a fact in one line: the act, then each place with what stands in it, one that
+// belongs to another behind a point, and an empty one with how it is asked for.
+func said(text string, f Fact) string {
+	b := strings.Builder{}
+	b.WriteString(f.Act.Word)
+	if f.Act.Not {
+		b.WriteString(" not")
+	}
+	for _, p := range f.Places {
+		b.WriteString(" |")
+		if p.On != Whole {
+			b.WriteString(".")
+		}
+		b.WriteString(" " + p.Part + ": ")
+		if p.Asked != "" {
+			b.WriteString("? " + p.Asked + " ")
+		}
+		switch {
+		case len(p.Amount) > 0:
+			b.WriteString(p.Much(text))
+		case len(p.Words) > 0:
+			b.WriteString(text[p.Words[0].From:p.Words[len(p.Words)-1].To])
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func TestASentenceIsTakenApartIntoFacts(t *testing.T) {
+	for text, want := range map[string][]string{
+		// One doer of two acts, and what each was done to.
+		"Aave bought 10,000 ETH and sold $12 million in USDC.": {"bought | doer: Aave | object: 10,000 ETH", "sold | doer: Aave | object: $12 million |. in: USDC"},
+		// Whichever stands first, and in small letters.
+		"ink is run by kraken": {"run | object: ink | doer: kraken"},
+		// What a thing is, with the verb left out.
+		"Aave, a lending protocol, was founded by Stani Kulechov.": {"is | doer: Aave | object: lending protocol", "founded | object: Aave | doer: Stani Kulechov"},
+		"Ink's operator Kraken raised fees by 20%.":                {"raised | doer: Kraken | object: fees | by: 20%", "is | doer: Kraken | object: operator |. of: Ink"},
+		"Kraken runs Ink, a rollup built on the OP Stack.":         {"runs | doer: Kraken | object: Ink", "built | object: rollup | on: OP Stack", "is | doer: Ink | object: rollup"},
+		"Aave raised $20 million from Paradigm on 12 December.":    {"raised | doer: Aave | object: $20 million | from: Paradigm | on: 12 December"},
+		"The attacker did not return the funds.":                   {"return not | doer: attacker | object: funds"},
+		// The word that is the verb reads as several things too.
+		"The attack exploits human address verification.": {"exploits | doer: attack | object: human address verification"},
+		// Nothing is said here.
+		"Portfolio Management - Global Liquidity": nil,
+	} {
+		var got []string
+		for _, f := range Facts(text) {
+			got = append(got, said(text, f))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s\n got %q\nwant %q", text, got, want)
+		}
+	}
+}
+
+// A question has the shape of the fact that answers it, so what is known already is
+// found by its places.
+func TestAQuestionIsAFactWithOnePlaceEmpty(t *testing.T) {
+	for text, want := range map[string]string{
+		"Who runs Ink?":                              "runs | object: Ink | doer: ? who",
+		"Who was Ink built by?":                      "built | object: Ink | doer: ? who",
+		"How much ETH did Aave buy?":                 "buy | doer: Aave | object: ? how much ETH",
+		"Which protocol raised $20 million?":         "raised | object: $20 million | doer: ? which protocol",
+		"What are Aave's fees?":                      "is | doer: fees |. of: Aave | object: ? what",
+		"When did Aave launch V4?":                   "launch | doer: Aave | object: V4 | : ? when",
+		"Why did the price of ETH fall?":             "fall | doer: price |. of: ETH | because: ? why",
+		"How many validators run on Ethereum?":       "run | on: Ethereum | doer: ? how much validators",
+		"Did Aave launch V4?":                        "",
+		"How does Aave launch V4 without a council?": "",
+	} {
+		f, ok := Ask(text)
+		if got := said(text, f); got != want || ok != (want != "") {
+			t.Errorf("%s\n got %q\nwant %q", text, got, want)
+		}
+	}
+}
+
+// A capital inside a sentence speaks for a name and a word without one against it, but
+// only in a text that has them.
+func TestCapitalsAreWeighedAndNoRuleOfTheirOwn(t *testing.T) {
+	name := func(text, word string) float64 {
+		for _, x := range Things(text) {
+			for _, w := range x.Words {
+				if w.Text == word {
+					return w.Name
+				}
+			}
+		}
+		t.Fatalf("%q is in no thing of %q", word, text)
+		return 0
+	}
+	if with, without, silent := name("Kraken moved the funds from Ink on Monday.", "Ink"), name("Kraken moved the funds from ink on Monday.", "ink"), name("kraken moved the funds from ink on monday.", "ink"); with < 0.7 || without >= silent || silent >= with {
+		t.Errorf("Ink is a name by %.2f with its capital, %.2f where only others have one and %.2f where none has", with, without, silent)
+	}
+	if got := name("Aave launched in December.", "December"); got != 0 {
+		t.Errorf("a month is a name by %.2f", got)
+	}
+	if w := (Word{Name: 0.5}); w.With(1) <= 0.5 || w.With(-1) >= 0.5 {
+		t.Errorf("weighing more in gives %.2f and %.2f", w.With(1), w.With(-1))
+	}
+}
+
+func FuzzFacts(f *testing.F) {
+	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		facts := Facts(s)
+		if q, ok := Ask(s); ok {
+			empty := 0
+			for _, p := range q.Places {
+				if p.Asked != "" {
+					empty++
+				}
+			}
+			if empty != 1 {
+				t.Fatalf("%q asks for %d places", s, empty)
+			}
+			facts = append(facts, q)
+		}
+		for _, x := range facts {
+			if x.From > x.To || x.To > len(s) {
+				t.Fatalf("the act of %q is at %d to %d", s, x.From, x.To)
+			}
+			for i, p := range x.Places {
+				if p.On != Whole && (p.On < 0 || p.On >= i) || len(p.Words) > 0 && p.Head >= len(p.Words) {
+					t.Fatalf("%q: place %d of %+v", s, i, x)
+				}
+				for _, w := range slices.Concat(p.Amount, p.Words) {
+					if w.From >= w.To || w.To > len(s) || w.Name < 0 || w.Name > 1 {
+						t.Fatalf("%q: %+v", s, w)
+					}
+				}
+				p.Much(s)
+			}
+		}
+	})
+}
+
 func FuzzAnswerIn(f *testing.F) {
 	f.Add("How much did it take?", "It took “$39.3 million” — on Monday.")
 	f.Add("?", "é’s % - $")
@@ -413,6 +551,13 @@ func BenchmarkThings(b *testing.B) {
 	weights()
 	for b.Loop() {
 		Things("Swerve Finance, a defunct Curve clone, was targeted in a governance attack in which the attacker made proposals to send the money to their own contract.")
+	}
+}
+
+func BenchmarkFacts(b *testing.B) {
+	weights()
+	for b.Loop() {
+		Facts("Swerve Finance, a defunct Curve clone, was targeted in a governance attack in which the attacker made proposals to send the money to their own contract.")
 	}
 }
 
