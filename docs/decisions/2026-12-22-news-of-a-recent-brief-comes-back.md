@@ -358,8 +358,9 @@ which a brief had told that Congress passed it, and that a vote was moved. Main 
 both too.
 
 So closeness and the weights only propose a mark now. The language model is asked about
-each story it would hide, once, by the nearest pair of one of its posts and one of the
-story told, `agreed` in `internal/stories/again.go`. Its no is news, and with nobody to
-answer no new mark is made. The answer is kept and teaches as every other. That is about
+each story it would hide by one pair, the nearest of one of its posts and one of all the
+stories told, `agreed` in `internal/stories/again.go`. So a post beside twenty stories
+told on one matter asks one question and not twenty. Its no is news, and with nobody to
+answer no new mark is made. A story whose posts the judge changed may ask once more. The answer is kept and teaches as every other. That is about
 one question more for each story proposed, four or five a Collect. It can only take marks
 away, so it hides nothing the way before it showed.
