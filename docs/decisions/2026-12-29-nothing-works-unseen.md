@@ -156,12 +156,31 @@ happening". From three mockups they picked one time for all of a page's work,
 at the head of its panel and beside its ring.
 
 What is usual was known for research alone, `research.Usual`, read from the
-briefs. A second and a third like it, for Collect and for finding sources, would
-each have had a home of their own. The timings hold every run there is, so what
-is usual is read from them for all, `timings.Usual`, and `research.Usual` is
-gone. It is the middle of the last 20 that were done, without their wait in
-line. The runs are read once, after Today is drawn, and each run that ends
-counts from then on, so nothing is read again.
+briefs. Where it comes from for every kind, five ways:
+
+1. **Who may know about whom: the list of runs at work says it too.**
+   `cmd/ethertimes-app/working.go` hears every run end, with its time. It tells
+   the window what is usual beside what runs, so one event carries both, and a
+   new kind of run has its time left with no line of its own. It has to learn
+   once, at the start, what ran before.
+2. **What changes together: each part says its own.** A `Usual` for Collect and
+   one for finding sources, beside the one of research. Three homes, three ways to
+   count, and the fourth kind has none until somebody misses it.
+3. **Where state lives and how long: a file.** The last 20 times of each kind,
+   written as each run ends. It outlives the timings, but the timings hold the
+   same numbers, and two files that say one thing come apart.
+4. **What runs together: the Performance page is asked.** `Kind.Usual` is there
+   already, but the page decodes every step of weeks to work it out, answers a
+   different question, how the app did in the days looked at, and would be read
+   again for each look at the sidebar.
+5. **What a test has to build: a value and a text.** `timings.Usual` takes in
+   times and gives the middle, with no clock, disk or window, and its reader is
+   handed lines.
+
+1 and 5 meet, and 2 to 4 go. So what is usual is read from the timings for all,
+`timings.Usual`, and `research.Usual` is gone. It is the middle of the last 20
+that were done, without their wait in line. The runs are read once, after Today
+is drawn, and each run that ends counts from then on, so nothing is read again.
 
 Tried on the user's timings of 26 to 30 December, each run against those before
 it, in seconds:
