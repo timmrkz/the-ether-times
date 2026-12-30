@@ -181,3 +181,31 @@ func name(w string) bool {
 	i := strings.IndexByte(w, '-')
 	return i > 0 && w[:i] == strings.ToUpper(w[:i]) && strings.IndexFunc(w[i:], unicode.IsDigit) >= 0 && unicode.IsLetter(rune(w[0]))
 }
+
+// stem is a word without its end, so "closed" and "closes" are one.
+func stem(w string) string {
+	w = strings.ToLower(w)
+	for _, end := range []string{"ies", "ied", "ing", "ed", "es", "s", "ion", "e", "y"} {
+		if len(w) > len(end)+2 && strings.HasSuffix(w, end) {
+			return strings.TrimSuffix(w, end)
+		}
+	}
+	return w
+}
+
+// year says a word can be one of ours, 1900 to 2099.
+func year(w string) bool {
+	return len(w) == 4 && (w[:2] == "19" || w[:2] == "20") && strings.Trim(w, "0123456789") == ""
+}
+
+// when says a word tells a day or a time.
+func when(w string) bool {
+	switch strings.ToLower(w) {
+	case "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+		"jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+		"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "today", "yesterday", "tomorrow",
+		"day", "week", "month", "quarter", "year", "decade", "century":
+		return true
+	}
+	return year(w)
+}

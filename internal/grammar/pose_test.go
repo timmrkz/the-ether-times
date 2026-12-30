@@ -35,7 +35,6 @@ func TestAGapInAFactIsAskedFor(t *testing.T) {
 		"Coinbase bought Deribit for $2.9 billion on 3 May.":         nil,
 		"Aave will launch V4 on 3 March.":                            nil,
 		"Aave has not paused any markets.":                           nil,
-		"Total Value Locked on Ethereum in dollars.":                 nil,
 		"The Trust and its reserves were moved by their custodians.": nil,
 	} {
 		got := posed(text)

@@ -102,7 +102,7 @@ round is how it is asked: beside the plan's, in the one choice there is.
 ## What follows
 
 - **It reaches about half.** 22 of 54 practice stories and 64 of 134 others get a
-  question, 1.5 each. For the rest the plan's stand alone, as before.
+  question, 1.5 each, counted before the parser learned from public text alone. For the rest the plan's stand alone, as before.
 - **It costs** some 0.05 seconds a plan here, and one call of the embedding model.
 - **How they read,** on the practice stories, by the one who built it: short and each about
   one thing. Those that read oddly ask which one of something that is no thing to pick
@@ -110,10 +110,10 @@ round is how it is asked: beside the plan's, in the one choice there is.
 - **What is not shown:** that they are better than the plan's, or as good. The trial with
   readers who are told nothing runs in the project's files, its setup checked by an agent
   twice. It is to say where the two signs begin, and until then they begin at nothing.
-- **Why names its news for 93 of 134** stories the code was not tuned on, 53 by a fact and
+- **Why names its news for 94 of 134** stories the code was not tuned on, 54 by a fact and
   40 by whose number it is. The others keep "Why did this happen, and why now?", where the
   headline has no act the grammar reads. That an answer is found more often by it is not
-  tried yet. Of the 21 made of a fact on the practice stories some four read oddly.
+  tried yet. Of the 20 made of a fact on the practice stories some five read oddly.
 - **It never asks how,** nor compared to what. How something works is no place of a fact,
   and what an amount was before read oddly when tried on the practice stories.
 - **It is wrong** when the choices kept with the briefs show them paying off less than the

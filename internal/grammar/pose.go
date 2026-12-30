@@ -99,9 +99,9 @@ func (f Fact) unnamed(i int) bool {
 		!slices.ContainsFunc(f.Places, func(o Place) bool { return o.On == i && tells(o) })
 }
 
-// likelyName is from where a word is taken for a part of a name here, lower than
-// elsewhere: "which Ledger devices" asked of a thing with a name reads oddly.
-const likelyName = 0.4
+// likelyName is from where a word is taken for a part of a name here, sooner than not:
+// "which Ledger devices" asked of a thing with a name reads oddly.
+const likelyName = 0.5
 
 func plural(w Word) bool {
 	t := strings.ToLower(w.Text)

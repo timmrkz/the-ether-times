@@ -307,7 +307,7 @@ func (t *tree) place(i int) (part string, on int) {
 			}
 			return by, on
 		}
-		if by == "by" && t.labels[i] == "obl" && participle(t.words[h]) && !t.day(i) {
+		if by == "by" && t.labels[i] == "obl" && t.participle(h) && !t.day(i) {
 			return Doer, h
 		}
 		return by, h
