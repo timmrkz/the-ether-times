@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -29,6 +30,12 @@ var errHung = errors.New("it had not answered when every other source was read, 
 // it is not given up again. One asked again within a Collect, busy a
 // moment ago, is waited for too: the wait before it was asked again was
 // longer than what giving it up would save.
+//
+// A source none of whose kept reads was whole has no longest one. It hangs
+// once it took as long as the slowest of the round usually has to, so it
+// holds up nobody, see dead. On 28 December 2026 one dead forum held each of
+// three Collects up by 6 to 15 s. Given up on in every read its health keeps,
+// it is waited for once, in case it only became slow.
 type patience struct {
 	now  func() time.Time
 	wait func(context.Context, time.Duration) error
@@ -40,6 +47,8 @@ type patience struct {
 	reading map[int64]*hanging
 	// again says the round asks sources again.
 	again bool
+	// usual is the longest a source of the round usually has to take.
+	usual time.Duration
 }
 
 // hanging is a source being read: when it hangs, and what ends its read.
@@ -50,8 +59,12 @@ type hanging struct {
 	stop  context.CancelCauseFunc
 }
 
-func newPatience(c *Collector, round, try int) *patience {
-	return &patience{again: try > 0, now: c.Store.Now, wait: c.Wait, left: round, reading: map[int64]*hanging{}}
+func newPatience(c *Collector, round []store.Source, try int) *patience {
+	p := &patience{again: try > 0, now: c.Store.Now, wait: c.Wait, left: len(round), reading: map[int64]*hanging{}}
+	for _, s := range round {
+		p.usual = max(p.usual, usualTook(s))
+	}
+	return p
 }
 
 // begin says src of kind is being read, and gives the context to read it
@@ -61,11 +74,15 @@ func newPatience(c *Collector, round, try int) *patience {
 func (p *patience) begin(ctx context.Context, src store.Source, kind Kind) (context.Context, func()) {
 	reading, stop := context.WithCancelCause(ctx)
 	longest, known := longestWhole(src)
-	h := &hanging{at: p.now().Add(2 * longest), stop: stop,
+	hangs, waited := 2*longest, !known || gaveUpLast(src)
+	if dead(src) {
+		hangs, waited = p.usual, p.usual == 0 || gaveUpAlways(src)
+	}
+	h := &hanging{at: p.now().Add(hangs), stop: stop,
 		// A paid read may have spent, and a walk holds the many places it
 		// read before the one that hangs, so neither is thrown away. The
 		// same two are never asked again within a Collect, see again.
-		never: p.again || !known || kind.Paid != "" || kind.Walks || gaveUpLast(src)}
+		never: p.again || waited || kind.Paid != "" || kind.Walks}
 	p.mu.Lock()
 	p.reading[src.ID] = h
 	p.mu.Unlock()
@@ -133,6 +150,29 @@ func longestWhole(s store.Source) (time.Duration, bool) {
 		}
 	}
 	return most, n >= leastTimes && most > 0
+}
+
+// dead says none of the reads the health of s keeps was whole, and that they
+// are enough to say so, see leastTimes.
+func dead(s store.Source) bool {
+	n := 0
+	for _, c := range s.Health {
+		if c.Skipped != "" {
+			continue
+		}
+		if c.Error == "" {
+			return false
+		}
+		n++
+	}
+	return n >= leastTimes
+}
+
+// gaveUpAlways says every read the health of s keeps was given up on. Such a dead
+// source is waited for whole, so one that only grew slow is found out. The read
+// that was waited for is kept with the others, so it comes once in eleven Collects.
+func gaveUpAlways(s store.Source) bool {
+	return !slices.ContainsFunc(s.Health, func(c store.Collection) bool { return c.Skipped == "" && !c.Hung })
 }
 
 // gaveUpLast says the last read of s was given up on.

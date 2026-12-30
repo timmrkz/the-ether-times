@@ -211,14 +211,12 @@ func (m *Memory) readings() ([]Reading, error) {
 		return nil, err
 	}
 	for _, id := range ids {
-		chosen, err := m.Store.Choices(id)
+		links, err := m.Store.Links(id)
 		if err != nil {
 			return nil, err
 		}
-		for _, c := range chosen {
-			if c.Kind == store.ChoiceGoesOn {
-				out = append(out, readingOf(c))
-			}
+		for _, c := range links {
+			out = append(out, readingOf(c))
 		}
 	}
 	return out, nil
