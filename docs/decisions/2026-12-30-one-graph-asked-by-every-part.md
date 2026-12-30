@@ -191,6 +191,19 @@ right answer to the top for 34 and 35 of 97, and added nothing beside the search
 sentences, 74 and 57 with them against 76 and 62. Many read badly, "Mainnet is what?".
 Not shown, and open for better made ones.
 
+**What else a question says has to agree,** the $20 million of "When did Aave raise $20
+million?", held against the same place of a fact by `grammar.SamePlace`. A fact where it
+surely is another fills no gap. On 194 practice questions, ranked by the fit alone, the
+right one of 2942 sentences stood first for 91 and before for 82, 79 of them the same, and
+among the first five for 121 and 116, all of those among them. Practice, no setup checked.
+
+**Verbs that mean one act could be learned by reading**, two pages of one week that tell the
+same things and amounts with another verb, "bought back" and "repurchased". Of 23 pairs told
+of two different things two blind readers called 18 one act and 5 steps of one. It needs every
+sentence of every page taken apart, 65 s in the cloud for the 20 days of one report, while the
+4295 noted sentences alone teach one pair. So it waits until the facts of a page are kept
+once they are read.
+
 **The whole pages research read** are asked too, not only the sentences it noted of them,
 `research.ReadOf`. Of 57 questions the app had left open, one blind reader found an answer
 or a part of one for 7 among the four nearest noted sentences, and for 11 with the whole

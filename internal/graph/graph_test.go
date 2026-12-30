@@ -14,6 +14,21 @@ import (
 
 func day(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
 
+// TestWhatElseAQuestionSaysHasToAgree: Aave raised money twice, and the question is of
+// one of the two.
+func TestWhatElseAQuestionSaysHasToAgree(t *testing.T) {
+	t.Parallel()
+	ask := Ask("q", "When did Aave raise $20 million?")
+	right := Compare(ask, fact("a", "Aave raised $20 million from Paradigm on Dec. 3.", 22), nil)
+	other := Compare(ask, fact("b", "Aave raised $5 million from Paradigm on Dec. 9.", 22), nil)
+	if right.Is != Fills || right.Filled != "Dec. 3" {
+		t.Errorf("the $20 million: %v with %q", right.Is, right.Filled)
+	}
+	if other.Is == Fills || other.Fit >= right.Fit {
+		t.Errorf("the $5 million: %v, fit %.2f beside %.2f", other.Is, other.Fit, right.Fit)
+	}
+}
+
 // TestWhatHappenedIsAnAct: a question that asks for no place but for what was done.
 func TestWhatHappenedIsAnAct(t *testing.T) {
 	t.Parallel()
