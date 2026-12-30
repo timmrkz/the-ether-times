@@ -97,6 +97,10 @@ internal/store           Number, on Item, Linked, Fact and Sentence
 
 - **`store.Number`** is of whom, what, how much, up to which day and over how many. No
   model fills one in. What the app isn't sure of stays empty.
+- **What is counted is only that,** "transactions on Ink". The days have fields of their
+  own, and so has how a number was worked out where it is no reading, `Number.As`: a
+  usual day, a mean or a median. So a day and a week of one thing carry one name, and
+  nobody reads back from words what the app knew as it made the number.
 - **One way to write a number,** `internal/sources/data/parts.go`. The words are written
   with what `counter.on` gives back, and that keeps the parts. So it holds for
   everything the app reads itself: every kind of finding, the pages behind one, the

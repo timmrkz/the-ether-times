@@ -26,7 +26,7 @@ const (
 // count one thing call it differently, and a site may end its day at another hour,
 // where a day's shift looks like a mistake and is none.
 func Agree(a, b store.Number) Agreement {
-	if a.Of == "" || a.What == "" || a.To.IsZero() || a.Of != b.Of || a.What != b.What || a.Days != b.Days || a.To.Format(time.DateOnly) != b.To.Format(time.DateOnly) {
+	if a.Of == "" || a.What == "" || a.To.IsZero() || a.Of != b.Of || a.What != b.What || a.As != b.As || a.Days != b.Days || a.To.Format(time.DateOnly) != b.To.Format(time.DateOnly) {
 		return AgreeUnknown
 	}
 	x, of, ok := amountOf(a.Much)
@@ -40,10 +40,11 @@ func Agree(a, b store.Number) Agreement {
 	return AgreeNot
 }
 
-// amountOf is the one amount much states and what it is counted in, "$" or "ETH",
+// amountOf is the one amount much states, a small one too since much is known to be
+// an amount, and what it is counted in, "$" or "ETH",
 // false where it states none or several.
 func amountOf(much string) (amount, string, bool) {
-	in := amountsIn(much)
+	in := amountsWritten(much, true)
 	if len(in) != 1 {
 		return amount{}, "", false
 	}
