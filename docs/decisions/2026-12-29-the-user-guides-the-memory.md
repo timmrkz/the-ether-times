@@ -141,17 +141,14 @@ The user used the page for 13 presses on 29 December 2026 and sent a report.
 - **The answer is marked in its sentence** in the yellow of a search, as the user chose
   on 30 December 2026 over the short answer standing over it. They pressed Closer where
   a sentence only contains the answer, so the words that are it are shown.
-  `grammar.AnswerIn` finds them, and nothing is marked where it is not sure or where it
+  The tiny reading model finds them, and nothing is marked where it is not sure or where it
   would be the whole sentence. Words selected are the answer instead, by the page's own
   selection, and choose Right. They are kept with the press, `Press.Marked`, and never
   with Farther or Wrong, since a sentence that is no answer holds none.
-- **A mark is a lesson of where answers stand,** `internal/memory/marks.go`. So is Right
-  with the app's own mark left as it is, and the press keeps what the app had marked: of
-  the corrections alone the app would have been wrong every time, and anything would have
-  beaten it. Closer without a mark teaches nothing here, since it says only that the
-  answer is in there. Used once it does better on marks it had not seen. A mark is kept
-  as a choice, where each piece stands and what spoke for it, with no word of the
-  sentence, so its lesson stays when the sentence goes after 60 days.
+- **A mark teaches the reading model nothing so far.** It is kept in the log with what the
+  app had marked, for a later try. Lessons of 100 to 270 marks were needed before any
+  helped, and random marks got in for a while in 4 of 10 rounds, line 1, so that way is
+  left out. The setup of that trial was checked by an agent.
 - **A mark comes off as easily as it went on:** Escape, Z or Undo beside it.
 - **One answer holds the cards of every tab,** and a brief is read only where a card
   needs its words. On the user's folder the page is ready in 35 ms where it took
