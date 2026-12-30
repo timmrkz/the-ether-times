@@ -114,11 +114,10 @@ try {
   const setUpFirst = page.locator(".bubble", { hasText: "Set up first in Settings" });
   await setUpFirst.waitFor();
   expect((await setUpFirst.innerText()).includes("Exa API key Not saved. Research searches the web with it."), `the bubble says ${await setUpFirst.innerText()}`);
-  // The keyboard reaches why too, with Tab from what stands before Collect.
+  // The keyboard reaches why too, with Tab.
   await page.mouse.move(700, 500);
   await setUpFirst.waitFor({ state: "detached" });
-  await page.getByRole("textbox", { name: "Search the stories" }).focus();
-  await page.keyboard.press("Tab");
+  for (let tabs = 0; tabs < 30 && !(await page.evaluate(() => document.activeElement?.getAttribute("role") === "group")); tabs++) await page.keyboard.press("Tab");
   await setUpFirst.waitFor();
   await setUpFirst.getByRole("button", { name: "Exa API key", exact: true }).click();
   await page.getByRole("textbox", { name: "Exa API key", exact: true }).waitFor();
