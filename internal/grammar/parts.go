@@ -303,7 +303,7 @@ func (t *tree) act(i int) string {
 
 // stands says the word at i names something of its own in the question.
 func (t *tree) stands(i int) bool {
-	return thing(t.tags[i]) && t.tags[i] != "PRON" && !is(t.words[i], "fact", "facts") &&
+	return thing(t.tags[i]) && t.tags[i] != "PRON" && !t.joined(i) && !is(t.words[i], "fact", "facts") &&
 		is(t.labels[i], "nmod", "nmod:poss", "obl", "obl:agent", "conj", "obj", "nsubj", "nsubj:pass", "root", "iobj", "appos")
 }
 
@@ -324,7 +324,11 @@ func is(w string, of ...string) bool {
 }
 
 func opener(w string) bool {
-	return is(w, "is", "are", "was", "were", "do", "does", "did", "has", "have", "had", "will", "would", "can", "could", "should", "must", "may", "might")
+	return modal(w) || is(w, "is", "are", "was", "were", "do", "does", "did", "has", "have", "had")
+}
+
+func modal(w string) bool {
+	return is(w, "will", "would", "can", "could", "should", "must", "may", "might")
 }
 
 // day says that the thing at i is a date, which nothing belongs to.
