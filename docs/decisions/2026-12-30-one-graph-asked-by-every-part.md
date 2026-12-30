@@ -279,10 +279,12 @@ so whoever gives the same answer to it tells the same fact, in whatever words:
 
 A stricter shape was built first, that every part of the fact is told by the other. On the
 report of 29 December 2026 it spoke for 5 of 1,333 sentences that answer a question, too
-seldom to ever learn from, so it is not in the app. This one speaks for 46 of 1,235, and
-counts something for 30 of them.
+seldom to ever learn from, so it is not in the app. This one speaks for 48 of 1,237, and
+counts something for 32 of them. The reading model says what a sentence answers. For this it
+reads the kept sentences that have the answer in them, 2,849 more beside some 13,300.
 
-Two readers told nothing of the idea read 33 of its voices, practice, setup checked. 26 told
+Two readers told nothing of the idea read 33 of its voices, practice, setup checked. The
+grammar's cutter still marked where the model had not read then, and 34 of 45 pairs stayed. 26 told
 the same fact. Of the 22 that count something 20 did, and of the 11 that count nothing 6. But
 they called 19 of the 33 one source told twice, and only 5 surely another: two papers write
 from one announcement and neither says so. So a voice is no proof, and nothing in the app
