@@ -214,13 +214,16 @@ func (r Run) newOnNews(ctx context.Context, st *state, most int) []again {
 	return out
 }
 
-// What the language model is shown of the pages to find why the news happened: the sentences the
-// reading model surest finds a reason in, and those closest to the news. The four
-// sentences closest to the question why mostly tell the news again, and the reason stands
-// further down.
+// What the language model is shown of the pages to find why the news happened: the sentences
+// the reading model is surest find a reason in, and those closest to the news. The four
+// closest to the question why mostly tell the news again. Of the reasons of 18
+// old stories 7 stood among the reading model's first 16 and 15 among its first 51.
 const (
-	whyMarked = 16
+	whyMarked = 51
 	whyNews   = 12
+	// whyOfPage is how many sentences of one page the reading model is asked of, from its top. A
+	// thousand take it some 6 seconds on the user's Mac. Notes read a page to its first 25.
+	whyOfPage = 80
 )
 
 // onPages is the sentences of the pages that may say why the news happened or more about it,
@@ -230,13 +233,14 @@ const (
 func (r Run) onPages(ctx context.Context, st *state) []again {
 	var all []found
 	seen := map[string]bool{}
-	tool := map[string]bool{}
+	of := map[string]int{}
 	news := telling(st.news())
 	for _, p := range st.passages() {
-		if seen[p.words] || toldIn(news, p.words) || asks(p.words) || st.refused(p.words) || st.given[p.page] && tool[p.page] {
+		if seen[p.words] || toldIn(news, p.words) || asks(p.words) || st.refused(p.words) || st.given[p.page] && of[p.page] > 0 || of[p.page] == whyOfPage {
 			continue
 		}
-		seen[p.words], tool[p.page] = true, true
+		seen[p.words] = true
+		of[p.page]++
 		all = append(all, foundOf(p, 0))
 	}
 	question := st.whyWords()

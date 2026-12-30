@@ -383,6 +383,8 @@ func (st *state) gist() string {
 //   - One whose cause is the news again, the same per cent: "hit 5 % of all
 //     ETH because it reached its target of holding 5 %". An amount of money
 //     may well stand in both, what somebody paid is why fees rose.
+//   - One whose cause is the news in the same words, "SAEP-27 calls for destroying the
+//     tokens because SAEP-27 calls for destroying the tokens".
 //   - One that tells other news, see ofNews: "a protocol compromise occurred
 //     because of exchange rate gaps" was the hack of another week, on a page
 //     beside this one's.
@@ -395,7 +397,7 @@ func (st *state) becauseOf(says, from string) bool {
 	}
 	again, _ := stories.Percents(news, cause)
 	_, another := stories.Percents(news, from)
-	return !again && !another
+	return !again && !another && !toldIn(telling(news), cause)
 }
 
 // saying is which of reasons gives cause in its own sentence, -1 for none: the

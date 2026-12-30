@@ -101,8 +101,8 @@ dozen places, all by `Run.takesIn`. The old one goes once every Mac has it.
 - **The same sentences are held against a question once.** Only a page read since brings
   another look.
 - **The pages are sorted once for Write**, `Run.sortPages`, before the web is paid and as
-  the run ends. The language model is shown up to 28 sentences of all pages, page by page:
-  the 16 the reading model surest finds a reason in and the 12 closest to the news that say
+  the run ends. The language model is shown up to 63 sentences of all pages, page by page:
+  the 51 the reading model surest finds a reason in and the 12 closest to the news that say
   more than the items. It gives the numbers of up to three that say why the news happened,
   and of up to two that say something new about this very news, `store.JoinsAdds`.
 - **A reason** is one of those three. Each goes on alone, the best first, to the ask that
@@ -171,7 +171,9 @@ What Write had been handed was read by one session and checked by nobody. The ol
 a reason for 2 of the 8, the new for none: the question why was held against the four
 sentences closest to it, and those tell the news again. The sentences handed over as likely
 answers told the news again twice, something general three times and older news five times.
-So the reason is looked for among more sentences and by the reading model, and what Write
+So the reason is looked for among more sentences and by the reading model. Of 18 old
+stories whose reason stood on a kept page it was among that model's first 16 for 7 and among
+its first 51 for 15, which is where the 51 comes from. And what Write
 is handed is picked for the news and no longer for a question. Whether that is better the
 user says of other stories, the same way.
 
