@@ -1545,6 +1545,7 @@ const Answers = {
           { kind: "known before", pressed: 2, judged: [], lessons: 0, needs: 30, tried: 0, right: 0, start: 0, used: false },
           { kind: "asks", pressed: 6, judged: [{ brief: "2026-12-14", of: 5, same: 4 }], lessons: 12, needs: 30, tried: 0, right: 0, start: 0, used: false },
           { kind: "worth asking", pressed: 4, judged: [{ brief: "2026-12-13", of: 28, same: 12 }, { brief: "2026-12-14", of: 27, same: 14 }], lessons: 55, needs: 90, tried: 0, right: 0, start: 0, used: false },
+          { kind: "marks", pressed: 7, judged: [{ brief: "2026-12-13", of: 3, same: 1 }, { brief: "2026-12-14", of: 4, same: 3 }], lessons: 7, needs: 5, tried: 6, right: 4, start: 4, used: false },
         ];
       case "PressMemory":
         guidedPresses.add(JSON.stringify([(args[1] as any).kind, (args[1] as any).about]));

@@ -6,6 +6,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/memory"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -151,6 +152,22 @@ func (s *EtherTimes) trusted(kind string) memory.Trust {
 	}
 	sayTrust(t)
 	return t
+}
+
+// cutter is what finds the answer in a sentence, as the user's marks taught it, nil
+// for the shipped one.
+func (s *EtherTimes) cutter() *grammar.Cutter {
+	if s.memory == nil {
+		return nil
+	}
+	m, err := s.memory.Marks()
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "memory").Err(err).Msg("the answers the user marked could not be read")
+	}
+	if len(m.Of) > 0 {
+		sayTrust(memory.Trust{Kind: memory.LearntMarks, Learned: m.Used, Cases: len(m.Of), Tried: int(m.Trial.Tried), Right: int(m.Trial.Right), Start: int(m.Trial.Start)})
+	}
+	return m.Cut
 }
 
 // sayTrust says in the log how what the user taught of a kind of pick did on briefs

@@ -1037,6 +1037,8 @@ export interface MemoryPress {
   grade: number;
   // The words the user marked as the answer.
   marked?: Letters;
+  // Those the app had marked by itself.
+  shown?: Letters;
 }
 
 // Where words stand in a text, counted in letters as [...text] counts them, see
@@ -1084,9 +1086,9 @@ export interface MemoryDeck {
 
 // What became of the presses of a kind, see internal/memory/learnt.go.
 export interface MemoryLearnt {
-  // "asks" is of the tools and "worth asking" of the questions stories raise, which
-  // have no cards of their own.
-  kind: MemoryKind | "asks" | "worth asking";
+  // "asks" is of the tools, "marks" of the words marked as the answer and "worth asking"
+  // of the questions stories raise, which have no cards of their own.
+  kind: MemoryKind | "asks" | "marks" | "worth asking";
   pressed: number;
   judged: { brief: string; of: number; same: number }[];
   lessons: number;

@@ -39,6 +39,8 @@ function lessonsTold(l: MemoryLearnt): string {
 const intro = (l: MemoryLearnt): string =>
   l.kind === "worth asking"
     ? "Each story raises more questions than research asks, and the app picks. Of those it asked and has an answer or your word on, how many were worth it: the answer was new to the story. One the story answered already was not. One nobody had an answer to is left out, since that makes it no bad question. Your Bad question and your presses on its answer count most."
+    : l.kind === "marks"
+    ? "An answer is marked in its sentence on Answers. Words you mark instead teach where answers stand, and so does Right with the mark left as it is. Of those, how many the app had marked by itself."
     : l.kind === "asks"
     ? "To answer a question, research also looks a chain, an app or an address up itself, with tools. Your presses on what they said, on Answers, teach which tool to go by. Of those questions, how many the app had right by itself."
     : "Of what you said something of, how much the app had right by itself. It asks you first what it doubts most, so of all its picks more are right.";
@@ -48,17 +50,17 @@ const modelsToo: Partial<Record<MemoryLearnt["kind"], string>> = {
   asks: " Here the language model's answers are lessons too, and yours stand over them.",
 };
 
-const tabOf = (kind: MemoryLearnt["kind"]): string => (kind === "asks" ? "Tools" : kind === "worth asking" ? "Questions" : guidedOf(kind).tab);
+const tabOf = (kind: MemoryLearnt["kind"]): string => (kind === "asks" ? "Tools" : kind === "marks" ? "Marked words" : kind === "worth asking" ? "Questions" : guidedOf(kind).tab);
 
 // What the number of a card counts, and of a bar of it.
 const counted = (kind: MemoryLearnt["kind"]): { card: string; bar: string } => (kind === "worth asking" ? { card: "worth asking", bar: "worth asking" } : { card: "right by itself", bar: "right" });
 
 // The tile of Overview for how often the app was right by itself, over every kind. A
-// press on what a tool said is one on Answers too, so the tools are left out, and what came
-// of a question is nobody's word on a pick. The number
-// over a bar is a share in percent, since 23 of 30 is wider than a bar.
+// press on what a tool said is one on Answers too, and so is a mark, so both are left
+// out, and what came of a question is nobody's word on a pick. The number over a bar is
+// a share in percent, since 23 of 30 is wider than a bar.
 export function rightTile(all: MemoryLearnt[]): { value: string; sub: string; bars: { share: number; says: string; label: string }[] } {
-  const asked = all.filter((l) => l.kind !== "asks" && l.kind !== "worth asking");
+  const asked = all.filter((l) => l.kind !== "asks" && l.kind !== "marks" && l.kind !== "worth asking");
   const briefs = briefsOf(asked);
   const sum = (of: { of: number; same: number }[]) => of.reduce((n, j) => ({ of: n.of + j.of, same: n.same + j.same }), { of: 0, same: 0 });
   const whole = sum(asked.flatMap((l) => l.judged));
@@ -73,11 +75,13 @@ export function rightTile(all: MemoryLearnt[]): { value: string; sub: string; ba
   };
 }
 
-// The tile of Overview for how far the lessons are, a row a kind.
+// The tile of Overview for how far the lessons are, a row a kind. Marked words are the
+// user's to give or not, so no row waits for them there.
 export function lessonsTile(all: MemoryLearnt[]): { value: string; rows: { label: string; says: string; share: number }[] } {
+  const kinds = all.filter((l) => l.kind !== "marks");
   return {
-    value: `${all.filter((l) => l.used).length} of ${all.length}`,
-    rows: all.map((l) => ({ label: tabOf(l.kind), says: l.used ? "in use" : l.lessons < l.needs ? `${l.lessons} of ${l.needs}` : `${l.lessons}`, share: l.used ? 1 : Math.min(1, l.lessons / (l.needs || 1)) })),
+    value: `${kinds.filter((l) => l.used).length} of ${kinds.length}`,
+    rows: kinds.map((l) => ({ label: tabOf(l.kind), says: l.used ? "in use" : l.lessons < l.needs ? `${l.lessons} of ${l.needs}` : `${l.lessons}`, share: l.used ? 1 : Math.min(1, l.lessons / (l.needs || 1)) })),
   };
 }
 

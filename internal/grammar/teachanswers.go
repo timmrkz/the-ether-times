@@ -105,6 +105,10 @@ const (
 	markBlocks = 5
 )
 
+// MarksNeeded is how many marks there have to be before any of them is tried on what
+// others taught.
+const MarksNeeded = markBlocks
+
 // Learn starts at the shipped weights and moves them by answers somebody marked, the
 // oldest first. The cutter it gives has learned from them all where that did better, by
 // more than chance, on marks it had not seen yet. Until then it is the shipped one. The

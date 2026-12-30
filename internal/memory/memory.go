@@ -39,6 +39,7 @@ type Memory struct {
 	pages store.PerBrief[map[string]pages]
 	stood store.PerBrief[map[string]standing]
 	came  store.PerBrief[map[string]research.Came]
+	marks marked
 }
 
 // newest is how many stories are compared, the newest: about two months of

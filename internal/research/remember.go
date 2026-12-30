@@ -161,7 +161,7 @@ func (st *state) ofStory(page Page, words string, q store.Question) bool {
 // side by side, and beside the pages of a turn.
 func (r Run) recalling(ctx context.Context, a remembering) remembering {
 	ctx, step := trace.Start(ctx, "ask memory", trace.Int("sentences", len(a.of)))
-	a.of = theNearest(ctx, a.news, a.q, a.of, func(ctx context.Context, texts []string) ([][]float32, error) {
+	a.of = theNearest(ctx, r.cutter(), a.news, a.q, a.of, func(ctx context.Context, texts []string) ([][]float32, error) {
 		return pointsOf(ctx, r.Embed, texts)
 	})
 	a.pick, a.sure, a.err = r.pickOf(ctx, a.news, a.q, a.of)

@@ -46,6 +46,11 @@ it("a bad question is a press on the question of its story, not on the answer sh
   const c = card("s1?4.a1b2", "f00");
   expect(pressOf(c, BAD)).toEqual({ kind: "worth asking", about: "s1", of: "s1?4.a1b2", grade: -2 });
   expect(pressOf(c, -2)).toEqual({ kind: "answers", about: "s1?4.a1b2", of: "f00", grade: -2 });
+  // What the app had marked goes along where the sentence holds the answer.
+  const marked = { ...c, other: { ...c.other, answer: { from: 3, to: 9 } } };
+  expect(pressOf(marked, 2)).toMatchObject({ grade: 2, shown: { from: 3, to: 9 } });
+  expect(pressOf(marked, 1, { from: 0, to: 2 })).toMatchObject({ marked: { from: 0, to: 2 }, shown: { from: 3, to: 9 } });
+  expect(pressOf(marked, -2)).not.toHaveProperty("shown");
   expect(did(c, BAD)).toContain("Research looks for no answer to it any more");
 });
 

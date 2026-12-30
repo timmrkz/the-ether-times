@@ -135,6 +135,10 @@ func (m *Memory) Deck() (Deck, error) {
 	if err != nil {
 		return d, err
 	}
+	marks, err := m.Marks()
+	if err != nil {
+		return d, err
+	}
 	facts := m.factsOf()
 	have := map[string]bool{}
 	for _, id := range slices.Backward(ids[max(0, len(ids)-deckBriefs):]) {
@@ -143,7 +147,7 @@ func (m *Memory) Deck() (Deck, error) {
 			return d, err
 		}
 		w := m.wordsOf(id, earlier)
-		w.fact = facts
+		w.fact, w.cut = facts, marks.Cut
 		if id == ids[len(ids)-1] {
 			b, err := w.read()
 			if err != nil {
@@ -376,6 +380,8 @@ type words struct {
 	open    bool
 	earlier map[string]store.Told
 	fact    func(id string, earlier map[string]store.Told) (store.Known, bool)
+	// cut finds the answer in a sentence, nil where nobody asks for it.
+	cut *grammar.Cutter
 	// read is the brief, nil for a damaged one. It is read once something of it is
 	// needed that the index of what was told does not say, since the page waits.
 	read func() (*read, error)
@@ -434,7 +440,9 @@ func (w words) fill(c *Card) (bool, error) {
 		}
 		c.Story, c.Grew, c.One = w.told(s).Words, bare(grewFrom(s, q)), Side{Words: q.Text}
 		c.Other = onPage(Side{Words: bare(of.Words), More: of.Title, Day: of.Day}, of.Page)
-		c.Other.Answer = answerIn(q.Text, c.Other.Words)
+		if w.cut != nil {
+			c.Other.Answer = answerIn(w.cut, q.Text, c.Other.Words)
+		}
 	case store.ChoiceGoesOn:
 		if s == nil {
 			return false, nil
@@ -454,8 +462,8 @@ func (w words) fill(c *Card) (bool, error) {
 
 // answerIn is where words say what question asks, nothing where the grammar is not
 // sure, or where it would be the whole sentence, since that marks nothing in it.
-func answerIn(question, words string) store.Letters {
-	a, ok := grammar.AnswerIn(question, words)
+func answerIn(cut *grammar.Cutter, question, words string) store.Letters {
+	a, ok := cut.AnswerIn(question, words)
 	if !ok || a.Chance < grammar.Sure || a.Text == strings.TrimRight(words, " .!") {
 		return store.Letters{}
 	}
@@ -629,8 +637,10 @@ func worthPressed(p store.Press) store.Press {
 
 // Pressable refuses a press that is of no card of the page.
 func Pressable(p store.Press) error {
-	if m := p.Marked; m != (store.Letters{}) && (p.Kind != store.ChoiceAnswers || p.Grade <= store.GradeLeft || m.From < 0 || m.To <= m.From) {
-		return fmt.Errorf("a press of the kind %q and the grade %d marks no answer from %d to %d", p.Kind, p.Grade, m.From, m.To)
+	for _, m := range []store.Letters{p.Marked, p.Shown} {
+		if m != (store.Letters{}) && (p.Kind != store.ChoiceAnswers || p.Grade <= store.GradeLeft || m.From < 0 || m.To <= m.From) {
+			return fmt.Errorf("a press of the kind %q and the grade %d marks no answer from %d to %d", p.Kind, p.Grade, m.From, m.To)
+		}
 	}
 	if !slices.Contains(Kinds(), p.Kind) && (p.Kind != store.ChoiceWorth || p != worthPressed(p)) || p.About == "" || p.Of == "" || p.Grade < store.GradeWrong || p.Grade > store.GradeRight {
 		return fmt.Errorf("a press of the kind %q and the grade %d is none of the page's", p.Kind, p.Grade)

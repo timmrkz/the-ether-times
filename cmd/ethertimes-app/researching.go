@@ -247,7 +247,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	run.Embed = embed
 	run.Tools = s.toolbox(at, s.toolPoints.Embed(embed, e.Embedder))
 	run.Raising = s.raising()
-	run.Doubts = s.trusted(istore.ChoiceAnswers).Doubts
+	run.Doubts, run.Cut = s.trusted(istore.ChoiceAnswers).Doubts, s.cutter()
 	run.Chose = func(c []istore.Choice) { s.chose(home(), c) }
 	run.Apart = research.Apart(embed, held.Items, story, run.Note)
 	run.Near = research.Near(embed, held.Items, story)
