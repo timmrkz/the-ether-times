@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// placed is the place of a sentence that has words in it.
-func placed(t *testing.T, sentence, words string) Place {
+// placeOf is the place of a sentence that has words in it.
+func placeOf(t *testing.T, sentence, words string) Place {
 	t.Helper()
 	for _, f := range Facts(sentence) {
 		for _, p := range f.Places {
@@ -47,7 +47,7 @@ func TestTwoPlacesAreOneTwoOrCantBeTold(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			a, b := placed(t, c.a, c.inA), placed(t, c.b, c.y)
+			a, b := placeOf(t, c.a, c.inA), placeOf(t, c.b, c.y)
 			got, back := SamePlace(a, b, nil), SamePlace(b, a, nil)
 			say := open
 			if got.Same > maybe {
@@ -67,7 +67,7 @@ func TestTwoPlacesAreOneTwoOrCantBeTold(t *testing.T) {
 
 func TestAWordFewTextsHaveTellsMoreOfWhatTwoThingsShare(t *testing.T) {
 	t.Parallel()
-	a, b := placed(t, "The Glamsterdam upgrade shipped.", "Glamsterdam"), placed(t, "Glamsterdam shipped.", "Glamsterdam")
+	a, b := placeOf(t, "The Glamsterdam upgrade shipped.", "Glamsterdam"), placeOf(t, "Glamsterdam shipped.", "Glamsterdam")
 	plain := SamePlace(a, b, nil)
 	rare := SamePlace(a, b, func(w string) float64 {
 		if w == "glamsterdam" {
@@ -82,7 +82,7 @@ func TestAWordFewTextsHaveTellsMoreOfWhatTwoThingsShare(t *testing.T) {
 
 func TestAPlaceThatOnlyPointsIsNobody(t *testing.T) {
 	t.Parallel()
-	if got := SamePlace(placed(t, "It runs Ink.", "It"), placed(t, "Kraken runs Ink.", "Kraken"), nil); got != (Alike{}) {
+	if got := SamePlace(placeOf(t, "It runs Ink.", "It"), placeOf(t, "Kraken runs Ink.", "Kraken"), nil); got != (Alike{}) {
 		t.Errorf("it beside Kraken says %+v, want nothing", got)
 	}
 }
