@@ -259,8 +259,8 @@ the text alone. What is kept, looked up and believed is the memory's.
 - **`grammar.Ask`** gives a question as that, with one place empty: "Who runs Ink?" is
   runs, Ink and nobody yet. `Place.Kinds` says what kind of thing goes there, an
   amount, a day, a name or another thing. "What amount of ETH" is "how much ETH".
-- **`grammar.SameAct`** says how likely two verbs mean one act. The caller says how near
-  they lie in the number space, and what the graph knows goes on top by `Weigh`.
+- **`grammar.SameAct`** says how likely two verbs mean one act. `VerbSpace` says how
+  near they lie, from one point a verb, and what the graph knows goes on top by `Weigh`.
 - **A capital letter** is one hint among those the parser has. There were two rules of
   its own for it. Whoever knows more of a word adds it by `Word.With`.
 
@@ -273,7 +273,7 @@ gives no fact.
 | --- | --- | ---: |
 | `kinds.bin`, the kind a question asks for | 48,684 questions of SQuAD 2.0, each with the kind of its answer as the grammar reads it, and 81 of the user's reports | 0.4 MB |
 | `verbs.bin`, which verbs share a meaning | the verbs of WordNet 3.1, no explanation or example of it | 0.1 MB |
-| the eleven numbers of `SameAct` | 1,770 pairs of verbs in their sentences, marked by a Claude reader | none |
+| the nine numbers of `SameAct` | 1,770 pairs of verbs in their sentences, marked by a Claude reader | none |
 
 WordNet's licence lets it go into a paid product with its notice, which stands on the
 page of licences.
@@ -302,8 +302,16 @@ says nothing yet. It joins "bought" with "sold", so it is left to the graph, whi
 grows.
 
 A verb at the mean of the points of all its uses is a better place for it than the one
-use: 54 of 200 against 38, and 57 for all three. It knows more the more pages were read.
-That was a second look at the same 200 verbs, and no agent checked its setup.
+use: 54 of 200 against 38, and 57 for all three. But a point for each word of a sentence
+needs another embedding server than the app's. So a verb is placed once, by the text "It
+will operate them soon.", with the server there is: 55 alone and 56 with the dictionary.
+That costs one short text a verb, 11 ms in the cloud, and nothing when it is read again.
+Of eleven such sentences this one told the marked pairs apart best. Both were later looks
+at the same 200 verbs, and no agent checked their setup.
+
+**Headlines.** "Fed Governor Questions DeFi Future" was taught twice with made headlines.
+On 152 new ones 119 of 220 acts were right against 122 before, so the parser stays as it
+was. Some hundreds of real headlines with their trees marked would be the next try.
 
 **The kind asked for.** 97 questions and the same ones in other words, used while it was
 built: 81 pairs ask for the same kind, and 7 more a name against another thing, "which
