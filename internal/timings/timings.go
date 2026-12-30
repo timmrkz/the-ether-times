@@ -113,6 +113,12 @@ func (l *line) key() string {
 // lines hands each line of r to give. A line that is no whole JSON, as a
 // crash leaves the last one, or names no step is passed over.
 func lines(r io.Reader, give func(line)) error {
+	return someLines(r, func([]byte) bool { return true }, give)
+}
+
+// someLines is lines of those that wants says are wanted, before they are
+// decoded, which is what takes the time.
+func someLines(r io.Reader, wants func([]byte) bool, give func(line)) error {
 	in := bufio.NewReaderSize(r, 64<<10)
 	// One line, read into again and again, since each is handed on as a copy.
 	var l line
@@ -126,7 +132,7 @@ func lines(r io.Reader, give func(line)) error {
 			rest, err = in.ReadBytes('\n')
 			b = append(b, rest...)
 		}
-		if len(b) > 0 {
+		if len(b) > 0 && wants(b) {
 			l = line{}
 			if json.Unmarshal(b, &l) == nil && l.Name != "" && l.Span != "" && !l.Began.IsZero() && l.MS >= 0 {
 				give(l)

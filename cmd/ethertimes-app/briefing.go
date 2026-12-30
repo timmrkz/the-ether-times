@@ -302,6 +302,8 @@ func draftShare(asks int) float64 {
 type redrafts struct {
 	mu  sync.Mutex
 	now map[string][]*work
+	// begun counts the work begun, so a Relaunch keeps its order.
+	begun int
 }
 
 // work is one Write or Research on a story: the brief that holds the
@@ -313,6 +315,8 @@ type work struct {
 	cancel context.CancelCauseFunc
 	workAs
 	ended chan struct{}
+	// nth is where it was begun among all the work, 1 for the first.
+	nth int
 }
 
 // workAs is what a piece of work on a story is: research or a Write,
@@ -326,6 +330,10 @@ type workAs struct {
 	polish bool
 	taken  bool
 	byApp  bool
+	// bookmarked is a story the app took in for a post Tim bookmarked on X.
+	// The bookmark is his pick, so its research waits in line as his does,
+	// see yields.
+	bookmarked bool
 	// grown is a story that moved on since its research, see catchUp.
 	grown   bool
 	resumed bool
@@ -333,7 +341,19 @@ type workAs struct {
 	// taken in began, so Undo knows whether the act it takes back
 	// started it, see redrafts.left.
 	after int64
+	// follows is closed once the story taken in before this one, by the same
+	// act or Collect, has its place in the line of research, and lined says
+	// this one has its own, so they are researched in the order they were
+	// taken in, see researchAll. Both are nil for a press.
+	follows <-chan struct{}
+	lined   func()
 }
+
+// yields says whether the work waits its turn of research behind Tim's: the
+// app's own does, but not for a story he bookmarked. He saw two stories he
+// moved to Brief go ahead of one he had bookmarked before, on 30 December
+// 2026.
+func (w workAs) yields() bool { return w.byApp && !w.bookmarked }
 
 // by says who began the work, for its line in the timings: a press, the
 // taking in of a story, the app itself, or an earlier run that a Relaunch or
@@ -344,6 +364,8 @@ func (w workAs) by() string {
 		return "again"
 	case w.grown:
 		return "moved on"
+	case w.bookmarked:
+		return "bookmarked"
 	case w.byApp:
 		return "app"
 	case w.taken:
@@ -398,6 +420,8 @@ func (r *redrafts) begin(id string, on func() string, as workAs) (*work, func())
 	if r.now == nil {
 		r.now = map[string][]*work{}
 	}
+	r.begun++
+	w.nth = r.begun
 	r.now[id] = append(r.now[id], w)
 	return w, func() {
 		r.mu.Lock()
@@ -462,7 +486,7 @@ func (r *redrafts) relaunch() (map[string]map[string]istore.Resume, []<-chan str
 			if cut[brief] == nil {
 				cut[brief] = map[string]istore.Resume{}
 			}
-			cut[brief][id] = istore.Resume{Taken: w.taken, ByApp: w.byApp}
+			cut[brief][id] = istore.Resume{Taken: w.taken, ByApp: w.byApp, Nth: w.nth}
 			ended = append(ended, w.ended)
 		}
 	}

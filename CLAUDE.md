@@ -545,8 +545,18 @@ messages, pull request text, code comments and chat replies.
   Every page shows its own, as the user chose the same day: the dot on its
   icon pulses in the rail, and in the open sidebar a ring stands at the
   right end of its row, which a click opens, `AtWork.svelte`, on what runs
-  there, why, for how long, how to stop it and what ran before. At rest that
-  ring stands still, faint, under the pointer alone. A model
+  there, why, how to stop it and what ran before. At rest that
+  ring stands still, faint, under the pointer alone. How long all of it still
+  takes is said once a page, at the head of that panel and beside the ring, for
+  every kind of work the same way, as the user asked on 30 December 2026:
+  "just have like one estimation somewhere and it's always there no matter
+  what's happening". It comes from how long the last 20 runs of that kind took,
+  `timings.Usual`, one run being enough, and only work the user ends, like
+  Dictate, has none. The ring of a piece of work is the button that stops it
+  everywhere, the square in it under the pointer, as on Today's marks, which
+  the user picked the same day over a button of its own that looked like a
+  checkbox. Every story in line has its own row there, whose number takes it
+  out, and a row that leads nowhere is not lit. A model
   loading shows on Settings, and finding sources on Sources.
   Only what nobody could notice is left out, like one question to GitHub.
 - **What the app can do by itself, it does, once asked.** Collect on
@@ -669,8 +679,7 @@ messages, pull request text, code comments and chat replies.
   tab are researched or wait for it, how many stands in that ring, as a
   place in line does in a row's mark, and the minutes until the last has its
   drafts stand after the tab's count, as the user asked on 28 December 2026.
-  They come from how long the last 20 researches took, and nothing is said
-  before five ran. They move no name, widen no tab, and are left out where
+  They are the time left the sidebar says, `timings.Usual`. They move no name, widen no tab, and are left out where
   they do not fit. The third is the
   empty draft cards of a story being drafted, which breathe, `.breathing` in `app.css`,
   their opacity falling and coming back as Frame Fairy's waiting places
@@ -1086,7 +1095,9 @@ messages, pull request text, code comments and chat replies.
   takes each back, the lowest first, as the user chose on 19 December
   2026. So the first row it adds that way is the best story of that Collect, and a
   hack the brief has no room for goes to Queued. It takes in no hack whose chain nothing names, as the user asked
-  on 20 December 2026. Their research waits behind the user's own.
+  on 20 December 2026. Their research waits behind the user's own, which is
+  what they took in or pressed Research on, and a story they bookmarked, each
+  in the order it came.
   Nothing else is in the brief until the user takes it in. The pane shows nothing of what the model made of a story, as
   the user asked on 14 December 2026. New story, at the end
   of Brief and of Queued, or Cmd+N, adds a story of the user's own: its
