@@ -431,6 +431,29 @@ false fact. They are the next to be learned.
 **Cutting an answer out of its sentence is out**, `AnswerIn`, `Learn` and `answers.bin`. A
 small model that reads does it better, and the memory uses that.
 
+**Questions, after a first day of use.** The user's report of 30 December showed three shapes
+the grammar read wrongly. Each is mended for all words of its kind, and no weight changed:
+
+- **A word with a hyphen is one word.** "Non-participating holders" came out as
+  "participating holders", the opposite. What hangs on a word right behind a hyphen is now
+  part of it. It makes 109 of 2,942 kept sentences whole and moves nothing else.
+- **"Must" and "will" find their verb.** In "Which reports must banks file?" the parser took
+  "banks" for the verb. It learned on 7 times as many questions with "do" and "did". So
+  where it finds no verb for a "must", it reads the question once more with "did" there.
+  Of 2,435 public questions with such a word 53 have another act now. The session read
+  them: 35 better, 6 worse, 12 wrong before and after.
+- **A question keeps what its act is for.** "What key was used to open the vault?" had lost
+  the vault. It has a place "to" with "open" now, and the vault on it.
+
+With the third came a mistake of its own. "Which bank was hacked?" asked for the one who does
+it, and a fact has the bank as what it was done to, so the two never met whole. Of 48,684
+public questions 3,166 ask for the other place now, and of 25 the session read 24 are right.
+
+More lessons were tried first for "must": 3,428 questions of the public ones with "did" turned
+into "must", "will" and the like. Each such round of teaching moves other questions too, and
+167 of the 246 older ones were right in place of 174, so that is out. The older exams stayed
+at 174 of 246 questions, 195 of 246 doers and 164 of 215 objects with what is in.
+
 **Why the weights are bytes, and how to read them.** The user asked: "Why isn't there
 another format for those weights?" There is one, plain text, and it was tried on the
 weights of the day before. With the words of each hint they took 30 MB in place of 5.8, so
