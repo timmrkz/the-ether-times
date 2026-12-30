@@ -51,7 +51,7 @@ func fullBrief(b *Brief) error {
 	}
 	b.Stories = []Story{
 		{ID: "a", Items: []string{"x:1", "x:2"}, Score: 2, Headline: "The lowest score that is not weak", Merged: []string{"f"},
-			Drafts: []Draft{{Headline: "Our own headline", Blurb: "Our own blurb."}}, Research: &Research{Continues: []Continued{{Story: "earlier"}}}},
+			Drafts: []Draft{{Headline: "Our own headline", Blurb: "Our own blurb."}}, Research: &Research{Continues: []Continued{{Story: "earlier"}}, Questions: []Question{{ID: 1, Held: []Sentence{{Words: "its words", Page: "p", Day: at.Add(-time.Hour)}}}}}},
 		{ID: "b", Items: []string{"d:1"}, Score: 1, Headline: "A weak one"},
 		{ID: "c", Items: []string{"d:2"}, Aside: true, Headline: "One set aside"},
 		{ID: "d", Items: []string{"d:3"}, Score: 4, Elsewhere: true, Headline: "One of another chain"},
@@ -75,7 +75,7 @@ func counted(t *testing.T, s *Store, since time.Time, except string) []any {
 	judged, err8 := s.Judged(since)
 	where, err9 := s.RanPlaces("", 9)
 	out, err10 := s.OutBefore("9999-12-31")
-	words, _, _, err11 := s.toForget(since.Add(1000 * time.Hour))
+	words, _, _, _, err11 := s.toForget(since.Add(1000 * time.Hour))
 	days, err12 := s.BriefDays()
 	for _, err := range []error{err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12} {
 		if err != nil {

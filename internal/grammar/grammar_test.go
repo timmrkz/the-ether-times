@@ -1,6 +1,7 @@
 package grammar
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -271,6 +272,14 @@ func TestTheCutterLearnsWhichWordsAreTheAnswer(t *testing.T) {
 	}
 }
 
+// marked is of as they are kept.
+func marked(of []Answered) (out []Marked) {
+	for _, a := range of {
+		out = append(out, Marked{Options(a.Question, a.Sentence), a.From, a.To})
+	}
+	return out
+}
+
 // What the user marks on Memory is worth marking only if the app gets better by it, and
 // it must not get worse by a few marks or by marks that say nothing.
 func TestAnswersAreCutTheWayTheyAreMarkedOnceThatIsBetter(t *testing.T) {
@@ -285,7 +294,7 @@ func TestAnswersAreCutTheWayTheyAreMarkedOnceThatIsBetter(t *testing.T) {
 		return out
 	}
 	place := func(_ int, _, city string) string { return city }
-	got, trial := Learn(marks(40, place))
+	got, trial := Learn(marked(marks(40, place)))
 	if a, _ := got.AnswerIn("What did the club pay?", "The club paid Ines a sum of 9 dollars in Rome."); !trial.Won() || a.Text != "Rome" {
 		t.Errorf("after 40 marks it cuts out %q, %+v", a.Text, trial)
 	}
@@ -294,13 +303,20 @@ func TestAnswersAreCutTheWayTheyAreMarkedOnceThatIsBetter(t *testing.T) {
 		a, _ := AnswerIn(m.Question, m.Sentence)
 		agreed[i].From, agreed[i].To = a.From, a.To
 	}
+	broken := marked(marks(40, place))
+	for i := range broken {
+		broken[i].Options[0].Cues = []uint32{math.MaxUint32}
+	}
+	if got, _ := Learn(broken); got != Shipped() {
+		t.Error("cues no cutter has left the shipped weights")
+	}
 	for why, few := range map[string][]Answered{
 		"none":           nil,
 		"two":            marks(2, place),
 		"what it cuts":   agreed,
 		"no place at it": {{Question: "Who paid?", Sentence: "Lena paid.", From: 3, To: 99}},
 	} {
-		if got, _ := Learn(few); got != Shipped() {
+		if got, _ := Learn(marked(few)); got != Shipped() {
 			t.Errorf("%s: it left the shipped weights", why)
 		}
 	}

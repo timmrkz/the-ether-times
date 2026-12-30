@@ -73,6 +73,10 @@ const (
 	// ChoiceWorth is which questions of a story, About, are worth asking, each of Of
 	// a question, see AskedOf. Only the user has said so yet, see Press.
 	ChoiceWorth = "worth asking"
+	// ChoiceMarks is which words of a sentence, Said, are the answer to a question,
+	// About, each of Of where a piece of it stands, see Letters. Best is what the app had
+	// marked, and what the user marked is the press's to say.
+	ChoiceMarks = "marks"
 )
 
 // AskedOf names the question q of story in a Choice, by its words too: research

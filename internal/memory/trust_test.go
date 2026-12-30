@@ -30,7 +30,7 @@ func taughtOf(t *testing.T, n int, far bool) *world {
 			if far && i%2 == 1 {
 				grade = store.GradeWrong
 			}
-			if err := w.Press(store.Press{Kind: c.Kind, About: c.About, Of: "x", Grade: grade}); err != nil {
+			if err := w.Press("", store.Press{Kind: c.Kind, About: c.About, Of: "x", Grade: grade}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -95,7 +95,7 @@ func TestChanceTeachesNothing(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, c := range chosen {
-				if err := w.Press(store.Press{Kind: c.Kind, About: c.About, Of: "x", Grade: []int{store.GradeWrong, store.GradeRight}[dice.IntN(2)]}); err != nil {
+				if err := w.Press("", store.Press{Kind: c.Kind, About: c.About, Of: "x", Grade: []int{store.GradeWrong, store.GradeRight}[dice.IntN(2)]}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -125,7 +125,7 @@ func TestWhatTeachesAndHowMuch(t *testing.T) {
 		t.Fatal(err)
 	}
 	for of, grade := range map[string]int{"a": store.GradeCloser, "b": store.GradeLeft} {
-		if err := w.Press(store.Press{Kind: store.ChoiceGoesOn, About: "now", Of: of, Grade: grade}); err != nil {
+		if err := w.Press("", store.Press{Kind: store.ChoiceGoesOn, About: "now", Of: of, Grade: grade}); err != nil {
 			t.Fatal(err)
 		}
 	}

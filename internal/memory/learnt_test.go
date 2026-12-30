@@ -48,7 +48,7 @@ func TestProgressCountsWhatTheAppHadRightByItself(t *testing.T) {
 			t.Fatal(err)
 		}
 		for of, grade := range map[string]int{"a": c.one, "b": c.other} {
-			if err := w.Press(store.Press{Kind: choice.Kind, About: whoPaid, Of: of, Grade: grade}); err != nil {
+			if err := w.Press("", store.Press{Kind: choice.Kind, About: whoPaid, Of: of, Grade: grade}); err != nil {
 				t.Fatal(err)
 			}
 		}

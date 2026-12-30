@@ -23,6 +23,8 @@ class Guiding {
   grade = $state<Grade>(0);
   // The words of the card shown the user marked as the answer, over the app's own.
   marked = $state.raw<Letters | undefined>();
+  // before is what was chosen before any words were marked, see unmark.
+  #before: Grade = 0;
   #cards = $state.raw<Partial<Record<MemoryKind, MemoryCard[]>>>({});
   #waiting = $state.raw<Partial<Record<MemoryKind, number>>>({});
   // What was answered since the app opened, by tab, the last one last, for Undo.
@@ -93,8 +95,16 @@ class Guiding {
   // mark takes the words the user marked as the answer. That they are one says the
   // sentence is right, so Right is chosen, and Return or another button says it.
   mark(words: Letters) {
+    if (!this.marked) this.#before = this.grade;
     this.marked = words;
     if (this.grade <= 0) this.grade = 2;
+  }
+
+  // unmark brings the app's own mark back, and what was chosen before.
+  unmark() {
+    if (!this.marked) return;
+    this.marked = undefined;
+    this.grade = this.#before;
   }
 
   #fresh() {
@@ -117,13 +127,16 @@ class Guiding {
     if (this.cards!.length < FEW && this.cards!.length < (this.#waiting[kind] ?? 0)) void this.load();
   }
 
-  // undo brings the last card of the tab back, on what was said of it.
+  // undo takes the words marked by hand off again, and with none brings the last card
+  // of the tab back, on what was said of it.
   undo() {
+    if (this.marked) return this.unmark();
     const last = this.last;
     if (!last) return;
     this.#back(last.card.kind, last.card);
     this.grade = last.grade === BAD ? 0 : last.grade;
     this.marked = last.marked;
+    this.#before = 0;
     this.#keep(
       () => api.unpressMemory(last.card.brief, { ...pressOf(last.card, last.grade), grade: 0 }),
       () => {},

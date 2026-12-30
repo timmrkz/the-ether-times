@@ -116,6 +116,35 @@ func TestAnOldBriefKeepsOnlyTheWordsOfWhatItRan(t *testing.T) {
 	}
 }
 
+// A sentence memory brought to a question goes 60 days after its own page, not after
+// the brief that asked, and one that is a fact, or whose page has no day, stays.
+func TestAHeldSentenceGoesWithItsPage(t *testing.T) {
+	s, _, c := open(t)
+	day := c.now()
+	id := oldBrief(t, s, day, day, false)
+	held := func() []Sentence {
+		b, err := s.Brief(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.Stories[0].Research.Questions[0].Held
+	}
+	if err := s.UpdateBrief(id, func(b *Brief) error {
+		b.Stories[0].Research.Questions[0].Held = []Sentence{{Words: "An old post", Page: "q", Day: day.AddDate(0, 0, -50)}, {Words: "A newer post", Page: "q", Day: day.AddDate(0, 0, -5)}, {Words: "page's words", Page: "p", Day: day.AddDate(0, 0, -50)}, {Words: "No day", Page: "q"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ days, left int }{{5, 4}, {11, 3}, {56, 2}} {
+		if n, err := s.Forget(day.AddDate(0, 0, step.days-60)); err != nil || n != 0 {
+			t.Fatal(n, err)
+		}
+		if got := held(); len(got) != step.left {
+			t.Errorf("after %d days it holds %+v, want %d", step.days, got, step.left)
+		}
+	}
+}
+
 // A brief that never went out ran nothing, so it keeps no words, but
 // the newest, the one Today works on, is never touched while it is
 // open, however old.
@@ -153,7 +182,7 @@ func TestABriefForgottenIsLeftAloneAndItsItemsStillCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if left, _, _, _ := s.toForget(before); n != 0 || len(left) != 0 {
+	if left, _, _, _, _ := s.toForget(before); n != 0 || len(left) != 0 {
 		t.Errorf("the second Forget emptied %d items, and would read %v again", n, left)
 	}
 
@@ -163,7 +192,7 @@ func TestABriefForgottenIsLeftAloneAndItsItemsStillCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, _, _, err := fresh.toForget(before)
+	old, _, _, _, err := fresh.toForget(before)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -54,7 +54,7 @@ func (s *EtherTimes) PressMemory(brief string, press istore.Press) error {
 			return err
 		}
 	}
-	if err := s.memory.Press(press); err != nil {
+	if err := s.memory.Press(brief, press); err != nil {
 		return err
 	}
 	return s.guided(brief, press)

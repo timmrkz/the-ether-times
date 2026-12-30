@@ -76,9 +76,10 @@ try {
   await card("When does it open again?");
   await page.keyboard.press("z");
   await marked.getByText("bridge", { exact: true }).waitFor();
-  await goTo("Sources");
-  await goTo("Memory");
+  await here.getByText("You marked the answer.").waitFor();
+  await page.keyboard.press("Escape");
   await marked.getByText("Acme", { exact: true }).waitFor();
+  expect((await chosen()) === "Leave it", `with the words taken off again ${await chosen()} is chosen`);
 
   say("B says the question itself is a bad one, and Undo brings it back, as the user asked on 29 December 2026");
   await page.keyboard.press("b");
