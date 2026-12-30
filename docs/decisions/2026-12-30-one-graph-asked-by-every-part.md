@@ -129,12 +129,21 @@ Of 40 facts another story had brought, asked for by a story that has nothing to 
 them, 33 stand among the four, 32 of them without the graph. Before looked only at pages
 about the story, so it could hardly find any.
 
-The order is the weak place. Of 16 answers put in on purpose 7 came among the four, and
+The order looked like the weak place. Of 16 answers put in on purpose 7 came among the four, and
 the line was 12. None of the 6 put in for the graph to find did. One reason is mended: a
 name in another spelling was found and then counted as no word shared. That brought one
-more, 8 of 16, so most of it is open. For all 18 questions any way answered an answer or a
-part of one stood among the first eight, seen afterwards. So eight in place of four is the
-next thing to try, on new questions.
+more, 8 of 16, so most of it is open.
+
+Eight sentences in place of four were tried next, since for all 18 questions any way
+answered something stood among the first eight. Setup and outcome checked, 195 questions
+no trial had used, with the titles of pages: for 27 an answer or a part stood among the
+first four, and for none at place 5 to 8 alone, so at most 1.9 in 100 could gain and the
+language model was not asked. With the titles it was 27 and without them 26.
+
+So the order is not what holds memory back. For 168 of the 195 nothing among the first
+eight helps, and of the 47 of December that neither way answered an agent searching all
+the app held by hand found nothing for 40. What memory holds is still too little of what
+the app asks.
 
 ## Can it confirm itself?
 

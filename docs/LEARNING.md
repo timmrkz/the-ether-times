@@ -136,6 +136,7 @@ try brings something new.
 | links that are questions, long ones, made by the language model on the user's Mac, 96 read by hand | 15 right and 7 partly. It says nothing of short ones, see [What is settled](#what-is-settled) |
 | training the language model on 93 stories the user sent, on their Mac, 24 stories written both ways, read by three who were told nothing | it came 28 % closer to the user's words, its drafts were preferred on 1 of 24, and 59 of 96 said something false, 14 without it, see [its record](decisions/2026-12-29-the-writer-is-not-trained.md) |
 | walking from a piece of news up to its pages and names and down to their sentences, for the facts behind it, setup checked | 58 of 99 news with such a fact in the first 12 sentences, 64 by closeness and words alone, so a gain of 1 in 10 is ruled out for this path. On the days it was picked on it had won 16 and lost 2. Paths that start at a question over whole pages were not tried |
+| eight sentences of memory for the language model in place of four, setup and outcome checked | of 195 new questions something helps among the first four for 27, and at place 5 to 8 alone for none, so it was not asked. A gain of 2 in 100 is as good as ruled out, a better sentence behind a part is not |
 | searching GitHub, or handing whole pages over, for the open questions | see [the Laboratory's record](decisions/2026-12-27-a-laboratory-in-the-app.md) |
 
 ## Kept, and not shown yet
