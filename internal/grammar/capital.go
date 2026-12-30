@@ -60,7 +60,7 @@ func capitals(w []string) []hint {
 func Uncapped(text string) map[int]bool {
 	out := map[int]bool{}
 	w := words(text)
-	for i, says := range capitals(w) {
+	for i, says := range capitals(plainWords(w)) {
 		if says == uncapped {
 			out[w[i].from] = true
 		}

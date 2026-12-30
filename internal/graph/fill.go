@@ -58,9 +58,8 @@ func fill(a, b Fact, verbs *Verbs) filled {
 	whole := float64(parts + min(len(says), 1))
 	top := about / whole
 	names := 0 // of the question in the small fact itself, where two fit alike
-	on := a.askedOf()
 	for i, f := range b.Small {
-		if on.Apart(b.When(i)) {
+		if a.about.Known() && a.about.Apart(b.When(i)) {
 			continue // What was so in December answers nothing about November.
 		}
 		act := 0.0
@@ -100,9 +99,9 @@ func happened(a, b Fact, best filled) filled {
 	if of < 0 {
 		return best
 	}
-	who, about, on := a.Asks.Places[of], best.fit, a.askedOf()
+	who, about := a.Asks.Places[of], best.fit
 	for i, f := range b.Small {
-		if bare[grammar.Lemma(f.Act.Word)] || f.To == 0 || on.Apart(b.When(i)) {
+		if bare[grammar.Lemma(f.Act.Word)] || f.To == 0 || a.about.Known() && a.about.Apart(b.When(i)) {
 			continue
 		}
 		from, to, in, clear := f.From, f.To, false, !who.Unsure

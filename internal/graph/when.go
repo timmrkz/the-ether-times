@@ -21,16 +21,9 @@ func (f Fact) When(i int) stories.Span {
 	}))
 }
 
-// dates says that p is where a small fact has the time t. The parser misses some, "On
-// October 8th", so a place of the act whose every word is of the time is one too, but not
-// "the April 2026 exploit", which happened then while the fact need not have.
+// dates says that p is where a small fact has the time t.
 func dates(p grammar.Place, t stories.Time) bool {
-	words := slices.Concat(p.Words, p.Amount)
-	if p.When {
-		return slices.ContainsFunc(words, func(w grammar.Word) bool { return t.Meets(w.From, w.To) })
-	}
-	return (p.On == grammar.Whole || p.Part == "on") && len(words) > 0 &&
-		!slices.ContainsFunc(words, func(w grammar.Word) bool { return !t.Meets(w.From, w.To) })
+	return p.When && slices.ContainsFunc(p.Words, func(w grammar.Word) bool { return t.Meets(w.From, w.To) })
 }
 
 // whenOf is when what f tells by act was or will be so.
@@ -41,14 +34,4 @@ func (f Fact) whenOf(act grammar.Act) stories.Span {
 		}
 	}
 	return stories.Span{}
-}
-
-// askedOf is the days a question asks about, "in November", from its Day, the day it is
-// asked. None where it names no day, so also where when is what it asks for.
-//
-// Every fact is kept with its own days, and the question picks among them. Of 80 pairs
-// told of one act with another value, the later one replaced the earlier for 7, and for
-// 46 both stayed true, so no fact is ever taken away because a later one says otherwise.
-func (f Fact) askedOf() stories.Span {
-	return stories.SpanOf(stories.TimesIn(f.Words, f.Day, f.Asks.Act.Time))
 }

@@ -137,7 +137,7 @@ func (r Run) kept(st *state, q store.Question) []found {
 		add(s.page, s.words)
 	}
 	named := map[string][]string{}
-	for _, n := range r.Archive.Knows().Find(graph.Ask("", q.Text), rememberNamed) {
+	for _, n := range r.Archive.Knows().Find(graph.Ask("", q.Text, r.now()), rememberNamed) {
 		if page := r.Archive.page(n.Fact.Page); !skip(page) {
 			page.Numbers = n.Fact.Numbers
 			named[n.Fact.ID] = n.Named

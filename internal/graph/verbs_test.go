@@ -31,7 +31,7 @@ func TestAVerbIsPlacedOnceAndTellsWhatIsAlike(t *testing.T) {
 		}
 		return out, nil
 	}
-	asks, says := Ask("", "Who operates Aztec?"), Take(Fact{Words: "Coinbase runs Aztec."})
+	asks, says := Ask("", "Who operates Aztec?", day(22)), Take(Fact{Words: "Coinbase runs Aztec."})
 	facts := []Fact{asks, says}
 	for _, verb := range others {
 		facts = append(facts, Fact{Small: []grammar.Fact{{Act: grammar.Act{Word: verb}}}})
