@@ -113,8 +113,16 @@ type ModelsState struct {
 	Home      string `json:"home"`
 }
 
-// Models reports the models. It reads, it never changes anything.
+// Models reports the models, and has the setup looked at with them, so the
+// dot on Settings never says another thing than the rows Settings draws from
+// this, also of a model that came or went outside the app.
 func (s *EtherTimes) Models() ModelsState {
+	s.lookAtSetup()
+	return s.modelsNow()
+}
+
+// modelsNow is how the models stand. It reads, it never changes anything.
+func (s *EtherTimes) modelsNow() ModelsState {
 	settings := s.store.Settings()
 	dir := engine.ModelsDir()
 	state := ModelsState{ModelsDir: dir, Memory: engine.MachineMemory(),
@@ -203,6 +211,13 @@ func (d *downloads) note(kind string, change func(*Download)) {
 	if d.changed != nil {
 		d.changed()
 	}
+}
+
+// forget drops the downloads of kind that ended.
+func (d *downloads) forget(kind string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.items = slices.DeleteFunc(d.items, func(dl Download) bool { return dl.Kind == kind && dl.State != "running" })
 }
 
 // start begins the download of a model of kind, unless one of that kind
@@ -386,8 +401,8 @@ func (s *EtherTimes) InstallEmbeddingModel(name string) error {
 	return s.installSmall(kindEmbedding, name, engine.EmbeddingModel(), engine.EmbeddingDir())
 }
 
-// RemoveEmbeddingModel takes the embedding model off the machine. Items
-// are then grouped by their keys and words alone.
+// RemoveEmbeddingModel takes the embedding model off the machine. Nothing is
+// collected until one is back, see setup.go.
 func (s *EtherTimes) RemoveEmbeddingModel(name string) error {
 	return s.removeSmall(kindEmbedding, name, engine.EmbeddingModel(), engine.EmbeddingDir())
 }
@@ -398,7 +413,8 @@ func (s *EtherTimes) InstallReadingModel(name string) error {
 	return s.installSmall(kindReading, name, engine.ReadingModel(), engine.ReadingDir())
 }
 
-// RemoveReadingModel takes the reading model off the machine. Research then goes without it.
+// RemoveReadingModel takes the reading model off the machine. Nothing is researched until
+// it is back, see setup.go.
 func (s *EtherTimes) RemoveReadingModel(name string) error {
 	return s.removeSmall(kindReading, name, engine.ReadingModel(), engine.ReadingDir())
 }
@@ -458,6 +474,10 @@ func (s *EtherTimes) UseLanguageModel(name string) (string, error) {
 	}
 	path := filepath.Join(engine.ModelsDir(), model.Name)
 	err := s.store.UpdateSettings(func(set *Settings) { set.LLMModel = path })
+	// The download of a helper that failed is over with the pick, as in the
+	// window.
+	s.downloads.forget(kindLanguage)
+	s.lookAtSetup()
 	return path, err
 }
 

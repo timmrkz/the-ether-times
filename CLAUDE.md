@@ -559,6 +559,17 @@ messages, pull request text, code comments and chat replies.
   out, and a row that leads nowhere is not lit. A model
   loading shows on Settings, and finding sources on Sources.
   Only what nobody could notice is left out, like one question to GitHub.
+- **The app works only once it is set up.** With a model, a key or a
+  program missing that the work needs, Collect, Find, Research and Write
+  take no press and say what to set up, and nothing starts by itself, as
+  the user asked on 30 December 2026, after a brief made without the reading
+  model while only Settings knew. A thing is needed when a step of making
+  the brief cannot run without it, as the session that built it chose, and
+  the key of a source counts while that source is read. What waited starts
+  once nothing is missing. Whatever a row of Settings warns about is a mark
+  on Settings in the sidebar, red for what the work needs and amber for the
+  rest, from one place, `cmd/ethertimes-app/setup.go`, and a test fails on
+  a row that warns by anything else.
 - **What the app can do by itself, it does, once asked.** Collect on
   Today starts the chain: the collection, then grouping, judging and
   drafting in the background, and a few searches for new sources.
@@ -568,7 +579,8 @@ messages, pull request text, code comments and chat replies.
   started, as they asked on 11 December 2026. The one exception is
   research a Relaunch ended, running or waiting its turn: it stops the
   way Stop does and starts again as the app comes back, as the user
-  asked on 21 December 2026. Nothing runs on a timer,
+  asked on 21 December 2026, and that of a story taken in while the app was
+  not set up starts once it is. Nothing runs on a timer,
   on wake or at login. A state every day passes through, like no brief
   yet, is never reported as a failure.
 - **One space between two things.** Every gap on a screen is `--gap`

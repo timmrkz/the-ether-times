@@ -8,6 +8,7 @@
   import { opened } from "./lib/opening";
   import { buildName, updatesDot, updates } from "./lib/updates.svelte";
   import { models } from "./lib/downloads.svelte";
+  import { setup } from "./lib/setup.svelte";
   import Icon from "./components/Icon.svelte";
   import AtWork from "./components/AtWork.svelte";
   import Bar from "./components/Bar.svelte";
@@ -44,6 +45,7 @@
   let near = $state(false);
   // Which page shows, for the app's log, see lib/shows.ts.
   $effect(() => shows("page", nav.view.name));
+  $effect(() => shows("setup", { err: "not set up", warn: "something to set up", "": "all set up" }[setup.dot]));
   $effect(() => shows("sidebar", shell.pinned ? "kept open" : "a rail"));
   // The app opens on Today, so it is open once Today is there, or says why
   // not, see lib/opening.ts.
@@ -296,6 +298,9 @@
     // The models and their downloads, heard from the start, so Settings
     // opened during a download picks it up, see lib/downloads.svelte.ts.
     const noModels = models.listen();
+    // What is still to be set up, for the dot on Settings and the buttons
+    // that wait for it.
+    const noSetup = setup.listen();
     // What the app works on, for the dots and the rings of the sidebar.
     const noWorking = working.listen();
     const noDamaged = onDamaged((text) => toasts.say("app", text, { report: true }));
@@ -336,6 +341,7 @@
       noUndo();
       noUpdates();
       noModels();
+      noSetup();
       noWorking();
       noDamaged();
       noStopped();
@@ -408,7 +414,9 @@
       >
         <span class="mark">
           <Icon name="sliders" />
-          {#if pulsing.settings}<span class="dot busy"></span>{/if}
+          <!-- Whatever a row of Settings warns about, by the worst of it, in the
+               open sidebar too, see lib/setup.svelte.ts. -->
+          {#if pulsing.settings || setup.dot}<span class={["dot", setup.dot, { busy: pulsing.settings, stays: setup.dot }]}></span>{/if}
         </span>
         <span class="label">Settings</span>
       </button>
@@ -745,7 +753,7 @@
   }
 
   aside:not(.open) .ring,
-  aside.open .dot.busy {
+  aside.open .dot.busy:not(.stays) {
     display: none;
   }
 

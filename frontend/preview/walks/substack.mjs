@@ -133,7 +133,7 @@ try {
   expect((await ghostSays()).includes("Needs its address, and its token under Keys"), `Ghost's tile says ${await ghostSays()}`);
   const ghostAddress = page.getByRole("textbox", { name: "Ghost address", exact: true });
   await ghostAddress.fill("https://theethertimes.ghost.io/ghost/#/settings");
-  expect((await ghostSays()).includes("Needs its token, under Keys"), `with its address typed Ghost's tile says ${await ghostSays()}`);
+  await until(() => [...document.querySelectorAll(".place")].some((p) => p.querySelector('[aria-label="Publish to Ghost"]') && p.textContent.includes("Needs its token, under Keys")));
   await ghostAddress.blur();
   await until(() => document.querySelector('input[aria-label="Ghost address"]')?.value === "theethertimes.ghost.io");
 
@@ -223,6 +223,9 @@ try {
   await page.evaluate(() => window.__hold("SetEditorSetting"));
   await page.getByRole("textbox", { name: "Substack address", exact: true }).fill("theethertimes.substack.com");
   expect((await substackSays()).includes("Ready"), "Substack's tile does not say Ready as its address is typed");
+  await page.getByRole("textbox", { name: "Substack address", exact: true }).fill("");
+  expect((await substackSays()).includes("Needs its address"), "Substack's tile says Ready with its address cleared");
+  await page.getByRole("textbox", { name: "Substack address", exact: true }).fill("theethertimes.substack.com");
   await page.evaluate(() => window.__release("SetEditorSetting"));
   await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "substack_address" && !c.failed));
   await settled();

@@ -1,5 +1,5 @@
-// Command models downloads the speech model and the language model into
-// ~/.ethertimes/models, where the programs look for them, for the command
+// Command models downloads the speech, the language, the embedding and the
+// reading model into ~/.ethertimes/models, where the programs look for them, for the command
 // line, which has no window to ask in. The app fetches its own on its first
 // run.
 //

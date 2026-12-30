@@ -7,6 +7,7 @@ import { after, groupOf, heardDraft, heardResearch, letGoOf, merges, placeAtPres
 import { polishOf } from "./polished";
 import type { InLine } from "./researchline";
 import { Saves } from "./saves.svelte";
+import { setup } from "./setup.svelte";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "undone" | "up" | "down";
@@ -702,7 +703,7 @@ class TodayState {
   // With polish it polishes the card picked instead, on the same button
   // and rule, see api.polish.
   async redraft(id: string, asked: string, polish = false) {
-    if (this.redrafting.includes(id) || this.readOnly) return;
+    if (this.redrafting.includes(id) || this.readOnly || setup.refuses("today")) return;
     this.redrafting = [...this.redrafting, id];
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };
@@ -745,7 +746,7 @@ class TodayState {
   // redraft. The note is read while it runs, so it waits only for
   // the note to be saved, and starts nothing on one that could not be.
   async research(id: string) {
-    if (this.researching.includes(id) || this.redrafting.includes(id) || this.readOnly) return;
+    if (this.researching.includes(id) || this.redrafting.includes(id) || this.readOnly || setup.refuses("today")) return;
     const place = placeAtPress(this.researching, id, this.room);
     if (place > 0) this.heardOf = { ...this.heardOf, places: { ...this.heardOf.places, [id]: place } };
     this.pressed = [...this.pressed, id];

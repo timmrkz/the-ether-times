@@ -180,6 +180,9 @@ func (l *laboratory) waits(on bool) {
 
 // newLab is the app's own parts for a run, its models.
 func (s *EtherTimes) newLab() (*lab.Lab, error) {
+	if blocks := s.lookAtSetup().blocks(); len(blocks) > 0 {
+		return nil, errors.New("Set this up in Settings first: " + strings.Join(blocks, ", ") + ".") //nolint:staticcheck // shown as it is.
+	}
 	e := s.editor()
 	if e.Model == nil {
 		return nil, errors.New("The tests need the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.

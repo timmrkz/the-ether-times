@@ -8,9 +8,8 @@ import { smallOptions, smallStanding } from "./standing";
 // What Settings says of one kind.
 export type SmallSaid = {
   kind: "embedding" | "reading";
-  // What it does while it is here, and what goes on without it while it is not.
+  // What it does while it is here.
   does: string;
-  without: string;
 };
 
 export class Small {

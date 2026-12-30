@@ -150,6 +150,7 @@ func (s *EtherTimes) ConnectX(clientID string) error {
 	keysEvent.to(s.tell, s.Keys())
 	// What X takes holds the brief from now on, see Review.OnX.
 	s.storiesChanged()
+	s.lookAtSetup()
 	return err
 }
 
