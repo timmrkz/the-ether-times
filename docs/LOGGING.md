@@ -315,6 +315,9 @@ What the steps are, each inside the one before it:
   itself, their place among the ten closest, how close and whether a name is shared.
 - **write**, **polish** and **check the user's words**: read a page, write
   the drafts, check the facts.
+- **mark the answers**: opening Memory has the reading model mark the answers of cards
+  from before the app had it: start the reading model, ask it. With new marks of the user
+  its first start, here or in a research, reads the marks too, with how many `marks`.
 - **find sources**, `after` a collection or not, then begun once its turn
   behind the research came: follow the trails, search
   where stories started, ask the sites, read what was found.

@@ -37,7 +37,8 @@ it("marked words have a card, and are counted in no tile of Overview", () => {
   const [card] = learntCards([marks], [], -1);
   expect([card.label, card.value, card.corner]).toEqual(["Marked words", "1 of 3", "3 of 5 lessons"]);
   expect(card.about).toContain("how many the app had marked by itself");
-  expect(card.about).toContain("In a trial it took about 160 to do better.");
+  expect(card.about).toContain("It needs 5 lessons before it tries");
+  expect(learntCards([{ ...marks, lessons: 6 }], [], -1)[0].about).toContain("It tries what it learned as the next research starts.");
   expect(rightTile([marks]).value).toBe("None yet");
   expect(lessonsTile([marks]).rows).toEqual([]);
 });

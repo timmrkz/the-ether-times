@@ -82,9 +82,10 @@ func (s *EtherTimes) editor() *stories.Editor {
 			if err != nil {
 				return nil, nil, err
 			}
+			by := s.readerTaught(ctx, m)
 			return func(ctx context.Context, question string, sentences []string) ([]reader.Mark, error) {
 				started := time.Now()
-				marks, err := m.Read(ctx, question, sentences)
+				marks, err := m.Read(ctx, by, question, sentences)
 				theLog.line(zerolog.InfoLevel, "stories").Int("sentences", len(sentences)).Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the reading model answered")
 				return marks, err
 			}, m.Stop, nil

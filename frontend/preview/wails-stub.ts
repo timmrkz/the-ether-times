@@ -1525,6 +1525,8 @@ const Answers = {
       // A few made up cards of each kind but one, and one fewer after each press.
       case "Memory":
         return guidedDeck();
+      case "MemoryMarks":
+        return [];
       case "MemoryLearnt":
         return [
           { kind: "answers", pressed: 41, judged: [{ brief: "2026-12-12", of: 12, same: 6 }, { brief: "2026-12-13", of: 14, same: 9 }, { brief: "2026-12-14", of: 11, same: 9 }], lessons: 37, needs: 30, tried: 26, right: 23, start: 17, used: true },

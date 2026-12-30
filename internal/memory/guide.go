@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"ethertimes/internal/grammar"
 	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 )
@@ -137,10 +136,6 @@ func (m *Memory) Deck() (Deck, error) {
 	if err != nil {
 		return d, err
 	}
-	marks, err := m.Marks()
-	if err != nil {
-		return d, err
-	}
 	facts, reads := m.factsOf(), m.readsOf(ids)
 	have := map[string]bool{}
 	for _, id := range slices.Backward(ids[max(0, len(ids)-deckBriefs):]) {
@@ -178,7 +173,7 @@ func (m *Memory) Deck() (Deck, error) {
 		mixIn(cards, d.Pressed[kind])
 		d.Cards[kind] = cards[:min(deckMost, len(cards))]
 		if kind == store.ChoiceAnswers {
-			markIn(d.Cards[kind], marks.Cut)
+			m.marks.markIn(d.Cards[kind])
 		}
 	}
 	return d, nil
@@ -502,27 +497,6 @@ func (w words) fill(c *Card) (bool, error) {
 	return c.One.Words != "" && c.Other.Words != "", nil
 }
 
-// markIn marks the answer in the sentence of each of cards that the reading model marked
-// none in. It reads the grammar of both, so only of the cards that are dealt.
-func markIn(cards []Card, cut *grammar.Cutter) {
-	for i, c := range cards {
-		if c.Other.Answer != (store.Letters{}) {
-			continue
-		}
-		cards[i].Other.Answer = answerIn(cut, c.One.Words, c.Other.Words)
-	}
-}
-
-// answerIn is where words say what question asks, nothing where the grammar is not
-// sure, or where it would be the whole sentence, since that marks nothing in it.
-func answerIn(cut *grammar.Cutter, question, words string) store.Letters {
-	a, ok := cut.AnswerIn(question, words)
-	if !ok || a.Chance < grammar.Sure || a.Text == strings.TrimRight(words, " .!") {
-		return store.Letters{}
-	}
-	return store.LettersOf(words, a.From, a.To)
-}
-
 // event is one side of a pair of posts: a post, or what a brief told of a story,
 // see store.Again.ID.
 func (w words) event(id string) (Side, error) {
@@ -681,7 +655,7 @@ func siteOf(link string) string {
 
 // Press keeps what the user said on the card p is of, in place of what they said of
 // it before. What it makes of the story is internal/review's, see review.Guided.
-func (m *Memory) Press(brief string, p store.Press) error {
+func (m *Memory) Press(p store.Press) error {
 	if err := Pressable(p); err != nil {
 		return err
 	}
@@ -689,10 +663,8 @@ func (m *Memory) Press(brief string, p store.Press) error {
 	if err != nil {
 		return err
 	}
-	if _, err = m.Store.Decisions().Append(store.Decision{Act: store.ActGuide, After: after}); err != nil {
-		return err
-	}
-	return m.keepMark(brief, p)
+	_, err = m.Store.Decisions().Append(store.Decision{Act: store.ActGuide, After: after})
+	return err
 }
 
 // worthPressed is p as a press on whether a question is worth asking has to be.

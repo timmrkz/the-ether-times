@@ -335,6 +335,15 @@ func OneAnswer(a, b string) bool {
 	return key(a) != "" && key(a) == key(b)
 }
 
+// MayGive says that words have in them what answer says, so one of their answers may be it,
+// see OneAnswer. Whether it is the answer there is for a reader of the sentence to say.
+func MayGive(words, answer string) bool {
+	if stories.Counts(answer) && !stories.SameAmounts(answer, "") {
+		return stories.HasAmounts(words, answer)
+	}
+	return key(answer) != "" && strings.Contains(key(words), key(answer))
+}
+
 // unit is what the first number of an answer counts: its sign before it or the word behind
 // it and behind its million.
 var unit = regexp.MustCompile(`(?i)([$€£])?\s?\d[\d.,]*\s?(?:[kmbt]\b|thousand|million|billion|trillion)?[\s-]*(%|[a-z]+)?`)

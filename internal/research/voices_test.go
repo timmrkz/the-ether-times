@@ -1,10 +1,13 @@
 package research
 
 import (
+	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"ethertimes/engine/reader"
 	"ethertimes/internal/graph"
 	"ethertimes/internal/store"
 )
@@ -58,6 +61,11 @@ func TestWhatWasReadMemoryAndTheUserSpeakForAnAnswer(t *testing.T) {
 	const page, about = "https://b.example", "s?1"
 	const same, another = "Coinbase paid $2.9 billion for Deribit, the largest deal of the year.", "A rival had offered $1.5 billion in cash and stock for Deribit a month before."
 	first := foundOf(again{page: "https://a.example", words: "Coinbase bought Deribit for $2.93 billion on Monday."}, 1)
+	price := func(words string) reader.Mark { // what the reading model marks
+		at := strings.Index(words, "$")
+		return reader.Mark{From: at, To: at + strings.Index(words[at:], "illion") + len("illion"), Sure: 0.9}
+	}
+	first.read, first.mark = true, price(first.words)
 	for name, c := range map[string]struct {
 		read, kept, right, of string
 		want                  float64
@@ -74,7 +82,15 @@ func TestWhatWasReadMemoryAndTheUserSpeakForAnAnswer(t *testing.T) {
 		"said for this story":   {kept: same, right: same, of: about, want: 0.5},
 		"said of another price": {kept: another, right: another, of: "s2?1"},
 	} {
-		r := Run{Right: func(but string) map[string]bool {
+		r := Run{Mark: func(_ context.Context, _ string, sentences []string) ([]reader.Mark, error) {
+			out := make([]reader.Mark, len(sentences))
+			for i, s := range sentences {
+				if out[i] = price(s); !strings.Contains(s, "$2.9") {
+					t.Errorf("%s: %q was read, which has no such price", name, s)
+				}
+			}
+			return out, nil
+		}, Right: func(but string) map[string]bool {
 			return map[string]bool{store.Sentence{Words: c.right, Page: page}.ID(): c.of != but}
 		}}
 		if c.kept != "" {
@@ -85,8 +101,12 @@ func TestWhatWasReadMemoryAndTheUserSpeakForAnAnswer(t *testing.T) {
 			all = append(all, foundOf(again{page: page, words: c.read}, 1))
 		}
 		const asked = "How much did Coinbase pay for Deribit?"
-		if got := r.voices(store.Question{Text: asked}, graph.Ask("", asked, time.Time{}), about, all[:1], all)[0]; got != c.want {
+		if got := r.voices(t.Context(), store.Question{Text: asked}, graph.Ask("", asked, time.Time{}), about, all[:1], all)[0]; got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+		r.Mark, r.Right = nil, nil
+		if got := r.voices(t.Context(), store.Question{Text: asked}, graph.Ask("", asked, time.Time{}), about, all[:1], all)[0]; got != 0 {
+			t.Errorf("%s: %v with nobody to say what a sentence answers", name, got)
 		}
 	}
 }

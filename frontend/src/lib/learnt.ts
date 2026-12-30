@@ -32,7 +32,7 @@ export function lessonsSaid(l: MemoryLearnt): string {
 function lessonsTold(l: MemoryLearnt): string {
   const beside = `On picks it had not seen it is right ${l.right} of ${l.tried} times with them, and ${l.start} without.`;
   if (l.used) return `What it learned is in use. ${beside}`;
-  if (l.kind === "marks" && l.tried === 0) return `It needs ${l.needs} lessons before it tries what it learned. In a trial it took about 160 to do better.`;
+  if (l.kind === "marks" && l.tried === 0 && l.lessons >= l.needs) return "It tries what it learned as the next research starts. In a trial it took some 300 lessons to do better by more than luck.";
   if (l.tried > 0) return `What it learned is not in use, since it has to win by more than luck. ${beside}`;
   return l.lessons < l.needs ? `It needs ${l.needs} lessons before it tries what it learned.` : "It tries what it learned once the lessons are of more briefs.";
 }

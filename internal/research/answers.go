@@ -12,7 +12,6 @@ import (
 
 	"ethertimes/engine/reader"
 	"ethertimes/engine/trace"
-	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -83,24 +82,29 @@ type found struct {
 	read bool
 }
 
-// answer is the words of f that answer question, and ok false where it has none: those
-// the reading model marked, and without one those the grammar cuts out.
-func (r Run) answer(question string, f found) (words string, ok bool) {
-	if f.read {
-		from, to, sure := f.marked()
-		return f.words[from:to], sure
-	}
-	a, ok := cmp.Or(r.Cut, grammar.Shipped()).AnswerIn(question, f.words)
-	return a.Text, ok && a.Chance >= grammar.Sure/2
+// answer is the words of f that answer the question it was read for, and ok false where the
+// reading model marked none or was not asked.
+func (f found) answer() (words string, ok bool) {
+	from, to, ok := f.marked()
+	return f.words[from:to], ok
 }
 
 // marked is where the reading model found the answer in f, and ok false where it was not
 // asked or found none.
 func (f found) marked() (from, to int, ok bool) {
-	if !f.read || f.mark.Sure < marks || f.mark.Words(f.words) == "" {
+	if !f.read {
 		return 0, 0, false
 	}
-	return f.mark.From, f.mark.To, true
+	return Marked(f.mark, f.words)
+}
+
+// Marked is where m says the answer stands in words, and ok false where the reading model is
+// too unsure of it to be taken for one.
+func Marked(m reader.Mark, words string) (from, to int, ok bool) {
+	if m.Sure < marks || m.Words(words) == "" {
+		return 0, 0, false
+	}
+	return m.From, m.To, true
 }
 
 const (
@@ -452,7 +456,7 @@ func (r Run) theNearest(ctx context.Context, news, about string, q store.Questio
 	facts = graph.TakeAll(facts)
 	// Without a point a verb is held against another by the dictionary alone.
 	_ = r.Verbs.Place(ctx, points, append(slices.Clone(facts), asks)...)
-	voices := r.voices(q, asks, about, out, best[:min(len(best), answersRead)])
+	voices := r.voices(ctx, q, asks, about, out, best[:min(len(best), answersRead)])
 	for i := range out {
 		out[i].hints[hintVoices] = voices[i]
 		out[i].hints[hintFit] = graph.Compare(asks, facts[i], r.Verbs).Fit

@@ -351,6 +351,25 @@ func TestManyFactsAreTakenApartInTheirOrder(t *testing.T) {
 	}
 }
 
+// What gives an answer has it in it, in any spelling and maybe rounded.
+func TestWhatMayGiveAnAnswer(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		words, answer string
+		want          bool
+	}{
+		{"Of 4,000 ETH some $13.6 million was gone.", "$13.58 million", true},
+		{"Some $15 million was gone.", "$13.58 million", false},
+		{"Then the ethereum foundation's team left.", "Ethereum Foundation", true},
+		{"Some 25 validators left.", "20 validators", false},
+		{"Nobody said.", "", false},
+	} {
+		if got := MayGive(c.words, c.answer); got != c.want {
+			t.Errorf("%q has %q: %v, want %v", c.words, c.answer, got, c.want)
+		}
+	}
+}
+
 // Two small counts are one only where they are the same, and an amount may be rounded.
 func TestOneAnswerInOtherWords(t *testing.T) {
 	t.Parallel()

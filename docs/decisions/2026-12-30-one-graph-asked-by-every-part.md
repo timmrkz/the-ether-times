@@ -176,7 +176,8 @@ small fact is what is given and linked.
 **In the right sentence** the gap is filled rightly for 129 of 194, 111 before the grammar
 found times by their form, and the grammar's cutter,
 which learned from marks, is right for 142. One of the two is for 161. Practice, the
-script's own marks. So both speak, and which to go by is a choice to learn.
+script's own marks. The reading model took the cutter's place since, see
+[its record](2026-12-30-a-small-model-that-reads.md).
 
 **A question asked before** needs none of it: of the same 160, worded anew by somebody
 else, 116 led to a right answer without a search or a model and 15 to a wrong one, most
