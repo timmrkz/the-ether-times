@@ -248,7 +248,7 @@ func feeHoursText(kept *parts, hours []point, usual float64, day time.Time) stri
 	fee := kept.of("Ethereum", "base fee of an hour")
 	var b strings.Builder
 	fmt.Fprintf(&b, "The base fee on %s by the hour, on ultrasound.money, in UTC: it was over %d times its usual hour, the median of the last 30 days, %s, in %s:",
-		day.Format("2 January 2006"), spikeTimes, fee.as("the median of the last 30 days").on(amount(usual, Gwei), day, 0), hoursWord(len(hours)))
+		day.Format("2 January 2006"), spikeTimes, fee.as(aMedianHour).on(amount(usual, Gwei), day, 0), hoursWord(len(hours)))
 	for i, h := range hours {
 		sep := ","
 		if i == 0 {
@@ -377,7 +377,7 @@ func dexDayText(kept *parts, body []byte, day time.Time) string {
 	}
 	traded := kept.of("Ethereum", "trading volume of the DEXs on Ethereum")
 	return fmt.Sprintf("Trading volume of the DEXs on Ethereum on %s, on DefiLlama: %s, %s times the median day of the 30 days before, %s.",
-		day.Format("2 January 2006"), traded.on(amount(that, USD), day, 0), ratio(that/usual), traded.as("the median day of the 30 days before").on(amount(usual, USD), day, 0))
+		day.Format("2 January 2006"), traded.on(amount(that, USD), day, 0), ratio(that/usual), traded.as(aMedianDay).on(amount(usual, USD), day, 0))
 }
 
 // spikeBlocks is the blocks of day among those that burned the most

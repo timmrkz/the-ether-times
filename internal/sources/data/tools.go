@@ -355,7 +355,7 @@ func numberSaid(k kind, q Question, s store.Series, by string, now time.Time) An
 		if k.flow == "" {
 			c = levelCourse(s, at, week, p.of(q.About.Name, name))
 		} else {
-			c = flowCourse(s, at, week, p.of(q.About.Name, daily))
+			c = flowCourse(s, at, week, p.of(q.About.Name, name).as(""))
 		}
 		text = strings.TrimSpace(text + " " + c.Text)
 	}
@@ -366,9 +366,9 @@ func numberSaid(k kind, q Question, s store.Series, by string, now time.Time) An
 		}
 	}
 	if v, ok := lastDays(s, at, 1+usualDays); ok && k.flow != "" {
-		of := p.of(q.About.Name, daily)
+		of := p.of(q.About.Name, name).as("")
 		out.Says = append(out.Says, say(fmt.Sprintf("%s: %s on %s alone, against %s on a usual day of the four weeks before.",
-			daily, of.on(amount(v[usualDays], s.Unit), at, 0), longDay(at, 0), of.as(onAUsualDay).on(amount(usualOf(v[:usualDays]), s.Unit), at, 0))))
+			daily, of.on(amount(v[usualDays], s.Unit), at, 0), longDay(at, 0), of.as(aUsualDay).on(amount(usualOf(v[:usualDays]), s.Unit), at, 0))))
 	}
 	return out
 }
