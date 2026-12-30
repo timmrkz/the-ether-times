@@ -35,6 +35,9 @@ type Act struct {
 	// Under is the act this one is what is said, wanted or planned of: "qualify"
 	// stands under "confirmed" in "the office confirmed that the notes qualify".
 	Under string
+	// Aside says that the act only tells which thing is meant, in a clause that hangs on
+	// it: "who lost funds" of "Kraken paid users who lost funds".
+	Aside bool
 	// Asked is how a question asks for the act itself, the "what" of "What happened to
 	// Aave?" and "What did Aave do?", whose Word is then empty.
 	Asked string
@@ -61,6 +64,8 @@ type Word struct {
 	Text     string
 	From, To int
 	Name     float64
+	// Compares says that the word holds a thing against others, "most", "newer".
+	Compares bool
 }
 
 // Doer and Object are the parts of a thing that does what the sentence tells and of

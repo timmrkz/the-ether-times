@@ -188,7 +188,7 @@ func (m *Model) facts(w []word, read func(*tree) []claim) []Fact {
 	text := func(at []int) []Word {
 		var out []Word
 		for _, j := range at {
-			out = append(out, Word{Text: w[j].text, From: w[j].from, To: w[j].to, Name: names[j]})
+			out = append(out, Word{Text: w[j].text, From: w[j].from, To: w[j].to, Name: names[j], Compares: t.compares(j)})
 		}
 		return out
 	}
@@ -271,6 +271,31 @@ func (t *tree) claims() []claim {
 	return out
 }
 
+// aside says that the verb at v stands in a clause that only tells which thing is meant, or
+// is joined to one that does: "users who lost funds and left". One set off by a comma tells
+// something of its own, "the plan, which ends the reward".
+func (t *tree) aside(v int) bool {
+	for range t.words {
+		if t.labels[v] != "conj" || t.heads[v] < 0 {
+			break
+		}
+		v = t.heads[v]
+	}
+	from := t.start(v)
+	return t.labels[v] == "acl" && (from == 0 || t.words[from-1] != ",")
+}
+
+// start is the first word of all that hangs on the one at i.
+func (t *tree) start(i int) int {
+	from := i
+	for _, k := range t.kids[i] {
+		if k < i {
+			from = min(from, t.start(k))
+		}
+	}
+	return from
+}
+
 // deed says that the word at i is a verb that tells something, and not one that only
 // describes a thing, the "missing" of "the missing items".
 func (t *tree) deed(i int) bool {
@@ -280,6 +305,7 @@ func (t *tree) deed(i int) bool {
 // doing is what the verb at v tells.
 func (t *tree) doing(v int) claim {
 	c := claim{act: t.told(v), verb: v}
+	c.act.Aside = t.aside(v)
 	if x := v + 1; x < len(t.words) && t.heads[x] == v && t.labels[x] == "compound" && !t.dateBehind(x) {
 		c.act.Word += " " + strings.ToLower(t.words[x]) // "took in"
 	}

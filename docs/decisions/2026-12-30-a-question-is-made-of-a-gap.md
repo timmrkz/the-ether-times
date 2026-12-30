@@ -97,6 +97,17 @@ round is how it is asked: beside the plan's, in the one choice there is.
   practice run of that day 12 of 13 reasons that stood on pages research had read were left
   out before, since only a fact the language model called a reason may answer it. A number
   is named, "What moved Fees on Ink?".
+- **An act that only says which thing is meant is not asked why,** `Act.Aside`: "experts who
+  spoke with Kraken". The tree says so, the verb hangs on a thing. One set off by a comma
+  tells something of its own. In the user's report of 30 December such a clause gave a
+  question nobody would ask. A fact the parser is in doubt of is asked about only where no
+  other gives a question.
+- **A word that only compares is no kind to ask one of,** "most losses", "newer attacks".
+  `grammar.Word.Compares` says it, learned from the treebank's own mark for it and no list,
+  `degrees.bin`, 2 KB. Tried on tenths of the treebank it had not learned from, it knew 1,366
+  of 1,377 such words and took 20 others for one. A word it never met it knows less often.
+  Made again with `go run ./internal/grammar/teach -degrees -out internal/grammar/degrees.bin
+  ewt-train.conllu`.
 - **What fails costs only its own.** Without the embedding model the plan's stand alone,
   and where the plan did not fit, those made of gaps are asked all the same.
 

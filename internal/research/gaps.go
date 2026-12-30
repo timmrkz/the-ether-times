@@ -173,9 +173,12 @@ const whyNear = 2
 // newsWhy asks why the news happened, in the words of its own fact, whose empty place is
 // the cause: "Why did Metis retire its sequencer?" The headline says it first, else the
 // first sentence of the story's posts that tells the same. Empty where none can be asked
-// about cleanly.
+// about cleanly. A fact the parser is in doubt of is asked about only where no other gives a
+// question: it is right more often than not, and a question in the news' own words finds
+// pages where "Why did this happen?" shares none with any.
 func (st *state) newsWhy() string {
 	news := stories.Terms(st.news())
+	doubted := ""
 	for i, line := range slices.Concat([]string{st.news(), st.headline}, firstOf(stories.Sentences(st.said), newsLines)) {
 		facts := grammar.Facts(line)
 		over := map[string]bool{}
@@ -192,10 +195,13 @@ func (st *state) newsWhy() string {
 			if asks == "" || i > 1 && len(slices.DeleteFunc(stories.Terms(asks), func(w string) bool { return !slices.Contains(news, w) })) < whyNear {
 				continue
 			}
-			return asks
+			if !f.Unsure() {
+				return asks
+			}
+			doubted = cmp.Or(doubted, asks)
 		}
 	}
-	return ""
+	return doubted
 }
 
 // ownNumber is how the app itself begins the text of a finding: "Value secured by Unichain
