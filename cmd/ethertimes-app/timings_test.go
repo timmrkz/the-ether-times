@@ -18,7 +18,9 @@ import (
 
 	"ethertimes/engine/trace"
 	"ethertimes/engine/trace/tracetest"
+	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
+	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -81,6 +83,16 @@ func timesOf(t *testing.T, path string) (raw []byte, trees string) {
 	return raw, w.String()
 }
 
+// whyPosts gives the two posts, the devnet's under a headline that names what to ask why
+// of, so the web is searched for it.
+type whyPosts struct{}
+
+func (whyPosts) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
+	got, err := twoPosts{}.Read(ctx, req)
+	got.Items[0].Title = "Devnet team delays the fork"
+	return got, err
+}
+
 // A Collect and the research of the story taken in after it are told step
 // by step, every ask of the language model under the work it was for, and
 // no word of an item, a story or an address gets into the file. The model
@@ -92,6 +104,7 @@ func TestEveryRunIsTimedInItsSteps(t *testing.T) {
 	press := "a7"
 	theLog.act.Store(&press)
 	s, idle, _ := todayWith(t)
+	s.collecting.collector.Kinds = collect.Kinds{istore.KindFeed: {Reader: whyPosts{}}}
 	s.pages = func(context.Context, string) (istore.Linked, error) {
 		return istore.Linked{Title: "Devnet", Text: "The devnet of the next fork goes live on Tuesday with every client team."}, nil
 	}

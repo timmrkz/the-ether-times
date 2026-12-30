@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
@@ -376,11 +377,39 @@ type raisedOne struct {
 	hints []float64
 }
 
+// pointed says that q names whom or what it asks about: a name, or beside what it asks
+// for a thing the story tells of, its posts, its facts or the sentence q was made of. "Why
+// did this happen?" and "How much was stolen?" could be asked of any story, so no page is
+// found by their words and no answer can be held to them. No question the app makes is
+// asked without it, whoever made it.
+func (st *state) pointed(q store.Question) bool {
+	if len(graph.Ask("", q.Text, time.Time{}).Nodes) > 0 {
+		return true
+	}
+	var story strings.Builder
+	story.WriteString(st.headline + "\n" + st.said + "\n" + q.Grew.Words)
+	for _, f := range st.res.Facts {
+		story.WriteString("\n" + f.Words())
+	}
+	told, p := telling(story.String()), grammar.Apart(q.Text)
+	for _, part := range append([]string{p.Of, p.Doer, p.Object}, p.Rest...) {
+		if len(stories.Days(part)) > 0 {
+			continue
+		}
+		for w := range telling(part) {
+			if told[w] && strings.ContainsFunc(w, unicode.IsLetter) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // raise takes of what the plan raises, own, the best there is room for, and keeps
-// the others and the choice itself. link gives the link the plan numbered so.
+// the others and the choice itself, but for those that name nothing, see pointed. link gives the link the plan numbered so.
 func (r Run) raise(st *state, own []raisedOne, link func(n int) (string, bool)) {
 	free := ownOpen - st.ownOpen()
-	if len(own) == 0 {
+	if own = slices.DeleteFunc(slices.Clone(own), func(o raisedOne) bool { return !st.pointed(o.Question) }); len(own) == 0 {
 		return
 	}
 	for i := range own {

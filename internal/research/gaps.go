@@ -174,8 +174,7 @@ const whyNear = 2
 // the cause: "Why did Metis retire its sequencer?" The headline says it first, else the
 // first sentence of the story's posts that tells the same. Empty where none can be asked
 // about cleanly. A fact the parser is in doubt of is asked about only where no other gives a
-// question: it is right more often than not, and a question in the news' own words finds
-// pages where "Why did this happen?" shares none with any.
+// question: it is right more often than not.
 func (st *state) newsWhy() string {
 	news := stories.Terms(st.news())
 	doubted := ""
@@ -208,10 +207,11 @@ func (st *state) newsWhy() string {
 // was $122 million", "bopAMM: $6.57 million in the last 30 days".
 var ownNumber = regexp.MustCompile(`(?m)^(.{3,90}?)(?: was |: )\$?\d`)
 
-// numberMoved is whose number a data story tells, in the app's own words for it.
+// numberMoved is whose number a data story tells, in the app's own words for it, and empty
+// where they don't say.
 func (st *state) numberMoved() string {
 	if m := ownNumber.FindStringSubmatch(st.said); m != nil {
 		return m[1]
 	}
-	return "the number"
+	return ""
 }

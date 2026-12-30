@@ -424,7 +424,7 @@ func TestMemoryIsAskedBesideEveryTurn(t *testing.T) {
 		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[]}],"links":[{"n":1,"for":[]}],"note":"a post"}`
 	},
 		plan: func(string) string {
-			return `{"open":[],"own":[{"text":"Who audits the deposit contract?","serves":1,"from":1,"guess":"a team","links":[]}]}`
+			return `{"open":[],"own":[{"text":"Who audits the deposit contract of devnet 3?","serves":1,"from":1,"guess":"a team","links":[]}]}`
 		},
 		again: func(user string) string {
 			if strings.Contains(user, kept) {
@@ -444,7 +444,7 @@ func TestMemoryIsAskedBesideEveryTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Text == "Who audits the deposit contract?" })
+	at := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Text == "Who audits the deposit contract of devnet 3?" })
 	if at < 0 || len(res.Questions[at].Held) == 0 || c.Turns < 2 || c.Remembered != 1 {
 		t.Errorf("after %+v the questions are %+v", c, res.Questions)
 	}

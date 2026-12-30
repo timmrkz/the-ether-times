@@ -56,7 +56,7 @@ func TestTheFirstPlanIsAskedAgain(t *testing.T) {
 		asked = append(asked, a.User)
 		switch len(asked) {
 		case 1:
-			return `{"open":[],"own":[` + own("Which client joined the trial first?") + `,` + own("How much gas fits in a block there?") + `,` + own("Who pays for the machines?") + `]}`, nil
+			return `{"open":[],"own":[` + own("Which client joined the devnet first?") + `,` + own("How much gas fits in a block of the devnet?") + `,` + own("Who pays for the machines of the devnet?") + `]}`, nil
 		case 2:
 			return `{"open":[{"question":2,"says":"Nethermind","facts":[2]},{"question":3,"says":"","facts":[]},{"question":4,"says":"","facts":[]}]}`, nil
 		}
@@ -79,7 +79,7 @@ func TestTheFirstPlanIsAskedAgain(t *testing.T) {
 	if strings.Contains(asked[1], "150 million") || !strings.Contains(asked[2], "150 million") || strings.Contains(asked[2], "Which client") {
 		t.Errorf("the questions are held to\n%s\nand then to\n%s", asked[1], asked[2])
 	}
-	want := []Replanned{{"Which client joined the trial first?", true, false}, {"How much gas fits in a block there?", false, true}, {"Who pays for the machines?", false, false}}
+	want := []Replanned{{"Which client joined the devnet first?", true, false}, {"How much gas fits in a block of the devnet?", false, true}, {"Who pays for the machines of the devnet?", false, false}}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("the plan raised %v, want %v", got, want)
 	}
@@ -97,7 +97,7 @@ func TestAnAnswerThePlanHadIsNotFoundLater(t *testing.T) {
 	model := func(context.Context, stories.Ask) (string, error) {
 		n++
 		return []string{
-			`{"open":[],"own":[{"text":"Which client joined the trial first?","serves":1,"from":1,"guess":"g","links":[]}]}`,
+			`{"open":[],"own":[{"text":"Which client joined the devnet first?","serves":1,"from":1,"guess":"g","links":[]}]}`,
 			`{"open":[{"question":2,"says":"","facts":[]}]}`,
 			`{"open":[{"question":2,"says":"Nethermind","facts":[2]}]}`,
 		}[n-1], nil
