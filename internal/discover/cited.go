@@ -488,7 +488,7 @@ func deadSites(stories []keptStory) map[string]bool {
 // account on X, by that path, so one account read in vain never stands
 // for all of X.
 func deadKey(link string) string {
-	site := siteOf(link)
+	site := sources.SiteOf(link)
 	if site == "" || !pathSources[site] {
 		return site
 	}
@@ -595,7 +595,7 @@ func (k kinds) start(link, why, by string, at time.Time, weight int) (pointed, b
 		}
 		return pointed{source: &Candidate{Source: store.Source{Kind: kind, Address: address, Why: why, By: by}, Weight: weight, posts: k.free(nil, kind, link)}}, true
 	case !mine:
-		site := siteOf(link)
+		site := sources.SiteOf(link)
 		if site == "" {
 			return pointed{}, false
 		}

@@ -619,6 +619,10 @@ type Again struct {
 	Story string `json:"story"`
 }
 
+// ID names what the brief told of the story, its headline and blurb, beside
+// the IDs of its posts.
+func (a Again) ID() string { return a.Brief + "/" + a.Story }
+
 // Wait is what the app found of whether a story could wait a day.
 type Wait struct {
 	// Of is the judgement, Story.Judged, it was found of, so a story is

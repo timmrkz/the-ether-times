@@ -30,27 +30,35 @@ const mostPieces = 25
 
 // headBytes is the last layer of the model, which llama-server leaves out: a weight for
 // each number of a state, for how well a piece starts an answer and then for how well it
-// ends one, and what is added to each. Off the same file as the model, see Source.
+// ends one. What is added to each, the last two numbers, is the same for every piece, so it
+// changes nothing. Off the same file as the model, see Source.
 //
 //go:embed head.f32
 var headBytes []byte
 
-// head is headBytes read.
+// taughtBytes is the same layer once more people's answers taught it, see Teach.
+//
+//go:embed taught.f32
+var taughtBytes []byte
+
+// head is a last layer read.
 type head struct {
-	from, to       [wide]float64
-	fromAdd, toAdd float64
+	from, to [wide]float64
 }
 
-var last = func() (h head) {
+// taught says which words answer. How sure they are is maker's to say, since the answers
+// that taught it say where an answer stands and never that there is none.
+var maker, taught = headOf(headBytes), headOf(taughtBytes)
+
+func headOf(raw []byte) (h head) {
 	at := func(i int) float64 {
-		return float64(math.Float32frombits(binary.LittleEndian.Uint32(headBytes[4*i:])))
+		return float64(math.Float32frombits(binary.LittleEndian.Uint32(raw[4*i:])))
 	}
 	for i := range wide {
 		h.from[i], h.to[i] = at(i), at(wide+i)
 	}
-	h.fromAdd, h.toAdd = at(2*wide), at(2*wide+1)
 	return h
-}()
+}
 
 // Ask is a question beside a sentence, as the model is handed it.
 type Ask struct {
@@ -93,36 +101,57 @@ type Mark struct {
 // Mark reads the answer off states, one for each of the ask's pieces, which come from
 // another program. Any that aren't what was asked for are refused.
 func (a Ask) Mark(states [][]float64) (Mark, error) {
+	if err := a.fits(states); err != nil || len(a.of) == 0 {
+		return Mark{}, err
+	}
+	said := states[a.start : a.start+len(a.of)]
+	from, to := taught.best(said)
+	lead := dot(&maker.from, said[from]) + dot(&maker.to, said[to])
+	// The first piece stands for "no answer here".
+	lead -= dot(&maker.from, states[0]) + dot(&maker.to, states[0])
+	return Mark{From: a.of[from].from, To: a.of[to].to, Sure: chance(lead)}, nil
+}
+
+// fits says whether states are one for each piece of a, each of numbers the last step can
+// work with.
+func (a Ask) fits(states [][]float64) error {
 	if len(states) != len(a.Pieces) {
-		return Mark{}, errStates
+		return errStates
 	}
 	if len(a.of) == 0 {
-		return Mark{}, nil
+		return nil // Nothing of them is looked at.
 	}
-	from, to := make([]float64, len(states)), make([]float64, len(states))
+	for _, s := range states {
+		if len(s) != wide || bad(dot(&maker.from, s)) || bad(dot(&maker.to, s)) {
+			return errStates
+		}
+	}
+	return nil
+}
+
+// best is the pieces of states an answer most likely begins and ends with.
+func (h *head) best(states [][]float64) (from, to int) {
+	begins, ends := make([]float64, len(states)), make([]float64, len(states))
 	for i, s := range states {
-		if len(s) != wide {
-			return Mark{}, errStates
-		}
-		from[i], to[i] = last.fromAdd, last.toAdd
-		for j, x := range s {
-			from[i] += x * last.from[j]
-			to[i] += x * last.to[j]
-		}
-		if bad(from[i]) || bad(to[i]) {
-			return Mark{}, errStates
-		}
+		begins[i], ends[i] = dot(&h.from, s), dot(&h.to, s)
 	}
-	best, at := math.Inf(-1), [2]int{}
-	for i := range a.of {
-		for j := i; j < min(len(a.of), i+mostPieces); j++ {
-			if s := from[a.start+i] + to[a.start+j]; s > best {
-				best, at = s, [2]int{i, j}
+	speaks := math.Inf(-1)
+	for i := range begins {
+		for j := i; j < min(len(ends), i+mostPieces); j++ {
+			if s := begins[i] + ends[j]; s > speaks {
+				from, to, speaks = i, j, s
 			}
 		}
 	}
-	// The first piece stands for "no answer here".
-	return Mark{From: a.of[at[0]].from, To: a.of[at[1]].to, Sure: chance(best - from[0] - to[0])}, nil
+	return from, to
+}
+
+func dot(w *[wide]float64, s []float64) float64 {
+	sum := 0.0
+	for i, x := range s {
+		sum += w[i] * x
+	}
+	return sum
 }
 
 var errStates = errors.New("the reading model gave no state for each piece it was handed")

@@ -351,6 +351,50 @@ func TestManyFactsAreTakenApartInTheirOrder(t *testing.T) {
 	}
 }
 
+// What gives an answer has it in it, in any spelling and maybe rounded.
+func TestWhatMayGiveAnAnswer(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		words, answer string
+		want          bool
+	}{
+		{"Of 4,000 ETH some $13.6 million was gone.", "$13.58 million", true},
+		{"Some $15 million was gone.", "$13.58 million", false},
+		{"Then the ethereum foundation's team left.", "Ethereum Foundation", true},
+		{"Some 25 validators left.", "20 validators", false},
+		{"Nobody said.", "", false},
+	} {
+		if got := MayGive(c.words, c.answer); got != c.want {
+			t.Errorf("%q has %q: %v, want %v", c.words, c.answer, got, c.want)
+		}
+	}
+}
+
+// Two small counts are one only where they are the same, and an amount may be rounded.
+func TestOneAnswerInOtherWords(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"$13.58 million", "$13.6 million", true},
+		{"$61 million", "61 million dollars", true},
+		{"4,000 ETH", "4,000 ether", true},
+		{"4,000 ETH", "about 4,000", true},
+		{"4,000 ETH", "4,000 BTC", false},
+		{"$4 million", "4 million USDe", false},
+		{"20 validators", "25 validators", false},
+		{"20 validators", "20 validators", true},
+		{"six predictable bits", "the last two months", false},
+		{"Ethereum Foundation", "ethereum foundation", true},
+		{"Aave", "Lido", false},
+	} {
+		if got := OneAnswer(c.a, c.b); got != c.want {
+			t.Errorf("%q and %q are one: %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
 // A question says whom it is about by a name that is neither what it asks for, nor a
 // kind of thing, nor named everywhere.
 func TestAQuestionSaysWhomItIsAbout(t *testing.T) {

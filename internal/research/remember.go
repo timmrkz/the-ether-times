@@ -85,11 +85,11 @@ func FromEverywhere(c store.Choice) bool { return c.Doubted && OfAnother(c) }
 
 // remembering is a question on its way through memory: what may answer it, and once
 // recalling is through the sentences shown to the language model, the best first, and
-// which it picked.
+// which it picked. about names the question for what the user pressed.
 type remembering struct {
-	q    store.Question
-	news string
-	of   []found
+	q           store.Question
+	news, about string
+	of          []found
 	// same is the question answered before that this one is, nil for none. Its answer
 	// is the pick, and nobody is asked.
 	same *Answered
@@ -117,14 +117,18 @@ func (r Run) toRemember(ctx context.Context, st *state, questions []store.Questi
 		st.remembered[q.ID] = true
 		// Without the known questions the search still says what it finds.
 		known, _ := r.nearest(ctx, st, q)
-		if len(known) > 0 && r.settles(known[0], q) {
+		if len(known) > 0 && known[0].hints[hintLinked] >= sameSure {
+			// Which words of it are the answer, for settles and for Memory to show.
 			of := []found{known[0].found}
-			r.mark(ctx, q.Text, of) // Which words of it are the answer, for Memory to show.
-			out = append(out, remembering{q: q, same: &known[0].Answered, of: of, sure: known[0].hints[hintLinked]})
+			r.mark(ctx, q.Text, of)
+			known[0].found = of[0]
+		}
+		if len(known) > 0 && r.settles(known[0], q) {
+			out = append(out, remembering{q: q, same: &known[0].Answered, of: []found{known[0].found}, sure: known[0].hints[hintLinked]})
 			continue
 		}
 		if of := withLinked(known, r.kept(st, q)); len(of) > 0 {
-			out = append(out, remembering{q: q, news: st.news(), of: of})
+			out = append(out, remembering{q: q, news: st.news(), about: about, of: of})
 		}
 	}
 	return out
@@ -214,7 +218,7 @@ func (r Run) recalling(ctx context.Context, a remembering) remembering {
 		return a
 	}
 	ctx, step := trace.Start(ctx, "ask memory", trace.Int("sentences", len(a.of)))
-	a.of = r.theNearest(ctx, a.news, a.q, a.of, func(ctx context.Context, texts []string) ([][]float32, error) {
+	a.of = r.theNearest(ctx, a.news, a.about, a.q, a.of, func(ctx context.Context, texts []string) ([][]float32, error) {
 		return pointsOf(ctx, r.Embed, texts)
 	})
 	a.pick, a.sure, a.err = r.pickOf(ctx, a.news, a.q, a.of)
@@ -283,6 +287,9 @@ type rarity struct {
 // asks counts how rare each word of question is among every page that counts, see holds.
 func (a *Archive) asks(question string) rarity {
 	out := rarity{rare: map[string]float64{}, in: map[string][]int64{}}
+	if a == nil {
+		return out
+	}
 	for _, w := range stories.Terms(question) {
 		if _, had := out.rare[w]; had {
 			continue

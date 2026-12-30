@@ -39,11 +39,11 @@ func TestWhatCameOfQuestionsIsCountedByBrief(t *testing.T) {
 		}
 	}
 	is("with two answers", 2, 2, 0)
-	if err := w.Press("", store.Press{Kind: store.ChoiceWorth, About: "s", Of: choice.Of[1], Grade: store.GradeWrong}); err != nil {
+	if err := w.Press(store.Press{Kind: store.ChoiceWorth, About: "s", Of: choice.Of[1], Grade: store.GradeWrong}); err != nil {
 		t.Fatal(err)
 	}
 	is("after Bad question", 2, 1, 1)
-	if err := w.Press("", store.Press{Kind: store.ChoiceAnswers, About: choice.Of[0], Of: answer.ID(), Grade: store.GradeWrong}); err != nil {
+	if err := w.Press(store.Press{Kind: store.ChoiceAnswers, About: choice.Of[0], Of: answer.ID(), Grade: store.GradeWrong}); err != nil {
 		t.Fatal(err)
 	}
 	is("after Wrong on the answer", 1, 0, 1)

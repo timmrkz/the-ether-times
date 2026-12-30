@@ -302,7 +302,7 @@ func (r Run) settles(l led, q store.Question) bool {
 	short := l.Short
 	if short == "" {
 		short = l.words
-		if answer, ok := r.answer(q.Text, l.found); ok {
+		if answer, ok := l.found.answer(); ok {
 			short = answer
 		}
 	}

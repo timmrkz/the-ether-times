@@ -18,15 +18,15 @@ func saying(a Ask, one, other int, lead float64) [][]float64 {
 	// what each has that the other hasn't.
 	var ff, tt, ft float64
 	for i := range wide {
-		ff, tt, ft = ff+last.from[i]*last.from[i], tt+last.to[i]*last.to[i], ft+last.from[i]*last.to[i]
+		ff, tt, ft = ff+maker.from[i]*maker.from[i], tt+maker.to[i]*maker.to[i], ft+maker.from[i]*maker.to[i]
 	}
 	only := func(s []float64, by float64, w, not *[wide]float64, ww, nn float64) {
 		for i := range wide {
 			s[i] += by * (w[i] - ft/nn*not[i]) / (ww - ft*ft/nn)
 		}
 	}
-	only(states[a.start+one], lead/2, &last.from, &last.to, ff, tt)
-	only(states[a.start+other], lead/2, &last.to, &last.from, tt, ff)
+	only(states[a.start+one], lead/2, &maker.from, &maker.to, ff, tt)
+	only(states[a.start+other], lead/2, &maker.to, &maker.from, tt, ff)
 	return states
 }
 

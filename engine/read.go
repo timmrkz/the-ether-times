@@ -100,64 +100,102 @@ func (r *Reading) Stop() { r.on.Stop() }
 func (r *Reading) Read(ctx context.Context, question string, sentences []string) (marks []reader.Mark, err error) {
 	ctx, step := trace.Start(ctx, "ask the reading model", trace.Int("sentences", len(sentences)))
 	defer step.EndWith(&err)
-	s, err := r.on.held(ctx)
+	asks, out := make([]reader.Ask, len(sentences)), make([]reader.Mark, len(sentences))
+	for i, s := range sentences {
+		asks[i] = reader.NewAsk(question, s)
+	}
+	err = r.states(ctx, asks, func(i int, states [][]float64) (err error) {
+		out[i], err = asks[i].Mark(states)
+		return err
+	})
 	if err != nil {
 		return nil, err
-	}
-	out := make([]reader.Mark, 0, len(sentences))
-	for start := 0; start < len(sentences); start += embedBatch {
-		some, err := r.on.e.readAt(ctx, s.url, question, sentences[start:min(start+embedBatch, len(sentences))])
-		if err != nil {
-			if ctx.Err() == nil {
-				r.on.e.host.failed(s)
-			}
-			return nil, err
-		}
-		out = append(out, some...)
 	}
 	return out, nil
 }
 
-// readAt asks the server at url about question beside each of sentences.
-func (e *Engine) readAt(ctx context.Context, url, question string, sentences []string) ([]reader.Mark, error) {
-	asks, pieces := make([]reader.Ask, len(sentences)), make([][]int, len(sentences))
-	for i, s := range sentences {
-		asks[i] = reader.NewAsk(question, s)
-		pieces[i] = asks[i].Pieces
+// Lessons are the answers of asked as the last layer learns from them, for the command
+// engine/reader/teach.
+// One whose words no piece of its sentence has is left out.
+func (r *Reading) Lessons(ctx context.Context, asked []reader.Asked) (lessons []reader.Lesson, err error) {
+	ctx, step := trace.Start(ctx, "read the lessons", trace.Int("lessons", len(asked)))
+	defer step.EndWith(&err)
+	asks := make([]reader.Ask, len(asked))
+	for i, a := range asked {
+		asks[i] = reader.NewAsk(a.Question, a.Sentence)
 	}
-	// The pieces by their numbers, so nothing in a page's sentence is read as a sign to the
-	// model, and the states as they are, which the last step was made for.
-	raw, err := e.askSmall(ctx, "the reading model", url, "/embeddings", map[string]any{"content": pieces, "embd_normalize": -1})
+	all, had := make([]reader.Lesson, len(asked)), make([]bool, len(asked))
+	err = r.states(ctx, asks, func(i int, states [][]float64) (err error) {
+		all[i], had[i], err = asks[i].Lesson(states, asked[i].From, asked[i].To)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	return readMarks(raw, asks)
+	for i, l := range all {
+		if had[i] {
+			lessons = append(lessons, l)
+		}
+	}
+	return lessons, nil
 }
 
-// readMarks reads the answer of llama-server's /embeddings for asks: for each, by its
-// index, a state for each of its pieces. Anything else is no answer.
-func readMarks(raw []byte, asks []reader.Ask) ([]reader.Mark, error) {
+// states asks the server about each of asks, a batch at a time, and hands take the states
+// of each by its place in asks.
+func (r *Reading) states(ctx context.Context, asks []reader.Ask, take func(i int, states [][]float64) error) error {
+	s, err := r.on.held(ctx)
+	if err != nil {
+		return err
+	}
+	for start := 0; start < len(asks); start += embedBatch {
+		some := asks[start:min(start+embedBatch, len(asks))]
+		raw, err := r.on.e.statesAt(ctx, s.url, some)
+		if err == nil {
+			err = eachState(raw, len(some), func(i int, states [][]float64) error { return take(start+i, states) })
+		}
+		if err != nil {
+			if ctx.Err() == nil {
+				r.on.e.host.failed(s)
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// statesAt asks the server at url about asks. The pieces go by their numbers, so nothing in
+// a page's sentence is read as a sign to the model, and the states come as they are, which
+// the last step was made for.
+func (e *Engine) statesAt(ctx context.Context, url string, asks []reader.Ask) ([]byte, error) {
+	pieces := make([][]int, len(asks))
+	for i, a := range asks {
+		pieces[i] = a.Pieces
+	}
+	return e.askSmall(ctx, "the reading model", url, "/embeddings", map[string]any{"content": pieces, "embd_normalize": -1})
+}
+
+// eachState reads the answer of llama-server's /embeddings for so many asks and hands take
+// each: by its index, a state for each of its pieces. Anything else is no answer.
+func eachState(raw []byte, asks int, take func(i int, states [][]float64) error) error {
 	var answer []struct {
 		Index  int         `json:"index"`
 		States [][]float64 `json:"embedding"`
 	}
 	if err := json.Unmarshal(raw, &answer); err != nil {
-		return nil, renderErr("the reading model's answer could not be read: %s", runes.Scrub(err.Error(), 200))
+		return renderErr("the reading model's answer could not be read: %s", runes.Scrub(err.Error(), 200))
 	}
-	if len(answer) != len(asks) {
-		return nil, renderErr("the reading model gave %d answers for %d sentences", len(answer), len(asks))
+	if len(answer) != asks {
+		return renderErr("the reading model gave %d answers for %d sentences", len(answer), asks)
 	}
-	out, had := make([]reader.Mark, len(asks)), make([]bool, len(asks))
+	had := make([]bool, asks)
 	for _, a := range answer {
-		if a.Index < 0 || a.Index >= len(asks) || had[a.Index] {
-			return nil, renderErr("the reading model answered about no sentence it was asked about")
+		if a.Index < 0 || a.Index >= asks || had[a.Index] {
+			return renderErr("the reading model answered about no sentence it was asked about")
 		}
 		had[a.Index] = true
-		m, err := asks[a.Index].Mark(a.States)
-		if err != nil {
-			return nil, err
+		if err := take(a.Index, a.States); err != nil {
+			return err
 		}
-		out[a.Index] = m
 	}
-	return out, nil
+	return nil
 }

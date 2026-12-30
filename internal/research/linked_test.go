@@ -273,7 +273,7 @@ func TestWhatAKnownQuestionBringsIsRead(t *testing.T) {
 		if at < 0 {
 			t.Fatalf("%s: the kept answer is not among %+v", name, got.of)
 		}
-		if words, ok := r.answer(laterAsk, got.of[at]); !ok || words != "Kraken" || got.of[at].hints[hintRead] != 0.9 {
+		if words, ok := got.of[at].answer(); !ok || words != "Kraken" || got.of[at].hints[hintRead] != 0.9 {
 			t.Errorf("%s: its answer is %q, %v, with the hints %v", name, words, ok, got.of[at].hints)
 		}
 	}

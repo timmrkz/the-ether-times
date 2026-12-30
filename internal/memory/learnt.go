@@ -100,7 +100,7 @@ func (m *Memory) Learnt() ([]Learnt, error) {
 	if err != nil {
 		return nil, err
 	}
-	marks, err := m.learntOfMarks()
+	marks, err := m.learntOfMarks(ids, chosen)
 	if err != nil {
 		return nil, err
 	}

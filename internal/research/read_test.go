@@ -46,7 +46,7 @@ func TestTheSentenceTheReadingModelIsSureOfComesFirst(t *testing.T) {
 			}
 			q := store.Question{ID: 1, Text: "How much did Coinbase pay for Deribit?"}
 			best := []found{foundOf(again{page: "https://a.example", words: beside}, 0.6), foundOf(again{page: "https://b.example", words: says}, 0.5)}
-			got := run.theNearest(t.Context(), "Coinbase bought Deribit", q, best, func(_ context.Context, texts []string) ([][]float32, error) {
+			got := run.theNearest(t.Context(), "Coinbase bought Deribit", "", q, best, func(_ context.Context, texts []string) ([][]float32, error) {
 				return slices.Repeat([][]float32{{1}}, len(texts)), nil
 			})
 			if got[0].words != c.first {

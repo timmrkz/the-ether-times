@@ -257,3 +257,95 @@ It misses an old page with no deadline on it. It is wrong if a story of now
 is told with a day it could not have happened by, which the history of
 research shows as "by" that day, `past_due` in the log. An older build does not know the latest day from
 the day itself, and drafts such a story as if it had happened on it.
+
+## Later, 30 December 2026: the same choice as one event
+
+"Congress Bans War and Death Contracts" stood in the brief of 29 December. The
+user: "We already reported on this yesterday." The posts of yesterday's story
+were on something else, and only its blurb told of the act. On the first mending,
+one more list of words, they said on 30 December: "I don't want workarounds. I
+don't want any type of weird exceptions for special cases. I want that the
+solutions for those problems get fundamentally integrated into the memory model."
+
+Whether a new post tells what a brief told is the question the app settles for
+two posts of one day already, `store.ChoiceEvent`, with weights that learn, see
+[one memory that learns](2026-12-29-one-memory-that-learns.md). So it is that
+choice now, and the lines drawn by hand above, 0.80 in meaning or 0.75 with 0.20
+in words, no longer say it.
+
+- `toldPairs` in `internal/stories/again.go` gives the pairs of a post of the
+  brief and one the last five days told that lie from 0.70 to 0.85 in meaning,
+  and `Editor.settle` has them settled with the pairs of the day, in one go.
+- What a brief said of a story, its headline and blurb, is one of the story's
+  posts, `store.Again.ID`. It is what the user and the readers read. So it is held
+  against the next posts for the user's own story and one told from a dashboard's
+  number too, which have no post of news.
+- How many days lie between the two posts, and that a brief told the earlier one, are
+  hints beside the four of closeness. Both weigh nothing until lessons say so.
+- The language model is asked about 10 of them in a Collect, on top of the 40 of the
+  day, so the grouping of the day loses no question. It costs about 5 s of a Collect, reckoned. With one share for both it would
+  have kept 27, 20 or 14 of its 40, reckoned on made-up pairs.
+- What was learned is used only where it did worse on neither kind of pair.
+- From 0.85 on two posts tell one event, and below 0.70 their words still say
+  it from 0.35 on, both as grouping has it. The rule for a series, the half of a
+  story's posts and what is marked stay as they are.
+- Nobody is asked of a story the user touched, since it is never marked anew.
+- The page Memory shows such a pair on Same news. A press there puts it right
+  with the next Collect and teaches both at once. A story in the brief is never
+  marked, so a press comes too late for that one.
+
+With no language model the weights settle every pair. Where the memory cannot be
+read, the old line in meaning, 0.80, stands in.
+
+Tried on 243 new stories of the briefs of 12 to 29 December, each marked by two
+readers told nothing, 43 of them told before. The setup was checked before
+anything was counted, and put right.
+
+| Way | told ones found, of 43 | new ones called told, of 196 |
+| --- | ---: | ---: |
+| the fixed lines | 29 | 32 |
+| the choice with nobody asked | 27 | 29 |
+| the choice, the language model asked of the 20 in most doubt of a brief | 35 | 33 |
+| the same, its answers mixed up | 29 | 36 |
+
+Both find 27, only the lines 2, only the choice 8, neither 6. Taken by matters and
+not by stories, it is right on 12 the lines were wrong on, and wrong on 8 they were
+right on. That is too close to call it better: it is not shown to be worse either. It
+takes their place because it is one thing less and is set up to learn. Of the 336 pairs
+to ask, 116 were asked, those that could change a story's mark. One had no answer in
+time. Most told ones, 35, are of 21 to 29 December, when the briefs were longer: there
+the lines find 26 and the choice 29. The user's own case is found by its pair with the
+blurb, at 0.82, of which the language model is sure. Not tried: a story of the user's
+own or a dashboard's told before, and what more questions would bring.
+
+## What it still gets wrong: the next step
+
+About half of what either way marks is new all the same, mostly a next step on the
+same matter: the ETF flows of another day, the validators an operator exits after
+its breach. There are two causes. Two such posts lie as close as two that tell one
+thing. And the language model takes the step for the event: asked of 43 pairs both
+readers called a next step, it said one event of 26.
+
+What could tell them apart was held against 410 pairs in doubt of those stories, 122
+of a told one, 142 of a next step and 146 of other news. The weights learned from all
+briefs but one and were tried on that one. The number is how often a told pair
+stands over one of the rest, 50 being luck. These pairs were seen before, so it is
+practice and shows nothing for certain.
+
+| Hints | told over the rest, of 100 | told over a next step, of 100 |
+| --- | ---: | ---: |
+| the four of closeness | 62 | 52 |
+| with the graph's degrees, act, things and amounts | 60 | 49 |
+| with the days between the two posts | 69 | 60 |
+
+So the days went in and the degrees of `graph.Compare` did not. They say about the same
+of a told pair and a next step: the act is one in 14 of 100 and 13 of 100. They are read
+from single sentences, and a post tells its event over several.
+
+Another question was tried on the same stories, setup checked first: with the day of each
+post, whether the second reports anything that happened since. It is strict. Of the 43
+next steps it called 3 one event, and of 22 told pairs it kept 9 where the old question
+kept 16. By stories it finds 31 of the 43 told ones and calls 21 new ones told, where the
+old question has 35 and 33. It is right on 9 matters the old one had wrong and wrong on 4.
+The line written before asked for a lead of 6, so it is not shown and not in the app. Both
+ideas stay open, see [LEARNING.md](../LEARNING.md).

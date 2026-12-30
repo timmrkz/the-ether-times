@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -326,10 +327,46 @@ func root(w string) string {
 }
 
 // OneAnswer says that a and b, the short answers of two sentences to one question, say
-// the same: one name in any spelling, or one amount, one maybe cut shorter.
+// the same: one name in any spelling, or one amount of one thing, one maybe cut shorter. A
+// small count, "20 validators", is no amount to stories.SameAmounts, so it is the same
+// only word for word.
 func OneAnswer(a, b string) bool {
-	if stories.Counts(a) && stories.Counts(b) {
-		return stories.SameAmounts(a, b)
+	if stories.Counts(a) && stories.Counts(b) && !stories.SameAmounts(a, "") {
+		return stories.SameAmounts(a, b) && oneUnit(a, b)
 	}
 	return key(a) != "" && key(a) == key(b)
+}
+
+// MayGive says that words have in them what answer says, so one of their answers may be it,
+// see OneAnswer. Whether it is the answer there is for a reader of the sentence to say.
+func MayGive(words, answer string) bool {
+	if stories.Counts(answer) && !stories.SameAmounts(answer, "") {
+		return stories.HasAmounts(words, answer)
+	}
+	return key(answer) != "" && strings.Contains(key(words), key(answer))
+}
+
+// unit is what the first number of an answer counts: its sign before it or the word behind
+// it and behind its million.
+var unit = regexp.MustCompile(`(?i)([$€£])?\s?\d[\d.,]*\s?(?:[kmbt]\b|thousand|million|billion|trillion)?[\s-]*(%|[a-z]+)?`)
+
+// oneUnit says that a and b count one thing, as "4,000 ETH" and "4,000 BTC" do not. In
+// doubt they do: many answers leave out what they count.
+func oneUnit(a, b string) bool {
+	of := func(s string) string {
+		m := unit.FindStringSubmatch(s)
+		switch {
+		case m == nil:
+			return ""
+		case m[1] != "":
+			return m[1]
+		case strings.HasPrefix(strings.ToLower(m[2]), "dollar"), strings.EqualFold(m[2], "usd"):
+			return "$"
+		case m[2] == "percent":
+			return "%"
+		}
+		return strings.ToLower(m[2])
+	}
+	x, y := of(a), of(b)
+	return x == "" || y == "" || strings.HasPrefix(x, y) || strings.HasPrefix(y, x)
 }

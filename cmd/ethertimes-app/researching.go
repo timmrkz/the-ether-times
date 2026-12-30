@@ -224,6 +224,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			}
 		},
 		Graded: s.graded,
+		Right:  s.right,
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("lost", t.Lost).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("blank", t.Blank).Int("other", t.Other).Int("strayed", t.Strayed).Int("beside", t.Beside).
 				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Int("reasons", t.Reasons).Int("led", t.Led).Int("elsewhere", t.Elsewhere).Bool("explore", t.Explore).Bool("unsorted", t.Unsorted).Bool("unplanned", t.Unplanned).Float64("chance", t.Chance).Bool("always", t.Always).Msg("a turn of research ended")
@@ -250,7 +251,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	run.Mark = read
 	run.Tools = s.toolbox(at, s.toolPoints.Embed(embed, e.Embedder))
 	run.Known, run.Raising = s.knownPoints.Embed(embed, e.Embedder), s.raising()
-	run.Doubts, run.Cut, run.Verbs = s.trusted(istore.ChoiceAnswers).Doubts, s.cutter(), &s.verbs
+	run.Doubts, run.Verbs = s.trusted(istore.ChoiceAnswers).Doubts, &s.verbs
 	run.Chose = func(c []istore.Choice) { s.chose(home(), c) }
 	run.Apart = research.Apart(embed, held.Items, story, run.Note)
 	run.Near = research.Near(embed, held.Items, story)

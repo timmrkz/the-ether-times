@@ -189,13 +189,13 @@ type Run struct {
 	// Graded is how near the user said sentences come to the question about, by
 	// their IDs, see store.Press. nil for nothing said.
 	Graded func(about string) map[string]int
+	// Right is the sentences the user said are right for a question of any other story
+	// than about names, by their IDs, see voices. nil for nothing said.
+	Right func(about string) map[string]bool
 	// Doubts says that what the user taught speaks against the pick of a choice, so
 	// nobody goes by it, see memory.Trust. nil for nothing taught, and then nobody
 	// goes by one another story brought.
 	Doubts func(store.Choice) bool
-	// Cut finds the short answer in a sentence, as the user's marks taught it, see
-	// memory.Marks. nil goes by the shipped one.
-	Cut *grammar.Cutter
 	// Verbs is how near two acts lie, kept by the app over every run, so a question
 	// after who operates it is answered by who runs it. nil knows the dictionary alone.
 	Verbs *graph.Verbs

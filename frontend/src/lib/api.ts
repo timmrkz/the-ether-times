@@ -430,6 +430,7 @@ export const api = {
   // The Memory page, see guiding.go: the next cards of a kind, how near the user
   // says the two things of one are, that taken back, and the page of its second.
   memory: () => call<MemoryDeck>("Memory"),
+  memoryMarks: () => call<{ about: string; of: string; answer: Letters }[]>("MemoryMarks"),
   memoryLearnt: () => call<MemoryLearnt[]>("MemoryLearnt"),
   pressMemory: (brief: string, press: MemoryPress) => call<void>("PressMemory", brief, press),
   unpressMemory: (brief: string, press: MemoryPress) => call<void>("UnpressMemory", brief, press),

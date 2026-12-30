@@ -12,6 +12,7 @@ import (
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
+	"ethertimes/internal/weigh"
 )
 
 // judge is a language model that takes two posts for one event when both hold
@@ -107,6 +108,57 @@ func TestACollectAsksOfThePairsInMostDoubt(t *testing.T) {
 	}
 	if _, did := w.same(j, id, all); did.Known != askedMost || did.Asked != 4+1 {
 		t.Errorf("the next Collect: %+v, want the 4 in doubt left over and one to be held to", did)
+	}
+}
+
+// The posts beside what was told are asked about on top, so the grouping of the day
+// keeps all its questions, and the log says how many were of which.
+func TestWhatWasToldTakesNoQuestionFromTheDay(t *testing.T) {
+	w, j := newWorld(t), &judge{}
+	day, before := pairs("day", askedMost+10, false), pairs("told", toldMost+10, false)
+	for i := range before {
+		before[i].Told = true
+	}
+	said, did := w.same(j, w.day(), slices.Concat(before, day))
+	if len(said) != len(day)+len(before) || did.Told != len(before) || did.Asked != askedMost+toldMost || did.ToldAsked != toldMost {
+		t.Errorf("%d settled, %+v", len(said), did)
+	}
+}
+
+// What was learned is used only where it did worse on neither kind of pair: better
+// on the posts of a day is no reason to take a next step for old news.
+func TestWhatIsLearnedHelpsNeitherAtTheOthersCost(t *testing.T) {
+	lesson := func(right bool, numbers, told float64) weigh.Case {
+		return weigh.Case{Hints: []float64{0.72, 0.1, numbers, 0, 0, told}, Right: right}
+	}
+	for name, c := range map[string]struct {
+		told    []weigh.Case
+		learned bool
+	}{
+		"nothing told":                 {nil, true},
+		"the same holds of what told":  {[]weigh.Case{lesson(true, 0.9, 1), lesson(false, 0, 1)}, true},
+		"what was told goes otherwise": {[]weigh.Case{lesson(false, 0.9, 1), lesson(false, 0.9, 1)}, false},
+	} {
+		var cases [][]weigh.Case
+		for range 4 {
+			of := slices.Clone(c.told)
+			for range 25 {
+				of = append(of, lesson(true, 0.9, 0), lesson(false, 0, 0))
+			}
+			cases = append(cases, of)
+		}
+		if e := eventsFrom(cases); e.Learned != c.learned {
+			t.Errorf("%s: %+v", name, e)
+		}
+	}
+}
+
+// A lesson kept before a hint was added still teaches, with nothing for the new one.
+func TestALessonKeptBeforeAHintStillTeaches(t *testing.T) {
+	c := store.Choice{Kind: store.ChoiceEvent, About: "b", Of: []string{"a"}, Hints: [][]float64{{0.8, 0.2, 0.1, 0.4}}, Way: eventWay, By: store.ChosenByModel, Best: 1}
+	got := eventLessons(nil, []store.Choice{c}, nil)
+	if len(got) != 1 || !slices.Equal(got[0].Hints, []float64{0.8, 0.2, 0.1, 0.4, 0, 0}) {
+		t.Errorf("it teaches %+v", got)
 	}
 }
 
@@ -239,7 +291,7 @@ func TestWhatWasSaidOfAPairComesAlongWithItsStory(t *testing.T) {
 	if was[p.Key()] {
 		t.Fatal("the model took two events for one")
 	}
-	if err := w.Press("", store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: store.GradeRight}); err != nil {
+	if err := w.Press(store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: store.GradeRight}); err != nil {
 		t.Fatal(err)
 	}
 	next := w.day()
@@ -281,7 +333,7 @@ func TestAPressBesideTheMiddleMovesAPair(t *testing.T) {
 			if err := w.Store.AddChoices(id, []store.Choice{kept}); err != nil {
 				t.Fatal(err)
 			}
-			if err := w.Press("", store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: c.grade}); err != nil {
+			if err := w.Press(store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: c.grade}); err != nil {
 				t.Fatal(err)
 			}
 			said, _, err := w.SameEvent(t.Context(), nil, 1, id, []stories.Pair{p}, func() time.Time { return noon })
@@ -307,7 +359,7 @@ func TestAPressBesideTheMiddleMovesAPair(t *testing.T) {
 	if was {
 		grade = store.GradeFarther
 	}
-	if err := w.Press("", store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: grade}); err != nil {
+	if err := w.Press(store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: grade}); err != nil {
 		t.Fatal(err)
 	}
 	if settle() == was {

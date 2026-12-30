@@ -213,8 +213,9 @@
   // AtWork.svelte.
   const pulsing = $derived.by(() => {
     const on = (page: WorkPage) => atWork(working.works.filter((w) => w.page === page));
-    return { today: on("today"), sources: on("sources"), settings: on("settings"), laboratory: on("laboratory") };
+    return { today: on("today"), sources: on("sources"), memory: on("memory"), settings: on("settings"), laboratory: on("laboratory") };
   });
+  const hasWork = (page: string): page is keyof typeof pulsing => page in pulsing;
 
   // Cmd+Q heard: the app dims at once and says what happens next. See
   // quit.go for why the first press only asks while work runs.
@@ -386,11 +387,11 @@
         >
           <span class="mark">
             <Icon name={page.name} />
-            {#if (page.name === "sources" || page.name === "today") && pulsing[page.name]}<span class="dot busy"></span>{/if}
+            {#if hasWork(page.name) && pulsing[page.name]}<span class="dot busy"></span>{/if}
           </span>
           <span class="label">{page.label}</span>
         </button>
-        {#if page.name === "today" || page.name === "sources"}{@render ring(page.name, page.label)}{/if}
+        {#if hasWork(page.name)}{@render ring(page.name, page.label)}{/if}
         </div>
       {/each}
     </nav>

@@ -69,8 +69,8 @@ shape is refused.
 **What research does with it.** Of the sentences closest to a question it reads 20, and
 their order goes by how sure it is, how close they lie and how much of the question they
 have. The language model is still shown the first four and says which answers it, or none.
-The words it marked are kept with the sentence, and Memory shows those. Without the file
-the grammar cuts them out as before. The same 159 questions, asked of 4,094 facts of
+The words it marked are kept with the sentence, and Memory shows those. Cards from before
+the app had it are marked as Memory opens, once. The same 159 questions, asked of 4,094 facts of
 December 2026 the way research asks:
 
 | Of 159 questions | Before | Now | Change | Both |
@@ -82,16 +82,59 @@ December 2026 the way research asks:
 One run, the script's own marks, and the setup of this second look was not checked. From
 where on its words count, 0.1, was chosen on these questions.
 
+**It takes the place of the grammar's cutter.** The user asked on 30 December 2026 how a
+design that lists words can ever be complete, and how much of English is tested. So both
+were held against QA-SRL Gold Standard (Roit and others, 2020, MIT licence): questions
+trained people asked of sentences of Wikinews and Wikipedia, with their answers marked.
+Neither learned from it. On its development part, 7,188 questions of 1,000 sentences, and on
+the app's own 256, each way showing only what it is sure enough of in the app:
+
+| | Cutter | Reading model | Change |
+| --- | ---: | ---: | ---: |
+| public, right and shown | 2,440 | 2,462 | 1 % more |
+| public, wrong and shown | 2,614 | 1,299 | 50 % fewer |
+| the app's own, right and shown | 150 | 204 | 36 % more |
+| the app's own, wrong and shown | 64 | 38 | 41 % fewer |
+
+So the cutter is out, with its weights and its lists of words. 1,195 of the public ones
+only the cutter showed right, so the two are not alike, and nobody has tried them together.
+
+**Its last layer was taught once more, by those public answers.** That layer is 768 weights
+over the numbers the model gives for each piece of a sentence. All before it stays the
+maker's, and so does saying how sure it is, since these answers say where one stands and
+never that there is none. The weights are held to where they began, `reader.Teach`, and lie
+in `engine/reader/taught.f32`. Taught with 7,103 answers of the development part. The exam
+was the other part, never opened before, 7,102 questions of 999 sentences of other articles,
+once, with its line written first:
+
+| | Maker's layer | Taught | Change |
+| --- | ---: | ---: | ---: |
+| right and shown | 2,519 | 2,485 | 1 % fewer, from 3 fewer to 0 |
+| wrong and shown | 1,254 | 759 | 39 % fewer, from 43 to 36 fewer |
+| the app's own 256, right and shown | 204 | 211 | 3 % more |
+| the app's own 256, wrong and shown | 38 | 28 | 26 % fewer |
+
+The spread is 95 of 100 draws of whole sentences. The line was: right no more than 3 % fewer,
+wrong at least 20 % fewer, the app's own no fewer right. It held. The setup of an earlier
+round was checked by an agent, and this exam follows what it asked for. The exam itself is
+not checked yet. The app's own 256 were used before.
+
+**The user's marks do not teach it.** That was built and tried, with marks as they would
+come: one a sentence, left where the app was right, corrected where not, and used once they
+won by more than luck. It took 100 to 270 marks before they were used, and in 3 of 10 rounds
+they were not in use after 320. Marks dealt out at random were used for a while in 4 of 10
+rounds, where the line was 1. So it was taken out. The marks stay in the decision log.
+
 ## What follows
 
 - It costs a download of 133 MB, of which 68 MB stay, and 0.2 to 0.7 GB of memory while a
   research asks it, gone before the drafts are written.
 - On a cloud machine with four cores a question beside 20 sentences took 0.3 to 0.6 s. On
   the user's Mac it is not timed.
-- Without the file nothing changes: the function is nil, and research goes on as before.
+- Without the file no words are marked: research goes by closeness and shared words, and
+  Memory shows the sentence alone.
 - It was tried in llama.cpp b13177, the version the app ships: it marks the same words as
   the original for 598 of 600 sentences. A newer llama.cpp has to pass that again.
-- It learns nothing by itself. What it marks can be held against what the user keeps, and
-  that is where learning would come in.
+- The layer is made again by `go run ./engine/reader/teach`, some 3 minutes on four cores.
 - **What would show it was wrong**: answers put forward by it that the user calls wrong
   on Memory as often as those without it.

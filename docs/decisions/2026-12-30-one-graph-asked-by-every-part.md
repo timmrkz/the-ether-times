@@ -92,7 +92,8 @@ internal/store      the briefs, which hold the facts
   sentences closest in meaning.
 - **Who asks today:** research alone, for the facts on whom a question names and for how
   much of it a sentence has. Which questions are worth asking reads Same and Fills in the
-  next pull request of the chain.
+  next pull request of the chain. News told before was tried with the degrees and does not
+  weigh them yet, see [its record](2026-12-22-news-of-a-recent-brief-comes-back.md).
   A draft's sentence, two posts on one event and the next page to read still ask in ways of
   their own, and follow one by one.
 
@@ -175,7 +176,8 @@ small fact is what is given and linked.
 **In the right sentence** the gap is filled rightly for 129 of 194, 111 before the grammar
 found times by their form, and the grammar's cutter,
 which learned from marks, is right for 142. One of the two is for 161. Practice, the
-script's own marks. So both speak, and which to go by is a choice to learn.
+script's own marks. The reading model took the cutter's place since, see
+[its record](2026-12-30-a-small-model-that-reads.md).
 
 **A question asked before** needs none of it: of the same 160, worded anew by somebody
 else, 116 led to a right answer without a search or a model and 15 to a wrong one, most
@@ -253,8 +255,45 @@ on cases used before, so this is practice and drops none of them:
 | a sentence has every part of the question | 3 sentences, 2 with a part of the answer |
 | the answer went out in a brief | told for 1 of 9 whole answers, 1 of 11 part ones, 4 of 25 wrong ones |
 
-None confirms by itself. The second is one more hint of the choice of an answer, for the
-presses to teach what it is worth, and orders nothing.
+None confirms by itself. The same day the user asked for it all the same: a fact is to gain
+weight as more pages say the same, so the app does not settle for a guess. The first two are
+one thing now, `Run.voices` in `internal/research/voices.go`. A question is a fact with a gap,
+so whoever gives the same answer to it tells the same fact, in whatever words:
+
+- *One voice for each origin.* A page has it from whose page it is and from whom its
+  sentence names. Two that share one of these are one voice, so a company on its site, on
+  its account and quoted by a paper is one, and so is a copy.
+- *All the app has kept is asked,* not only what the run read, and nothing is stored: a page
+  taken away takes its voice along.
+- *Only what is said to be so counts.* A denial, a plan and a question are no voice for
+  what happened, `Fact.Stands`.
+- *A voice counts as much as its sentence speaks of the question,* by how well it fits and
+  how many of the question's names it has. One that has none says the same words of
+  something else.
+- *The app is no voice.* What it wrote itself and what the language model picked count for
+  nothing. A sentence the user said is right counts, but not for the story they said it of.
+- *It says that an answer is likely true, never that it is one.* Three sites that tell what a
+  pool lost say nothing of its balance. So it stands beside how well a sentence fits, starts
+  with no weight, orders, closes and hides nothing, and is used once it chose better on
+  stories it never saw.
+
+A stricter shape was built first, that every part of the fact is told by the other. On the
+report of 29 December 2026 it spoke for 5 of 1,333 sentences that answer a question, too
+seldom to ever learn from, so it is not in the app. This one speaks for 48 of 1,237, and
+counts something for 32 of them. The reading model says what a sentence answers. For this it
+reads the kept sentences that have the answer in them, 2,849 more beside some 13,300.
+Its last layer was taught anew after this count, so the numbers may have moved a little.
+
+Two readers told nothing of the idea read 33 of its voices, practice, setup checked. The
+grammar's cutter still marked where the model had not read then, and 34 of 45 pairs stayed. 26 told
+the same fact. Of the 22 that count something 20 did, and of the 11 that count nothing 6. But
+they called 19 of the 33 one source told twice, and only 5 surely another: two papers write
+from one announcement and neither says so. So a voice is no proof, and nothing in the app
+may call a fact confirmed by it. How to see that is open.
+
+More reading brings few more. With 1,856 pages more, 2.3 times the sentences, facts research
+noted that another origin tells went from 66 to 85 of 4,072, counted by the stricter shape
+in one run, and one session read about half of the 19 new ones as the same fact.
 
 Nobody goes by a sentence another story brought until the user moved it closer or said it
 is right, or until their presses taught the app when to, `internal/memory/trust.go`. Then

@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"ethertimes/internal/grammar"
 	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 )
@@ -99,6 +98,8 @@ const (
 	// deckBriefs is how many briefs, the newest, the cards are of. Older ones
 	// have no words left of what was not sent, see store.Forget.
 	deckBriefs = 21
+	// toldIn is the most briefs of store.ToldDays, two of a day at most.
+	toldIn = 2 * store.ToldDays
 )
 
 // NoCards is a deck with no card, and none waiting of any kind.
@@ -135,18 +136,14 @@ func (m *Memory) Deck() (Deck, error) {
 	if err != nil {
 		return d, err
 	}
-	marks, err := m.Marks()
-	if err != nil {
-		return d, err
-	}
-	facts := m.factsOf()
+	facts, reads := m.factsOf(), m.readsOf(ids)
 	have := map[string]bool{}
 	for _, id := range slices.Backward(ids[max(0, len(ids)-deckBriefs):]) {
 		chosen, err := m.Store.Choices(id)
 		if err != nil {
 			return d, err
 		}
-		w := m.wordsOf(id, earlier)
+		w := reads.wordsOf(id, earlier)
 		w.fact = facts
 		if id == ids[len(ids)-1] {
 			b, err := w.read()
@@ -176,7 +173,7 @@ func (m *Memory) Deck() (Deck, error) {
 		mixIn(cards, d.Pressed[kind])
 		d.Cards[kind] = cards[:min(deckMost, len(cards))]
 		if kind == store.ChoiceAnswers {
-			markIn(d.Cards[kind], marks.Cut)
+			m.marked.markIn(d.Cards[kind])
 		}
 	}
 	return d, nil
@@ -387,6 +384,9 @@ type words struct {
 	// read is the brief, nil for a damaged one. It is read once something of it is
 	// needed that the index of what was told does not say, since the page waits.
 	read func() (*read, error)
+	// post is the post with an ID, of its brief or, where it says a brief told the
+	// same before, of the one that told it, nil for none.
+	post func(id string) (*store.Item, error)
 }
 
 // read is a brief, its stories and its items by their IDs.
@@ -396,8 +396,38 @@ type read struct {
 	items   map[string]*store.Item
 }
 
-func (m *Memory) wordsOf(id string, earlier map[string]store.Told) words {
-	return words{id: id, earlier: earlier, fact: m.factOf, read: sync.OnceValues(func() (*read, error) { return m.readOf(id) })}
+// reads is the briefs, the oldest first, each read once and only when asked for.
+type reads struct {
+	ids  []string
+	of   map[string]func() (*read, error)
+	fact func(id string, earlier map[string]store.Told) (store.Known, bool)
+}
+
+func (m *Memory) readsOf(ids []string) reads {
+	r := reads{ids: ids, of: map[string]func() (*read, error){}, fact: m.factOf}
+	for _, id := range ids {
+		r.of[id] = sync.OnceValues(func() (*read, error) { return m.readOf(id) })
+	}
+	return r
+}
+
+func (r reads) wordsOf(id string, earlier map[string]store.Told) words {
+	return words{id: id, earlier: earlier, fact: r.fact, read: r.of[id], post: func(post string) (*store.Item, error) { return r.post(id, post) }}
+}
+
+// post is the post with an ID of the brief id or of the last before it that had it.
+func (r reads) post(id, post string) (*store.Item, error) {
+	at := slices.Index(r.ids, id)
+	for _, before := range slices.Backward(r.ids[max(0, at-toldIn) : at+1]) {
+		b, err := r.of[before]()
+		if err != nil {
+			return nil, err
+		}
+		if b != nil && b.items[post] != nil {
+			return b.items[post], nil
+		}
+	}
+	return nil, nil //nolint:nilnil // Its brief is gone.
 }
 
 func (m *Memory) readOf(id string) (*read, error) {
@@ -458,30 +488,26 @@ func (w words) fill(c *Card) (bool, error) {
 		}
 		c.One, c.Other = w.told(s), onPage(Side{Words: k.Quote, Day: k.Day}, k.Page)
 	case store.ChoiceEvent:
-		c.One, c.Other = post(r.items[c.About]), post(r.items[c.Of])
+		if c.One, err = w.event(c.About); err != nil {
+			return false, err
+		}
+		if c.Other, err = w.event(c.Of); err != nil {
+			return false, err
+		}
 	}
 	return c.One.Words != "" && c.Other.Words != "", nil
 }
 
-// markIn marks the answer in the sentence of each of cards that the reading model marked
-// none in. It reads the grammar of both, so only of the cards that are dealt.
-func markIn(cards []Card, cut *grammar.Cutter) {
-	for i, c := range cards {
-		if c.Other.Answer != (store.Letters{}) {
-			continue
+// event is one side of a pair of posts: a post, or what a brief told of a story,
+// see store.Again.ID.
+func (w words) event(id string) (Side, error) {
+	if brief, story, ok := strings.Cut(id, "/"); ok {
+		if t, there := w.earlier[story]; there && t.Brief == brief {
+			return tells(t), nil
 		}
-		cards[i].Other.Answer = answerIn(cut, c.One.Words, c.Other.Words)
 	}
-}
-
-// answerIn is where words say what question asks, nothing where the grammar is not
-// sure, or where it would be the whole sentence, since that marks nothing in it.
-func answerIn(cut *grammar.Cutter, question, words string) store.Letters {
-	a, ok := cut.AnswerIn(question, words)
-	if !ok || a.Chance < grammar.Sure || a.Text == strings.TrimRight(words, " .!") {
-		return store.Letters{}
-	}
-	return store.LettersOf(words, a.From, a.To)
+	it, err := w.post(id)
+	return post(it), err
 }
 
 // grewFrom is the sentence q of s grew from, "" where nothing says so. A question of
@@ -630,7 +656,7 @@ func siteOf(link string) string {
 
 // Press keeps what the user said on the card p is of, in place of what they said of
 // it before. What it makes of the story is internal/review's, see review.Guided.
-func (m *Memory) Press(brief string, p store.Press) error {
+func (m *Memory) Press(p store.Press) error {
 	if err := Pressable(p); err != nil {
 		return err
 	}
@@ -638,10 +664,8 @@ func (m *Memory) Press(brief string, p store.Press) error {
 	if err != nil {
 		return err
 	}
-	if _, err = m.Store.Decisions().Append(store.Decision{Act: store.ActGuide, After: after}); err != nil {
-		return err
-	}
-	return m.keepMark(brief, p)
+	_, err = m.Store.Decisions().Append(store.Decision{Act: store.ActGuide, After: after})
+	return err
 }
 
 // worthPressed is p as a press on whether a question is worth asking has to be.
@@ -785,6 +809,25 @@ func (m *Memory) Grades(about string) (map[string]int, error) {
 	return out, nil
 }
 
+// Rights are the sentences the user said are right for a question of any story but that of
+// about, by the sentence's ID, for research to count them as a voice, see
+// research.Run.Right. A story asks one thing again in other words, so what they said of
+// one of its questions says too much of the next.
+func (m *Memory) Rights(about string) (map[string]bool, error) {
+	graded, err := m.graded()
+	if err != nil {
+		return nil, err
+	}
+	story, _, _ := strings.Cut(about, "?")
+	out := map[string]bool{}
+	for p, grade := range graded {
+		if of, _, _ := strings.Cut(p.About, "?"); p.Kind == store.ChoiceAnswers && of != story && grade == store.GradeRight {
+			out[p.Of] = true
+		}
+	}
+	return out, nil
+}
+
 // Needed is what the reader of story of brief needs from before, by what was chosen
 // for it and what the user said of that, nil for nothing.
 func (m *Memory) Needed(brief, story string) (*store.Known, error) {
@@ -828,8 +871,12 @@ func (m *Memory) Page(brief string, p store.Press) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	ids, err := m.Store.Briefs()
+	if err != nil || !slices.Contains(ids, brief) {
+		return "", err
+	}
 	c := Card{Kind: p.Kind, About: p.About, Of: p.Of}
-	if full, err := m.wordsOf(brief, byStory(told)).fill(&c); err != nil || !full {
+	if full, err := m.readsOf(ids).wordsOf(brief, byStory(told)).fill(&c); err != nil || !full {
 		return "", err
 	}
 	return c.Other.Page, nil

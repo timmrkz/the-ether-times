@@ -12,7 +12,6 @@ import (
 
 	"ethertimes/engine/reader"
 	"ethertimes/engine/trace"
-	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -35,7 +34,7 @@ import (
 // the question's words the two have, the rare ones above all, whether it stands on
 // the story's own pages, whether it is about the story at all, how much of what
 // the question says it has, part by part, see graph.Says.Fit, how many others give
-// the same short answer, see agreeing, how old it is, see oldOf, how sure the reading
+// the same short answer, see voices, how old it is, see oldOf, how sure the reading
 // model is that words of it answer, see read, and how sure it is that it answered this
 // same question before, see Run.nearest. Way 1 had the first three, of the sentence
 // alone, and only of sentences about the story, way 3 all but the last two, and way 4 all
@@ -53,7 +52,7 @@ const (
 	hintOwn
 	hintStory
 	hintFit
-	hintAgree
+	hintVoices
 	hintOld
 	hintRead
 	hintLinked
@@ -89,24 +88,29 @@ type found struct {
 	read bool
 }
 
-// answer is the words of f that answer question, and ok false where it has none: those
-// the reading model marked, and without one those the grammar cuts out.
-func (r Run) answer(question string, f found) (words string, ok bool) {
-	if f.read {
-		from, to, sure := f.marked()
-		return f.words[from:to], sure
-	}
-	a, ok := cmp.Or(r.Cut, grammar.Shipped()).AnswerIn(question, f.words)
-	return a.Text, ok && a.Chance >= grammar.Sure/2
+// answer is the words of f that answer the question it was read for, and ok false where the
+// reading model marked none or was not asked.
+func (f found) answer() (words string, ok bool) {
+	from, to, ok := f.marked()
+	return f.words[from:to], ok
 }
 
 // marked is where the reading model found the answer in f, and ok false where it was not
 // asked or found none.
 func (f found) marked() (from, to int, ok bool) {
-	if !f.read || f.mark.Sure < marks || f.mark.Words(f.words) == "" {
+	if !f.read {
 		return 0, 0, false
 	}
-	return f.mark.From, f.mark.To, true
+	return Marked(f.mark, f.words)
+}
+
+// Marked is where m says the answer stands in words, and ok false where the reading model is
+// too unsure of it to be taken for one.
+func Marked(m reader.Mark, words string) (from, to int, ok bool) {
+	if m.Sure < marks || m.Words(words) == "" {
+		return 0, 0, false
+	}
+	return m.From, m.To, true
 }
 
 const (
@@ -118,6 +122,11 @@ const (
 	// unread is its hint where it was not asked, which speaks neither way.
 	unread = 0.5
 )
+
+// fact is what f says, for the graph.
+func (f found) fact() graph.Fact {
+	return graph.Fact{Words: f.words, Page: f.page, Title: f.title, Day: f.day}
+}
 
 // foundOf is p, which has share of the question's words.
 func foundOf(p again, share float64) found {
@@ -390,7 +399,7 @@ func (st *state) archived(a *Archive, q store.Question) []again {
 // wrong for q is out, and one they moved closer or farther counts that much more
 // or less.
 func (r Run) closest(ctx context.Context, st *state, q store.Question, all []again) []found {
-	return r.theNearest(ctx, st.news(), q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(ctx context.Context, texts []string) ([][]float32, error) {
+	return r.theNearest(ctx, st.news(), store.AskedOf(st.id, q), q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(ctx context.Context, texts []string) ([][]float32, error) {
 		if err := st.point(ctx, r.Embed, texts); err != nil {
 			return nil, err
 		}
@@ -424,9 +433,9 @@ func (r Run) pressed(st *state, q store.Question, all []again) []again {
 // each placed by itself behind its page's title, and beside them linkedShown at most of
 // the answers of known questions, see Run.nearest, whose order they come in. One of those
 // no search found takes no place of the others, since its question may be another one.
-// points gives the embedding model's point of each text. It reads nothing of the run's
-// state.
-func (r Run) theNearest(ctx context.Context, news string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
+// points gives the embedding model's point of each text, and about names the question for
+// what the user pressed. It reads nothing of the run's state.
+func (r Run) theNearest(ctx context.Context, news, about string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
 	texts := make([]string, 0, len(best)+1)
 	texts = append(texts, stories.PagesThatAnswer(oneLine(news, 120)+". "+oneLine(q.Text, 300)))
 	for _, f := range best {
@@ -476,15 +485,15 @@ func (r Run) theNearest(ctx context.Context, news string, q store.Question, best
 	add(beside, len(out)+linkedShown)
 	facts := make([]graph.Fact, len(out))
 	for i, f := range out {
-		facts[i] = graph.Fact{Words: f.words, Title: f.title, Day: f.day}
+		facts[i] = f.fact()
 	}
 	asks := graph.Ask("", q.Text, r.now())
 	facts = graph.TakeAll(facts)
 	// Without a point a verb is held against another by the dictionary alone.
 	_ = r.Verbs.Place(ctx, points, append(slices.Clone(facts), asks)...)
-	agree := r.agreeing(q.Text, out, slices.Concat(sought[:min(len(sought), answersRead)], beside))
+	voices := r.voices(ctx, q, asks, about, out, slices.Concat(sought[:min(len(sought), answersRead)], beside))
 	for i := range out {
-		out[i].hints[hintAgree] = agree[i]
+		out[i].hints[hintVoices] = voices[i]
 		out[i].hints[hintFit] = graph.Compare(asks, facts[i], r.Verbs).Fit
 	}
 	return out
@@ -527,60 +536,6 @@ func (r Run) mark(ctx context.Context, question string, near []found) bool {
 		near[i].mark, near[i].read, near[i].hints[hintRead] = m, true, m.Sure
 	}
 	return true
-}
-
-// agreeing is for each of out how many of all give the same short answer to question
-// in words of their own: 0 for none, a half for one, and never quite 1. A copy is no
-// second voice, and of two pages with one source nobody can tell here, so it is a hint
-// and no proof. On 150 questions the nearest sentence was a whole answer for 5 of 27
-// where another agreed and for 8 of 123 where none did. An answer the grammar is less
-// sure of counts too, since here a second page speaks for it.
-func (r Run) agreeing(question string, out, all []found) []float64 {
-	type voice struct {
-		of     found
-		answer string
-		terms  []string
-	}
-	hear := func(f found) (voice, bool) {
-		answer, ok := r.answer(question, f)
-		return voice{f, answer, stories.Terms(f.words)}, ok
-	}
-	var voices []voice
-	for _, f := range all {
-		if v, ok := hear(f); ok && !slices.ContainsFunc(voices, func(o voice) bool { return copied(o.terms, v.terms) }) {
-			voices = append(voices, v)
-		}
-	}
-	says := make([]float64, len(out))
-	for i, f := range out {
-		v, ok := hear(f)
-		if !ok {
-			continue
-		}
-		pages := map[string]bool{}
-		for _, o := range voices {
-			if o.of.page != f.page && !copied(o.terms, v.terms) && graph.OneAnswer(v.answer, o.answer) {
-				pages[o.of.page] = true
-			}
-		}
-		says[i] = float64(len(pages)) / float64(1+len(pages))
-	}
-	return says
-}
-
-// copied says that two sentences, by their terms, are one in hardly other words, or
-// one of them a piece of the other.
-func copied(a, b []string) bool {
-	if len(b) < len(a) {
-		a, b = b, a
-	}
-	in := 0
-	for _, t := range a {
-		if slices.Contains(b, t) {
-			in++
-		}
-	}
-	return 10*in > 7*len(a)
 }
 
 // spreadOf is how far a hint of one of all lies over their mean, in how far they

@@ -1,12 +1,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"strings"
 
 	"github.com/rs/zerolog"
 
-	"ethertimes/internal/grammar"
 	"ethertimes/internal/memory"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -54,7 +54,7 @@ func (s *EtherTimes) PressMemory(brief string, press istore.Press) error {
 			return err
 		}
 	}
-	if err := s.memory.Press(brief, press); err != nil {
+	if err := s.memory.Press(press); err != nil {
 		return err
 	}
 	return s.guided(brief, press)
@@ -140,6 +140,18 @@ func (s *EtherTimes) graded(about string) map[string]int {
 	return out
 }
 
+// right is the sentences the user said are right for other stories than about names.
+func (s *EtherTimes) right(about string) map[string]bool {
+	if s.memory == nil {
+		return nil
+	}
+	out, err := s.memory.Rights(about)
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "memory").Err(err).Msg("the answers the user said are right could not be read")
+	}
+	return out
+}
+
 // trusted is what the user taught of when to go by the model's picks of kind.
 // Research is as good without it as with a memory nobody guided.
 func (s *EtherTimes) trusted(kind string) memory.Trust {
@@ -154,20 +166,22 @@ func (s *EtherTimes) trusted(kind string) memory.Trust {
 	return t
 }
 
-// cutter is what finds the answer in a sentence, as the user's marks taught it, nil
-// for the shipped one.
-func (s *EtherTimes) cutter() *grammar.Cutter {
+// MemoryMarks has the reading model mark the answers in the cards of Answers research
+// marked none in, see memory.MarkCards. The page is there before it, and the marks come
+// as they are ready.
+func (s *EtherTimes) MemoryMarks() (marks []memory.CardMark, err error) {
 	if s.memory == nil {
-		return nil
+		return []memory.CardMark{}, nil
 	}
-	m, err := s.memory.Marks()
-	if err != nil {
-		theLog.line(zerolog.WarnLevel, "memory").Err(err).Msg("the answers the user marked could not be read")
+	left, err := s.memory.Unmarked()
+	read, done := s.editor().Reading()
+	defer done()
+	if err != nil || read == nil || len(left) == 0 {
+		return []memory.CardMark{}, err
 	}
-	if len(m.Of) > 0 {
-		sayTrust(memory.Trust{Kind: memory.LearntMarks, Learned: m.Used, Cases: len(m.Of), Tried: int(m.Trial.Tried), Right: int(m.Trial.Right), Start: int(m.Trial.Start)})
-	}
-	return m.Cut
+	ctx, run := startTimed(context.Background(), jobAnswers, false)
+	defer func() { run.End(err) }()
+	return s.memory.MarkCards(ctx, read, left)
 }
 
 // sayTrust says in the log how what the user taught of a kind of pick did on briefs
