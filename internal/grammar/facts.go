@@ -442,6 +442,9 @@ func (t *tree) beside(v int, who []int) int {
 
 // passive says that the verb at v is done to its subject.
 func (t *tree) passive(v int) bool {
+	if t.has(v, "has", "have", "had", "'ve") && !t.has(v, "been", "being", "be") {
+		return false // "the bank has not named a buyer"
+	}
 	switch {
 	case t.kid(v, "obj") >= 0:
 		return t.kid(v, "nsubj:pass") >= 0
@@ -455,6 +458,11 @@ func (t *tree) passive(v int) bool {
 		return t.tags[t.heads[v]] == "VERB" && t.passive(t.heads[v])
 	}
 	return t.kid(v, "aux") < 0 && t.agent(v) >= 0 // "Aave drained by a bug"
+}
+
+// has says that one of the small words w hangs at the word at i.
+func (t *tree) has(i int, w ...string) bool {
+	return slices.ContainsFunc(t.kids[i], func(c int) bool { return is(t.words[c], w...) })
 }
 
 // subject is who the act at v is told of: its own, or the one of the act it is joined
@@ -517,6 +525,9 @@ func (t *tree) fill(c *claim, part string, on, i, most int) {
 	}
 	p := filled{part: part, on: on, head: i}
 	of := i // the word whose own places these are
+	if t.has(i, "not") && t.kid(i, "cop") < 0 {
+		return // "bought ETH, not BTC", and not "is not a security"
+	}
 	if x, ok := t.timeWith(i); ok {
 		if !t.later && !slices.ContainsFunc(c.places, func(p filled) bool { return p.head == x.head }) {
 			c.places = append(c.places, filled{part: part, on: on, head: x.head, span: x.words(), when: true})

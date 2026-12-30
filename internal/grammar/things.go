@@ -210,6 +210,12 @@ func (t *tree) time(verb, at int) Time {
 // denied says that the sentence denies the act at i, by a word at it, "did not pass",
 // or at who does it or what it is done to: "no funds were lost", "nobody passed".
 func (t *tree) denied(i int) bool {
+	// "Did not pause the pool, freeze loans or sell" denies all three. With "and" it may
+	// be the first alone.
+	if h := t.heads[i]; h >= 0 && t.labels[i] == "conj" && t.kid(i, "nsubj", "nsubj:pass", "aux", "aux:pass") < 0 && t.denied(h) &&
+		slices.ContainsFunc(slices.Concat(t.kids[h], t.kids[i]), func(c int) bool { return c >= i && t.labels[c] == "conj" && t.has(c, "or", "nor") }) {
+		return true
+	}
 	for _, c := range t.kids[i] {
 		switch {
 		case is(t.words[c], "not", "n't", "never"):
