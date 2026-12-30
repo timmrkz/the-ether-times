@@ -188,11 +188,14 @@ type spelled struct {
 // another text. So "Upshift has 40 clients" names Upshift and "an echo was heard" no Echo.
 const heard = 1.8
 
+// pieces says that r stands between two words: "hash-based" is two here, though it is one
+// word of a thing to the grammar.
+func pieces(r rune) bool {
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".'’&", r)
+}
+
 func spell(text string, things []grammar.Thing) spelled {
 	var out spelled
-	pieces := func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".'’&", r)
-	}
 	chance, small := map[int]float64{}, grammar.Uncapped(text)
 	for _, t := range things {
 		for _, w := range t.Words {

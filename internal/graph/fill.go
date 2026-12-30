@@ -215,7 +215,7 @@ var bare = map[string]bool{"": true, "be": true, "is": true, "have": true, "do":
 
 // asks says that the question a has every word of words already.
 func asks(a Fact, words string) bool {
-	for w := range strings.FieldsSeq(words) {
+	for w := range strings.FieldsFuncSeq(words, pieces) {
 		if k := key(w); k != "" && !slices.Contains(a.said.words, k) {
 			return false
 		}
@@ -239,7 +239,9 @@ func phrase(text string, p grammar.Place) string {
 func spelledOf(words []grammar.Word) spelled {
 	var out spelled
 	for _, w := range words {
-		out.words, out.chance = append(out.words, key(w.Text)), append(out.chance, 1)
+		if k := key(w.Text); k != "" {
+			out.words, out.chance = append(out.words, k), append(out.chance, 1)
+		}
 	}
 	return out
 }

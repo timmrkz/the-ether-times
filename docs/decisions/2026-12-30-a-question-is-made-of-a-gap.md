@@ -108,6 +108,15 @@ round is how it is asked: beside the plan's, in the one choice there is.
   of 1,377 such words and took 20 others for one. A word it never met it knows less often.
   Made again with `go run ./internal/grammar/teach -degrees -out internal/grammar/degrees.bin
   ewt-train.conllu`.
+- **The sentence a question was made of never answers it,** `madeOf`, nor does one that says
+  no word more, on whatever page. It lies nearest to its question of all, and the language
+  model took it for 12 of the 31 answers kept with such a sentence on 29 and 30 December,
+  mostly surer than 0.98: which 17 accounts sent the transactions was answered by the line
+  that 17 accounts did. This holds for the questions the language model raised too. The
+  sentence stays a fact for the drafts, and the question stays open for something else. A
+  few asked what their sentence says already, "When will the reviews be completed?", so the
+  drafts are not told that no page answers such a question. What tells the same in other
+  words is still taken at times.
 - **What fails costs only its own.** Without the embedding model the plan's stand alone,
   and where the plan did not fit, those made of gaps are asked all the same.
 

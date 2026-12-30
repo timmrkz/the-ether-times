@@ -110,6 +110,9 @@ type state struct {
 	// counted are the numbers of each of them the app read off a dashboard
 	// itself, see store.Fact.Given.
 	counted map[string][]store.Given
+	// before are the facts of each earlier brief's story, by its link, see
+	// Earlier.Facts.
+	before map[string][]store.Known
 	// lists are the names of the dashboard's lists its findings stand on, see
 	// subject.beyond.
 	lists string
@@ -214,7 +217,7 @@ const maxFrontier = 100
 // or closed by pages that gave nothing open again, which nobody could ask
 // again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, remembered: map[int]bool{}, recalled: map[int]remembering{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, counted: map[string][]store.Given{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, remembered: map[int]bool{}, recalled: map[int]remembering{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, counted: map[string][]store.Given{}, before: map[string][]store.Known{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
 	st.answered = func() ([]placed, error) { return nil, nil }
 	byID := make(map[string]store.Item, len(items))
@@ -372,7 +375,7 @@ func (st *state) toSplit() string {
 func (st *state) earlier(earlier []Earlier) {
 	for _, e := range earlier {
 		p := e.page()
-		st.items[p.Link] = p
+		st.items[p.Link], st.before[p.Link] = p, e.Facts
 		st.lead(store.Lead{Link: p.Link, Why: whyEarlier, Step: 0})
 	}
 }
@@ -889,11 +892,14 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // and for the one of the story's reason, only a fact its page gives as one.
 // One that asks how much is answered by no fact without a number, see
 // countless, and one that asks which of them by none without a name, see
-// nameless. A question with no subject takes every
-// other fact.
+// nameless, and the sentence q was made of answers none, see madeOf. A question with
+// no subject takes every other fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
 	if q.Reason {
 		return f.Joins == store.JoinsReason
+	}
+	if madeOf(q, f.Words()) {
+		return false
 	}
 	if q.Text == stories.HackQuestion {
 		return len(stories.ChainsNamed(f.Quote+"\n"+st.titles[f.Page])) > 0
@@ -1060,9 +1066,15 @@ func (st *state) named(lead store.Lead, page Page) bool {
 }
 
 // factOf is the sentence quote of the page at link as a fact, with whom that
-// page never names, see store.Fact.Unnamed.
+// page never names, see store.Fact.Unnamed, and off an earlier brief's story with the
+// fact it was there.
 func (st *state) factOf(link, quote string) store.Fact {
-	return store.Fact{Quote: quote, Page: link, Kind: KindOf(link), Unnamed: st.unnamed[link], Given: store.GivenIn(quote, st.counted[link])}
+	f := store.Fact{Quote: quote, Page: link, Kind: KindOf(link), Unnamed: st.unnamed[link], Given: store.GivenIn(quote, st.counted[link])}
+	if i := slices.IndexFunc(st.before[link], func(k store.Known) bool { return strings.Contains(quote, k.Quote) || strings.Contains(k.Quote, quote) }); i >= 0 {
+		first := st.before[link][i]
+		f.First = &first
+	}
+	return f
 }
 
 // neverNamed is who the story is about that page, the one at link, never names,
@@ -1699,14 +1711,17 @@ func (st *state) fromNotes(answers map[int][]int) int {
 
 // attach gives each question the facts in the file found for it, closes
 // none and says which each was given. A fact of other news answers only what
-// asks for it, see takesOther.
+// asks for it, see takesOther, and the one a question was made of never answers
+// it, see madeOf.
 func (st *state) attach(answers map[int][]int) map[int][]int {
 	given := map[int][]int{}
 	for i := range st.res.Questions {
 		p := &st.res.Questions[i]
 		var kept []int
 		for _, id := range answers[p.ID] {
-			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && (f.Beside == "" || takesOther(*p)) }) {
+			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool {
+				return f.ID == id && (f.Beside == "" || takesOther(*p)) && !madeOf(*p, f.Words())
+			}) {
 				kept = append(kept, id)
 			}
 		}

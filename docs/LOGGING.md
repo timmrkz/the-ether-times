@@ -328,7 +328,8 @@ What the steps are, each inside the one before it:
   and write the answer. What is left of an ask is the server getting to
   it. One that was stopped or failed has the first word it wrote as the
   line between the two, so its reading holds that rest too. The embedding model says start and ask, with how many `texts`,
-  and the reading model with how many `sentences`.
+  and the reading model with how many `sentences`. A research with no reading model on this Mac
+  says so in the app's log, a warning at each, with `downloading` when it is on its way.
 - **open the app** is each start of it, from macOS starting its program to
   Today being on the screen, `updated` on the first start of a build: start
   the program, set up the app, load the page, and draw the window, from the

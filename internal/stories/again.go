@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -19,8 +20,9 @@ import (
 // briefs of the last store.ToldDays ran and those Tim rejected there, and
 // marks one that tells their news again, store.Story.Again. Whether a post
 // tells what was told is the same choice as whether two posts of a day tell
-// one event, see toldPairs, so the app gets better at both at once. The app takes no such story into the brief or
-// Queued by itself, and it stands under the day's other news in
+// one event, see toldPairs, so the app gets better at both at once. No story is
+// marked but by the language model's word, see Editor.agreed. The app takes no such
+// story into the brief or Queued by itself, and it stands under the day's other news in
 // Rejected, where Tim still finds it. Nothing on Today says so: Tim had
 // such marks taken out on 14 December 2026, when the judge made them and was
 // wrong every time he looked. See
@@ -184,10 +186,24 @@ func newsItem(it store.Item) bool { return it.Kind != "finding" && !it.Code }
 // lookBack is what holding a brief's items of news against earlier news
 // found, by the items' IDs: by, the stories before one of whose items
 // ties it to them, by their place, and next, that it is the next post of
-// a series they told, see seriesName.
+// a series they told, see seriesName. at is the nearest of those that tie an item to
+// a story before.
 type lookBack struct {
 	by   map[string][]int
 	next map[string]bool
+	at   map[besideTold]toldAt
+}
+
+// besideTold is an item of a brief and the place of a story before, and toldAt the item of
+// that story it ties to, by its ID, and how close the two lie.
+type besideTold struct {
+	item string
+	of   int
+}
+
+type toldAt struct {
+	id   string
+	near float32
 }
 
 // beside is the posts the stories of before tell and then those of b, which it
@@ -231,13 +247,7 @@ func toldPairs(b *store.Brief, before []earlier, points map[string][]float32, as
 		was[it.ID] = true
 	}
 	for i := range pairs {
-		p := &pairs[i]
-		// What was told stands first, though a post found late is the older one.
-		if !was[p.A.ID] {
-			p.A, p.B = p.B, p.A
-		}
-		p.Told = true
-		p.Hints[hintTold] = 1
+		pairs[i].toldFirst(was)
 	}
 	// A post two briefs told is one post.
 	seen := map[[2]string]bool{}
@@ -246,6 +256,129 @@ func toldPairs(b *store.Brief, before []earlier, points map[string][]float32, as
 		seen[p.Key()] = true
 		return had
 	})
+}
+
+// toldFirst says of p that a brief before told one of it, one of was. What was told
+// stands first, though a post found late is the older one.
+func (p *Pair) toldFirst(was map[string]bool) {
+	if !was[p.A.ID] {
+		p.A, p.B = p.B, p.A
+	}
+	p.Told = true
+	p.Hints[hintTold] = 1
+}
+
+// markPairs is what each story of b that markAgain would mark is marked by: for every
+// story of before more than half of it ties to, the nearest of the pairs that tie them,
+// and by the pair's key which stories of b hang on it, and on which story of before.
+func markPairs(b *store.Brief, before []earlier, back lookBack, named map[string]bool) ([]Pair, map[[2]string][]hang) {
+	items, told, _ := beside(b, before)
+	at, was := map[string]int{}, map[string]bool{}
+	for i, it := range items {
+		at[it.ID] = i
+		was[it.ID] = was[it.ID] || i < told
+	}
+	pair := hinted(items)
+	var pairs []Pair
+	hangs := map[[2]string][]hang{}
+	for i := range b.Stories {
+		s := &b.Stories[i]
+		if !markable(b, s, named) {
+			continue
+		}
+		for _, k := range back.mostOf(s, len(before)) {
+			var post string
+			var best toldAt
+			for _, id := range s.Told() {
+				if x, there := back.at[besideTold{id, k}]; there && (post == "" || x.near > best.near) {
+					post, best = id, x
+				}
+			}
+			p := pair(at[best.id], at[post], best.near)
+			p.toldFirst(was)
+			p.Marks = true
+			if hangs[p.Key()] == nil {
+				pairs = append(pairs, p)
+			}
+			hangs[p.Key()] = append(hangs[p.Key()], hang{story: s, of: k})
+		}
+	}
+	return pairs, hangs
+}
+
+// hang is a story that is marked by a pair, see markPairs, and its place in before of
+// the one it would tell again.
+type hang struct {
+	story *store.Story
+	of    int
+}
+
+// agreed is back with nothing in it but what whoever e.Same is said yes to: each story
+// of b it would mark is asked about once, by its nearest pair with what was told, see
+// markPairs. Closeness and the weights propose a mark and never make one, since
+// what comes next in a matter lies as close to what was told as the same news does: on
+// 30 December 2026 the weights alone hid that a law was signed, since a brief had told
+// that it passed. Nobody there to answer, a mark made before stays and none is new.
+func (e *Editor) agreed(ctx context.Context, b *store.Brief, before []earlier, back lookBack, named map[string]bool) (lookBack, error) {
+	if e.Same == nil || len(back.by) == 0 {
+		return back, nil
+	}
+	pairs, hangs := markPairs(b, before, back, named)
+	var said map[[2]string]bool
+	var err error
+	if len(pairs) > 0 {
+		said, err = e.Same(ctx, b.ID, pairs)
+	}
+	out := lookBack{by: map[string][]int{}, next: back.next}
+	for _, p := range pairs {
+		one, there := said[p.Key()]
+		for _, h := range hangs[p.Key()] {
+			if there && !one || !there && (h.story.Again == nil || *h.story.Again != before[h.of].by) {
+				continue
+			}
+			for _, id := range h.story.Told() {
+				if slices.Contains(back.by[id], h.of) && !slices.Contains(out.by[id], h.of) {
+					out.by[id] = append(out.by[id], h.of)
+				}
+			}
+		}
+	}
+	return out, err
+}
+
+// both is what l and m both found, by m's look at whether a post is the next of a series.
+func (l lookBack) both(m lookBack) lookBack {
+	out := lookBack{by: map[string][]int{}, next: m.next}
+	for id, ks := range m.by {
+		for _, k := range ks {
+			if slices.Contains(l.by[id], k) {
+				out.by[id] = append(out.by[id], k)
+			}
+		}
+	}
+	return out
+}
+
+// mostOf is the stories before, n of them, that more than half of what s tells ties to,
+// by their place, and none for one with the next post of a series.
+func (l lookBack) mostOf(s *store.Story, n int) []int {
+	told := s.Told()
+	if slices.ContainsFunc(told, func(id string) bool { return l.next[id] }) {
+		return nil
+	}
+	count := make([]int, n)
+	for _, id := range told {
+		for _, k := range l.by[id] {
+			count[k]++
+		}
+	}
+	var out []int
+	for k, n := range count {
+		if 2*n > len(told) {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // retold holds each item of b against the stories of before, by what said settled,
@@ -280,7 +413,7 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32, said 
 			ran[k] = append(ran[k], numbers)
 		}
 	}
-	out, next := map[string][]int{}, map[string]bool{}
+	out, next, nearest := map[string][]int{}, map[string]bool{}, map[besideTold]toldAt{}
 	for i := n; i < len(items); i++ {
 		if name, numbers := seriesName(items[i]); name != "" {
 			told := ran[series{items[i].Source, name}]
@@ -290,19 +423,28 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32, said 
 			// Two events are two things that happened, see ties. Two posts on a
 			// whale that share no amount may be of one still at it, and a mark
 			// joins nothing, so nobody is asked and their words and closeness say it.
-			if items[i].Kind == "event" && items[j].Kind == "event" || slices.Contains(out[items[i].ID], of[j]) {
+			if items[i].Kind == "event" && items[j].Kind == "event" {
 				continue
 			}
+			near := Dot(at[i], at[j])
 			one, there := settledOf(said, items[j].ID, items[i].ID)
 			if !there {
-				one = cosine(vecs[i], vecs[j]) >= wordTie || Dot(at[i], at[j]) >= same
+				one = near >= same || cosine(vecs[i], vecs[j]) >= wordTie
 			}
-			if one {
-				out[items[i].ID] = append(out[items[i].ID], of[j])
+			if !one {
+				continue
+			}
+			k := besideTold{items[i].ID, of[j]}
+			was, there := nearest[k]
+			if !there {
+				out[k.item] = append(out[k.item], k.of)
+			}
+			if !there || near > was.near {
+				nearest[k] = toldAt{items[j].ID, near}
 			}
 		}
 	}
-	return lookBack{by: out, next: next}
+	return lookBack{by: out, next: next, at: nearest}
 }
 
 // markAgain marks each story of b nobody touched that tells the news of
@@ -331,19 +473,10 @@ func markAgain(b *store.Brief, before []earlier, back lookBack, named map[string
 		if s.Again = nil; !measured {
 			s.Again = was
 		}
-		count := make([]int, len(before))
-		for _, id := range s.Told() {
-			for _, k := range back.by[id] {
-				count[k]++
-			}
-		}
-		for k, n := range count {
-			if 2*n > len(s.Told()) {
-				a := before[k].by
-				s.Again = &a
-				out = append(out, Retold{Story: s.ID, Again: a})
-				break
-			}
+		if of := back.mostOf(s, len(before)); len(of) > 0 {
+			a := before[of[0]].by
+			s.Again = &a
+			out = append(out, Retold{Story: s.ID, Again: a})
 		}
 	}
 	return out

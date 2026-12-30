@@ -309,8 +309,19 @@ func (m *Model) read(w []string, k *taker) *tree {
 // mostly lost it to a word that reads as several things too, "The attack exploits
 // human checks", so there it is the nearest such word, if one was near.
 func (m *Model) readPlain(w []string, k *taker) *tree {
-	turned := k.turned
-	t := grow(m.parse(w, k))
+	turned, own := k.turned, w
+	parse := func() *tree {
+		t := grow(m.parse(w, k))
+		t.words = own
+		return t
+	}
+	t := parse()
+	if at := t.lost(); at >= 0 {
+		w = slices.Clone(w)
+		w[at] = "did"
+		*k = taker{turned: turned}
+		t = parse()
+	}
 	does := slices.IndexFunc(w[:min(len(w), 4)], func(x string) bool { return is(x, "do", "does", "did") })
 	verb := none
 	switch {
@@ -336,7 +347,32 @@ func (m *Model) readPlain(w []string, k *taker) *tree {
 		return t
 	}
 	*k = taker{turned: turned, verb: verb + 1}
-	return grow(m.parse(w, k))
+	return parse()
+}
+
+// lost is the place of the "must" or "will" of a question that found no verb for it, the
+// "must" of "Which reports must banks file?" with "banks" for one, and -1 where none did.
+// Behind it stands who does it and then the plain verb, as behind "did". Of the public
+// questions the parser learned on 7 times as many ask with "do" or "did", so it is read as
+// one there.
+func (t *tree) lost() int {
+	q := t.question()
+	if len(t.words) == 0 || t.words[len(t.words)-1] != "?" {
+		return none
+	}
+	at := t.opens(q)
+	if at < 0 || !modal(t.words[at]) {
+		return none
+	}
+	if v := t.heads[at]; v >= 0 && t.tags[v] == "VERB" && verbs().senses[strings.ToLower(t.words[v])] != nil {
+		return none
+	}
+	for i := at + 1; i < len(t.words); i++ {
+		if is(t.words[i], "be", "have") && !is(t.words[i-1], "to") {
+			return none // "When will it be sold?" can't be asked with "did"
+		}
+	}
+	return at
 }
 
 // missedVerb is how near a word has to be to a verb to be taken for the one a sentence

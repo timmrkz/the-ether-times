@@ -64,8 +64,10 @@ func ResearchFile(res *store.Research) string {
 		// said here: the drafts told it to the readers. The list of what
 		// research did says it to Tim, see NoteSteps.
 		// Nor is it of a question a page's note gave a fact for: the plan
-		// may have passed over an answer the facts above state.
-		if !q.Reason && !q.Note && len(q.Answer) == 0 && (q.State == store.QuestionUnfound || q.State == store.QuestionDead) {
+		// may have passed over an answer the facts above state. Nor of one made of a
+		// sentence, which may state it too, though it is never taken for its answer:
+		// "some reviews run to about 22 January" was asked when the reviews end.
+		if !q.Reason && !q.Note && len(q.Answer) == 0 && q.Grew.Words == "" && (q.State == store.QuestionUnfound || q.State == store.QuestionDead) {
 			fmt.Fprintf(&w, "Not found: %s\n", q.Text)
 		}
 	}
