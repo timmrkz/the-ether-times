@@ -21,8 +21,8 @@
 <Stats {label} {columns}>
   {@render first?.()}
   {#each measures as m (m.key)}
-    {@const at = over.key === m.key ? over.i : -1}
-    {@const c = card(m, at, why)}
+    {const at = $derived(over.key === m.key ? over.i : -1)}
+    {const c = $derived(card(m, at, why))}
     <Stat
       label={c.label}
       value={c.value}

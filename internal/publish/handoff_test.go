@@ -119,7 +119,7 @@ func TestABriefHandedOverIsMarkedSentFromTheFeed(t *testing.T) {
 
 // A copy hands the newest brief to Substack only while Substack is on and
 // the brief is not out. Every other copy is the preview's own words, and
-// writes nothing: the subject and the email by Settings, and once the
+// writes nothing: the subject and the email dated today, and once the
 // brief is out, what went out, whatever Settings says since.
 func TestACopyThatHandsNothingOverIsWhatThePreviewShows(t *testing.T) {
 	t.Parallel()

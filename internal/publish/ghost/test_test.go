@@ -12,7 +12,8 @@ import (
 
 // A test goes the way the brief does, to the one subscriber alone: the one
 // in Settings, or while there is none the one whose token it is. The post
-// of the test before goes with the next, and none is ever on the site.
+// of the test before goes with the next, and none is ever on the site. Its
+// subject differs from the brief's in plain words, see testMark.
 func TestATestGoesToOneSubscriberAlone(t *testing.T) {
 	t.Parallel()
 	f := newSite()
@@ -24,7 +25,7 @@ func TestATestGoesToOneSubscriberAlone(t *testing.T) {
 		if err != nil || sent.To != want || sent.ID == "" {
 			t.Fatalf("a test for %q went to %+v, %v", set, sent, err)
 		}
-		if len(f.tests) != i+1 || f.tests[i] != want+": [TEST] Thursday's brief · No. 1 · 24 December" || f.sends != 0 {
+		if len(f.tests) != i+1 || f.tests[i] != want+": Test of Thursday's brief · No. 1 · 24 December" || f.sends != 0 {
 			t.Fatalf("tests %q and %d emails to everybody", f.tests, f.sends)
 		}
 		if got := f.posts[sent.ID]; f.held() != 1 || got["status"] != "sent" || got["email_only"] != true || !strings.Contains(got["html"].(string), "Fork date set") {

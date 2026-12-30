@@ -139,6 +139,7 @@ waiting for the day the two disagree.
 | the last test email sent, to whom, and what Ghost heard of it | memory, in the app's Go side, gone when the app closes, since the inbox says what became of an old one | `cmd/ethertimes-app/mailtest.go` |
 | what is on screen | the interface's stores in `frontend/src/lib/` | from what Go sends, and over it [what the hand is typing into a story](decisions/2026-12-24-what-is-typed-lies-over-today.md), until Go has it |
 | words typed on Today that are not saved yet | memory, in the window, with the call that saves them, until it went through or nothing takes them any more, see [its record](decisions/2026-12-24-typed-words-wait-until-they-are-saved.md) | the fields of Today, through `today.saves`, `frontend/src/lib/saves.svelte.ts` |
+| a Publish that waits out the seconds it can be taken back in | memory, in the window, gone when the app closes. The brief it is of is in the webview's own storage, so the app says as it opens that nothing was sent, see [its record](decisions/2026-12-11-the-brief-and-publishing.md#later-publish-is-taken-back-rather-than-asked-about) | `frontend/src/lib/preview.svelte.ts` |
 | the pass the app's own page shows with every call to Go | memory, in the app's Go side, made at each start and written into the page alone, see [its record](decisions/2026-12-24-only-the-apps-page-calls-the-app.md) | `cmd/ethertimes-app/ourcalls.go` |
 
 ## The programs that run

@@ -48,7 +48,8 @@ type Ask struct {
 	// Choices are the words the answer is made of, when what is wanted is
 	// how likely each of them was wherever one stands, not which was
 	// written. The Model then gives those odds in place of the answer, a
-	// JSON list of a list for each place, in the order of Choices.
+	// JSON list of a list for each place, in the order of Choices. With no
+	// Schema the answer is one of them alone, which takes the fewest tokens.
 	Choices []string
 	// yields are the parts of User that give way, in order, when the ask
 	// is bigger than the model as it is loaded, see fit.

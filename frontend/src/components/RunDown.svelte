@@ -39,7 +39,9 @@
   // time it stands still and runs on again, and that it runs on when it
   // goes while it stands still, for time kept elsewhere, the Go side's for
   // removed work. Given spent, it starts that many seconds in, for time
-  // that ran on while it was not on screen.
+  // that ran on while it was not on screen. Given holds false, no hand
+  // stops it: the time to take Publish back, whose button is under the very
+  // pointer that pressed it, see Publish.svelte.
   //
   // Given together, a name, every run-down of that name is one time told
   // in several places: the hand on any of them holds them all, so none
@@ -50,6 +52,7 @@
   let {
     drain,
     spent = 0,
+    holds = true,
     together = "",
     onend,
     onresume,
@@ -57,6 +60,7 @@
   }: {
     drain: number;
     spent?: number;
+    holds?: boolean;
     together?: string;
     onend?: () => void;
     onresume?: (left: number) => void;
@@ -135,8 +139,8 @@
       // moves. The time ran for the moment until it did, and stood still
       // a little short of full on Tim's Mac. So where the pointer was last
       // seen says it.
-      let pointer = !!host?.matches(":hover") || under(host);
-      let focused = !!host?.contains(document.activeElement);
+      let pointer = holds && (!!host?.matches(":hover") || under(host));
+      let focused = holds && !!host?.contains(document.activeElement);
       // The run-downs this one is held and let go with, itself among them.
       // When the hand comes onto this one or leaves it, every one of them
       // looks again.
@@ -205,11 +209,13 @@
       }
       // Come up under the hand, it holds the others too.
       if (pointer || focused) settleAll();
-      document.addEventListener("pointerover", moved, true);
-      document.addEventListener("pointermove", moved, { capture: true, passive: true });
-      document.addEventListener("pointerout", gone, true);
-      host?.addEventListener("focusin", tookFocus);
-      host?.addEventListener("focusout", leftFocus);
+      if (holds) {
+        document.addEventListener("pointerover", moved, true);
+        document.addEventListener("pointermove", moved, { capture: true, passive: true });
+        document.addEventListener("pointerout", gone, true);
+        host?.addEventListener("focusin", tookFocus);
+        host?.addEventListener("focusout", leftFocus);
+      }
       return () => {
         clearTimeout(timer);
         cancelAnimationFrame(outside);

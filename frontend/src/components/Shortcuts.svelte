@@ -128,9 +128,9 @@
      anyway, so a message that comes or goes moves nothing. -->
 <div class="areas">
   {#each AREAS as area (area)}
-    {@const says = shown.filter((x) => x.area === area)}
-    {@const tiles = SHORTCUTS.filter((s) => s.area === area && shows(s.act))}
-    {@const numbered = area === NUMBERED.area && shows(NUMBERED_ID)}
+    {const says = $derived(shown.filter((x) => x.area === area))}
+    {const tiles = $derived(SHORTCUTS.filter((s) => s.area === area && shows(s.act)))}
+    {const numbered = $derived(area === NUMBERED.area && shows(NUMBERED_ID))}
     {#if tiles.length > 0 || numbered}
     <section class="area">
       <div class="head">
@@ -143,10 +143,10 @@
       </div>
       <div class="tiles">
         {#each tiles as s (s.act)}
-          {@const key = keymap.now[s.act]}
+          {const key = $derived(keymap.now[s.act])}
           <!-- A shortcut left with no key, which another took, stays in the
                colour of a warning until it has one again, after a restart too. -->
-          <div class="tile" class:warn={!key} class:err={wrong === s.act}>
+          <div class={["tile", { warn: !key, err: wrong === s.act }]}>
             {#if !key}<span class="mark" aria-hidden="true"><Icon name="warn" /></span>{/if}
             <span class="name"><Marked text={s.name} /></span>
             {#if key !== s.key}
@@ -158,9 +158,7 @@
             {/if}
             <span class="caps">
               <button
-                class="cap"
-                class:waiting={waiting === s.act}
-                class:none={!key && waiting !== s.act}
+                class={["cap", { waiting: waiting === s.act, none: !key && waiting !== s.act }]}
                 aria-label="{s.name}: {waiting === s.act ? 'press the new key' : label(key)}"
                 aria-pressed={waiting === s.act}
                 onclick={() => wait(s.act)}>{waiting === s.act ? "Press the new key" : label(key)}</button

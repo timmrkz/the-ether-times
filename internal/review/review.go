@@ -1111,6 +1111,10 @@ func split(b *store.Brief, id string, m splitMark) error {
 		stories.Order(b)
 		return nil
 	}
+	onlyIn(b, id, m.From, m.Item)
+	if from, err = story(b, m.From); err != nil {
+		return err
+	}
 	if m.Untold {
 		untold(b, from, b.Items[at])
 	}
@@ -1144,6 +1148,30 @@ func split(b *store.Brief, id string, m splitMark) error {
 	}
 	stories.Order(b)
 	return nil
+}
+
+// onlyIn takes items out of every story of b but the two an act is about, and
+// takes away one left with none. A Collect may have moved them between an act
+// taken back and its Redo, see stories.Moved, and a post stands in one story.
+func onlyIn(b *store.Brief, one, other string, items ...string) {
+	gone := func(id string) bool { return slices.Contains(items, id) }
+	b.Stories = slices.DeleteFunc(b.Stories, func(s store.Story) bool {
+		return s.ID != one && s.ID != other && len(s.Items) > 0 && !slices.ContainsFunc(s.Items, func(id string) bool { return !gone(id) })
+	})
+	for i := range b.Stories {
+		s := &b.Stories[i]
+		if s.ID == one || s.ID == other || !slices.ContainsFunc(s.Items, gone) {
+			continue
+		}
+		headed := gone(headedBy(b, *s))
+		s.Items, s.Beside = slices.DeleteFunc(slices.Clone(s.Items), gone), slices.DeleteFunc(slices.Clone(s.Beside), gone)
+		if gone(s.Main) {
+			s.Main = ""
+		}
+		if headed {
+			s.Headline = headOf(b, *s)
+		}
+	}
 }
 
 // headOf is the headline the items of s in b give it, see

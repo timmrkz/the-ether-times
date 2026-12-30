@@ -11,8 +11,8 @@
   // itself, edited where it stands, and back to the Subject in Settings
   // once emptied. Tim found a blank field to retype the whole subject in
   // no use, 11 December 2026. The checks
-  // are in each story's pane and in the box Publish asks in, so the email
-  // has the pane, as Tim asked on 11 December 2026. Publish is first in
+  // are in each story's pane and nowhere here, so the email has the pane,
+  // as Tim asked on 11 December 2026 and again on the 30th. Publish is first in
   // the head, and only there, as Tim asked on 15 December 2026: the brief
   // is sent from where it is read. A test is sent from it, with Send a
   // test picked on its icon, see Publish.svelte, and the head says when
@@ -375,9 +375,12 @@
   });
 
   // How far publishing got, and once the brief went out, when, which
-  // Publish no longer says on the button, see Publish.svelte.
+  // Publish no longer says on the button, see Publish.svelte. While Publish
+  // says Sending it is not out yet, so Sent never stands beside that, as
+  // the posts go out after the email.
+  const leaving = $derived(preview.going && !preview.thread);
   const went = $derived(
-    !p?.step || p.stopped ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
+    !p?.step || p.stopped || leaving ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
   );
   // Which of the two the pointer is on, for its copy button, read from the
   // one thing under the pointer, so never both and never one it left. The
@@ -449,7 +452,7 @@
   // pressed meanwhile posts them whole.
   let talking = $state<Record<string, boolean>>({});
   const dictated = $derived(Object.values(talking).some(Boolean));
-  const opens = $derived((!thread?.posting || dictated) && (groups.length > 0 || pages.length > 0));
+  const opens = $derived(!leaving && (!thread?.posting || dictated) && (groups.length > 0 || pages.length > 0));
   $effect(() => {
     if (!opens) open = false;
   });
@@ -510,7 +513,7 @@
           {#snippet child({ props })}
             <button {...props} class="quiet told" data-log="Where the brief went out"
               ><span class="words"
-                >{#if halted}<span class="stopped">{halted}</span>{said || thread ? " · " : ""}{/if}{said}{#if thread}{said ? " · " : ""}<span class:stopped={thread.stopped}>{thread.words}</span>{/if}</span
+                >{#if halted}<span class="stopped">{halted}</span>{said || thread ? " · " : ""}{/if}{said}{#if thread}{said ? " · " : ""}<span class={{ stopped: thread.stopped }}>{thread.words}</span>{/if}</span
               ><Icon
                 name={open ? "ascending" : "descending"}
                 size={14}
@@ -534,7 +537,7 @@
                     {#if pages.length > 0}
                       <!-- Where the brief is out, a row each, from edge to
                            edge as a menu's rows run, opening in the browser. -->
-                      <ul class="pages" class:over={groups.length > 0}>
+                      <ul class={["pages", { over: groups.length > 0 }]}>
                         {#each pages as place (place.network)}
                           <li>
                             <button class="quiet page" data-log="Open the brief on {place.network}" onclick={() => visit(place)}
@@ -554,7 +557,7 @@
                         {/each}
                         {#if g.stop}
                           <li class="row">
-                            <span class="sign" class:failed={!!g.why}>{#if g.why}<Icon name="close" size={14} />{:else}·{/if}</span><span class="line"
+                            <span class={["sign", { failed: !!g.why }]}>{#if g.why}<Icon name="close" size={14} />{:else}·{/if}</span><span class="line"
                               >{g.stop.line}{g.first ? ", the first post" : ""}</span
                             >
                           </li>
@@ -619,9 +622,7 @@
     {#if lost !== null}<span class="lost">Not saved</span>{/if}
     {#if p}
       <button
-        class="quiet copy"
-        class:shown={pointed === "subject"}
-        class:copied={copied === "subject"}
+        class={["quiet copy", { shown: pointed === "subject", copied: copied === "subject" }]}
         aria-label={copied === "subject" ? "Copied" : "Copy the subject"}
         onclick={() => copy("subject")}
         >{#if copied === "subject"}<Icon name="check" size={14} />{:else}<Icon name="copy" size={14} />{/if}</button
@@ -634,7 +635,7 @@
       <!-- svelte-ignore a11y_missing_attribute -->
       <iframe bind:this={frame} class="email" aria-label="The email" sandbox="allow-scripts" srcdoc={page}></iframe>
       {#if tagMenu}
-        {@const m = tagMenu}
+        {const m = $derived(tagMenu)}
         <TagPop
           tag={m.tag}
           narrow
@@ -653,9 +654,7 @@
       <!-- The same button as the subject's, a copy icon that turns
            into a check, with no words, as Tim asked on 18 December 2026. -->
       <button
-        class="quiet copy corner"
-        class:shown={pointed === "email"}
-        class:copied={copied === "email"}
+        class={["quiet copy corner", { shown: pointed === "email", copied: copied === "email" }]}
         aria-label={copied === "email" ? "Copied" : "Copy the email"}
         onclick={() => copy("email")}
         >{#if copied === "email"}<Icon name="check" size={14} />{:else}<Icon name="copy" size={14} />{/if}</button

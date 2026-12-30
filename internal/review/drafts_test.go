@@ -601,11 +601,10 @@ func TestOnlyTheEmailsOwnLinksOpen(t *testing.T) {
 	}
 }
 
-// After the send time, a brief by Settings goes out the next day and
-// says that day, and sent now it says today: the box that asks first
-// names the subject of each, as Tim saw another day over a Send now on
-// 11 December.
-func TestThePreviewNamesTheSubjectSentNow(t *testing.T) {
+// Publish sends at the press, so the preview shows the email as it goes
+// now, dated today, also after the send time of Settings, whose next day it
+// showed before: Tim saw another day over a Send now on 11 December.
+func TestThePreviewShowsTheEmailSentNow(t *testing.T) {
 	t.Parallel()
 	friday := time.Date(2026, 12, 11, 19, 48, 0, 0, store.Berlin)
 	r, brief := briefAt(t, friday, drafted("a"))
@@ -626,11 +625,11 @@ func TestThePreviewNamesTheSubjectSentNow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(p.Title, "12 December") || !strings.Contains(p.TitleNow, "11 December") {
-		t.Errorf("subjects %q by Settings and %q now, want 12 and 11 December", p.Title, p.TitleNow)
+	if !strings.Contains(p.Title, "11 December") {
+		t.Errorf("the preview's subject is %q, want the 11 December it goes out on", p.Title)
 	}
-	if p.Version == p.VersionNow {
-		t.Error("the email sent now has the version of the one of the next day")
+	if v := thebrief.Version(p.Title, p.HTML); v != p.VersionNow || v == p.Version {
+		t.Errorf("the email shown is %s, sent now %s and on the send day %s", v, p.VersionNow, p.Version)
 	}
 }
 

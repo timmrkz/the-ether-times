@@ -70,7 +70,7 @@ func pastSendTime(t *testing.T) (*store.Store, store.Brief, time.Time) {
 	return st, b, now
 }
 
-// A test is the very email Send now sends, dated today, never the send
+// A test is the very email Publish sends, dated today, never the send
 // day by Settings, and once the brief went out it is the email as it
 // went, also for a brief sent before the email was kept with it. Only
 // the service marks it as a test. Tim's test read 14 December on the
@@ -114,7 +114,7 @@ func TestATestIsTheEmailSendNowSends(t *testing.T) {
 // A brief whose last collection ran past the send time goes out on the
 // next day by Settings, and is dated so. Sent now, it goes out today
 // and says today in its subject, and only the email dated today is
-// what Send now holds to.
+// what Publish holds to.
 func TestABriefSentNowIsDatedToday(t *testing.T) {
 	t.Parallel()
 	st, b, now := pastSendTime(t)

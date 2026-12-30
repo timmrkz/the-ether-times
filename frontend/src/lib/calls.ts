@@ -40,6 +40,7 @@ export const CALLS = {
   Acted: "asks",
   Opened: "asks",
   StayOpen: plain,
+  PublishWaits: plain,
   Copy: plain,
 
   // Report a Problem and dictation.

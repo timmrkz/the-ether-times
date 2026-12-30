@@ -34,6 +34,9 @@ type leaving struct {
 	// windowGone is set once the app's window is closing. Nobody can press
 	// Cmd+Q a second time into a window that is no longer there.
 	windowGone bool
+	// waits says a Publish waits out its countdown in the window, which a
+	// window that closed would drop without a word.
+	waits bool
 
 	// asked says whether the quitting was asked for in the app already, by
 	// Relaunch on the Updates page, which quits into the new build and has
@@ -85,12 +88,28 @@ func (l *leaving) stay() {
 	}
 }
 
-// closing is the app's window on its way. The app quits after it without
-// asking.
-func (l *leaving) closing() {
+// publishWaits is the window saying that a Publish waits out its countdown,
+// or no more.
+func (l *leaving) publishWaits(on bool) {
 	l.mu.Lock()
-	l.windowGone = true
+	l.waits = on
 	l.mu.Unlock()
+}
+
+// closing is the app's window about to close, and says whether it may. The
+// app quits after it without asking. Only while a Publish waits out its
+// countdown it asks first, as Cmd+Q does, and the second try closes it:
+// whoever presses Publish and closes the window believes the brief is out.
+func (l *leaving) closing() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.waits && !l.going && !l.asked() && time.Since(l.askedAt) > quitAgain {
+		l.askedAt = time.Now()
+		l.say("ask")
+		return false
+	}
+	l.windowGone = true
+	return true
 }
 
 // closeDown is the one way the app stops everything it started, on the
