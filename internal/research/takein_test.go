@@ -168,3 +168,52 @@ func TestAPageTakenInIsKeptToItsEnd(t *testing.T) {
 		t.Errorf("facts %+v, want the one from the end of the page", res.Facts)
 	}
 }
+
+// One source alone gives a likely answer, handed on and still looked for. A second one that
+// knows it by itself closes the question, and one that copies the first does not.
+func TestOnlyASecondSourceClosesAQuestion(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		second string
+		closes bool
+	}{
+		"nobody else":   {"Truebit has a new audit.", false},
+		"its copy":      {truebitWho, false},
+		"another alone": {"On Monday the group Lazarus drained Truebit's contract, Chainalysis found.", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items, read := drained()
+			read["https://second.example/p"] = Page{Title: "Truebit", Text: c.second, Links: []string{"https://third.example/p"}}
+			var asked []string
+			res, _, _ := takingIn(read.read, &asked).Research(t.Context(), s, items)
+			i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return strings.HasPrefix(q.Text, "Which attacker") })
+			if i < 0 {
+				t.Fatalf("questions %+v, want who it was", res.Questions)
+			}
+			if q := res.Questions[i]; q.Best == 0 || q.Likely == c.closes || (q.State == store.QuestionAnswered) != c.closes {
+				t.Errorf("best %d, likely %v, state %s, want it closed: %v", q.Best, q.Likely, q.State, c.closes)
+			}
+		})
+	}
+}
+
+// The web is paid for, so it is asked for nothing a page likely answered.
+func TestNothingLikelyAnsweredIsSearchedFor(t *testing.T) {
+	t.Parallel()
+	s, items, read := drained()
+	read["https://first.example/p"] = Page{Title: "Truebit", Text: truebitWhy + " " + truebitWho}
+	var asked []string
+	run := takingIn(read.read, &asked)
+	var sought []string
+	run.Seek = func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
+		for _, q := range open {
+			sought = append(sought, q.Text)
+		}
+		return nil
+	}
+	_, _, _ = run.Research(t.Context(), s, items)
+	if slices.ContainsFunc(sought, func(q string) bool { return strings.HasPrefix(q, "Which attacker") || strings.HasPrefix(q, "Why did") }) {
+		t.Errorf("searched for %q", sought)
+	}
+}

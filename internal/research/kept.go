@@ -126,10 +126,10 @@ func (st *state) keptFor(a *Archive, asked store.Question) []store.Lead {
 // goes only with the words of the note it was made from, see ownWords, so
 // what is paid for is what the user asks, as far as anybody can check.
 // One whose answer a page read states already is not paid for: it is closed
-// by that page as the run ends, see settle.
+// by that page as the run ends, see settle. Nor is one with a likely answer.
 func (st *state) forWeb(a *Archive) []store.Question {
 	return slices.DeleteFunc(st.wanted(), func(q store.Question) bool {
-		return q.Note && q.Words == "" || st.stated(q) || a.Len() > 0 && !st.searched[q.ID] || slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool {
+		return q.Note && q.Words == "" || st.stated(q) || q.Likely || a.Len() > 0 && !st.searched[q.ID] || slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool {
 			return st.fromKept(l) && slices.Contains(l.For, q.ID)
 		})
 	})

@@ -81,7 +81,14 @@ page in exist until every Mac has the reading model, and they differ in one step
   user's note, and why the news happened, asked in the news' own words. The plan raises
   none, and those of Settings are not asked.
 - **The reading model says which sentence answers**, `surest`: of the four closest, the
-  first it marks an answer in. Where it marks none the question stays open.
+  first it marks an answer in. Where it marks none the question has no answer.
+- **One source is a guess**, `Question.Likely`. Of 105 sentences the reading model was
+  sure of 22 were wrong, and where no answer is there it often marks one all the same. So
+  the question stays open, research looks on, and no later story takes the answer over.
+  It is closed once a second source says the same and neither has it from the other, or
+  the user says it is right. Write is handed the sentence either way, word for word with
+  its page and day, since that the page says it is true. The web, which is paid for, is
+  not asked for one.
 - **A reason** is found the same way. Up to three sentences go on to the check that ties
   one to the news, which is as strict as before.
 
@@ -103,5 +110,7 @@ day of old news. Each of these goes one at a time, after this.
   whole and is handed the answers, so it needs no more.
 - If the reading model fails in the middle of a run, the run answers nothing and says so
   in the log. The drafts are then written from the pages alone.
+- Few questions close: of 1,235 answers 46 had a second source. Most runs read all they
+  may, which costs little now.
 - It was wrong if answers the reading model picks are right less often than those of the
   language model, or if drafts lose what the noted facts gave them.

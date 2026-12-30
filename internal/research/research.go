@@ -262,6 +262,8 @@ type Counts struct {
 	Stopped                                                                                           string
 	// Taken is how many pages went into memory whole, with no language model asked.
 	Taken int
+	// Likely is how many open questions got a likely answer, see store.Question.Likely.
+	Likely int
 	// Left is how likely the best link of the turn not taken was to pay off,
 	// where the run stopped for that, StopWeak.
 	Left float64

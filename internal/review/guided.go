@@ -72,19 +72,19 @@ func answered(found *store.Research, q *store.Question, grades map[string]int) {
 			found.Facts = append(found.Facts, to)
 			was.Added = to.ID
 		}
-		q.State, q.Best, q.Sure, q.Unsaid, q.Short = store.QuestionAnswered, to.ID, 1, false, store.Short{}
+		q.State, q.Best, q.Sure, q.Unsaid, q.Short, q.Likely = store.QuestionAnswered, to.ID, 1, false, store.Short{}, false
 		if !slices.Contains(q.Answer, to.ID) {
 			q.Answer = append(slices.Clone(q.Answer), to.ID)
 		}
 		q.Day = dayOf(q, to)
-	} else if q.State == store.QuestionAnswered {
+	} else if q.State == store.QuestionAnswered || q.Likely {
 		wrong := func(id int) bool {
 			i := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return f.ID == id })
 			return i >= 0 && of(found.Facts[i]) == store.GradeWrong
 		}
 		best := q.Best
 		if q.Answer = slices.DeleteFunc(slices.Clone(q.Answer), wrong); best > 0 && wrong(best) {
-			q.Best, q.Sure, best = 0, 0, 0
+			q.Best, q.Sure, q.Likely, best = 0, 0, false, 0
 		}
 		if q.Best != was.Best || len(q.Answer) == 0 && len(was.Answer) > 0 {
 			q.State, q.Short = store.QuestionOpen, store.Short{}
@@ -104,7 +104,7 @@ func answered(found *store.Research, q *store.Question, grades map[string]int) {
 // that. What research made of it since they did stands: it is the app's now.
 func asWas(found *store.Research, q *store.Question) store.Guided {
 	if was := q.Was; was != nil && was.Now.Same(q.Stood()) {
-		q.State, q.Answer, q.Best, q.Sure, q.Day, q.Unsaid, q.Short = was.State, was.Answer, was.Best, was.Sure, was.Day, was.Unsaid, was.Short
+		q.State, q.Answer, q.Best, q.Sure, q.Day, q.Unsaid, q.Short, q.Likely = was.State, was.Answer, was.Best, was.Sure, was.Day, was.Unsaid, was.Short, was.Likely
 		if was.Added > 0 {
 			found.Facts = slices.DeleteFunc(slices.Clone(found.Facts), func(f store.Fact) bool { return f.ID == was.Added })
 		}

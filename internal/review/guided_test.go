@@ -38,6 +38,7 @@ func TestAQuestionGoesByWhatTheUserSaid(t *testing.T) {
 		"open":                      {State: store.QuestionOpen},
 		"nobody knows it yet":       {State: store.QuestionOpen, Unsaid: true},
 		"not found":                 {State: store.QuestionUnfound},
+		"likely":                    {State: store.QuestionOpen, Answer: []int{1}, Best: 1, Sure: 0.6, Likely: true},
 	} {
 		for _, of := range []store.Sentence{builtBy, paidBy} {
 			for _, grade := range []int{store.GradeWrong, store.GradeFarther, store.GradeLeft, store.GradeCloser, store.GradeRight} {
@@ -48,17 +49,17 @@ func TestAQuestionGoesByWhatTheUserSaid(t *testing.T) {
 				answered(&found, got, said)
 				answered(&found, got, said)
 				picked := q.Best == 1 && of.Words == builtBy.Words
-				answers := q.State == store.QuestionAnswered && of.Words == builtBy.Words
+				answers := (q.State == store.QuestionAnswered || q.Likely) && of.Words == builtBy.Words
 				switch {
 				case grade == store.GradeRight:
 					i := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return f.ID == got.Best })
-					if got.State != store.QuestionAnswered || got.Sure != 1 || got.Unsaid || i < 0 || !of.In(found.Facts[i]) || !slices.Contains(got.Answer, got.Best) {
+					if got.State != store.QuestionAnswered || got.Sure != 1 || got.Unsaid || got.Likely || i < 0 || !of.In(found.Facts[i]) || !slices.Contains(got.Answer, got.Best) {
 						t.Errorf("%s, Right of %q: %+v with %+v", name, of.Words, got, found.Facts)
 					} else if of.Words == paidBy.Words && (got.Best != 3 || found.Facts[i].Kind != "news" || !slices.Equal(found.Facts[i].Unnamed, paidBy.Unnamed) || !slices.Equal(found.Facts[i].Given, paidBy.Given)) {
 						t.Errorf("%s: the new fact is %+v, want whom its page never names", name, found.Facts[i])
 					}
 				case grade == store.GradeWrong && answers:
-					if got.State != store.QuestionOpen && len(got.Answer) == 0 || got.State != store.QuestionOpen && picked || got.Best != 0 || slices.Contains(got.Answer, 1) {
+					if got.State != store.QuestionOpen && len(got.Answer) == 0 || got.State != store.QuestionOpen && picked || got.Best != 0 || got.Likely || slices.Contains(got.Answer, 1) {
 						t.Errorf("%s, Wrong of %q: %+v, want it an answer no more", name, of.Words, got)
 					}
 				case picked && grade != store.GradeLeft:

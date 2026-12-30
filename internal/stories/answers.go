@@ -75,7 +75,7 @@ func answersText(s store.Story, told string) string {
 		return ""
 	}
 	open := slices.DeleteFunc(slices.Clone(found.Questions), func(q store.Question) bool {
-		return !q.Own || q.Best == 0 || q.State != store.QuestionAnswered || q.Unsaid
+		return !q.Own || q.Best == 0 || q.State != store.QuestionAnswered && (!q.Likely || q.State == store.QuestionAside) || q.Unsaid
 	})
 	slices.SortStableFunc(open, func(a, b store.Question) int { return cmp.Compare(b.Sure, a.Sure) })
 	told = strings.Join(strings.Fields(told), " ")

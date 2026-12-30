@@ -109,6 +109,15 @@ func timeless(question, words string) bool {
 // that was exploited stood behind the words a fact had kept. It gives the
 // number of the fact.
 func (st *state) answeredBy(id int, p again) int {
+	fact := st.factFor(p)
+	st.stateFor(id, fact)
+	st.closeStated(st.question(id))
+	return fact
+}
+
+// factFor is the number of the fact of the file that holds all of p, which becomes one
+// where none does.
+func (st *state) factFor(p again) int {
 	if i := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool {
 		return f.Page == p.page && f.Beside == "" && strings.Contains(f.Quote, p.words)
 	}); p.fact == 0 && i >= 0 {
@@ -120,8 +129,6 @@ func (st *state) answeredBy(id int, p again) int {
 		p.fact = f.ID
 		st.res.Facts = append(st.res.Facts, f)
 	}
-	st.stateFor(id, p.fact)
-	st.closeStated(st.question(id))
 	return p.fact
 }
 

@@ -168,7 +168,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 			}
 		}
 		may := st.mayAnswer(q)
-		fresh := slices.DeleteFunc(slices.Clone(all), func(p again) bool { return p.at < st.looked[q.ID] || !may(p) })
+		fresh := slices.DeleteFunc(slices.Clone(all), func(p again) bool { return p.at < st.looked[q.ID] && !q.Likely || !may(p) })
 		st.looked[q.ID] = len(st.had) + 1
 		own := func(p again) bool { return st.near[p.page] }
 		var tools []again
@@ -314,6 +314,14 @@ func (r Run) take(st *state, c *Counts, q store.Question, of []found, choice sto
 		c.Unsaid++
 		return true
 	}
+	if st.takes && !settled(of[pick], choice) {
+		c.Likely += st.likely(now, of[pick], choice)
+		if q.Reason {
+			st.reasonsFrom(of)
+		}
+		return true
+	}
+	now.Likely = false
 	if now.State != store.QuestionAnswered {
 		c.Again++
 	}
@@ -321,7 +329,7 @@ func (r Run) take(st *state, c *Counts, q store.Question, of []found, choice sto
 	now.Best, now.Sure, now.Day = st.answeredBy(q.ID, of[pick].again), choice.Sure, st.published(of[pick].page)
 	now.Goes = OfAnother(choice)
 	if q.Reason {
-		st.reasonsFrom(q, of)
+		st.reasonsFrom(of)
 	}
 	return true
 }

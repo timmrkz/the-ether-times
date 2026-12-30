@@ -129,18 +129,49 @@ func (r Run) settingsAsked(s store.Story, items []store.Item) []string {
 }
 
 // reasonsFrom keeps the sentences of found that the reading model marked an answer in to
-// q, which asks why the news happened, as the reasons findReason looks at, reasonsMost at
+// the question why the news happened, as the reasons findReason looks at, reasonsMost at
 // most. One of them is told only once it ties to the news.
-func (st *state) reasonsFrom(q store.Question, of []found) {
+func (st *state) reasonsFrom(of []found) {
 	kept := 0
 	for _, f := range of {
 		if _, ok := f.answer(); !ok || kept == reasonsMost {
 			continue
 		}
-		id := st.answeredBy(q.ID, f.again)
+		id := st.factFor(f.again)
 		if i := slices.IndexFunc(st.res.Facts, func(o store.Fact) bool { return o.ID == id }); i >= 0 {
 			st.res.Facts[i].Joins = store.JoinsReason
 			kept++
 		}
 	}
+}
+
+// secondLeast is the least of hintVoices that counts as a second source: one that speaks
+// of a third of what the question asks. Set by hand.
+const secondLeast = 0.25
+
+// settled says the answer choice picked, f, closes its question: a second source says the
+// same and neither has it from the other, see Run.voices, the user said it is right, or
+// it was settled for the same question before. Of 105 sentences the reading model was sure
+// of 22 were wrong, and where no answer is there it often marks one all the same, so alone
+// it settles nothing.
+func settled(f found, choice store.Choice) bool {
+	return f.hints[hintVoices] >= secondLeast || f.pressed == store.GradeRight || choice.By == store.ChosenByWeights
+}
+
+// likely keeps f as the likely answer to q, which stays open, unless one it has is surer,
+// and gives 1 for a question that had none.
+func (st *state) likely(q *store.Question, f found, choice store.Choice) int {
+	if q.Likely && q.Sure >= choice.Sure {
+		return 0
+	}
+	first := 1
+	if q.Likely {
+		first = 0
+	}
+	id := st.factFor(f.again)
+	q.Same, q.Best, q.Sure, q.Day, q.Likely, q.Goes = "", id, choice.Sure, st.published(f.page), true, OfAnother(choice)
+	if !slices.Contains(q.Answer, id) {
+		q.Answer = append(slices.Clone(q.Answer), id)
+	}
+	return first
 }

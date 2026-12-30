@@ -14,6 +14,7 @@ type Stood struct {
 	Day    time.Time `json:"day,omitzero"`
 	Unsaid bool      `json:"unsaid,omitempty"`
 	Short  Short     `json:"short,omitzero"`
+	Likely bool      `json:"likely,omitempty"`
 }
 
 // Guided is how the app had a question before what the user said on Memory changed
@@ -27,7 +28,7 @@ type Guided struct {
 
 // Stood is how q stands.
 func (q *Question) Stood() Stood {
-	return Stood{State: q.State, Answer: slices.Clone(q.Answer), Best: q.Best, Sure: q.Sure, Day: q.Day, Unsaid: q.Unsaid, Short: q.Short}
+	return Stood{State: q.State, Answer: slices.Clone(q.Answer), Best: q.Best, Sure: q.Sure, Day: q.Day, Unsaid: q.Unsaid, Short: q.Short, Likely: q.Likely}
 }
 
 // Same says s and o answer alike, or that neither is asked. A run that found nothing
