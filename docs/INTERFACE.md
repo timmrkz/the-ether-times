@@ -60,6 +60,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?downloads` | a download of each model running, over three seconds |
 | `?nohelper` | the language model here, its helper still to download |
 | `?models` | a second language model here, not in use |
+| `?setup` | what is still to be set up holds Collect, Find, Research and Write, as in the app. Otherwise nothing does, though the embedding and the reading model are not here |
 | `?denied` | the clipboard refuses what it is given |
 | `?deaf` | Dictate hears nothing, and `?ends` stops by itself once the sentences are said |
 | `?makebuild` | a build made by make, which follows nothing until a channel is picked |
@@ -194,9 +195,17 @@ are not.
   for something ready, red for a failure. Updates has `updatesDot`, which
   its page wears too. Every other page pulses while the app works on
   something of it, from the press on, `inHand` in `lib/working.ts`, which
-  puts together the runs Go tells of and what each page knows of its own. A
-  failed download is said on the Settings page alone, which clears it
-  when another model is chosen.
+  puts together the runs Go tells of and what each page knows of its own. The dot
+  on Settings also stands, red or amber, for the worst of what its rows warn
+  about.
+- What is still to be set up is worked out in one place,
+  `cmd/ethertimes-app/setup.go`, and heard in `lib/setup.svelte.ts`. A row
+  of Settings that warns, the dot on Settings and `Held.svelte`, which keeps
+  Collect, Find, Research and Write from being pressed and says why, all
+  read it there. `setup.test.ts` fails on a row that warns by anything
+  else. Red is what the app does no work without, amber the rest, as the
+  user asked on 30 December 2026. A field that was typed wrong is said at
+  the field alone.
 - In the open sidebar the ring of `AtWork.svelte` stands at the right end
   of the row in place of the pulse, and a click on it opens the panel of
   what that page works on. Nobody has to hit it on the rail, since the

@@ -549,6 +549,15 @@ messages, pull request text, code comments and chat replies.
   ring stands still, faint, under the pointer alone. A model
   loading shows on Settings, and finding sources on Sources.
   Only what nobody could notice is left out, like one question to GitHub.
+- **The app works only once it is set up.** With a model, a key or a
+  program missing that the work needs, Collect, Find, Research and Write
+  take no press and say what to set up, and nothing starts by itself, as
+  the user asked on 30 December 2026, after a brief made without the reading
+  model while only Settings knew. In doubt it is needed. What waited starts
+  once nothing is missing. Whatever a row of Settings warns about is a mark
+  on Settings in the sidebar, red for what the work needs and amber for the
+  rest, from one place, `cmd/ethertimes-app/setup.go`, and a test fails on
+  a row that warns by anything else.
 - **What the app can do by itself, it does, once asked.** Collect on
   Today starts the chain: the collection, then grouping, judging and
   drafting in the background, and a few searches for new sources.

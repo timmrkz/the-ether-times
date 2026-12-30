@@ -13,11 +13,12 @@
 //   ?deaf       a microphone that hears nothing
 //   ?nosources  no sources added yet
 //   ?nostories  no stories yet on Today
+//   ?setup      what is still to be set up holds Collect, as in the app
 // and those of the updates, see below.
 import noticeList from "../../notices/notices.json";
 import timed from "./performance.json";
 import counted from "./briefs.json";
-import type { MemorySide, OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
+import type { MemorySide, Need, OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
   query: "?raw",
@@ -81,7 +82,7 @@ const languageModel = (name: string, title: string, maker: string, download: num
   inUse: languageInUse === name,
   // As standing.go judges it: a model not downloaded is still to fetch,
   // chosen or not.
-  standing: !installed.has(name) ? { state: "warn", says: "fetch" } : missingOf(name, download) > 0 ? { state: "ok", says: "helper" } : fits,
+  standing: !installed.has(name) ? { state: "err", says: "fetch" } : missingOf(name, download) > 0 ? { state: "ok", says: "helper" } : fits,
 });
 const languageModels = () => [
   languageModel("qwen3.6-35b-a3b", "Qwen3.6 35B A3B", "Alibaba", 21.2e9, 24.1e9, "tight", false),
@@ -107,7 +108,7 @@ const smallModel = (name: string, title: string, maker: string, about: string, d
   installed: installed.has(name),
   onDisk: installed.has(name) ? onDisk : 0,
   inUse: true,
-  standing: installed.has(name) ? { state: "ok", says: "ready" } : { state: "warn", says: "fetch" },
+  standing: installed.has(name) ? { state: "ok", says: "ready" } : { state: "err", says: "fetch" },
 });
 const modelsNow = () => ({
   speech: speechModels(),
@@ -125,7 +126,48 @@ const modelsNow = () => ({
   modelsDir: "/Users/tim/.ethertimes/models",
   home: "/Users/tim",
 });
-const modelsSend = () => modelsListeners.forEach((fn) => fn({ data: modelsNow() }));
+const modelsSend = () => {
+  modelsListeners.forEach((fn) => fn({ data: modelsNow() }));
+  setupSend();
+};
+// What is still to be set up, the way setup.go works it out. Only ?setup has
+// it hold the work, since the embedding and the reading model are never here
+// at the start.
+const setupListeners = new Set<(ev: unknown) => void>();
+const setupSend = () => setupListeners.forEach((fn) => fn({ data: setupNow() }));
+function setupNow() {
+  const text = (key: string) => String(editorSettings.find((s) => s.key === key)?.value ?? "");
+  const place = (id: string, ready: boolean, needs: string, typed = needs) => ({ id, ready, needs: ready ? "" : needs, typed: ready ? "" : typed });
+  const ghost = text("ghost_address") !== "";
+  const places = [
+    place("publish_ghost", ghost && keysSaved.has("ghost"), keysSaved.has("ghost") ? "Needs its address" : ghost ? "Needs its token, under Keys" : "Needs its address, and its token under Keys", keysSaved.has("ghost") ? "" : "Needs its token, under Keys"),
+    place("publish_substack", text("substack_address") !== "", "Needs its address", ""),
+    place("publish_x", keysSaved.has("x-posting"), "Needs connecting, under Keys"),
+    place("publish_farcaster", keysSaved.has("neynar") && keysSaved.has("farcaster-signer"), "Needs the Neynar key and its signer, under Keys"),
+  ];
+  const needs: Need[] = [];
+  if (location.search.includes("setup")) {
+    const add = (id: string, state: Need["state"], name: string, why: string, fetching = false) => needs.push({ id, state, name, why, find: name, fetching });
+    const m = modelsNow();
+    const missing = (kind: StubDownload["kind"], name: string, all: { inUse: boolean; name: string; standing: { state: string; says: string } }[]) => {
+      const used = all.find((x) => x.inUse) ?? all[0];
+      if (used.standing.state === "ok") return;
+      const coming = m.downloads.some((d) => d.kind === kind && d.state === "running");
+      add(kind, used.standing.state as Need["state"], name, coming ? "Downloading." : "Not downloaded yet.", coming);
+    };
+    missing("language", "Language model", m.language);
+    missing("embedding", "Embedding model", m.embedding);
+    missing("reading", "Reading model", m.reading);
+    for (const k of keyList) {
+      if (keysSaved.has(k.kind)) continue;
+      if (k.kind === "exa") add("exa", "err", k.title, "Not saved. Research searches the web with it.");
+      if (k.kind === "x" || k.kind === "neynar") add(k.kind, "err", k.title, "Not saved. Some sources are read with it.");
+      if (k.kind === "github") add("github", "warn", k.title, "Not saved. Most links to GitHub are left unread.");
+    }
+    needs.sort((a, b) => a.state.localeCompare(b.state));
+  }
+  return { needs, places };
+}
 // A download runs over four seconds and installs its model, the way
 // models.go tells it, about once a second. Its share is unknown until the
 // first bytes come, as models.go starts it.
@@ -194,7 +236,10 @@ const keysNow = () =>
 // hears the keys event, told when it starts and ends.
 let connectingX: (() => void) | null = null;
 const keysListeners = new Set<(ev: { data: unknown }) => void>();
-const tellKeys = () => keysListeners.forEach((fn) => fn({ data: keysNow() }));
+const tellKeys = () => {
+  keysListeners.forEach((fn) => fn({ data: keysNow() }));
+  setupSend();
+};
 
 // The settings of the brief, the editor and the budgets, see internal/store/settings.go.
 const editorSettings = [
@@ -1060,6 +1105,7 @@ const Answers = {
           s.value = text as never;
         }
         (s as any).updated_at = new Date().toISOString();
+        setupSend();
         return { ...s };
       }
       case "Budgets":
@@ -1073,6 +1119,7 @@ const Answers = {
         const [kind, key] = args as [string, string];
         if (!String(key).trim()) throw new Error(`paste the key from ${keyList.find((k) => k.kind === kind)?.where}`);
         keysSaved.add(kind);
+        setupSend();
         return keysNow();
       }
       case "RemoveKey":
@@ -1105,6 +1152,8 @@ const Answers = {
         connectingX?.();
         return null;
 
+      case "Setup":
+        return setupNow();
       case "Models":
         return modelsNow();
       case "InstallSpeechModel":
@@ -2135,6 +2184,10 @@ export const Events = {
     if (name === "loudness") {
       loudListeners.add(fn);
       return () => loudListeners.delete(fn);
+    }
+    if (name === "setup") {
+      setupListeners.add(fn);
+      return () => setupListeners.delete(fn);
     }
     if (name === "models") {
       modelsListeners.add(fn);

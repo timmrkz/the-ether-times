@@ -200,6 +200,33 @@ export interface Standing {
   detail?: string;
 }
 
+// One thing that is not set up yet, see setup.go. id is the row of Settings
+// that says it, state is err while the app does no work without it, find is
+// what Settings is searched for to show that row, and fetching says it is on
+// its way.
+export interface Need {
+  id: string;
+  state: "warn" | "err";
+  name: string;
+  why: string;
+  find: string;
+  fetching: boolean;
+}
+
+// How a place Publish sends to stands, by its setting, and what it needs.
+export interface PlaceSetup {
+  id: string;
+  ready: boolean;
+  needs: string;
+  // What is missing while its address is typed and not saved yet.
+  typed: string;
+}
+
+export interface Setup {
+  needs: Need[];
+  places: PlaceSetup[];
+}
+
 // One model that can judge and write. A model runs from memory, so what decides
 // whether a machine can have one is not the download but what it takes to
 // run.
@@ -358,6 +385,7 @@ export const api = {
   getSettings: () => call<Settings>("GetSettings"),
   saveSettings: (changed: Partial<Settings>) => call<void>("SaveSettings", changed),
   models: () => call<ModelsState>("Models"),
+  setup: () => call<Setup>("Setup"),
   installSpeechModel: (name: string) => call<void>("InstallSpeechModel", name),
   installLanguageModel: (name: string) => call<void>("InstallLanguageModel", name),
   cancelDownload: (kind: ModelKind) => call<void>("CancelDownload", kind),
@@ -2026,6 +2054,11 @@ export function onResearch(fn: (r: Researching) => void): () => void {
 
 // The keys again, as Keys gives them, when a sign-in to X starts or
 // ends, or the sign-in is removed, see xsignin.go.
+// What is still to be set up, as it changes, see setup.go.
+export function onSetup(fn: (s: Setup) => void): () => void {
+  return Events.On("setup", (ev) => fn(ev.data as Setup));
+}
+
 export function onKeys(fn: (k: KeyState[]) => void): () => void {
   return Events.On("keys", (ev) => fn(ev.data as KeyState[]));
 }

@@ -137,6 +137,11 @@ type collecting struct {
 	// again asks for the work after a collection once more when the
 	// running one ends, see redo.
 	again bool
+	// held says something the work needs is missing, see setup.go, and nil
+	// that nothing ever is. later is the work an act asked for meanwhile,
+	// under mu, see ready.
+	held  func() bool
+	later bool
 	// reading is closed once the collection running has written what it
 	// read, nil when none runs, under mu, see written.
 	reading chan struct{}
@@ -181,7 +186,13 @@ func (c *collecting) redo() {
 	if c.editor == nil {
 		return
 	}
+	held := c.held != nil && c.held()
 	c.mu.Lock()
+	if held && !c.state.Running {
+		c.later = true
+		c.mu.Unlock()
+		return
+	}
 	if c.state.Running {
 		c.again = true
 		c.mu.Unlock()
@@ -208,8 +219,18 @@ func (c *collecting) start() Collecting {
 // chosen in Settings then judges what was collected, with
 // no second Collect and no source read again.
 func (c *collecting) modelHere() {
+	if c.held != nil && c.held() {
+		return
+	}
+	c.ready()
+}
+
+// ready starts the work on the stories that waited for a language model, or
+// for something else the app needs, see setup.go.
+func (c *collecting) ready() {
 	c.mu.Lock()
-	wanted := !c.state.Running && c.state.Last != nil && c.state.Last.NoModel
+	wanted := !c.state.Running && (c.later || c.state.Last != nil && c.state.Last.NoModel)
+	c.later = c.later && !wanted
 	c.mu.Unlock()
 	if wanted && c.editor != nil {
 		c.begin(false, false)
@@ -843,8 +864,12 @@ func (c *collecting) atStart(st *istore.Store) {
 // dropped and asked again next time, what was read is kept.
 // Collect starts a collection, unless one runs, and says how it stands.
 // An earlier brief chosen by the arrows gives way to the newest, where
-// the collection's work lands.
+// the collection's work lands. None starts while something it needs is
+// missing, as the user asked on 30 December 2026, see setup.go.
 func (s *EtherTimes) Collect() Collecting {
+	if s.held() {
+		return s.collecting.now()
+	}
 	st := s.collecting.start()
 	if s.newestAgain() {
 		s.storiesChanged()

@@ -70,6 +70,7 @@ const (
 	researchEvent         event[Researching]    = "research"
 	draftingEvent         event[Drafting]       = "drafting"
 	keysEvent             event[[]KeyState]     = "keys"
+	setupEvent            event[Setup]          = "setup"
 	damagedEvent          event[string]         = "damaged"
 	sendStoppedEvent      event[string]         = "send-stopped"
 	sendNewsEvent         event[string]         = "send-news"
@@ -89,7 +90,16 @@ func (s *EtherTimes) tellWindow(w emitter) {
 	s.report.told = func(open bool) { reportWindowEvent.to(w, open) }
 	s.report.said = func(d ReportDraft) { reportDraftEvent.to(w, d) }
 	// A download of a model, as it goes, see models.go.
-	s.downloads.changed = func() { modelsEvent.to(w, s.Models()) }
+	if s.setup.models == nil {
+		s.setup.models = s.Models
+	}
+	s.downloads.changed = func() {
+		modelsEvent.to(w, s.Models())
+		s.lookAtSetup()
+	}
+	// The work after an act waits while something it needs is missing, see
+	// setup.go.
+	s.collecting.held = s.held
 	// A collection, as it goes, see collecting.go.
 	s.collecting.told = func(c Collecting) { collectingEvent.to(w, c) }
 	// Find, as it goes, see finding.go.

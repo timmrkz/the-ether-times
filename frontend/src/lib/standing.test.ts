@@ -44,7 +44,7 @@ function speech(over: Partial<SpeechModel> = {}): SpeechModel {
 
 // How a choice stands at rest, as the Go side judges it in standing.go.
 // Here only how the settings word it and lay the work in hand over it.
-const fetch: Standing = { state: "warn", says: "fetch" };
+const fetch: Standing = { state: "err", says: "fetch" };
 const ready: Standing = { state: "ok", says: "ready" };
 const idle = { running: false, starting: false, failed: "" };
 const shown = (path: string) => path.replace("/Users/tim", "~");
@@ -74,7 +74,7 @@ describe("the language models to choose from", () => {
 describe("the line under the language model", () => {
   test("a model not downloaded says its size", () => {
     const m = model("gemma", { installed: false });
-    expect(languageStanding({ rest: fetch, inUse: m })).toEqual({ text: "Not downloaded yet. 9.0 GB.", tone: "warn", state: "warn" });
+    expect(languageStanding({ rest: fetch, inUse: m })).toEqual({ text: "Not downloaded yet. 9.0 GB. Collect waits for it.", tone: "err", state: "err" });
   });
 
   test("a model that is ready says who made it and what it needs", () => {
@@ -109,8 +109,13 @@ describe("the line under the language model", () => {
     expect(languageStanding({ rest: fetch, inUse: model("gemma"), failed: "The connection was lost." })).toMatchObject({ state: "err", text: "The connection was lost." });
   });
 
+  test("a download that failed is only a warning where the model works without it", () => {
+    const line = languageStanding({ rest: { state: "ok", says: "helper" }, inUse: model("gemma", { missing: 461_766_784 }), failed: "The connection was lost." });
+    expect(line).toMatchObject({ state: "warn", tone: "warn", whole: true });
+  });
+
   test("nothing chosen asks for a choice", () => {
-    expect(languageStanding({})).toMatchObject({ state: "warn", text: "Choose a model to judge and write with." });
+    expect(languageStanding({})).toMatchObject({ state: "err", text: "Choose a model to judge and write with. Collect waits for it." });
   });
 });
 
@@ -125,14 +130,14 @@ describe("the line under the speech model", () => {
   });
 
   test("a download on its way, then one that stopped, come before how it stands", () => {
-    const m = speech({ installed: false, standing: fetch });
+    const m = speech({ installed: false, standing: { state: "warn", says: "fetch" } });
     expect(speechStanding(m, { ...idle, starting: true }, shown).state).toBe("busy");
-    expect(speechStanding(m, { ...idle, failed: "Stopped." }, shown)).toMatchObject({ state: "err", text: "Stopped." });
+    expect(speechStanding(m, { ...idle, failed: "Stopped." }, shown)).toMatchObject({ state: "warn", text: "Stopped." });
     expect(speechStanding(m, idle, shown)).toMatchObject({ state: "warn", text: "Not downloaded yet. 640 MB." });
   });
 
   test("with no speech model offered, it says so", () => {
-    expect(speechStanding(undefined, idle, shown).state).toBe("err");
+    expect(speechStanding(undefined, idle, shown).state).toBe("warn");
   });
 
   test("the list holds every one, the size it takes once here", () => {
@@ -154,14 +159,13 @@ describe("the line under a small model", () => {
     installed,
     onDisk: installed ? 639150592 : 0,
     inUse: true,
-    standing: installed ? { state: "ok", says: "ready" } : { state: "warn", says: "fetch" },
+    standing: installed ? { state: "ok", says: "ready" } : { state: "err", says: "fetch" },
   });
-  const said = { kind: "embedding", does: "Groups by meaning too.", without: "Stories are grouped by links, names and words." };
+  const said = { kind: "embedding", does: "Groups by meaning too." };
   const rest = { running: false, starting: false, failed: "" };
-  test("not downloaded says what goes on without it, as a warning", () => {
+  test("not downloaded says that Collect waits for it", () => {
     const line = smallStanding(em(false), said, rest);
-    expect(line.state).toBe("warn");
-    expect(line.text).toContain("links, names and words");
+    expect(line).toEqual({ text: "Not downloaded yet. 639 MB. Collect waits for it.", tone: "err", state: "err" });
   });
   test("downloaded says what it does", () => {
     expect(smallStanding(em(true), said, rest)).toEqual({ text: "By Alibaba. Groups by meaning too.", tone: "", state: "ok" });

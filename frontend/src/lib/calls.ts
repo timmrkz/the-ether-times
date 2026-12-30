@@ -71,6 +71,7 @@ export const CALLS = {
   GetSettings: "asks",
   SaveSettings: (changed: object) => Object.keys(changed).join(", "),
   Models: "asks",
+  Setup: "asks",
   InstallSpeechModel: first,
   InstallLanguageModel: first,
   InstallEmbeddingModel: first,

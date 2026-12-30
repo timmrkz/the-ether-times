@@ -133,7 +133,7 @@ try {
   expect((await ghostSays()).includes("Needs its address, and its token under Keys"), `Ghost's tile says ${await ghostSays()}`);
   const ghostAddress = page.getByRole("textbox", { name: "Ghost address", exact: true });
   await ghostAddress.fill("https://theethertimes.ghost.io/ghost/#/settings");
-  expect((await ghostSays()).includes("Needs its token, under Keys"), `with its address typed Ghost's tile says ${await ghostSays()}`);
+  await until(() => [...document.querySelectorAll(".place")].some((p) => p.querySelector('[aria-label="Publish to Ghost"]') && p.textContent.includes("Needs its token, under Keys")));
   await ghostAddress.blur();
   await until(() => document.querySelector('input[aria-label="Ghost address"]')?.value === "theethertimes.ghost.io");
 

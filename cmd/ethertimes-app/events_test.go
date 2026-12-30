@@ -40,6 +40,7 @@ var told = map[string]reflect.Type{
 	string(researchEvent):         carries(researchEvent),
 	string(draftingEvent):         carries(draftingEvent),
 	string(keysEvent):             carries(keysEvent),
+	string(setupEvent):            carries(setupEvent),
 	string(damagedEvent):          carries(damagedEvent),
 	string(sendStoppedEvent):      carries(sendStoppedEvent),
 	string(sendNewsEvent):         carries(sendNewsEvent),
@@ -97,6 +98,8 @@ func TestEveryPartTellsTheWindowOnItsOwnEvent(t *testing.T) {
 	s.newReport()
 	heard := &heardWindow{}
 	s.tellWindow(heard)
+	// Told once, and again only as it changes.
+	s.Setup()
 	steps := []struct {
 		event string
 		tell  func()

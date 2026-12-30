@@ -414,6 +414,8 @@ type EtherTimes struct {
 	// ones on their way, see models.go.
 	keeping   *keeping
 	downloads downloads
+	// setup is what is still to be set up, see setup.go.
+	setup settingUp
 	// reportFolder is where a report is put, the Desktop when it is
 	// empty, and showReport how it is shown, in Finder when it is empty,
 	// see ReportProblem. A test hands in its own.

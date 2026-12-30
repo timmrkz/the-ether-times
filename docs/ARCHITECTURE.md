@@ -137,6 +137,7 @@ waiting for the day the two disagree.
 | the app's log | the log folder, rotated, see [LOGGING.md](LOGGING.md) | `cmd/ethertimes-app/applog.go` |
 | how long each step of a run took, and what the app held of the Mac then | `timings.log` beside the app's log, rotated, see [its record](decisions/2026-12-25-every-step-of-a-run-is-timed.md) | `cmd/ethertimes-app/timings.go`, from the spans of `engine/trace/` |
 | what the app works on now, whatever it is, so [nothing works unseen](decisions/2026-12-29-nothing-works-unseen.md) | memory, in the app's Go side, the runs that began and did not end, and the last two of each kind that ended | `cmd/ethertimes-app/working.go`, from the runs of `engine/trace/` |
+| what is still to be set up, so Settings, the dot on it and the buttons that wait never say different things | nowhere, worked out from the models, the keys, the sources and the settings when one of them changes, and told to the window | `cmd/ethertimes-app/setup.go`, which also starts what waited once nothing the app needs is missing |
 | which brief Today shows, when it is an earlier one chosen by the arrows or the calendar | memory, in the app's Go side, kept for as long as the app is open and ended by a newer brief, so the app opens on the newest | `cmd/ethertimes-app/today.go`, `ShowBrief`. What takes work is the store's rule, not this choice's, see [the brief's record](decisions/2026-12-11-the-brief-and-publishing.md#later-the-arrows-and-the-calendar-in-the-title-bar) |
 | the last test email sent, to whom, and what Ghost heard of it | memory, in the app's Go side, gone when the app closes, since the inbox says what became of an old one | `cmd/ethertimes-app/mailtest.go` |
 | what is on screen | the interface's stores in `frontend/src/lib/` | from what Go sends, and over it [what the hand is typing into a story](decisions/2026-12-24-what-is-typed-lies-over-today.md), until Go has it |
@@ -195,6 +196,10 @@ carrying the sign-in's own state and closes.
   chosen for it with no change.
 - A new API key: a kind in `internal/keys/keys.go`, with its name and
   where it is made. Settings shows its row by itself.
+- A new model, key or program the work needs: a need in
+  `cmd/ethertimes-app/setup.go`, red where nothing useful runs without it
+  and amber where the app does less. Its row, the dot on Settings and the
+  buttons that wait show it by themselves.
 - A new kind of source: one implementation of `sources.Reader`, in a
   package of its own under `internal/sources/`, with its answers
   recorded in a `testdata` folder of its own and a fuzz target for its parser, and a

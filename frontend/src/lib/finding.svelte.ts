@@ -32,7 +32,10 @@ class FindingState {
     const press = this.view.press;
     if (!press) return;
     this.now = pressed(this.now, press);
-    (press === "stop" ? api.stopFinding() : api.findSources()).catch((e) => toasts.say("sources", errorText(e), { report: true }));
+    const asked = this.now;
+    // One Go did not take leaves the button at rest, as Collect's does.
+    const went = press === "stop" ? api.stopFinding() : api.findSources().then((f) => void (!f.running && this.now === asked && (this.now = f)));
+    went.catch((e) => toasts.say("sources", errorText(e), { report: true }));
   }
 }
 

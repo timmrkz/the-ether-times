@@ -205,6 +205,13 @@ func (d *downloads) note(kind string, change func(*Download)) {
 	}
 }
 
+// forget drops the downloads of kind that ended.
+func (d *downloads) forget(kind string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.items = slices.DeleteFunc(d.items, func(dl Download) bool { return dl.Kind == kind && dl.State != "running" })
+}
+
 // start begins the download of a model of kind, unless one of that kind
 // is running, of bytes bytes in all, and runs fetch on a goroutine of its own. A panic in it
 // fails the download and nothing else.
@@ -386,8 +393,8 @@ func (s *EtherTimes) InstallEmbeddingModel(name string) error {
 	return s.installSmall(kindEmbedding, name, engine.EmbeddingModel(), engine.EmbeddingDir())
 }
 
-// RemoveEmbeddingModel takes the embedding model off the machine. Items
-// are then grouped by their keys and words alone.
+// RemoveEmbeddingModel takes the embedding model off the machine. Nothing is
+// collected until one is back, see setup.go.
 func (s *EtherTimes) RemoveEmbeddingModel(name string) error {
 	return s.removeSmall(kindEmbedding, name, engine.EmbeddingModel(), engine.EmbeddingDir())
 }
@@ -398,7 +405,8 @@ func (s *EtherTimes) InstallReadingModel(name string) error {
 	return s.installSmall(kindReading, name, engine.ReadingModel(), engine.ReadingDir())
 }
 
-// RemoveReadingModel takes the reading model off the machine. Research then goes without it.
+// RemoveReadingModel takes the reading model off the machine. Nothing is researched until
+// it is back, see setup.go.
 func (s *EtherTimes) RemoveReadingModel(name string) error {
 	return s.removeSmall(kindReading, name, engine.ReadingModel(), engine.ReadingDir())
 }
@@ -458,6 +466,10 @@ func (s *EtherTimes) UseLanguageModel(name string) (string, error) {
 	}
 	path := filepath.Join(engine.ModelsDir(), model.Name)
 	err := s.store.UpdateSettings(func(set *Settings) { set.LLMModel = path })
+	// The download of a helper that failed is over with the pick, as in the
+	// window.
+	s.downloads.forget(kindLanguage)
+	s.lookAtSetup()
 	return path, err
 }
 

@@ -16,6 +16,7 @@
   import Note from "./Note.svelte";
   import ResearchLine from "./ResearchLine.svelte";
   import Rule from "./Rule.svelte";
+  import Held from "./Held.svelte";
   import Split from "./Split.svelte";
   import type { Where } from "../lib/saves.svelte";
   import { shows } from "../lib/shows";
@@ -400,23 +401,31 @@
          lib/press.ts. -->
     <!-- In a pane too narrow for words, Research in line shows its
          place in place of its icon, as Tim asked on 17 December 2026. -->
-    <button data-log={researchWord} disabled={readOnly || redrafting || stopping || empty} onclick={onePress(research)}
-      >{#if place}<span class={["place num", { two: place > 9 }]} aria-hidden="true">{place}</span>{:else}<Icon name="research" />{/if}<span
-        class="word">{researchWord}</span
-      ><Rule on={researching && !place} fraction={today.researchDone(id)} /></button
-    >
-    <Split
-      options={draftAims}
-      value={aim}
-      onpick={(v) => (aims = { ...aims, [`${id}:${polishes}`]: v })}
-      disabled={readOnly || redrafting || researching || stopping || empty}
-      on={redrafting}
-      fraction={today.draftDone(id)}
-    >
-      <button data-log={draftWord} disabled={readOnly || researching || stopping || empty} onclick={onePress(redraft)}
-        ><span class="word">{draftWord}</span></button
-      >
-    </Split>
+    <Held on={!readOnly && !researching}>
+      {#snippet children(held)}
+        <button data-log={researchWord} disabled={held || readOnly || redrafting || stopping || empty} onclick={onePress(research)}
+          >{#if place}<span class={["place num", { two: place > 9 }]} aria-hidden="true">{place}</span>{:else}<Icon name="research" />{/if}<span
+            class="word">{researchWord}</span
+          ><Rule on={researching && !place} fraction={today.researchDone(id)} /></button
+        >
+      {/snippet}
+    </Held>
+    <Held on={!readOnly && !redrafting}>
+      {#snippet children(held)}
+        <Split
+          options={draftAims}
+          value={aim}
+          onpick={(v) => (aims = { ...aims, [`${id}:${polishes}`]: v })}
+          disabled={held || readOnly || redrafting || researching || stopping || empty}
+          on={redrafting}
+          fraction={today.draftDone(id)}
+        >
+          <button data-log={draftWord} disabled={held || readOnly || researching || stopping || empty} onclick={onePress(redraft)}
+            ><span class="word">{draftWord}</span></button
+          >
+        </Split>
+      {/snippet}
+    </Held>
     <!-- Done, which with its key is the one way to mark a story done,
          waits while the story is researched or drafted, as Tim asked on
          23 December 2026. A Done put on before is still taken off. -->
@@ -616,20 +625,22 @@
      longest words of every act no longer fit, Remove, Researching and
      Polishing with Write's icon at once, with the cross and the room
      round them, about 521 px, so the head never changes while work runs,
-     see the walk of Today. No button gives up its width to the others. */
-  .head > button {
+     see the walk of Today. No button gives up its width to the others.
+     Research held stands in what holds it, Held.svelte, so none is named as
+     the child of the head. Write is Split's to draw. */
+  .head button:where(:not(:global(.split *))) {
     flex: none;
   }
 
-  .head > button:not(.close) {
+  .head button:where(:not(:global(.split *))):not(.close) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
   }
 
-  .head > button:not(.done, .back, .close) > :global(svg),
-  .head > button > .place {
+  .head button:where(:not(:global(.split *))):not(.done, .back, .close) > :global(svg),
+  .head button:where(:not(:global(.split *))) > .place {
     display: none;
   }
 
@@ -676,17 +687,17 @@
   }
 
   @container style(--icons: 1) {
-    .head > button:not(.close) {
+    .head button:where(:not(:global(.split *))):not(.close) {
       width: var(--control-h);
       padding: 0;
     }
 
-    .head > button:not(.done, .close) > :global(svg),
-    .head > button > .place {
+    .head button:where(:not(:global(.split *))):not(.done, .close) > :global(svg),
+    .head button:where(:not(:global(.split *))) > .place {
       display: block;
     }
 
-    .head > button .word {
+    .head button:where(:not(:global(.split *))) .word {
       position: absolute;
       width: 1px;
       height: 1px;
