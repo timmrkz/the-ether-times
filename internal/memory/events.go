@@ -55,8 +55,6 @@ const (
 	// asMuchAs is how many answers of the model one of the user's counts for.
 	// nearAs is that for a press on Memory beside the middle, half of it.
 	asMuchAs, nearAs = 5, 2.5
-	// lessonBriefs is how many briefs, the newest, lessons are taken from.
-	lessonBriefs = 60
 	// askedMost is how many pairs of one Collect the model is asked about. With a
 	// third of 61 asked, the ones in most doubt, and the weights settling the rest,
 	// as many came out right as with all of them asked.
@@ -179,18 +177,22 @@ func eventsFrom(cases [][]weigh.Case) Events {
 
 // Events is what every brief's choices taught so far.
 func (m *Memory) Events() (Events, error) {
+	over, err := m.Settled()
+	if err != nil {
+		return Events{}, err
+	}
+	return m.events(over)
+}
+
+func (m *Memory) events(over Settled) (Events, error) {
 	ids, err := m.Store.Briefs()
 	if err != nil {
 		return Events{}, err
 	}
-	ids = ids[max(0, len(ids)-lessonBriefs):]
-	graded, err := m.graded()
-	if err != nil {
-		return Events{}, err
-	}
+	ids = ids[max(0, len(ids)-store.LessonBriefs):]
 	var cases [][]weigh.Case
 	for _, id := range ids {
-		chosen, err := m.Choices(id)
+		chosen, err := over.Choices(id)
 		if err != nil {
 			return Events{}, err
 		}
@@ -204,7 +206,7 @@ func (m *Memory) Events() (Events, error) {
 		if err != nil {
 			return Events{}, err
 		}
-		cases = append(cases, eventLessons(in, chosen, graded))
+		cases = append(cases, eventLessons(in, chosen, over.graded))
 	}
 	m.stood.Keep(ids)
 	return eventsFrom(cases), nil
@@ -255,20 +257,20 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 	if len(pairs) == 0 {
 		return nil, did, nil
 	}
-	chosen, err := m.Choices(brief)
+	over, err := m.Settled()
 	if err != nil {
 		return nil, did, err
 	}
-	learned, err := m.Events()
+	chosen, err := over.Choices(brief)
+	if err != nil {
+		return nil, did, err
+	}
+	learned, err := m.events(over)
 	if err != nil {
 		return nil, did, err
 	}
 	did.Learned, did.Answers, did.Tried, did.Right, did.Start = learned.Learned, learned.Answers, learned.Tried, learned.Right, learned.Start
-	said, err := m.carried(brief)
-	if err != nil {
-		return nil, did, err
-	}
-	graded, err := m.graded()
+	said, err := m.carried(brief, over)
 	if err != nil {
 		return nil, did, err
 	}
@@ -287,7 +289,7 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 			did.Told++
 		}
 		if c, there := said[p.Key()]; there && c.By != store.ChosenByWeights {
-			out[p.Key()] = moved(p, c.Best == 1, c.Sure, graded)
+			out[p.Key()] = moved(p, c.Best == 1, c.Sure, over.graded)
 			did.Known++
 			continue
 		}
@@ -330,7 +332,7 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 		} else {
 			did.Settled++
 		}
-		out[o.pair.Key()] = moved(o.pair, one, 1-doubt, graded)
+		out[o.pair.Key()] = moved(o.pair, one, 1-doubt, over.graded)
 		if before, there := said[o.pair.Key()]; there && by == store.ChosenByWeights && (before.Best == 1) == one {
 			continue
 		}
@@ -365,7 +367,7 @@ func moved(p stories.Pair, one bool, sure float64, graded map[store.Press]int) b
 // story of brief waited in before, by the pair, the newest over the older. The
 // story came along with its posts, and it is grouped again here by what was said
 // of them there, see stories.Moved.
-func (m *Memory) carried(brief string) (map[[2]string]store.Choice, error) {
+func (m *Memory) carried(brief string, over Settled) (map[[2]string]store.Choice, error) {
 	out := map[[2]string]store.Choice{}
 	b, err := m.Store.Brief(brief)
 	if err != nil {
@@ -379,7 +381,7 @@ func (m *Memory) carried(brief string) (map[[2]string]store.Choice, error) {
 	}
 	slices.Sort(before)
 	for _, id := range slices.Compact(before) {
-		chosen, err := m.Choices(id)
+		chosen, err := over.Choices(id)
 		if err != nil {
 			return nil, err
 		}

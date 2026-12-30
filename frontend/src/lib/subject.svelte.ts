@@ -32,6 +32,7 @@ export class SubjectTyping {
 
   /** typed takes the field as it reads after a key, with brief shown. */
   typed(brief: string, subject: string) {
+    preview.typed();
     this.on = true;
     this.turn++;
     this.words = { brief: this.words?.brief ?? brief, subject: subject.trim() };

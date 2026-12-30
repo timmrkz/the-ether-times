@@ -119,6 +119,29 @@ func TestClosingTheWindowQuitsWithoutAsking(t *testing.T) {
 	})
 }
 
+// Closing the window while a Publish waits out its countdown asks first,
+// and the second try closes it, review of pull request 724: the brief was
+// dropped and nothing said so.
+func TestClosingTheWindowAsksWhileAPublishWaits(t *testing.T) {
+	l, p := newLeaving(false)
+	l.publishWaits(true)
+	if l.closing() {
+		t.Fatal("the window closed on a brief that waits to go out")
+	}
+	if got := p.words(); len(got) != 1 || got[0] != "ask" {
+		t.Errorf("the interface heard %v", got)
+	}
+	if !l.closing() {
+		t.Error("the second try did not close the window")
+	}
+	l, p = newLeaving(false)
+	l.publishWaits(true)
+	l.publishWaits(false)
+	if !l.closing() || len(p.words()) != 0 {
+		t.Errorf("with nothing waiting any more, the interface heard %v", p.words())
+	}
+}
+
 // Relaunch on the Updates page quits into the new build without asking: it
 // was asked for with a click, and the question would stand in its way.
 func TestRelaunchQuitsWithoutAsking(t *testing.T) {

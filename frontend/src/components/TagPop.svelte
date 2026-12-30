@@ -131,8 +131,7 @@
      blurs whatever has the keyboard on a press elsewhere, never hears a
      press on the panel: it belongs to the words it lies over. -->
 <div
-  class="pop panel"
-  class:narrow
+  class={["pop panel", { narrow }]}
   role={tag ? "menu" : "listbox"}
   aria-label={tag ? `Tag ${tag.name}` : "Tags"}
   tabindex="-1"
@@ -152,16 +151,14 @@
       {#each refused as out (out.tag.id)}
         <div class="row said"><span class="who">{out.tag.name}</span><span class="why">{out.why}</span></div>
       {/each}
-      <label class="row paste" class:on={i === active}>
+      <label class={["row paste", { on: i === active }]}>
         <Icon name="plus" />
         <input bind:this={field} bind:value={pasted} placeholder="Paste a profile link" aria-label="Paste a profile link" onfocus={() => (active = i)} onkeydown={fieldKey} />
       </label>
     {:else}
       <button
-        class="row"
+        class={["row", { on: i === active, remove: r.kind === "remove" }]}
         data-log={r.kind}
-        class:on={i === active}
-        class:remove={r.kind === "remove"}
         role={tag ? "menuitem" : "option"}
         aria-selected={tag ? undefined : i === active}
         tabindex="-1"

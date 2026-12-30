@@ -66,7 +66,7 @@
       <div class="heights num muted" aria-hidden="true">
         {#each drawing.heights as h (h.at)}<span style:--at={h.at}>{h.says}</span>{/each}
       </div>
-      <div class="plot" class:few={drawing.dots.length <= 16}>
+      <div class={["plot", { few: drawing.dots.length <= 16 }]}>
         <div class="runs">
           {#each drawing.heights as h (h.at)}<i class="height" style:--at={h.at}></i>{/each}
           {#each drawing.moves as m (m.at)}<i class="move" style:--at={m.at}></i>{/each}
@@ -74,10 +74,7 @@
           <div class="slots" role="group" aria-label="Runs of {partNamed(open.key)}" onpointerleave={() => (over = -1)}>
             {#each drawing.dots as d, i (d.run)}
               <button
-                class="item slot"
-                class:over={i === over}
-                class:far={d.far}
-                class:beyond={d.beyond}
+                class={["item slot", { over: i === over, far: d.far, beyond: d.beyond }]}
                 style:--share={d.share}
                 data-log="Run of {partNamed(open.key)}"
                 aria-label={d.says}
@@ -93,10 +90,10 @@
             {/each}
           </div>
         </div>
-        {#each drawing.moves as m (m.at)}<span class="named" class:left={m.left} style:--at={m.at} style:--row={m.row}>{m.name}</span>{/each}
+        {#each drawing.moves as m (m.at)}<span class={["named", { left: m.left }]} style:--at={m.at} style:--row={m.row}>{m.name}</span>{/each}
       </div>
       <div class="days num muted" aria-hidden="true">
-        {#each drawing.days as d (d.at)}<span class:end={d.at > 0.95} style:--at={d.at}>{d.says}</span>{/each}
+        {#each drawing.days as d (d.at)}<span class={{ end: d.at > 0.95 }} style:--at={d.at}>{d.says}</span>{/each}
       </div>
     </div>
   </section>
@@ -108,7 +105,7 @@
       {#snippet room()}{/snippet}
       {#snippet acts()}{/snippet}
       {#snippet cells(c)}
-        {@const b = buildsSaid(c)}
+        {const b = $derived(buildsSaid(c))}
         <td class="name"><button class="link part" data-log="Draw {c.key}" onclick={() => draw(c.key)}>{partNamed(c.key)}</button></td>
         <td>
           {#if c.from === c.build}<span class="muted">No new build</span>
@@ -122,8 +119,8 @@
         <td class="muted num">{from(c)}</td>
         <td class="n num">{before(c)}</td>
         <td class="n num">{after(c)}</td>
-        <td class="n num" class:muted={!c.moved}>{changeSaid(c)}</td>
-        <td class="n num" class:muted={!c.moved}>{runsSaid(c)}</td>
+        <td class={["n num", { muted: !c.moved }]}>{changeSaid(c)}</td>
+        <td class={["n num", { muted: !c.moved }]}>{runsSaid(c)}</td>
       {/snippet}
     </Table>
   {/if}

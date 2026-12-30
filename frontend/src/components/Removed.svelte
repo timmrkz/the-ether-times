@@ -51,7 +51,7 @@
   } = $props();
 </script>
 
-<div class="gone" class:filling={tile} class:plain>
+<div class={["gone", { filling: tile, plain }]}>
   {#if !plain}<Icon name="trash" />{/if}
   <span class="what">{what}</span>
   {#if !tile}<span class="grow"></span>{/if}

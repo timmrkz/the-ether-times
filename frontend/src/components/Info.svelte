@@ -62,7 +62,7 @@
   onpointerenter={() => (nearMark = true)}
   onpointerleave={() => (nearMark = false)}
 >
-  <button class="mark" class:found aria-label={label} aria-expanded={shown} onclick={() => (open = !open)}>
+  <button class={["mark", { found }]} aria-label={label} aria-expanded={shown} onclick={() => (open = !open)}>
     <Icon name="info" size={15} />
   </button>
 </span>

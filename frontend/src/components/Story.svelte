@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
+  import { fromAction } from "svelte/attachments";
   import { api, errorText, type StoryRow } from "../lib/api";
   import { findingWords, paneChecks, wentWords } from "../lib/brief";
   import { today } from "../lib/today.svelte";
@@ -361,7 +362,7 @@
   });
 </script>
 
-<div class="head" class:visited={today.left.length > 0}>
+<div class={["head", { visited: today.left.length > 0 }]}>
   {#if today.left.length > 0}
     <!-- The way back from a story of an earlier brief, opened from what
          research did, as Tim chose on 27 December 2026. Escape and T do
@@ -370,9 +371,9 @@
     {#if today.now?.went}<span class="went">{wentWords(today.now.step, today.now.sent_at, new Date())}</span>{/if}
   {/if}
   {#if row}
-    {@const settled = readOnly && !unsent(row)}
+    {const settled = $derived(readOnly && !unsent(row))}
     <button
-      class:on={row.queued}
+      class={{ on: row.queued }}
       disabled={settled}
       data-log="Queue"
       aria-pressed={row.queued}
@@ -384,7 +385,7 @@
       <button data-log="Remove" disabled={settled} onclick={() => today.act("remove", id)}><Icon name="trash" /><span class="word">Remove</span></button>
     {:else}
       <button
-        class:on={row.rejected}
+        class={{ on: row.rejected }}
         disabled={settled}
         data-log="Reject"
         aria-pressed={row.rejected}
@@ -400,7 +401,7 @@
     <!-- In a pane too narrow for words, Research in line shows its
          place in place of its icon, as Tim asked on 17 December 2026. -->
     <button data-log={researchWord} disabled={readOnly || redrafting || stopping || empty} onclick={onePress(research)}
-      >{#if place}<span class="place num" class:two={place > 9} aria-hidden="true">{place}</span>{:else}<Icon name="research" />{/if}<span
+      >{#if place}<span class={["place num", { two: place > 9 }]} aria-hidden="true">{place}</span>{:else}<Icon name="research" />{/if}<span
         class="word">{researchWord}</span
       ><Rule on={researching && !place} fraction={today.researchDone(id)} /></button
     >
@@ -420,9 +421,8 @@
          waits while the story is researched or drafted, as Tim asked on
          23 December 2026. A Done put on before is still taken off. -->
     <button
-      class="done"
+      class={["done", { on: row.accepted }]}
       data-log="Done"
-      class:on={row.accepted}
       data-kind={row.kind}
       aria-pressed={row.accepted}
       disabled={readOnly || (!row.accepted && !takesDone(doing))}
@@ -439,7 +439,7 @@
       {#if fixing}
         <!-- The row is the field while the link is fixed, as wide as the
              row and shaped like a pill. -->
-        <span class="fix" class:wrong={!!wrong}>
+        <span class={["fix", { wrong: !!wrong }]}>
           <input
             class="selectable"
             type="url"
@@ -448,7 +448,7 @@
             spellcheck="false"
             autocomplete="off"
             bind:value={typed}
-            use:grab
+            {@attach fromAction(grab)}
             oninput={() => (wrong = "")}
             onkeydown={linkKey}
             onblur={() => !saving && (fixing = false)}
@@ -466,11 +466,9 @@
              over most of a short name. -->
         <span class="lead asks" role="presentation" onpointerdown={(e) => pillDrag.start(e, { n: 0, front: false, out: false, over: null })}>
           <button
-            class="pill main"
+            class={["pill main", { giving: held?.moved && held.front, held: held?.moved && held.n === 0 }]}
             data-log="Source 1"
             data-item={story?.items[0]?.id}
-            class:giving={held?.moved && held.front}
-            class:held={held?.moved && held.n === 0}
             bind:this={first}
             onkeydown={(e) => {
               if (e.key === "Delete" || e.key === "Backspace") (e.preventDefault(), e.stopPropagation(), deletePill(0));
@@ -499,10 +497,9 @@
           <span class="rest" onwheel={sideways}>
             {#each items.slice(1) as it (it.n)}
               <button
-                class="pill"
+                class={["pill", { held: held?.moved && held.n === it.n }]}
                 data-log="Source {it.n + 1}"
                 data-item={story?.items[it.n]?.id}
-                class:held={held?.moved && held.n === it.n}
                 onpointerdown={(e) => pillDrag.start(e, { n: it.n, front: false, out: false, over: null })}
                 onfocus={reveal}
                 onkeydown={(e) => {
@@ -519,7 +516,7 @@
     </p>
     {#if held?.moved}
       <!-- The copy of the pill held, which follows the hand. -->
-      <span class="pill lifted" class:out={held.out} aria-hidden="true" style:transform="translate({held.x - held.dx}px, {held.y - held.dy}px)"
+      <span class={["pill lifted", { out: held.out }]} aria-hidden="true" style:transform="translate({held.x - held.dx}px, {held.y - held.dy}px)"
         >{held.out && !held.over ? "New story: " : ""}{items[held.n]?.name}{#if items[held.n]?.nth}<span class="nth">{items[held.n].nth}</span>{/if}</span
       >
     {/if}

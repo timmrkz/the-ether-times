@@ -3,8 +3,8 @@
 // clipboard, the browser and the publication's feed stood in for: Ghost
 // switched off and Substack on under Publish to in Settings, the copy
 // buttons that show on the subject and the email while the pointer is on
-// them, and Publish, which then marks the brief sent, asking first, and
-// only once the email was copied. Nothing goes through Ghost. On its way
+// them, and Publish, which then marks the brief sent, five seconds
+// in which it can be taken back later, and only once the email was copied. Nothing goes through Ghost. On its way
 // it checks that the tiles of Settings stack rather than squeeze as the
 // window narrows. See The walks in docs/TESTING.md.
 //
@@ -45,6 +45,9 @@ try {
       // The email's frame has no storage.
     }
   });
+  // The page's clock is the walk's: it runs as time does, and is stepped
+  // over the seconds a Publish can be taken back in.
+  await page.clock.install();
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
@@ -249,10 +252,10 @@ try {
   });
   expect(alone.halves === 1 && alone.corners, `with Ghost off Publish is ${JSON.stringify(alone)}`);
 
-  say("Publish before the email was copied opens no box, says so in a toast, and marks nothing");
+  say("Publish before the email was copied says so in a toast, and marks nothing");
   await page.locator(".pane .head .split > button", { hasText: "Publish" }).click();
   await page.locator(".toast", { hasText: "Copy the email first" }).waitFor();
-  expect(!(await page.evaluate(() => !!document.querySelector("dialog[open]"))), "a box opened before the email was copied");
+  expect((await page.locator(".pane .head .split > button").textContent()).trim() === "Publish", "Publish went on before the email was copied");
   expect((await called("MarkSent")) === 0, "Mark sent was asked before the email was copied");
 
   say("The pointer on the subject shows its copy button, and a click copies the subject and says Copied");
@@ -274,18 +277,20 @@ try {
   await until(() => document.querySelector(".pane .mail .copy")?.getAttribute("aria-label") === "Copied");
   expect((await called("CopyEmail")) === 1, "Copy the email was not asked once");
 
-  say("Publish asks first, Sent on Substack?, naming the failing check (one story where Settings asks for 8 to 12), and Cancel marks nothing");
-  await page.locator(".pane .head .split > button", { hasText: "Publish" }).click();
-  await page.locator("dialog", { hasText: "Sent on Substack?" }).waitFor();
-  expect((await page.locator("dialog .failed li").count()) === 1, "the box does not name the failing check");
-  expect((await page.locator("dialog .twice").count()) === 0, "the box warns of two lists with Ghost off");
-  await page.locator("dialog button", { hasText: "Cancel" }).click();
-  await until(() => !document.querySelector("dialog[open]"));
-  expect((await called("MarkSent")) === 0, "Cancel marked the brief sent");
-
-  say("Mark sent, said yes to in the box, marks the brief sent, read only, and nothing went through Ghost");
-  await page.locator(".pane .head .split > button", { hasText: "Publish" }).click();
-  await page.locator("dialog button.danger", { hasText: "Mark sent" }).click();
+  say("Publish marks the brief sent once its five seconds are over, and Undo in them marks nothing");
+  const publish = page.locator(".pane .head .split > button");
+  const wordIs = (want) => until((want) => document.querySelector(".pane .head .split > button")?.textContent.trim() === want, want);
+  await publish.click();
+  await wordIs("Undo");
+  await publish.click();
+  await wordIs("Publish");
+  await page.clock.runFor(6000);
+  expect((await called("MarkSent")) === 0, "Undo marked the brief sent");
+  await publish.click();
+  await wordIs("Undo");
+  await settled();
+  expect((await called("MarkSent")) === 0, "the brief was marked sent before its time was over");
+  await page.clock.runFor(5000);
   await until(() => document.querySelector(".pane .head .status")?.textContent.startsWith("Sent"));
   expect((await called("Publish")) === 0 && (await called("TestEmail")) === 0, "something went through Ghost");
   expect((await page.locator(".pane .copy").count()) === 2, "a brief that went out cannot be copied any more");

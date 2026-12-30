@@ -157,9 +157,10 @@ the project's template, do not invent a shape:
 - **Red is never ready, whoever caused it.** Carry the fix from an open
   pull request or recent commit, or fix it. Never call a failure a flake
   without its cause.
-- **Merge the main branch in only for a conflict.** Otherwise it costs a
-  commit, a run and a build, for nothing the user tests. On a conflict,
-  merge at once unasked, run the tests the resolution touches, and push.
+- **Merge the main branch in when it helps, unasked:** for a fix it has,
+  or for what the user would miss while trying the change. It costs a
+  commit, a run and a build, so its moving alone is no reason. On a
+  conflict, merge at once, run the tests the resolution touches, and push.
 
 ## 6. Review
 
@@ -247,7 +248,7 @@ Call a pull request ready to try or merge only when all hold:
 | open the pull request when done | the user watches nothing until then | open it with the first real push, section 3 |
 | a draft until ready | a draft hides the work too | a pull request from the first push, ready said in words, section 7 |
 | rebase and force-push for clean history | it rewrites what the user may have tested | a new commit or branch, section 3 |
-| keep the branch up to date with main | a merge, run and build for nothing tested | merge main only for a conflict, section 5 |
+| keep the branch up to date with main | a merge, run and build for nothing tested | merge main for a conflict, or what it has that is needed, section 5 |
 | approve once, then follow-ups are fine | the user approved what they saw | a go holds for one commit, section 8 |
 | one pull request per issue, always | things asked for together are one review and one test | a commit each in one pull request, always, section 2 |
 | ask the user when unsure | the rules answer most questions | decide what the rules decide, ask one question that changes the build, section 1 |

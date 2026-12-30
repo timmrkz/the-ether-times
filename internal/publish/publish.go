@@ -263,7 +263,7 @@ func (p *Publisher) draft(ctx context.Context, id string, post Post) (store.Brie
 
 // ErrChanged is a brief that changed since the user last looked at it,
 // so what would go out is not what they agreed to send.
-var ErrChanged = errors.New("the brief changed since you looked at it, as the work after a collection went on. Look at it again in Preview, then publish")
+var ErrChanged = errors.New("the brief changed since you pressed Publish, so nothing was sent. Look at it again, then press Publish")
 
 // Version names what a post says, so a send can hold to the brief the
 // user saw: the same subject, opening line and email give the same
@@ -563,7 +563,7 @@ func neverSent(state State) bool {
 }
 
 // reopened opens the brief id again after a send that never reached the
-// service, so Publish asks first again and sends it. One whose email was
+// service, so Publish can be pressed again and sends it. One whose email was
 // copied for Substack before is where it was then, with that email: it
 // may be out there, so the look at the feed and Mark sent still find it.
 func (p *Publisher) reopened(id string) (store.Brief, error) {
@@ -670,7 +670,7 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 		// Sending was asked for longer ago than a send can take, and the
 		// service has the post as a draft with no send time, and no publish
 		// line says it took the send: the ask never arrived. Nobody got it,
-		// so the brief is open again, and Publish can ask first and send it.
+		// so the brief is open again, and Publish sends it once pressed.
 		// Left as it was, it said Sending for good: Publish refuses a brief
 		// that is out, and so does every act on it.
 		if b, err = p.reopened(id); err != nil {
@@ -693,7 +693,7 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 }
 
 // Test sends the brief id to the test address only, as a post of its
-// own, so the draft stays as it is. It is the very email Send now would
+// own, so the draft stays as it is. It is the very email Publish would
 // send, dated today, and a brief that went out is the email as it went:
 // only where it goes differs, as Tim asked on 11 December 2026, when a
 // test dated by the send day read 14 December on the 11th, and what the

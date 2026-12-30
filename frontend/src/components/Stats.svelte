@@ -7,7 +7,7 @@
 </script>
 
 <div class="room">
-  <div class="stats" class:one={columns === 1} role="group" aria-label={label}>{@render children()}</div>
+  <div class={["stats", { one: columns === 1 }]} role="group" aria-label={label}>{@render children()}</div>
 </div>
 
 <style>

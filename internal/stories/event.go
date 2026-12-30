@@ -18,7 +18,8 @@ const (
 Do both report the very same event, so that one story should tell them together: the same decision, incident, launch or ruling, each in its own words? The same topic, project or kind of event is not enough. Answer yes or no.`
 )
 
-var yesOrNo = []string{"no", "yes"}
+// yesOrNo is the answer, as the model writes the words by itself.
+var yesOrNo = []string{"No", "Yes"}
 
 // eventRead is the most letters of a post it reads: what a post tells is said at
 // its start.
@@ -31,9 +32,10 @@ func postRead(it store.Item) string {
 // EventAsk asks whether both posts of p tell the same event.
 func EventAsk(p Pair) Ask {
 	return Ask{Name: "whether two posts tell the same event", System: eventSystem,
-		User:    fmt.Sprintf("First: %s\n\nSecond: %s\n%s", postRead(p.A), postRead(p.B), eventAsked),
-		Choices: yesOrNo, MaxTokens: choiceTokens,
-		Schema: `{"type":"object","additionalProperties":false,"required":["same"],"properties":{"same":{"enum":["` + strings.Join(yesOrNo, `","`) + `"]}}}`}
+		User: fmt.Sprintf("First: %s\n\nSecond: %s\n%s", postRead(p.A), postRead(p.B), eventAsked),
+		// No Schema, so the answer is one of these and no more: 40 of them are
+		// waited for in a Collect.
+		Choices: yesOrNo, MaxTokens: choiceTokens}
 }
 
 // ParseEvent reads the answer to EventAsk: how sure it is that they do, from 0

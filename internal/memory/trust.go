@@ -127,7 +127,7 @@ func (m *Memory) Trust(kind string) (Trust, error) {
 	if err != nil {
 		return t, err
 	}
-	ids = ids[max(0, len(ids)-lessonBriefs):]
+	ids = ids[max(0, len(ids)-store.LessonBriefs):]
 	var briefs [][]lesson
 	for _, id := range ids {
 		chosen, err := m.Store.Choices(id)

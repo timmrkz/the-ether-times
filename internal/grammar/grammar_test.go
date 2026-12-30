@@ -609,6 +609,8 @@ func TestATimeStandsOnWhatWasThen(t *testing.T) {
 		{"Bond funds lost $20 million Friday.", "Friday > lost"},
 		{"Payments averaged $3 billion from Feb. 2 to Aug. 14, 2025, up from $1 billion in 2024.", "Feb. 2 > averaged, Aug. 14, 2025 > averaged, 2024 > averaged"},
 		{"As of March 3, 2025, volume on Curve totaled $40 million in the last 24 hours.", "March 3, 2025 > totaled, last 24 hours > totaled"},
+		{"Aave froze the pool after the May 2 exploit.", "May 2 > the exploit"},
+		{"Kraken's June report names three banks.", "June > the report"},
 		{"Aave froze the pool two weeks ago.", "two weeks ago > froze"},
 		{"Morpho shut down at 09:30 UTC on 4 June 2025.", "09:30 UTC on 4 June 2025 > shut"},
 		{"Banks may march on.", ""},
@@ -619,7 +621,11 @@ func TestATimeStandsOnWhatWasThen(t *testing.T) {
 				if !p.When {
 					continue
 				}
-				got = append(got, c.text[p.Words[0].From:p.Words[len(p.Words)-1].To]+" > "+c.text[f.From:f.To])
+				of := c.text[f.From:f.To]
+				if p.On != Whole {
+					of = "the " + f.Places[p.On].Words[0].Text
+				}
+				got = append(got, c.text[p.Words[0].From:p.Words[len(p.Words)-1].To]+" > "+of)
 			}
 		}
 		if s := strings.Join(got, ", "); s != c.want {
@@ -628,6 +634,29 @@ func TestATimeStandsOnWhatWasThen(t *testing.T) {
 	}
 	if f := Facts("SEC Rule 40 is set to end on June 2, 2025."); len(f) == 0 || slices.ContainsFunc(f, func(f Fact) bool { return f.Act.Word == "rule" }) {
 		t.Errorf("a name is no act: %+v", f)
+	}
+}
+
+func TestWhatNoFactHoldsIsLeft(t *testing.T) {
+	for text, want := range map[string]string{
+		"Bond funds have lost a net $5.1 billion so far.":       "5.1",
+		"Aave froze two pools on May 2, 2025.":                  "",
+		"Aave paid $3 million to 40 banks.":                     "",
+		"12 of the 20 largest banks closed.":                    "12",
+		"The March 3 balance was $5 million.":                   "March 3",
+		"Kraken runs Ink.":                                      "",
+		"Raise the cap for ETH on the hub from ~300M to ~400M.": "",
+	} {
+		var got []string
+		for _, w := range Left(text, Facts(text)) {
+			got = append(got, w.Text)
+		}
+		if s := strings.Join(got, ", "); s != want {
+			t.Errorf("%s\n left %q, want %q", text, s, want)
+		}
+	}
+	if left := Left("Aave paid $3 million on May 2, 2025.", nil); len(left) != 2 || left[1].Text != "May 2, 2025" {
+		t.Errorf("no fact holds the amount or the day: %+v", left)
 	}
 }
 
@@ -812,6 +841,11 @@ func FuzzFacts(f *testing.F) {
 				t.Fatalf("%q asks for %d places", s, empty)
 			}
 			facts = append(facts, q)
+		}
+		for _, w := range Left(s, facts) {
+			if w.From >= w.To || w.To > len(s) {
+				t.Fatalf("%q: left %+v", s, w)
+			}
 		}
 		for _, x := range facts {
 			if x.From > x.To || x.To > len(s) {
