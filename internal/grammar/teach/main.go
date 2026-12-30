@@ -7,12 +7,19 @@
 // with a question mark its questions two times more. It is run by hand when the
 // parser is taught again, a few minutes, and never by make, CI or the app.
 //
+// With -answers it makes the weights that cut an answer out of its sentence,
+// internal/grammar/answers.bin, from questions with their answers marked, each file a
+// list in JSON of grammar.Answered, and the rate in front of it after the rounds:
+//
+//	go run ./internal/grammar/teach -answers -out internal/grammar/answers.bin 3@0.05:squad.json 4@0.02:own.json
+//
 // The files are not in the repository. What is in each, who made it and under
 // which licence is in the decision record,
 // docs/decisions/2026-12-29-sentences-taken-apart-in-go.md.
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -26,7 +33,15 @@ func main() {
 	out := flag.String("out", "internal/grammar/model.bin", "the file to write")
 	rounds := flag.Int("rounds", 4, "how often the trees are gone through")
 	least := flag.Float64("least", grammar.Least, "the smallest weight kept")
+	answers := flag.Bool("answers", false, "teach the cutting of answers")
 	flag.Parse()
+	if *answers {
+		if err := teachAnswers(*out, flag.Args()); err != nil {
+			fmt.Fprintln(os.Stderr, "teach:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := teach(*out, *rounds, float32(*least), flag.Args()); err != nil {
 		fmt.Fprintln(os.Stderr, "teach:", err)
 		os.Exit(1)
@@ -68,4 +83,25 @@ func read(name string) ([]grammar.Tree, error) {
 	}
 	defer f.Close()
 	return grammar.ReadTrees(f)
+}
+
+func teachAnswers(out string, args []string) error {
+	var lots []grammar.AnswerLot
+	for _, arg := range args {
+		how, name, _ := strings.Cut(arg, ":")
+		var lot grammar.AnswerLot
+		if _, err := fmt.Sscanf(how, "%d@%g", &lot.Rounds, &lot.Rate); err != nil {
+			return fmt.Errorf("%q is not rounds, an @, a rate, a colon and a file", arg)
+		}
+		b, err := os.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(b, &lot.Cases); err != nil {
+			return err
+		}
+		lots = append(lots, lot)
+		fmt.Printf("%7d answers from %s\n", len(lot.Cases), name)
+	}
+	return os.WriteFile(out, grammar.TeachAnswers(lots), 0o644)
 }
