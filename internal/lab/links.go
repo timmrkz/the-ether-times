@@ -31,25 +31,27 @@ var links = Test{
 	Name:    "What would research find if it opened every link?",
 	Does:    "Opens every link the research of these stories had, those it read and those it left, and up to 60 more that their pages lead to. It keeps the pages for the report and changes no story.",
 	Costs:   "Costs nothing.",
-	Seconds: linksSeconds, Cases: linksCases,
+	Seconds: linksSeconds, Cases: linksCases, Reads: true,
 	Says: Words{Told: "Opened"}, Head: "Pages",
-	Means: "Opened means at least one page could be read. What the pages say about the story is counted from the report, so send one with Report a Problem once the test ended.",
+	Means: "Opened means at least one page could be read. What the pages say about the story is counted from the report, so send one with Report a Problem once the test ended, before you update to another build. Run again asks only for the pages that are missing. Gone is a place kept for a story of 30 December that was not needed.",
 	Try:   tryLinks,
 }
 
 const (
-	// linksSeconds is reckoned: about 30 links on the longest site of a story, one
-	// after the other at 0.4 s as research timed them, and pageApart between.
-	linksSeconds = 28
+	// linksSeconds is reckoned on the 33 stories of 28 and 29 December with each page
+	// at 0.4 s, as research timed them: 36 s a story, 46 with GitHub's limit spent.
+	linksSeconds = 40
 	// sitesAtOnce is how many sites are asked at a time, each for one page at a time.
 	sitesAtOnce = 6
 	// pageApart is how long a site is left between two pages, and limitedFor how
 	// long one that takes no more requests is, once, before it is asked again.
-	pageApart  = 500 * time.Millisecond
-	limitedFor = 30 * time.Second
+	// Limited still, no story asks it for limitedRest: the user's own Collect lives on
+	// the same requests.
+	pageApart   = 500 * time.Millisecond
+	limitedFor  = 30 * time.Second
+	limitedRest = 10 * time.Minute
 	// troubleMost is after how many pages in a row that a site refused, or took
-	// slowFrom to give none, it is left alone for the rest of a story. One still
-	// limited after limitedFor is at once.
+	// slowFrom to give none, it is left alone for the rest of a story.
 	troubleMost = 3
 	slowFrom    = 8 * time.Second
 	// readsMost and leftsMost are how many of the links on the pages of roundRead
@@ -117,7 +119,7 @@ func tryLinks(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 		return Outcome{}, errors.New("this build reads no pages")
 	}
 	if l.failed == nil {
-		l.failed = map[string]string{}
+		l.failed, l.limited = map[string]string{}, map[string]time.Time{}
 	}
 	is := linksOf{Brief: a.Brief, Story: a.Story.ID, Research: a.Story.Found(), Drawn: map[string]int{}}
 	seen := map[string]bool{}
@@ -143,8 +145,8 @@ func tryLinks(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 	for _, f := range is.Research.Frontier {
 		ask = append(ask, tried{Link: f.Link, Round: roundLeft, From: f.From})
 	}
-	trouble := map[string]int{}
-	on, err := l.open(ctx, fresh(ask), trouble)
+	refused := map[string]int{}
+	on, err := l.open(ctx, fresh(ask), refused)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -164,7 +166,7 @@ func tryLinks(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 			ask = append(ask, o)
 		}
 	}
-	if on, err = l.open(ctx, ask, trouble); err != nil {
+	if on, err = l.open(ctx, ask, refused); err != nil {
 		return Outcome{}, err
 	}
 	is.Links = append(is.Links, on.all...)
@@ -202,9 +204,9 @@ type tries struct {
 	further map[string][]tried
 }
 
-// open opens ask, sitesAtOnce sites at a time and one page at a time of each. trouble
+// open opens ask, sitesAtOnce sites at a time and one page at a time of each. refused
 // is how many pages in a row a site refused, see troubleMost.
-func (l *Lab) open(ctx context.Context, ask []tried, trouble map[string]int) (tries, error) {
+func (l *Lab) open(ctx context.Context, ask []tried, refused map[string]int) (tries, error) {
 	out := tries{slices.Clone(ask), map[string][]tried{}}
 	var sites []string
 	of := map[string][]int{}
@@ -215,18 +217,18 @@ func (l *Lab) open(ctx context.Context, ask []tried, trouble map[string]int) (tr
 		}
 		of[site] = append(of[site], i)
 	}
-	// The sites with the most links go first, so none is left alone at the end.
+	// The sites with the most links go first, so the longest begins at once.
 	slices.SortStableFunc(sites, func(a, b string) int { return cmp.Compare(len(of[b]), len(of[a])) })
 	type got struct {
 		all     []tried
 		leads   [][]tried
-		trouble int
+		trouble trouble
 	}
 	return out, stories.SideBySide(ctx, sitesAtOnce, func(i int) (func(context.Context) got, bool) {
 		if i >= len(sites) {
 			return nil, false
 		}
-		g := got{trouble: trouble[sites[i]]}
+		g := got{trouble: trouble{refused: refused[sites[i]], limited: l.Store.Now().Before(l.limited[sites[i]])}}
 		var failed []string
 		for _, at := range of[sites[i]] {
 			g.all, failed = append(g.all, ask[at]), append(failed, l.failed[ask[at].Link])
@@ -247,7 +249,10 @@ func (l *Lab) open(ctx context.Context, ask []tried, trouble map[string]int) (tr
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		trouble[sites[i]] = g.trouble
+		refused[sites[i]] = g.trouble.refused
+		if g.trouble.limited && !l.Store.Now().Before(l.limited[sites[i]]) {
+			l.limited[sites[i]] = l.Store.Now().Add(limitedRest)
+		}
 		for j, at := range of[sites[i]] {
 			o := g.all[j]
 			out.all[at] = o
@@ -260,13 +265,20 @@ func (l *Lab) open(ctx context.Context, ask []tried, trouble map[string]int) (tr
 	})
 }
 
+// trouble is what a site gave of late: how many pages in a row it refused, and whether
+// it takes no more requests.
+type trouble struct {
+	refused int
+	limited bool
+}
+
 // openOne opens o, or takes its page from an earlier case or run, and gives where it
-// leads to. trouble is how many pages in a row its site refused.
-func (l *Lab) openOne(ctx context.Context, o *tried, trouble *int) []tried {
+// leads to. site is the trouble with its site.
+func (l *Lab) openOne(ctx context.Context, o *tried, site *trouble) []tried {
 	name := "page-" + hashed(o.Link)
 	var p page
 	if body, err := l.Store.LabFile(name); err != nil || json.Unmarshal(body, &p) != nil || p.Link != o.Link {
-		if *trouble >= troubleMost {
+		if site.limited || site.refused >= troubleMost {
 			o.Left = true
 			return nil
 		}
@@ -279,18 +291,18 @@ func (l *Lab) openOne(ctx context.Context, o *tried, trouble *int) []tried {
 			o.Failed = err.Error()
 			switch {
 			case errors.Is(err, sources.ErrLimited):
-				*trouble = troubleMost
+				site.limited = true
 			case errors.Is(err, sources.ErrRefused) || l.Store.Now().Sub(began) >= slowFrom:
-				*trouble++
+				site.refused++
 			default:
 				// It answered, if with nothing to read.
-				*trouble = 0
+				site.refused = 0
 			}
 			_ = l.wait(ctx, pageApart)
 			return nil
 		}
 		_ = l.wait(ctx, pageApart)
-		*trouble = 0
+		site.refused = 0
 		body, err := json.Marshal(p)
 		if err == nil {
 			err = l.Store.KeepLabFile(name, body)
@@ -351,4 +363,73 @@ func siteOf(link string) string {
 		return link
 	}
 	return u.Host
+}
+
+// place is where a story is found.
+type place struct{ Brief, Story string }
+
+// nth is the story c means by its place alone, among those of its day no case of t
+// names. The list is kept and only ever added to, so research that ends while the
+// test runs moves no story, and one that ended since is there at the next press.
+func (l *Lab) nth(t Test, c Case) (place, error) {
+	name := "day-" + c.Brief
+	var all []place
+	body, err := l.Store.LabFile(name)
+	if err != nil {
+		return place{}, err
+	}
+	if json.Unmarshal(body, &all) != nil {
+		all = nil
+	}
+	now, err := l.researched(t, c.Brief)
+	if err != nil {
+		return place{}, err
+	}
+	had := len(all)
+	for _, p := range now {
+		if !slices.ContainsFunc(all, func(o place) bool { return o.Story == p.Story }) {
+			all = append(all, p)
+		}
+	}
+	if len(all) > had {
+		if body, err = json.Marshal(all); err != nil {
+			return place{}, err
+		}
+		if err := l.Store.KeepLabFile(name, body); err != nil {
+			return place{}, err
+		}
+	}
+	if c.Nth < 1 || c.Nth > len(all) {
+		return place{}, errors.New("that day has no more researched stories")
+	}
+	return all[c.Nth-1], nil
+}
+
+// researched are the stories research read pages for in the briefs of day, one of
+// which may have a number after it, by their IDs.
+func (l *Lab) researched(t Test, day string) ([]place, error) {
+	briefs, err := l.Store.Briefs()
+	if err != nil {
+		return nil, err
+	}
+	var all []place
+	for _, id := range briefs {
+		if id != day && !strings.HasPrefix(id, day+"-") {
+			continue
+		}
+		b, err := l.Store.Brief(id)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range b.Stories {
+			had := func(o string) bool { return o == s.ID }
+			if f := s.Found(); f != nil && len(f.Trail) > 0 &&
+				!slices.ContainsFunc(t.Cases, func(o Case) bool { return had(o.Story) }) &&
+				!slices.ContainsFunc(all, func(o place) bool { return had(o.Story) }) {
+				all = append(all, place{id, s.ID})
+			}
+		}
+	}
+	slices.SortFunc(all, func(a, b place) int { return cmp.Compare(a.Story, b.Story) })
+	return all, nil
 }

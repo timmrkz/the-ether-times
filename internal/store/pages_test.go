@@ -237,10 +237,13 @@ func TestForgetTakesPagesTheLaboratoryLeftAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if since, err := s.LabFiles(written.Add(time.Minute)); err != nil || !slices.Equal(since, []string{"new"}) {
+		t.Errorf("written since are %q, %v, want the new one", since, err)
+	}
 	if _, err := s.Forget(written.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if left, err := s.LabFiles(); err != nil || !slices.Equal(left, []string{"new"}) {
+	if left, err := s.LabFiles(time.Time{}); err != nil || !slices.Equal(left, []string{"new"}) {
 		t.Errorf("left are %q, %v, want the new one", left, err)
 	}
 }

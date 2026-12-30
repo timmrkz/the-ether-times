@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/afero"
 
@@ -49,9 +50,9 @@ func (s *Store) LabFile(name string) ([]byte, error) {
 	return body, err
 }
 
-// LabFiles are the names of all of them, for a report, whatever tests the build has:
-// one made after an update still holds what the build before found.
-func (s *Store) LabFiles() ([]string, error) {
+// LabFiles are the names of those written since since, for a report, whatever tests the
+// build has: one made after an update still holds what the build before found.
+func (s *Store) LabFiles(since time.Time) ([]string, error) {
 	s.lab.Lock()
 	defer s.lab.Unlock()
 	all, err := afero.ReadDir(s.files, filepath.Join(s.dir, LabFilesName))
@@ -60,7 +61,7 @@ func (s *Store) LabFiles() ([]string, error) {
 	}
 	var out []string
 	for _, f := range all {
-		if name, ok := strings.CutSuffix(f.Name(), ".json"); ok && !f.IsDir() {
+		if name, ok := strings.CutSuffix(f.Name(), ".json"); ok && !f.IsDir() && !f.ModTime().Before(since) {
 			out = append(out, name)
 		}
 	}

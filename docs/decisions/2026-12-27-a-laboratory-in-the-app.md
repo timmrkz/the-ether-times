@@ -107,9 +107,12 @@ What it holds to:
 - **It says before a run how long it takes and what it costs.** The times are
   worked out from the timings of the user's Mac, and a test that costs money says
   so.
-- **It changes no story and no brief.** Its one file is `laboratory.json`, the
-  last run and the four before it, so an answer that comes and goes shows. It goes with the words of a brief's items once it is as old as
-  they are, and Report a Problem carries it.
+- **It changes no story and no brief.** What came of the cases is in
+  `laboratory.json`, the last run and the four before it, so an answer that comes
+  and goes shows. What a test keeps beside it, like the pages it opened, is in
+  the folder `laboratory/`. Report a Problem carries both, of the folder what the
+  last three days wrote. Each file goes once it is as old as the words of a brief's
+  items may be.
 - **The repository is public**, so a case names its brief and story by ID, and
   never a word of a brief.
 - **A failure is no answer.** Work that went wrong is Failed with the reason.

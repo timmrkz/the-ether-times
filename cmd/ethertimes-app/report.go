@@ -54,6 +54,10 @@ import (
 // where all 60 days the app keeps would be about 65 MB.
 const reportPagesBriefs = 7
 
+// reportLabFor is how long after a run of the Laboratory a report still carries what
+// its tests kept, some 20 MB of pages: it is made to be sent once.
+const reportLabFor = 3 * 24 * time.Hour
+
 // pagesOf is the briefs, of all of them oldest first, a report carries
 // the pages of, see reportPagesBriefs.
 func pagesOf(briefs []string) map[string]bool {
@@ -196,7 +200,7 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 			}
 		}
 		// What those tests kept beside it, the pages they opened.
-		kept, err := f.store.data.LabFiles()
+		kept, err := f.store.data.LabFiles(f.store.data.Now().Add(-reportLabFor))
 		if err != nil {
 			theLog.line(zerolog.WarnLevel, "report").Err(err).Msg("the report goes without the pages the Laboratory opened")
 		}

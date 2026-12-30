@@ -139,7 +139,7 @@ func TestEveryLinkOfAStoryIsOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 	came := tryAll(t, st, w, Case{No: 1, Brief: brief, Story: "s"}, Case{No: 2, Brief: brief, Nth: 1}, Case{No: 3, Brief: brief, Nth: 2}, Case{No: 4, Brief: brief, Nth: 3})
-	if came[0].Came != Told || came[0].Said != "3 of 4" || came[1].Said != "3 of 4" || came[3].Came != Gone {
+	if came[0].Came != Told || came[0].Said != "3 of 4" || came[1].Said != "3 of 4" || came[3].Came != Gone || came[3].Headline != "Story 3 of "+brief {
 		t.Errorf("the cases came to %+v", came)
 	}
 	slices.Sort(w.asked)
@@ -194,7 +194,8 @@ func TestASecondRunKeepsThePagesOfTheFirst(t *testing.T) {
 }
 
 // A site that takes no more requests is waited for once and then left alone, one that
-// refuses after three pages in a row, and the next story asks both again. A fault in a
+// refuses after three pages in a row. The next story asks the second again and the first
+// not for a while. A fault in a
 // reader costs its page alone.
 func TestASiteThatRefusesIsLeftAlone(t *testing.T) {
 	t.Parallel()
@@ -213,7 +214,7 @@ func TestASiteThatRefusesIsLeftAlone(t *testing.T) {
 		had.Frontier = append(had.Frontier, store.Lead{Link: empty})
 	}
 	had.Frontier = append(had.Frontier, store.Lead{Link: w.bursts}, store.Lead{Link: ok})
-	next.Frontier = []store.Lead{{Link: "https://refused.example/9"}, {Link: ok}}
+	next.Frontier = []store.Lead{{Link: "https://refused.example/9"}, {Link: ok}, {Link: "https://limited.example/9"}}
 	w.pages["https://refused.example/9"] = research.Page{Text: "Open again."}
 	st, brief := withStories(t, store.Story{ID: "s", Research: &had}, store.Story{ID: "t", Research: &next})
 	tryAll(t, st, w, Case{No: 1, Brief: brief, Story: "s"}, Case{No: 2, Brief: brief, Story: "t"})
@@ -230,7 +231,7 @@ func TestASiteThatRefusesIsLeftAlone(t *testing.T) {
 	if count("limited", "failed") != 1 || count("limited", "alone") != 4 || count("refused", "failed") != 3 || count("refused", "alone") != 2 || count("empty", "failed") != 4 || count("ok", "failed") != 1 || count("ok", "page") != 1 {
 		t.Errorf("the links came to %q", what)
 	}
-	if _, what := says(t, st, 2); what[0] != "left refused.example/9 page" {
+	if _, what := says(t, st, 2); what[0] != "left refused.example/9 page" || what[2] != "left limited.example/9 left alone" {
 		t.Errorf("the next story's came to %q", what)
 	}
 }
@@ -241,6 +242,27 @@ func TestAStoryWithNoPageFailed(t *testing.T) {
 	st, brief := withStories(t, store.Story{ID: "s", Research: &store.Research{Trail: []store.Read{{Link: gone}}}})
 	if came := tryAll(t, st, &web{t: t}, Case{No: 1, Brief: brief, Story: "s"}); came[0].Came != Failed || came[0].Why == "" {
 		t.Errorf("it came to %+v", came[0])
+	}
+}
+
+// The test asks no language model, so research goes on while a story's links are opened.
+func TestOpeningLinksHoldsUpNoResearch(t *testing.T) {
+	t.Parallel()
+	w, had := aWeb(t)
+	st, brief := withStories(t, store.Story{ID: "s", Research: had})
+	free := false
+	test := links
+	test.Cases = []Case{{No: 1, Brief: brief, Story: "s"}}
+	l := &Lab{Store: st, Wait: func(context.Context, time.Duration) error { return nil },
+		Turn: func(context.Context) (func(), error) { return func() { free = true }, nil },
+		Read: func(ctx context.Context, link string) (research.Page, error) {
+			if !free {
+				t.Error("a page was opened with the turn of research held")
+			}
+			return w.read(ctx, link)
+		}}
+	if err := l.Run(t.Context(), []Test{test}, Kept{}, func(Kept) {}); err != nil {
+		t.Fatal(err)
 	}
 }
 
