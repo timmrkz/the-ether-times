@@ -24,8 +24,8 @@ type Earlier struct {
 	Brief, Story    string
 	Headline, Blurb string
 	File            string
-	// Numbers are those of its own findings and of the file, which the app read
-	// off a dashboard itself.
+	// Given are the small facts of its own findings and of the file that the app was
+	// given whole.
 	Given []store.Given
 	// Sent says the brief went out.
 	Sent bool
