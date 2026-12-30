@@ -179,6 +179,9 @@ type Run struct {
 	// Graded is how near the user said sentences come to the question about, by
 	// their IDs, see store.Press. nil for nothing said.
 	Graded func(about string) map[string]int
+	// Right is the sentences the user said are right for a question of any other story
+	// than about names, by their IDs, see voices. nil for nothing said.
+	Right func(about string) map[string]bool
 	// Doubts says that what the user taught speaks against the pick of a choice, so
 	// nobody goes by it, see memory.Trust. nil for nothing taught, and then nobody
 	// goes by one another story brought.

@@ -140,6 +140,18 @@ func (s *EtherTimes) graded(about string) map[string]int {
 	return out
 }
 
+// right is the sentences the user said are right for other stories than about names.
+func (s *EtherTimes) right(about string) map[string]bool {
+	if s.memory == nil {
+		return nil
+	}
+	out, err := s.memory.Rights(about)
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "memory").Err(err).Msg("the answers the user said are right could not be read")
+	}
+	return out
+}
+
 // trusted is what the user taught of when to go by the model's picks of kind.
 // Research is as good without it as with a memory nobody guided.
 func (s *EtherTimes) trusted(kind string) memory.Trust {

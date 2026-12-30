@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/engine/trace"
@@ -34,13 +35,14 @@ import (
 // the question's words the two have, the rare ones above all, whether it stands on
 // the story's own pages, whether it is about the story at all, how much of what
 // the question says it has, part by part, see graph.Says.Fit, how many others give
-// the same short answer, see agreeing, and how old it is, see oldOf. Way 1 had the
-// first three, of the sentence alone, and only of sentences about the story.
+// the same short answer, see agreeing, how old it is, see oldOf, and how many others tell
+// the fact that has the answer, see voices. Way 1 had the first three, of the sentence
+// alone, and only of sentences about the story, and way 3 all but the last.
 //
 // Which of them comes first goes by the first two. Fit and agreement put no more answers
 // first on 26 questions with a known one, 13 of 26 without them and 11 to 13 with
 // either, so with the age they are there for what the user says to teach what they are worth.
-const answersWay = 3
+const answersWay = 4
 
 const (
 	hintClose = iota
@@ -50,6 +52,7 @@ const (
 	hintFit
 	hintAgree
 	hintOld
+	hintVoices
 	answerHints
 )
 
@@ -328,7 +331,7 @@ func (st *state) archived(a *Archive, q store.Question) []again {
 // wrong for q is out, and one they moved closer or farther counts that much more
 // or less.
 func (r Run) closest(ctx context.Context, st *state, q store.Question, all []again) []found {
-	return r.theNearest(ctx, st.news(), q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(ctx context.Context, texts []string) ([][]float32, error) {
+	return r.theNearest(ctx, st.news(), store.AskedOf(st.id, q), q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(ctx context.Context, texts []string) ([][]float32, error) {
 		if err := st.point(ctx, r.Embed, texts); err != nil {
 			return nil, err
 		}
@@ -360,8 +363,9 @@ func (r Run) pressed(st *state, q store.Question, all []again) []again {
 
 // theNearest is the stories.AnswerMost of best that lie closest to q, see closest,
 // each placed by itself behind its page's title. points gives the embedding model's
-// point of each text. It reads nothing of the run's state.
-func (r Run) theNearest(ctx context.Context, news string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
+// point of each text, and about names the question for what the user pressed. It reads
+// nothing of the run's state.
+func (r Run) theNearest(ctx context.Context, news, about string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
 	texts := make([]string, 0, len(best)+1)
 	texts = append(texts, stories.PagesThatAnswer(oneLine(news, 120)+". "+oneLine(q.Text, 300)))
 	for _, f := range best {
@@ -391,20 +395,29 @@ func (r Run) theNearest(ctx context.Context, news string, q store.Question, best
 			break
 		}
 	}
-	facts := make([]graph.Fact, len(out))
-	for i, f := range out {
-		facts[i] = graph.Fact{Words: f.words, Title: f.title, Day: f.day}
-	}
-	asks := graph.Ask("", q.Text, r.now())
-	facts = graph.TakeAll(facts)
+	asks, facts := graph.Ask("", q.Text, r.now()), taken(out)
 	// Without a point a verb is held against another by the dictionary alone.
 	_ = r.Verbs.Place(ctx, points, append(slices.Clone(facts), asks)...)
-	agree := agreeing(r.cutter(), q.Text, out, best[:min(len(best), answersRead)])
-	for i := range out {
-		out[i].hints[hintAgree] = agree[i]
-		out[i].hints[hintFit] = graph.Compare(asks, facts[i], r.Verbs).Fit
+	best = best[:min(len(best), answersRead)]
+	agree := agreeing(r.cutter(), q.Text, out, best)
+	near := sync.OnceValue(func() []graph.Fact { return taken(best) })
+	for i, f := range facts {
+		says := graph.Compare(asks, f, r.Verbs)
+		out[i].hints[hintAgree], out[i].hints[hintFit] = agree[i], says.Fit
+		if says.At >= 0 {
+			out[i].hints[hintVoices] = r.voices(ctx, points, f, says.At, about, near())
+		}
 	}
 	return out
+}
+
+// taken is each of all taken apart, for the graph.
+func taken(all []found) []graph.Fact {
+	out := make([]graph.Fact, len(all))
+	for i, f := range all {
+		out[i] = graph.Fact{Words: f.words, Page: f.page, Title: f.title, Day: f.day}
+	}
+	return graph.TakeAll(out)
 }
 
 // cutter is what finds the short answer in a sentence.

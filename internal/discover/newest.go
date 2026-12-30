@@ -148,13 +148,13 @@ func forget(looked map[string]time.Time, now time.Time) {
 func readPosts(briefs []store.Brief, have []store.Source) map[string]bool {
 	sites := make(map[int64]string, len(have))
 	for _, s := range have {
-		sites[s.ID] = siteOf(s.Address)
+		sites[s.ID] = sources.SiteOf(s.Address)
 	}
 	out := map[string]bool{}
 	for _, b := range briefs {
 		for _, it := range b.Items {
 			site := sites[it.Source]
-			if site == "" || siteOf(it.URL) != site {
+			if site == "" || sources.SiteOf(it.URL) != site {
 				continue
 			}
 			if k := stories.PageKey(it.URL); k != "" {

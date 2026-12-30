@@ -439,3 +439,20 @@ func (w *world) settled(brief string) ([]store.Choice, error) {
 	}
 	return over.Choices(brief)
 }
+
+// A sentence the user said is right is a voice for what it tells, but not for the story
+// they said it of, which asks the same thing again in other words.
+func TestWhatTheUserSaidIsRightSpeaksForOtherStories(t *testing.T) {
+	w, _, first, second := asking(t)
+	w.press(w.next(store.ChoiceAnswers), store.GradeWrong)
+	w.press(w.next(store.ChoiceAnswers), store.GradeRight)
+	for story, want := range map[string]int{"s": 0, "another": 1} {
+		got, err := w.Rights(store.AskedOf(story, store.Question{ID: 9, Text: "Who made the users whole?"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != want || got[first.ID()] || want == 1 && !got[second.ID()] {
+			t.Errorf("for %s the right ones are %v, want %d", story, got, want)
+		}
+	}
+}

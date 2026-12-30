@@ -257,6 +257,24 @@ on cases used before, so this is practice and drops none of them:
 None confirms by itself. The second is one more hint of the choice of an answer, for the
 presses to teach what it is worth, and orders nothing.
 
+The first came in the same day too, as the user asked: a fact is to gain weight as more
+pages say the same, so the app does not settle for a guess. It is asked of a small fact now
+and no longer of a whole sentence, over all the app has kept, and worked out each time
+rather than kept, `Run.voices` in `internal/research/voices.go`:
+
+- *One voice for each origin.* A page has it from whose page it is and from whom its
+  sentence names. Two that share one of these are one voice, so a company on its site, on
+  its account and quoted by a paper is one, and so is a copy.
+- *The app is no voice.* What it wrote itself and what the language model picked count for
+  nothing. A sentence the user said is right counts, but not for the story they said it of.
+- *In doubt nobody tells it.* A question, a report somebody calls false, a sentence that
+  lost a number as it was taken apart, and "the network" on pages about two chains tell
+  nothing.
+- *It says that a fact is likely true, never that it answers.* Three sites that tell what a
+  pool lost say nothing of its balance. So it stands beside how well a sentence fits, starts
+  with no weight, orders, closes and hides nothing, and is used once it chose better on
+  stories it never saw.
+
 Nobody goes by a sentence another story brought until the user moved it closer or said it
 is right, or until their presses taught the app when to, `internal/memory/trust.go`. Then
 Write is handed it, `store.Question.Goes`. Of the 15 sentences they had moved closer by 29

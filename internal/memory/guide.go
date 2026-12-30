@@ -829,6 +829,25 @@ func (m *Memory) Grades(about string) (map[string]int, error) {
 	return out, nil
 }
 
+// Rights are the sentences the user said are right for a question of any story but that of
+// about, by the sentence's ID, for research to count them as a voice, see
+// research.Run.Right. A story asks one thing again in other words, so what they said of
+// one of its questions says too much of the next.
+func (m *Memory) Rights(about string) (map[string]bool, error) {
+	graded, err := m.graded()
+	if err != nil {
+		return nil, err
+	}
+	story, _, _ := strings.Cut(about, "?")
+	out := map[string]bool{}
+	for p, grade := range graded {
+		if of, _, _ := strings.Cut(p.About, "?"); p.Kind == store.ChoiceAnswers && of != story && grade == store.GradeRight {
+			out[p.Of] = true
+		}
+	}
+	return out, nil
+}
+
 // Needed is what the reader of story of brief needs from before, by what was chosen
 // for it and what the user said of that, nil for nothing.
 func (m *Memory) Needed(brief, story string) (*store.Known, error) {

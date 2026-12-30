@@ -1,4 +1,4 @@
-package discover
+package sources
 
 import (
 	"strings"
@@ -20,8 +20,8 @@ func TestASiteOnAHostOfManyAuthorsIsTheAuthors(t *testing.T) {
 		"ftp://mirror.xyz/alice":                "",
 		"not a link":                            "",
 	} {
-		if got := siteOf(link); got != want {
-			t.Errorf("siteOf(%q) = %q, want %q", link, got, want)
+		if got := SiteOf(link); got != want {
+			t.Errorf("SiteOf(%q) = %q, want %q", link, got, want)
 		}
 	}
 }
@@ -33,13 +33,13 @@ func FuzzSiteOf(f *testing.F) {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, link string) {
-		site := siteOf(link)
+		site := SiteOf(link)
 		if site == "" {
 			return
 		}
 		host, path, _ := strings.Cut(site, "/")
-		if host == "" || strings.Contains(path, "/") || host != strings.ToLower(host) || (path != "" && !shared[host]) {
-			t.Fatalf("siteOf(%q) = %q", link, site)
+		if host == "" || strings.Contains(path, "/") || host != strings.ToLower(host) || (path != "" && !manyHere[host]) {
+			t.Fatalf("SiteOf(%q) = %q", link, site)
 		}
 	})
 }
