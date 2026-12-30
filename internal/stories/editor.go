@@ -497,7 +497,7 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 		return groupWork{}, err
 	}
 	open := opened(&seen, m.event, store.WorkedOn(acts))
-	said, err := e.settle(ctx, &seen, m.event, aside, open)
+	said, err := e.settle(ctx, &seen, before, m.event, aside, open, named)
 	if ctx.Err() != nil {
 		return groupWork{}, ctx.Err()
 	}
@@ -508,12 +508,12 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 		open = nil
 	}
 	g := plannedApart(&seen, named, m.event, aside, said, open)
-	back := retold(&seen, before, m.event)
+	back := retold(&seen, before, m.event, said)
 	err = e.update(ctx, id, func(b *store.Brief) error {
 		if shape(b) != shape(&seen) {
 			aside = setAside(b, m)
 			g = plannedApart(b, named, m.event, aside, said, stillOpen(b, m.event, open))
-			back = retold(b, before, m.event)
+			back = retold(b, before, m.event, said)
 		}
 		r.Moved = g.Moved
 		takeOut(b, g.Moved)
@@ -536,28 +536,33 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 
 // settle has the pairs of posts in doubt settled that no story of b surely holds
 // together: a new post beside any other, two of two stories, which grouping may
-// join, and two of one of open, which is grouped again, see opened. It gives nil when
+// join, and two of one of open, which is grouped again, see opened. A post beside
+// one the stories of before told is settled with them, see toldPairs. It gives nil when
 // nothing could be settled, and then no story is grouped again: without what was
 // settled, the ties that made a wrong story would make it once more.
-func (e *Editor) settle(ctx context.Context, b *store.Brief, points map[string][]float32, aside map[string]bool, open map[string][]string) (map[[2]string]bool, error) {
+func (e *Editor) settle(ctx context.Context, b *store.Brief, before []earlier, points map[string][]float32, aside map[string]bool, open map[string][]string, named map[string]bool) (map[[2]string]bool, error) {
 	if e.Same == nil {
 		return nil, nil
 	}
-	story, out := map[string]string{}, map[string]bool{}
+	story, out, passed := map[string]string{}, map[string]bool{}, map[string]bool{}
 	for id := range aside {
 		out[id] = true
 	}
-	for _, s := range b.Stories {
+	for i := range b.Stories {
+		s := &b.Stories[i]
 		for _, id := range s.Items {
 			story[id] = s.ID
 			out[id] = out[id] || s.Aside
+			passed[id] = !markable(b, s, named)
 		}
 	}
 	items := b.Items
+	keyed := keyTies(items)
 	pairs := doubted(items, meantFor(b, points), func(i, j int) bool {
 		a, c := items[i].ID, items[j].ID
-		return !out[a] && !out[c] && (story[a] == "" || story[a] != story[c] || open[story[a]] != nil)
+		return !keyed[i][j] && !out[a] && !out[c] && (story[a] == "" || story[a] != story[c] || open[story[a]] != nil)
 	})
+	pairs = append(pairs, toldPairs(b, before, points, func(id string) bool { return !out[id] && !passed[id] })...)
 	said, err := e.Same(ctx, b.ID, pairs)
 	if said == nil && err == nil {
 		said = map[[2]string]bool{}

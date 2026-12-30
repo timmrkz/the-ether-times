@@ -301,6 +301,33 @@ func TestEachKindHasCardsOfItsOwnWords(t *testing.T) {
 	}
 }
 
+// A pair may stand beside what an earlier brief told, a post of it or its own words.
+func TestAPostOfAnEarlierBriefHasItsWords(t *testing.T) {
+	w := newWorld(t)
+	before := w.day(told{id: "a", words: "Congress bans bets on war"})
+	brief := w.day(told{id: "b", words: "Bets on war are against the law"})
+	for id, it := range map[string]store.Item{before: {ID: "o", Text: "Both chambers passed it."}, brief: {ID: "p", Title: "It is the law"}} {
+		if err := w.Store.UpdateBrief(id, func(b *store.Brief) error {
+			b.Items = append(b.Items, it)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	said := store.Again{Brief: before, Story: "a"}.ID()
+	for of, want := range map[string]Side{"o": {Words: "Both chambers passed it."}, said: {Words: "Congress bans bets on war", Brief: before}} {
+		if err := w.Store.AddChoices(brief, []store.Choice{{Kind: store.ChoiceEvent, About: "p", Of: []string{of}, Best: 1, Sure: 0.7, By: store.ChosenByModel}}); err != nil {
+			t.Fatal(err)
+		}
+		c := w.next(store.ChoiceEvent)
+		if c == nil || c.Of != of || c.One.Words != "It is the law" || c.Other != want {
+			t.Errorf("the card beside %q is %+v, want %+v", of, c, want)
+			continue
+		}
+		w.press(c, store.GradeRight)
+	}
+}
+
 func TestAPressOfNoCardIsRefused(t *testing.T) {
 	w, _, first, _ := asking(t)
 	for _, p := range []store.Press{

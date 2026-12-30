@@ -196,7 +196,7 @@ func (m *Memory) Events() (Events, error) {
 }
 
 // Paired is what became of the pairs of one Collect, for the log: how many there
-// were, of how many the model or the user had said before, how many the weights
+// were, Told of them with a post a brief before told, of how many the model or the user had said before, how many the weights
 // settled, how many of those they were in doubt of, and how many the model was
 // asked about. Off is how many of those it said other than they did, Checked how
 // many of those asked they were sure of, and CheckedOff how many of them it said
@@ -204,6 +204,7 @@ func (m *Memory) Events() (Events, error) {
 // did beside the start on briefs it never saw.
 type Paired struct {
 	Pairs      int     `json:"pairs"`
+	Told       int     `json:"told"`
 	Known      int     `json:"known"`
 	Settled    int     `json:"settled"`
 	InDoubt    int     `json:"in_doubt"`
@@ -264,6 +265,9 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 	out := map[[2]string]bool{}
 	var open []inHand
 	for _, p := range pairs {
+		if p.Told {
+			did.Told++
+		}
 		if c, there := said[p.Key()]; there && c.By != store.ChosenByWeights {
 			out[p.Key()] = moved(p, c.Best == 1, c.Sure, graded)
 			did.Known++

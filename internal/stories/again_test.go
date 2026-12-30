@@ -179,7 +179,7 @@ func TestTheNextPostOfASeriesIsNews(t *testing.T) {
 			b.Stories[0].Items = append(b.Stories[0].Items, it.ID)
 			points[it.ID] = []float32{1}
 		}
-		back := retold(b, before, points)
+		back := retold(b, before, points, nil)
 		markAgain(b, before, back, nil, true)
 		if got := b.Stories[0].Again != nil; got != c.old {
 			t.Errorf("%s is old news: %v, want %v", c.name, got, c.old)
@@ -204,23 +204,78 @@ func openClock(t *testing.T, now *time.Time) *store.Store {
 	return st
 }
 
-// Two items near in meaning and in words are the same news though
-// neither reaches its own bar. Near in one of them alone, they are not.
-func TestNearInMeaningAndWordsIsTheSameNews(t *testing.T) {
+// Whether a new post tells what an earlier brief told is settled as two posts of
+// one day are, with what that brief said of its story as one more post. Nobody is
+// asked of a story the user touched, and what the user is told once is asked once.
+func TestAPostIsSettledBesideWhatWasTold(t *testing.T) {
 	t.Parallel()
-	was := post("w", "The staff of the SEC says pools that lend onchain need no registration as securities", day)
-	before := []earlier{{by: store.Again{Brief: "b", Story: "s"}, items: []store.Item{was}}}
-	near, far := "Pools that lend onchain stay out of the securities rules, a notice of the regulator reads this morning", "A notice of the regulator reads this morning that nobody has to ask for a licence before lending"
+	now := day
+	st := openClock(t, &now)
+	first := tellBefore(t, st, day, map[string]string{"act": store.StateAccept, "bridge": store.StateReject},
+		post("act", "Lawmakers want a rule for markets on elections", day), post("bridge", "A bridge between two rollups halts", day))
+	if err := st.UpdateBrief(first, func(b *store.Brief) error {
+		b.Stories[0].Drafts = []store.Draft{{Headline: "Congress bans bets on war", Blurb: "The act passed both chambers."}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now = day.AddDate(0, 0, 1)
+	id := withItems(t, st, now, post("ban", "Bets on war are now against the law", now), post("fund", "A treasury buys coins", now), post("kept", "The user wrote of this one", now))
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Stories = append(b.Stories, store.Story{ID: "kept", Items: []string{"kept"}, Note: "mine"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	said := store.Again{Brief: first, Story: "act"}.ID()
+	var asked []string
+	same := func(_ context.Context, _ string, pairs []Pair) (map[[2]string]bool, error) {
+		out := map[[2]string]bool{}
+		for _, p := range pairs {
+			if p.Told {
+				asked = append(asked, p.A.ID+" "+p.B.ID)
+			}
+			out[p.Key()] = p.A.ID == said && p.B.ID == "ban"
+		}
+		return out, nil
+	}
+	if _, err := (&Editor{Store: st, Embed: near70(), Same: same}).Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(asked)
+	want := []string{said + " ban", said + " fund", "act ban", "act fund", "bridge ban", "bridge fund"}
+	slices.Sort(want)
+	if !slices.Equal(asked, want) {
+		t.Errorf("asked of %q, want %q", asked, want)
+	}
+	got := againIn(t, st, id)
+	if got["ban"] != first+" act" || got["fund"] != "" || got["kept"] != "" {
+		t.Errorf("the stories tell again %v, want the ban alone", got)
+	}
+}
+
+// What was settled stands over the closeness of two posts, and past surelySame
+// there is nothing to settle.
+func TestWhatIsSettledStandsOverCloseness(t *testing.T) {
+	t.Parallel()
+	before := []earlier{{by: store.Again{Brief: "b", Story: "s"}, items: []store.Item{post("w", "Validators choose a date", day)}}}
+	b := &store.Brief{Items: []store.Item{post("n", "The fork gets its hour", day)}}
 	for _, c := range []struct {
-		text    string
-		meaning float32
-		want    bool
-	}{{near, 0.78, true}, {near, 0.70, false}, {far, 0.78, false}, {far, 0.80, true}} {
-		b := &store.Brief{Items: []store.Item{post("n", c.text, day)}}
-		points := map[string][]float32{"w": {1, 0}, "n": {c.meaning, 0.6}}
-		if got := len(retold(b, before, points).by["n"]) == 1; got != c.want {
-			v := weighed([]store.Item{was, b.Items[0]})
-			t.Errorf("%q at %.2f in meaning and %.2f in words is the same news: %v, want %v", c.text, c.meaning, cosine(v[0], v[1]), got, c.want)
+		name string
+		near float32
+		said map[[2]string]bool
+		want bool
+	}{
+		{"one event", 0.72, map[[2]string]bool{{"w", "n"}: true}, true},
+		{"the later one named first", 0.72, map[[2]string]bool{{"n", "w"}: true}, true},
+		{"two events", 0.82, map[[2]string]bool{{"w", "n"}: false}, false},
+		{"nobody settles", 0.82, nil, true},
+		{"left out of what was settled", 0.82, map[[2]string]bool{}, false},
+		{"surely the same", 0.86, map[[2]string]bool{}, true},
+	} {
+		points := map[string][]float32{"w": {1, 0}, "n": {c.near, 0.6}}
+		if got := len(retold(b, before, points, c.said).by["n"]) == 1; got != c.want {
+			t.Errorf("%s, told again: %v, want %v", c.name, got, c.want)
 		}
 	}
 }
@@ -258,7 +313,7 @@ func TestOnlyNewsIsToldAgain(t *testing.T) {
 
 	event := []earlier{{items: []store.Item{of("w", "event", false)}}}
 	b.Items = []store.Item{of("n", "post", false), of("f", "finding", false), of("c", "merged", true), of("e", "event", false)}
-	by := retold(&b, event, nil)
+	by := retold(&b, event, nil, nil)
 	if len(by.by) != 1 || len(by.by["n"]) != 1 {
 		t.Errorf("told again are %v, want the post alone", by.by)
 	}
@@ -376,6 +431,6 @@ func BenchmarkRetold(b *testing.B) {
 	}
 	br := &store.Brief{Items: news("new", 500)}
 	for b.Loop() {
-		retold(br, before, points)
+		retold(br, before, points, nil)
 	}
 }

@@ -22,10 +22,11 @@ import (
 const surelySame = 0.85
 
 // Pair is two posts in doubt, the earlier one first, and what is known of them,
-// see hintsOf.
+// see hintsOf. Told says a brief before told one of them, see toldPairs.
 type Pair struct {
 	A, B  store.Item
 	Hints []float64
+	Told  bool
 }
 
 // Key names the pair.
@@ -43,13 +44,12 @@ var PairHints = []string{"near", "words", "numbers", "headline"}
 
 // doubted is the pairs of items in doubt, by their closeness, of those where
 // asked says one of the two is new. A change to code and a dashboard's number are
-// never in doubt, nor is a pair a key ties or two happenings keep apart, see ties.
+// never in doubt, nor are two happenings kept apart, see ties.
 func doubted(items []store.Item, meant func(i, j int) float32, asked func(i, j int) bool) []Pair {
 	if meant == nil {
 		return nil
 	}
 	tells := happenings(items)
-	keyed := keyTies(items)
 	vecs := weighed(items)
 	heads := make([]map[string]float64, len(items))
 	numbers := make([]map[string]bool, len(items))
@@ -58,7 +58,7 @@ func doubted(items []store.Item, meant func(i, j int) float32, asked func(i, j i
 	for i := range items {
 		for j := i + 1; j < len(items); j++ {
 			a, b := items[i], items[j]
-			if a.Code || b.Code || a.Kind == "finding" || b.Kind == "finding" || keyed[i][j] || !asked(i, j) {
+			if a.Code || b.Code || a.Kind == "finding" || b.Kind == "finding" || !asked(i, j) {
 				continue
 			}
 			near := meant(i, j)
@@ -125,6 +125,14 @@ func shared(a, b map[string]bool) float64 {
 // events: nothing but a key ties them.
 const apartNews = -1
 
+// settledOf is what said says of the posts a and b, and whether it says anything.
+func settledOf(said map[[2]string]bool, a, b string) (one, there bool) {
+	if one, there = said[[2]string{a, b}]; !there {
+		one, there = said[[2]string{b, a}]
+	}
+	return one, there
+}
+
 // withSettled is meant with the pairs of said settled: one event is the same news
 // retold, and two are apartNews.
 func withSettled(items []store.Item, meant func(i, j int) float32, said map[[2]string]bool) func(i, j int) float32 {
@@ -132,10 +140,7 @@ func withSettled(items []store.Item, meant func(i, j int) float32, said map[[2]s
 		return meant
 	}
 	return func(i, j int) float32 {
-		one, there := said[[2]string{items[i].ID, items[j].ID}]
-		if !there {
-			one, there = said[[2]string{items[j].ID, items[i].ID}]
-		}
+		one, there := settledOf(said, items[i].ID, items[j].ID)
 		switch {
 		case !there:
 			return meant(i, j)

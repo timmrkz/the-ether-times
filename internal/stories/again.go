@@ -79,10 +79,21 @@ func tellNewsOf(items, told []store.Item, points map[string][]float32) []bool {
 }
 
 // earlier is a story an earlier brief ran, or that Tim rejected in it, and
-// its items of news.
+// its items of news. What the brief itself said of it, its headline and blurb,
+// is the last of them: its posts may lie beside what the reader was told.
 type earlier struct {
 	by    store.Again
 	items []store.Item
+}
+
+// saidIn is what the brief b told its readers of s, as one more post, and
+// false for a story it did not run.
+func saidIn(b *store.Brief, s *store.Story) (store.Item, bool) {
+	if !slices.Contains(b.Order, s.ID) {
+		return store.Item{}, false
+	}
+	d, ok := s.Chosen()
+	return store.Item{ID: store.Again{Brief: b.ID, Story: s.ID}.ID(), Title: d.Headline, Text: d.Blurb, At: b.Day()}, ok
 }
 
 // earlierNews is every story told in the briefs before b whose day is
@@ -121,9 +132,13 @@ func earlierNews(st *store.Store, b *store.Brief) ([]earlier, error) {
 					t.items = append(t.items, it)
 				}
 			}
-			if len(t.items) > 0 {
-				out = append(out, t)
+			if len(t.items) == 0 {
+				continue
 			}
+			if said, ok := saidIn(&p, &s); ok {
+				t.items = append(t.items, said)
+			}
+			out = append(out, t)
 		}
 	}
 	return out, nil
@@ -173,33 +188,73 @@ type lookBack struct {
 	next map[string]bool
 }
 
-// retold holds each item of b against the stories of before. points is
-// the point of each item by its ID, of b and of before, empty when
-// nothing measures meaning. It reads no more than Plan does and changes
-// nothing, so it is worked out before the brief is held.
-func retold(b *store.Brief, before []earlier, points map[string][]float32) lookBack {
-	if len(before) == 0 {
-		return lookBack{}
-	}
-	var items []store.Item
-	var of []int
+// beside is the posts the stories of before tell and then those of b, which it
+// is held against, how many come first, and the story each of these is of. The
+// words are weighed over both, so what is rare is rare in all of them.
+func beside(b *store.Brief, before []earlier) (items []store.Item, told int, of []int) {
 	for k, t := range before {
 		for _, it := range t.items {
 			items, of = append(items, it), append(of, k)
 		}
 	}
-	// The words are weighed over both, so what is rare is rare in all of
-	// them, and one item in both says nothing twice.
-	n := len(items)
+	told = len(items)
 	for _, it := range b.Items {
 		if newsItem(it) {
 			items = append(items, it)
 		}
 	}
+	return items, told, of
+}
+
+// nearIn is how close two of items lie by their points, nil where there are none.
+func nearIn(items []store.Item, points map[string][]float32) func(i, j int) float32 {
+	if len(points) == 0 {
+		return nil
+	}
+	return func(i, j int) float32 { return Dot(points[items[i].ID], points[items[j].ID]) }
+}
+
+// toldPairs is the pairs in doubt of a post of b and one an earlier brief told, see
+// doubted: whether both tell one event is the same question there, so it is settled
+// with those of the day and by what was learned of them. asked says which posts of
+// b may be marked, see markAgain. A key keeps none out: two posts share a
+// repository or an EIP for weeks, whatever is new about it.
+func toldPairs(b *store.Brief, before []earlier, points map[string][]float32, asked func(id string) bool) []Pair {
+	items, told, _ := beside(b, before)
+	pairs := doubted(items, nearIn(items, points), func(i, j int) bool {
+		return i < told && j >= told && asked(items[j].ID)
+	})
+	for i := range pairs {
+		pairs[i].Told = true
+	}
+	// A post two briefs told is one post.
+	seen := map[[2]string]bool{}
+	return slices.DeleteFunc(pairs, func(p Pair) bool {
+		had := seen[p.Key()]
+		seen[p.Key()] = true
+		return had
+	})
+}
+
+// retold holds each item of b against the stories of before, by what said settled,
+// see toldPairs, and for a pair nobody was in doubt of the way grouping does.
+// points is the point of each item by its ID, of b and of before, empty when
+// nothing measures meaning. It reads no more than Plan does and changes
+// nothing, so it is worked out before the brief is held.
+func retold(b *store.Brief, before []earlier, points map[string][]float32, said map[[2]string]bool) lookBack {
+	if len(before) == 0 {
+		return lookBack{}
+	}
+	items, n, of := beside(b, before)
 	vecs := weighed(items)
 	at := make([][]float32, len(items))
 	for i, it := range items {
 		at[i] = points[it.ID]
+	}
+	// same is the closeness two posts tell one event from, where nobody settled it.
+	same := float32(surelySame)
+	if said == nil {
+		same = sameNews
 	}
 	// The posts of one source alone make a series, by the name it gives.
 	type series struct {
@@ -226,7 +281,11 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32) lookB
 			if items[i].Kind == "event" && items[j].Kind == "event" || slices.Contains(out[items[i].ID], of[j]) {
 				continue
 			}
-			if tellsAgain(cosine(vecs[i], vecs[j]), Dot(at[i], at[j])) {
+			one, there := settledOf(said, items[j].ID, items[i].ID)
+			if !there {
+				one = cosine(vecs[i], vecs[j]) >= wordTie || Dot(at[i], at[j]) >= same
+			}
+			if one {
 				out[items[i].ID] = append(out[items[i].ID], of[j])
 			}
 		}
@@ -249,8 +308,7 @@ func markAgain(b *store.Brief, before []earlier, back lookBack, named map[string
 	var out []Retold
 	for i := range b.Stories {
 		s := &b.Stories[i]
-		touched := named[s.ID] || b.Touched(s.ID)
-		if s.Aside || touched && s.Again == nil {
+		if !markable(b, s, named) {
 			continue
 		}
 		if slices.ContainsFunc(s.Told(), func(id string) bool { return back.next[id] }) {
@@ -277,6 +335,12 @@ func markAgain(b *store.Brief, before []earlier, back lookBack, named map[string
 		}
 	}
 	return out
+}
+
+// markable says s of b may be marked, see markAgain: nobody touched it, or it is
+// marked and may lose its mark.
+func markable(b *store.Brief, s *store.Story, named map[string]bool) bool {
+	return !s.Aside && (s.Again != nil || !named[s.ID] && !b.Touched(s.ID))
 }
 
 // Retold is a story that tells the news of a recent brief's again, for
