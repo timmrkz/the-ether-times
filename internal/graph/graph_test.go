@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,6 +27,27 @@ func TestWhatElseAQuestionSaysHasToAgree(t *testing.T) {
 	}
 	if other.Is == Fills || other.Fit >= right.Fit {
 		t.Errorf("the $5 million: %v, fit %.2f beside %.2f", other.Is, other.Fit, right.Fit)
+	}
+}
+
+// TestAQuestionPicksTheFactOfItsTime: two months stand side by side, neither takes the
+// other's place, and each answers for itself.
+func TestAQuestionPicksTheFactOfItsTime(t *testing.T) {
+	t.Parallel()
+	november, december := fact("a", "Kraken processed $24 million in November.", 22), fact("b", "Kraken processed $31 million in December.", 22)
+	for question, want := range map[string]string{
+		"How much did Kraken process in November?":      "$24 million",
+		"How much did Kraken process in December 2026?": "$31 million",
+		"What did Kraken do in November?":               "processed $24 million",
+	} {
+		ask := Ask("q", question)
+		ask.Day = day(22)
+		for _, f := range []Fact{november, december} {
+			got := Compare(ask, f, nil)
+			if right := strings.Contains(f.Words, want); right && got.Filled != want || !right && (got.Filled != "" || got.Is == Fills) {
+				t.Errorf("%q of %q: %v with %q", question, f.Words, got.Is, got.Filled)
+			}
+		}
 	}
 }
 

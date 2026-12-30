@@ -222,6 +222,15 @@ name a time and 277 have a small fact with one. The session that built it read 7
 and found 6 wrong, a year of another number or the day of what came before. The rest name
 the time of a thing, "the April 2026 exploit", or the parser misses its place.
 
+**No fact is taken away because a later one says otherwise.** The other way was counted
+first, on 80 pairs that tell one act with another value in one place, two readers, setup
+checked, outcome not. The later one replaced the earlier for 7. For 46 both stay true, a
+fear index of Monday and one of Tuesday, 24 tell the same thing, and on 3 the readers
+differ. So every value stays with its own day, `Fact.When`, and the question picks: one
+that names a time, "in November", is filled by no fact that surely was at another. Two
+that can't both be right stand side by side, for how many origins each has to decide. A
+wrong tie then costs one answer and never a fact.
+
 ## Can it confirm itself?
 
 "I don't want to be the single point of failure, and I can't be automated", the user said

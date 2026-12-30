@@ -42,3 +42,13 @@ func (f Fact) whenOf(act grammar.Act) stories.Span {
 	}
 	return stories.Span{}
 }
+
+// askedOf is the days a question asks about, "in November", from its Day, the day it is
+// asked. None where it names no day, so also where when is what it asks for.
+//
+// Every fact is kept with its own days, and the question picks among them. Of 80 pairs
+// told of one act with another value, the later one replaced the earlier for 7, and for
+// 46 both stayed true, so no fact is ever taken away because a later one says otherwise.
+func (f Fact) askedOf() stories.Span {
+	return stories.SpanOf(stories.TimesIn(f.Words, f.Day, f.Asks.Act.Time))
+}

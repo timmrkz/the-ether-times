@@ -58,7 +58,11 @@ func fill(a, b Fact, verbs *Verbs) filled {
 	whole := float64(parts + min(len(says), 1))
 	top := about / whole
 	names := 0 // of the question in the small fact itself, where two fit alike
-	for _, f := range b.Small {
+	on := a.askedOf()
+	for i, f := range b.Small {
+		if on.Apart(b.When(i)) {
+			continue // What was so in December answers nothing about November.
+		}
 		act := 0.0
 		if !bare[verb] {
 			act = grammar.SameAct(verb, f.Act.Word, verbs.near(verb, f.Act.Word))
@@ -96,17 +100,17 @@ func happened(a, b Fact, best filled) filled {
 	if of < 0 {
 		return best
 	}
-	who, about := a.Asks.Places[of], best.fit
-	for _, f := range b.Small {
-		if bare[grammar.Lemma(f.Act.Word)] || f.To == 0 {
+	who, about, on := a.Asks.Places[of], best.fit, a.askedOf()
+	for i, f := range b.Small {
+		if bare[grammar.Lemma(f.Act.Word)] || f.To == 0 || on.Apart(b.When(i)) {
 			continue
 		}
 		from, to, in, clear := f.From, f.To, false, !who.Unsure
 		for _, p := range f.Places {
-			if p.On != grammar.Whole || p.Part != grammar.Doer && p.Part != grammar.Object || len(p.Words) == 0 {
+			if p.On != grammar.Whole || p.Part != grammar.Doer && p.Part != grammar.Object {
 				continue
 			}
-			if theSame(a, who, p) {
+			if len(p.Words) > 0 && theSame(a, who, p) {
 				in = in || who.Part == "" || who.Part == p.Part
 				clear = clear && !p.Unsure
 				continue

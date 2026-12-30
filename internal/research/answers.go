@@ -393,9 +393,10 @@ func (r Run) theNearest(ctx context.Context, news string, q store.Question, best
 	}
 	facts := make([]graph.Fact, len(out))
 	for i, f := range out {
-		facts[i] = graph.Fact{Words: f.words, Title: f.title}
+		facts[i] = graph.Fact{Words: f.words, Title: f.title, Day: f.day}
 	}
 	asks := graph.Ask("", q.Text)
+	asks.Day = r.now()
 	facts = graph.TakeAll(facts)
 	// Without a point a verb is held against another by the dictionary alone.
 	_ = r.Verbs.Place(ctx, points, append(slices.Clone(facts), asks)...)
