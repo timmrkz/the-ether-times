@@ -25,7 +25,7 @@ vi.mock("./api", () => ({
 vi.mock("./toast.svelte", () => ({ toasts: { say: (_: string, text: string) => go.toasts.push(text) } }));
 
 const side = { words: "w", more: "", brief: "", from: "", page: "" };
-const card = (about: string, kind: MemoryKind = "answers"): MemoryCard => ({ kind, about, of: "a", brief: "day", story: "", grew: "", one: side, other: side, open: true, teaches: true });
+const card = (about: string, kind: MemoryKind = "answers"): MemoryCard => ({ kind, about, of: "a", brief: "day", story: "", grew: "", one: side, other: side, open: true, teaches: true, everywhere: false });
 const deck = (cards: MemoryCard[], waiting: number, lines: MemoryCard[] = [card("s", "goes on")]): MemoryDeck => ({ cards: { answers: cards, "goes on": lines }, waiting: { answers: waiting, "goes on": lines.length }, pressed: {} });
 const run = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();

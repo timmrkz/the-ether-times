@@ -262,6 +262,9 @@ type Linked struct {
 	// that its source gives it, kept so Tags can suggest them, see
 	// Profiles.
 	Profiles []string `json:"profiles,omitempty"`
+	// Numbers are the numbers of Text the app read off a dashboard itself, see
+	// Number, never written: research keeps them with the facts it takes.
+	Numbers []Number `json:"-"`
 }
 
 // LinkedTo is what the item's link leads to, and whether it has it.

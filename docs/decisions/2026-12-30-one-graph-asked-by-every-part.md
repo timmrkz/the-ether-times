@@ -1,0 +1,78 @@
+# One graph, asked by every part
+
+30 December 2026. The third part of a chain: sentences taken apart, numbers that
+keep their parts, this, and on it which questions are asked and what was told before.
+
+## The problem
+
+The user, 29 December 2026, of what the app learns: it "must be able to be found",
+and of a graph of known things and facts: "I think that's what we need to do as
+well." On the 30th: names found by capital letters are "not good enough", "I think
+the graph is the thing that research should use first", and of three faults mended
+one by one: "I don't want workarounds. I don't want any type of weird exceptions for
+special cases. I want that the solutions for those problems get fundamentally
+integrated into the memory model."
+
+What was there: four parts each asked in a way of their own whether the app knows
+something already. Research held questions against sentences by closeness and words.
+A draft's numbers were checked by lists of words. News told before was found by
+closeness, with an exception for hacks. Two posts were one event by five numbers.
+
+Counted in a report of 29 December 2026: of 473 questions research raised itself, 7
+came back in some form, and 232 of 326 that name something of their own have an earlier
+fact on it from another story. So facts hang on things, not on questions. All facts
+kept are under a megabyte.
+
+## Five simulations
+
+1. **Where state lives.** A file of facts of its own. Undo, Remove, a merge, a press
+   taken back and Forget would each have to reach into it. A fact could outlive its
+   story easily. Two copies of everything to keep the same.
+2. **What is kept once.** The briefs hold the facts, and the graph is made of them
+   again. No act has to know of it. It costs the making, about 0.9 ms a fact on a
+   cloud machine, one run over 4,112 facts, so a brief's facts are taken apart once.
+3. **Who may know about whom.** In `internal/memory/`, where links of stories are.
+   But that part uses research, and research asks most, so the two would be in a loop.
+4. **What changes together.** Names written on each fact in the store. A better rule
+   for names would leave every old fact with its old names.
+5. **What a test has to build.** A part without memory or files: facts go in, an answer
+   comes out. A test hands it two sentences.
+
+## What converges
+
+In 2, 4 and 5 what can be worked out again is not written down. In all but 1 the
+sentence stays as its page says it, and a name points to it. 3 shows the place: under
+everything that asks.
+
+## The decision
+
+2 with 5, in `internal/graph/`, under research, the review and the memory:
+
+```
+internal/review, internal/memory, internal/research    ask, and say what they make of it
+internal/graph      Take and Ask, a sentence or a question taken apart
+                    Find, the facts most like one
+                    Compare, what two say of each other
+internal/stories    what amounts agree
+internal/grammar    who, what, to whom, and which words are names
+internal/store      the briefs, which hold the facts
+```
+
+- **Compare gives one of six answers:** same, next step, fills, against, other, and
+  unknown, which is what it says of nearly every pair. Unknown is never a no.
+- **A name** is found by the grammar and by a capital inside a sentence where a text has
+  any. The place of a word in the number space did best with both in a trial, and comes
+  in there as one more hint.
+- **Closeness is handed in** by who asks. It orders what Find gives, and never says that
+  something holds.
+
+## What follows
+
+- A new use is a caller with a row of its own on what it does with the six answers. A
+  second lookup, or a second "is it the same", is what this is against.
+- Tried on 4,112 facts of one report, setup not checked: of 138,731 pairs that share a
+  name it called 21 the same, of which 20 read as one fact or a part of it, and one a
+  next step, wrongly. So it is careful and misses most. What it misses is counted before
+  it is loosened.
+- It would be wrong if, asked first, it answered no more questions than closeness does
+  and no more with every day. That trial is written before it is run.

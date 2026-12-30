@@ -18,6 +18,9 @@ type asked struct {
 	// at is the last day of it, and days how many it took.
 	at   time.Time
 	days int
+	// now is when the dashboards are asked what is behind it: a sum of DefiLlama
+	// ends then, whatever day the finding is of.
+	now time.Time
 	// told says a source gave the change, which is share, 0.5 for half as much
 	// again and below 0 for a fall. A record or a round number passed has none.
 	told  bool

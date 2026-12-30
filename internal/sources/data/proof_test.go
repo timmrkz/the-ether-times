@@ -176,7 +176,7 @@ func FuzzPastPrices(f *testing.F) {
 			}
 		}
 		for _, c := range claims {
-			if backed, before, after, _ := c.held(past); backed && (math.IsNaN(before) || math.IsNaN(after) || c.text(before, after) == "") {
+			if backed, before, after, _ := c.held(past); backed && (math.IsNaN(before) || math.IsNaN(after) || c.text(before, after, counter{}) == "") {
 				t.Fatalf("%+v backed by %v and %v", c, before, after)
 			}
 		}

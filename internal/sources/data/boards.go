@@ -363,11 +363,11 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 	r := s.row
 	switch {
 	case o.rule == RuleJump:
-		week, month := t.of(r.Name, r.Week, 7, 0), t.of(r.Name, r.Month, 30, 0)
+		week, month := t.row(r.Name, r.Week, 7, 0), t.row(r.Name, r.Month, 30, 0)
 		fmt.Fprintf(&t.text, "%s: %s %s, %s %s.", r.Name, week.Much, week.When(), month.Much, month.When())
 		t.weekTop(r)
 	case !b.Week && (o.rule == RuleApart || o.rule == RuleWeek):
-		week, before := t.of(r.Name, r.Week, 7, 0), t.of(r.Name, r.WeekBefore, 7, 1)
+		week, before := t.row(r.Name, r.Week, 7, 0), t.row(r.Name, r.WeekBefore, 7, 1)
 		fmt.Fprintf(&t.text, "%s: %s %s, %s %s, %s.", r.Name, week.Much, week.When(), before.Much, t.before(7), signed(s.weekChange))
 		t.weekTop(r)
 	default:
@@ -409,21 +409,21 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 // was told of another fund, and 30 days' fees as those of 28 December, report of
 // 29 December 2026.
 type telling struct {
-	b       board
-	to      time.Time
-	text    strings.Builder
-	numbers []store.Number
+	b    board
+	to   time.Time
+	text strings.Builder
+	parts
 }
 
-// of keeps apart the number x of name, over days days, or as it stood where b
+// row keeps apart the number x of name, over days days, or as it stood where b
 // counts no flow, back such spans ago.
-func (t *telling) of(name string, x float64, days, back int) store.Number {
-	n := store.Number{Of: name, What: t.b.Name, Much: amount(x, t.b.Unit), To: t.to.AddDate(0, 0, -back*days)}
-	if t.b.Flow {
-		n.Days = days
+func (t *telling) row(name string, x float64, days, back int) store.Number {
+	to := t.to.AddDate(0, 0, -back*days)
+	if !t.b.Flow {
+		days = 0
 	}
-	t.numbers = append(t.numbers, n)
-	return n
+	t.of(name, t.b.Name).on(amount(x, t.b.Unit), to, days)
+	return t.numbers[len(t.numbers)-1]
 }
 
 // before is the span of days before the one a finding is about, in words.
@@ -444,10 +444,10 @@ func (t *telling) span(s standing, now, then []row) {
 	if t.b.Week {
 		days = 7
 	}
-	n := t.of(r.Name, r.Month, days, 0)
+	n := t.row(r.Name, r.Month, days, 0)
 	fmt.Fprintf(&t.text, "%s: %s %s, %s of %d %s on the board.", r.Name, n.Much, n.When(), nth(s.now), len(now), t.b.Of)
 	if s.then > 0 {
-		fmt.Fprintf(&t.text, " %s %s: %s, %s.", r.Name, t.before(days), t.of(r.Name, r.MonthBefore, days, 1).Much, nth(s.then))
+		fmt.Fprintf(&t.text, " %s %s: %s, %s.", r.Name, t.before(days), t.row(r.Name, r.MonthBefore, days, 1).Much, nth(s.then))
 	} else {
 		fmt.Fprintf(&t.text, " %s was not on the board %s.", r.Name, t.before(days))
 	}
@@ -479,7 +479,7 @@ func (t *telling) weekTop(r row) {
 func (t *telling) leaders(rows []row, days, back int, by func(row) float64) string {
 	var out []string
 	for _, r := range rows[:min(5, len(rows))] {
-		out = append(out, r.Name+" "+t.of(r.Name, by(r), days, back).Much)
+		out = append(out, r.Name+" "+t.row(r.Name, by(r), days, back).Much)
 	}
 	return strings.Join(out, ", ")
 }

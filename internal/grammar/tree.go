@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"cmp"
+	"math"
 	"slices"
 )
 
@@ -233,6 +234,9 @@ type taker struct {
 	// each word was from being one.
 	verb int
 	lag  []float32
+	// named is how far each word lies over the next kind for a name, below 0
+	// where it was taken for another.
+	named []float32
 }
 
 func (k *taker) take(what, at int, score []float32, may func(int) bool) int {
@@ -264,7 +268,21 @@ func (k *taker) close(within float32, most int) []choice {
 	return c[:min(most, len(c))]
 }
 
-var verbTag = slices.Index(Tags, "VERB")
+var (
+	verbTag = slices.Index(Tags, "VERB")
+	nameTag = slices.Index(Tags, "PROPN")
+)
+
+// over is how far the class i lies over the best of the others.
+func over(score []float32, i int) float32 {
+	best := float32(math.Inf(-1))
+	for j, s := range score {
+		if j != i {
+			best = max(best, s)
+		}
+	}
+	return score[i] - best
+}
 
 // read parses a question. One that opens with "does" has a verb, and a short one
 // ends in a word that is a thing as often: "What does the merger change". Where
@@ -301,6 +319,7 @@ func (m *Model) parse(w []string, k *taker) sentence {
 		f = tagHints(f, low, shapes, i, last, before)
 		m.Tags.score(f, score[:m.Tags.Classes])
 		k.lag = append(k.lag, slices.Max(score[:m.Tags.Classes])-score[verbTag])
+		k.named = append(k.named, over(score[:m.Tags.Classes], nameTag))
 		if k.verb == i+1 {
 			score[verbTag] += 2 * k.lag[i]
 		}

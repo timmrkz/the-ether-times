@@ -1125,7 +1125,7 @@ func (r Reader) readPrices(ctx context.Context, req sources.Request, st site, m 
 		told := hoursFrom(m.Series[hoursKey(p)], req.Since, req.Fresh)
 		k := st.kinds[p.Kind]
 		page := k.page(p.Subject)
-		ser := series{Address: page, Name: k.name(p.Name), Page: cmp.Or(p.Page, page), Unit: k.unit}
+		ser := series{Address: page, Name: k.name(p.Name), About: p.Name, Page: cmp.Or(p.Page, page), Unit: k.unit}
 		seen := func(id string) bool { return req.Seen != nil && req.Seen(id) }
 		// A coin held at a dollar is news for how far it is from it.
 		if p.Kind == "peg" {

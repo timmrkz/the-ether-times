@@ -603,7 +603,7 @@ function side(words: string, rest: Partial<MemorySide> = {}): MemorySide {
 }
 function guidedDeck() {
   const left = (k: string) =>
-    guidedCards[k].map(([one, other], i) => ({ kind: k, about: `${k}${i}`, of: "a", brief: "2026-12-14", story: k === "answers" ? "Acme restarts its bridge" : "", grew: k === "answers" ? "The bridge was stopped for two weeks after a thief took $4 million from it, and opens again on Monday." : "", one, other, open: true, teaches: i === 0 })).filter((c) => !guidedPresses.has(JSON.stringify([c.kind, c.about])));
+    guidedCards[k].map(([one, other], i) => ({ kind: k, about: `${k}${i}`, of: "a", brief: "2026-12-14", story: k === "answers" ? "Acme restarts its bridge" : "", grew: k === "answers" ? "The bridge was stopped for two weeks after a thief took $4 million from it, and opens again on Monday." : "", one, other, open: true, teaches: i === 0, everywhere: false })).filter((c) => !guidedPresses.has(JSON.stringify([c.kind, c.about])));
   const kinds = Object.keys(guidedCards);
   return { cards: Object.fromEntries(kinds.map((k) => [k, left(k)])), waiting: Object.fromEntries(kinds.map((k) => [k, left(k).length])), pressed: Object.fromEntries(kinds.map((k) => [k, guidedCards[k].length - left(k).length])) };
 }

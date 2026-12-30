@@ -37,6 +37,9 @@ type claim struct {
 	least float64
 	// unit is what its prices are said in.
 	unit string
+	// daily says from and to are the ends of days, so a price there is the close
+	// of the day before.
+	daily bool
 }
 
 // The price of all markets backs a move that is at least backs of it, and
@@ -69,13 +72,19 @@ func (c claim) held(past map[string]map[int64]float64) (backed bool, before, aft
 }
 
 // text says what the prices of all markets were, in a sentence after those
-// of the exchange's own closes.
-func (c claim) text(before, after float64) string {
+// of the exchange's own closes, kept apart by all.
+func (c claim) text(before, after float64, all counter) string {
 	const whose = ", by the prices DefiLlama keeps."
-	if !c.from.IsZero() {
-		return fmt.Sprintf(" Over all markets it went from %s to %s in that time, %s%s", amount(before, c.unit), amount(after, c.unit), signed(after/before-1), whose)
+	stood := func(x float64, at time.Time) string {
+		if c.daily {
+			at = at.AddDate(0, 0, -1)
+		}
+		return all.on(amount(x, c.unit), at, 0)
 	}
-	return " Over all markets it stood at " + amount(after, c.unit) + " then" + whose
+	if !c.from.IsZero() {
+		return fmt.Sprintf(" Over all markets it went from %s to %s in that time, %s%s", stood(before, c.from), stood(after, c.to), signed(after/before-1), whose)
+	}
+	return " Over all markets it stood at " + stood(after, c.to) + " then" + whose
 }
 
 // pastAddress is the address of the prices claims rest on, "" for none.
@@ -181,7 +190,9 @@ func prove(fetch func(address string) ([]byte, error), got []*found) map[string]
 		case !backed:
 			unproved[f.item.ID] = fmt.Sprintf("all markets together had it at %g, and not at %g", after, f.claim.after)
 		default:
-			f.item.Text += f.claim.text(before, after)
+			p := parts{f.item.Numbers}
+			f.item.Text += f.claim.text(before, after, p.of(p.whose(), "price over all markets by DefiLlama"))
+			f.item.Numbers = p.numbers
 		}
 	}
 	return unproved

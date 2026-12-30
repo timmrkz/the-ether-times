@@ -83,7 +83,7 @@ func kindMoved(fetch func(string) ([]byte, error), most func(string, int64) ([]b
 	if !ok {
 		return Course{}, "", looked{}
 	}
-	c = flowCourse(sum, at, over)
+	c = flowCourse(sum, at, over, counter{})
 	c.end = at
 	who, first := dexsMade(of, days, sum, at, over, c)
 	if who == "" {

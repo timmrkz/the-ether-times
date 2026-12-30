@@ -1,0 +1,228 @@
+package research
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ethertimes/internal/store"
+)
+
+// A question nobody answered is asked of all the app holds, on pages that never
+// name the story too. What the model picks is kept for the user and answers
+// nothing by itself: the question stays open, no fact is added, and so nothing
+// reaches a draft.
+func TestAQuestionLeftOpenIsAskedOfAllTheAppHolds(t *testing.T) {
+	t.Parallel()
+	const page, answer = "https://labs.example/audit", "Acme Labs audited the deposit contract for $2 million."
+	const question = "Who audited the deposit contract?"
+	of := store.Sentence{Page: page, Words: answer}.ID()
+	for name, c := range map[string]struct {
+		says   string
+		item   store.Item
+		graded int
+		shown  bool
+		held   bool
+	}{
+		"the model picks it":       {says: answer, item: store.Item{URL: page}, shown: true, held: true},
+		"the model picks none":     {item: store.Item{URL: page}, shown: true},
+		"the user said it's wrong": {says: answer, item: store.Item{URL: page}, graded: store.GradeWrong},
+		"it is a change to code":   {says: answer, item: store.Item{URL: page, Code: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items := story()
+			s.Headline, items[0].Title, items[0].Text = "The client Lodestar passes a test", "The client Lodestar passes a test", "The client Lodestar passes a test of the foundation."
+			s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: question, Own: true, State: store.QuestionOpen}}}
+			c.item.Title, c.item.Text = "Acme Labs in 2026", answer
+			shown := false
+			m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` },
+				again: func(user string) string {
+					shown = shown || strings.Contains(user, "The question: "+question+"\n") && strings.Contains(user, "[Acme Labs in 2026] "+answer)
+					return c.says
+				}}
+			var chosen []store.Choice
+			run := Run{Model: m.ask, Read: pages{}.read, Archive: ArchiveFrom(slices.Values([]store.Brief{{Items: []store.Item{c.item}}}), nil),
+				Chose:  func(c []store.Choice) { chosen = c },
+				Graded: func(string) map[string]int { return map[string]int{of: c.graded} },
+			}
+			res, got, err := run.Research(context.Background(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if shown != c.shown || (got.Everywhere == 1) != c.shown {
+				t.Errorf("the sentence was shown: %v, %d questions asked, want %v", shown, got.Everywhere, c.shown)
+			}
+			q := res.Questions[slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Text == question })]
+			if q.State == store.QuestionAnswered || q.Best != 0 || len(q.Answer) != 0 || len(res.Facts) != 0 {
+				t.Errorf("the question is %+v with the facts %+v, want it open", q, res.Facts)
+			}
+			if !c.held {
+				if len(chosen) != 0 || len(q.Held) != 0 || got.Offered != 0 {
+					t.Errorf("kept for the user: %+v and %+v", chosen, q.Held)
+				}
+				return
+			}
+			if len(chosen) != 1 || !FromEverywhere(chosen[0]) || !chosen[0].Doubted || chosen[0].About != store.AskedOf(s.ID, q) || chosen[0].Of[chosen[0].Best-1] != of || got.Offered != 1 {
+				t.Errorf("the choice kept is %+v", chosen)
+			}
+			if len(q.Held) != 1 || q.Held[0].Words != answer || q.Held[0].Page != page || q.Held[0].Title != "Acme Labs in 2026" {
+				t.Errorf("held for the user is %+v", q.Held)
+			}
+		})
+	}
+}
+
+// What the story's own pages, those the run read and earlier briefs say was looked
+// through before, or is the app's own word.
+func TestEverywhereLeavesOutWhatWasLookedThrough(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	const words = "Acme Labs audited the deposit contract."
+	st := newState(&store.Research{Trail: []store.Read{{Link: "https://read.example"}}}, s, items, nil, nil)
+	st.own["https://own.example"] = true
+	var all []store.Item
+	for _, link := range []string{"https://own.example", "https://read.example", earlierScheme + "2026-12-01/a", "https://other.example"} {
+		all = append(all, store.Item{URL: link, Text: words})
+	}
+	run := Run{Archive: ArchiveFrom(slices.Values([]store.Brief{{Items: all}}), nil)}
+	got := run.everywhere(st, store.Question{ID: 1, Text: "Who audited the deposit contract?"})
+	if len(got) != 1 || got[0].page != "https://other.example" || got[0].words != words {
+		t.Errorf("it gives %+v, want the other page alone", got)
+	}
+	// Why a story happened is looked for in its own way.
+	st.res.Questions = []store.Question{{ID: 1, Text: "Why was the deposit contract audited?", Reason: true, State: store.QuestionOpen}}
+	var c Counts
+	run.Model = (&model{}).ask
+	if run.askEverywhere(t.Context(), st, &c); c.Everywhere != 0 {
+		t.Errorf("%d questions were asked, want none", c.Everywhere)
+	}
+}
+
+// Every question left open is asked, one with a link nobody read too, but no more
+// than a run may, and none that has a pick for the user already. Each sentence is
+// placed behind its page's title, and says whom its page never names and its day.
+func TestWhichQuestionsAreAskedEverywhere(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Headline, items[0].Title, items[0].Text = "The client Lodestar passes a test", "The client Lodestar passes a test", "The client Lodestar passes a test of the foundation."
+	const words = "Acme Labs audited the deposit contract."
+	day := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	var kept []store.Item
+	for i := range 2 {
+		kept = append(kept, store.Item{URL: fmt.Sprintf("https://a%d.example", i), Title: "Audits of 2026", Text: fmt.Sprintf("%s It took %d weeks to audit the contract.", words, i+2), At: day})
+	}
+	st := newState(&store.Research{}, s, items, nil, nil)
+	st.res.Questions = nil
+	for i := range 7 {
+		st.res.Questions = append(st.res.Questions, store.Question{ID: i + 1, Text: fmt.Sprintf("Who audited the deposit contract in week %d?", i), Own: true, State: store.QuestionUnfound})
+	}
+	st.res.Questions[1].State = store.QuestionAnswered
+	st.res.Frontier = []store.Lead{{Link: "https://later.example", For: []int{1}}}
+	st.chose = []store.Choice{{Kind: store.ChoiceAnswers, About: store.AskedOf(s.ID, st.res.Questions[2]), Of: []string{"a"}, Best: 1, Doubted: true}}
+	var placed []string
+	run := Run{Model: (&model{again: func(string) string { return words }}).ask, Archive: ArchiveFrom(slices.Values([]store.Brief{{Items: kept}}), nil),
+		Embed: func(_ context.Context, texts []string) ([][]float32, error) {
+			placed = append(placed, texts...)
+			out := make([][]float32, len(texts))
+			for i := range out {
+				out[i] = []float32{1, 0}
+			}
+			return out, nil
+		}}
+	var c Counts
+	run.askEverywhere(t.Context(), st, &c)
+	var asked []int
+	for _, q := range st.res.Questions {
+		if len(q.Held) == 0 {
+			continue
+		}
+		asked = append(asked, q.ID)
+		for _, h := range q.Held {
+			if !slices.Contains(h.Unnamed, "Lodestar") || !h.Day.Equal(day) {
+				t.Errorf("held is %+v, want whom its page never names and its day", h)
+			}
+		}
+	}
+	if want := []int{1, 4, 5, 6}; !slices.Equal(asked, want) || c.Everywhere != 4 || c.Offered != 4 || len(st.chose) != 5 {
+		t.Errorf("the questions %v were asked, want %v: %+v", asked, want, c)
+	}
+	if !slices.Contains(placed, "Audits of 2026 | "+words) {
+		t.Errorf("placed were %q", placed)
+	}
+}
+
+// The sentences with the rarest words come first, a page's title counts for each of
+// them, one that tells the same under the same title comes once, and a page of few
+// of the words is reached where the better ones give too little.
+func TestTheArchiveGivesItsSentences(t *testing.T) {
+	t.Parallel()
+	pages := []store.Item{
+		{URL: "https://a.example", Title: "Markets", Text: "The bridge is open today. Nothing else happened."},
+		{URL: "https://b.example", Title: "Audits", Text: "Acme audited the bridge. The weather was fine."},
+		{URL: "https://c.example", Title: "Acme and the bridge", Text: "They audited it in May. It was fine."},
+		{URL: "https://d.example", Title: "Audits", Text: "Acme audited the bridge."},
+	}
+	for i := range 20 {
+		pages = append(pages, store.Item{URL: fmt.Sprintf("https://x%d.example", i), Title: "Markets", Text: fmt.Sprintf("The bridge has lane %d.", i)})
+	}
+	a := ArchiveFrom(slices.Values([]store.Brief{{Items: pages}}), nil)
+	words := func(most int) (out []string) {
+		for _, l := range a.Said("Who audited the bridge of Acme?", most, func(p Page) bool { return p.Link == "https://x3.example" }) {
+			out = append(out, l.words)
+		}
+		return out
+	}
+	if got, want := words(4), []string{"Acme audited the bridge.", "They audited it in May.", "It was fine.", "The bridge is open today."}; !slices.Equal(got, want) {
+		t.Errorf("it gives %q, want %q", got, want)
+	}
+	if all := words(100); len(all) != 23 || slices.Contains(all, "The bridge has lane 3.") || slices.Contains(all, "The weather was fine.") {
+		t.Errorf("all of them are %q", all)
+	}
+	// One rare word says more than two that are everywhere.
+	lanes := append(slices.Clone(pages[4:]), store.Item{URL: "https://e.example", Title: "Markets", Text: "Acme rose."})
+	if got := ArchiveFrom(slices.Values([]store.Brief{{Items: lanes}}), nil).Said("Which lane of the bridge is of Acme?", 1, nil); len(got) != 1 || got[0].words != "Acme rose." {
+		t.Errorf("the best sentence is %+v, want the one with the rare word", got)
+	}
+	// A link two briefs have is read as the newer has it, and a row of a table that
+	// lost its columns says nothing.
+	twice := ArchiveFrom(slices.Values([]store.Brief{
+		{Items: []store.Item{{URL: "https://a.example", Text: "Acme audited the farm.\n\n" + store.RowMark + "Acme audited bridges for 3 years"}}},
+		{Items: []store.Item{{URL: "https://a.example", Text: "Acme audited the bank."}}},
+	}), nil)
+	if got := twice.Said("Who audited it, Acme?", 9, nil); len(got) != 1 || got[0].words != "Acme audited the farm." {
+		t.Errorf("of a link kept twice it gives %+v", got)
+	}
+	// All its words on one page say less than two of them in one sentence.
+	spread := ArchiveFrom(slices.Values([]store.Brief{{Items: []store.Item{
+		{URL: "https://a.example", Title: "Markets", Text: "The bridge is open today. Prices of Acme rose. Somebody audited a bank."},
+		{URL: "https://b.example", Title: "Markets", Text: "Acme audited a farm."},
+	}}}), nil)
+	if got := spread.Said("Who audited the bridge of Acme?", 1, nil); len(got) != 1 || got[0].words != "Acme audited a farm." {
+		t.Errorf("the best sentence is %+v", got)
+	}
+	if got := a.Said("Who pays?", 4, nil); len(got) != 0 {
+		t.Errorf("a question that shares no word gives %+v", got)
+	}
+	if got := (*Archive)(nil).Said("Who audited the bridge?", 4, nil); len(got) != 0 {
+		t.Errorf("no archive gives %+v", got)
+	}
+}
+
+// One question asked of 6,800 pages, as many as the app held on 29 December 2026.
+func BenchmarkSaid(b *testing.B) {
+	var items []store.Item
+	for i := range 6800 {
+		items = append(items, store.Item{URL: fmt.Sprintf("https://a%d.example", i), Title: fmt.Sprintf("News %d of the network", i),
+			Text: strings.Repeat(fmt.Sprintf("Client %d of the network changed how it pays for storage. A team of %d people audited the contract%d. ", i%90, i%17, i%700), 5)})
+	}
+	a := ArchiveFrom(slices.Values([]store.Brief{{Items: items}}), nil)
+	for b.Loop() {
+		if len(a.Said("Which team audited contract42 of client 42 for the network?", everywhereRead, nil)) == 0 {
+			b.Fatal("nothing found")
+		}
+	}
+}

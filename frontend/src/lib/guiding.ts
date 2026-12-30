@@ -100,7 +100,7 @@ export function did(card: MemoryCard, grade: Grade | typeof BAD): string {
   if (grade === BAD) return card.open ? "Research looks for no answer to it any more, and Write is handed none." : "Its brief went out and stays as it was.";
   if (grade === 0) return "Nothing changed.";
   const g = guidedOf(card.kind);
-  const lesson = card.teaches ? "One more lesson." : "No lesson, since the app had kept nothing to learn from.";
+  const lesson = card.everywhere ? "It counts for what the app finds in all it has kept." : card.teaches ? "One more lesson." : "No lesson, since the app had kept nothing to learn from.";
   // A storyline goes over the briefs, and the rest is over once its brief is out.
   if (!card.open && card.kind !== "goes on") return `Its brief went out and stays as it was. ${lesson}`;
   if (grade === 2) return `${g.right} ${lesson}`;

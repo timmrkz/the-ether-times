@@ -277,7 +277,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		if link == "" {
 			continue
 		}
-		p := Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links, Numbers: it.Numbers}
+		p := itemKept(it)
 		// Two findings of one page, a price two exchanges show, are both
 		// read.
 		if had, ok := st.items[link]; ok && it.Kind == "finding" {
@@ -448,12 +448,21 @@ func (st *state) behind(l store.Linked) {
 		// what the protocol is, then the page.
 		p.Text = strings.TrimSpace(p.Text + "\n\n" + l.Title + ": " + l.Text)
 		p.Profiles = store.Profiles(append(p.Profiles, l.Profiles...))
+		p.Numbers = slices.Concat(p.Numbers, l.Numbers)
 		st.items[link] = p
 		return
 	}
-	st.items[link] = Page{Link: link, Title: l.Title, Text: l.Text, Profiles: l.Profiles}
+	st.items[link] = Page{Link: link, Title: l.Title, Text: l.Text, Profiles: l.Profiles, Numbers: l.Numbers}
 	st.given[link] = true
 	st.lead(store.Lead{Link: link, Why: whyNumbers, Step: 0})
+}
+
+// unsettled says q is of the story, somebody still asks it, and nobody answered it
+// nor said that nobody can. One of a note no model could split is the note itself,
+// which never leaves the Mac, and one Ethereum's share answers has its answer.
+func (st *state) unsettled(q store.Question) bool {
+	return q.OfStory() && q.State != store.QuestionAnswered && q.State != store.QuestionAside && !q.Unsaid && strings.TrimSpace(q.Text) != "" &&
+		(!q.Note || st.res.Note != "" && q.Share == nil)
 }
 
 // wanted is the questions the story raised whose answer is still wanted,
@@ -470,16 +479,11 @@ func (st *state) behind(l store.Linked) {
 func (st *state) wanted() []store.Question {
 	var asked, on, first, all, bare []store.Question
 	for _, q := range st.res.Questions {
-		if !q.OfStory() || q.State == store.QuestionAnswered || q.State == store.QuestionAside || q.Unsaid || strings.TrimSpace(q.Text) == "" {
+		if !st.unsettled(q) {
 			continue
 		}
 		if q.Note {
-			// One of a note no model could split is the note itself, which
-			// never leaves the Mac, and one Ethereum's share answers has
-			// its answer.
-			if st.res.Note != "" && q.Share == nil {
-				asked = append(asked, q)
-			}
+			asked = append(asked, q)
 			continue
 		}
 		if q.Reason {
@@ -1758,17 +1762,27 @@ func (st *state) settle(turn int) int {
 	return closed
 }
 
-// itemText is the text of it as research reads it: a finding with what
-// its series says, worked out in Go, so research notes the numbers of a
-// data story and the model works out none of its own. The brief keeps
-// the item as it was.
-func itemText(it store.Item) string {
-	if it.Kind != "finding" || it.Series == nil {
-		return it.Text
+// itemKept is the page of it as the app kept it: a finding with what its
+// series says, worked out in Go, so research notes the numbers of a data
+// story, each with its parts, and the model works out none of its own. The
+// brief keeps the item as it was.
+func itemKept(it store.Item) Page {
+	p := Page{Link: clean(it.URL), Title: it.Title, Text: it.Text, Links: it.Links, Numbers: it.Numbers}
+	if it.Kind != "finding" {
+		return p
 	}
-	told := data.Told(it.Author, *it.Series)
-	if told == "" {
-		return it.Text
+	if told, numbers := data.Told(it); told != "" {
+		p.Text, p.Numbers = strings.TrimSpace(it.Text+"\n\n"+told), slices.Concat(it.Numbers, numbers)
 	}
-	return strings.TrimSpace(it.Text + "\n\n" + told)
+	return p
+}
+
+// count keeps the numbers of the page of link that the app read off a dashboard
+// itself, beside those it has: several sentences looked up may be of one page.
+func (st *state) count(link string, numbers []store.Number) {
+	for _, n := range numbers {
+		if !slices.Contains(st.counted[link], n) {
+			st.counted[link] = append(st.counted[link], n)
+		}
+	}
 }
