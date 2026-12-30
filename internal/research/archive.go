@@ -48,7 +48,7 @@ type Archive struct {
 	// graph is the facts research found for every story, see Knows.
 	graph func() *graph.Graph
 	// asked is the questions each brief had answered, the newest brief's first, see
-	// Run.leading.
+	// Run.nearest.
 	asked [][]Answered
 }
 

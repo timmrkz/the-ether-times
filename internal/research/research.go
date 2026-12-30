@@ -140,7 +140,7 @@ type Run struct {
 	// Without it leads are weighed by the words they share.
 	Embed stories.Embed
 	// Known gives the points of the questions answered before, kept from run to run, see
-	// leading. nil asks nobody what was answered before.
+	// placeKnown. nil asks nobody what was answered before.
 	Known stories.Embed
 	// Tools is what the app can look up for a question left open, whatever
 	// story it is of, see askTools. nil looks nothing up.
@@ -373,6 +373,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
 	st := newState(&res, s, items, questionsOf(r.Questions, s, items), r.Archive.usage)
 	st.learn(r.Learned)
+	known, stop := r.placeKnown(ctx, s.ID)
+	defer stop()
+	st.answered = known
 	var c Counts
 	if _, err := r.readNote(ctx, st, s.Note, &c); err != nil {
 		return res, c, err
@@ -759,7 +762,7 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 	picks = append(slices.Clone(picks), st.spares(picks, places)...)
 	// Memory and the tools need no page, so they are asked while the pages load, memory
 	// in every turn, the tools in the first.
-	asks := r.toRemember(st, st.wanted(), rememberMost)
+	asks := r.toRemember(ctx, st, st.wanted(), rememberMost)
 	heard := func() {}
 	if n == 1 {
 		h, stop := r.askToolsAhead(ctx, st)

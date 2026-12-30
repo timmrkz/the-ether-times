@@ -88,19 +88,18 @@ type remembering struct {
 	q    store.Question
 	news string
 	of   []found
-	// known are the questions answered before whose answer may be this one's too, and
-	// before says that one of them was the same question, so nothing else was asked.
-	known  []led
-	before bool
-	pick   int
-	sure   float64
-	err    error
+	// same names the question answered before that this one is, empty for none. Its
+	// answer is the pick, and nobody is asked.
+	same string
+	pick int
+	sure float64
+	err  error
 }
 
 // toRemember is the next questions memory was not asked in this run, most at most,
 // each with what may answer it. One that has a pick for the user already is not
 // asked: that is likelier right.
-func (r Run) toRemember(st *state, questions []store.Question, most int) []remembering {
+func (r Run) toRemember(ctx context.Context, st *state, questions []store.Question, most int) []remembering {
 	if r.Archive.Len() == 0 {
 		return nil
 	}
@@ -114,8 +113,14 @@ func (r Run) toRemember(st *state, questions []store.Question, most int) []remem
 			continue
 		}
 		st.remembered[q.ID] = true
-		if of, known := r.kept(st, q), r.leading(st, q); len(of)+len(known) > 0 {
-			out = append(out, remembering{q: q, news: st.news(), of: of, known: known})
+		// Without the known questions the search still says what it finds.
+		known, _ := r.nearest(ctx, st, q)
+		if len(known) > 0 && r.settles(known[0], q) {
+			out = append(out, remembering{q: q, same: known[0].About, of: []found{known[0].found}, sure: known[0].hints[hintLinked]})
+			continue
+		}
+		if of := withLinked(known, r.kept(st, q)); len(of) > 0 {
+			out = append(out, remembering{q: q, news: st.news(), of: of})
 		}
 	}
 	return out
@@ -174,9 +179,10 @@ func (st *state) keptAt(page Page, words string, q store.Question) again {
 
 // withLinked is what a search found, all, behind the answers of known questions, linked,
 // each sentence once. Where both found one it is the search's.
-func withLinked(linked, all []found) []found {
+func withLinked(linked []led, all []found) []found {
 	var out []found
-	for _, l := range linked {
+	for _, k := range linked {
+		l := k.found
 		at := slices.IndexFunc(all, func(f found) bool { return f.page == l.page && f.words == l.words })
 		if at >= 0 {
 			all[at].linked, all[at].hints[hintLinked] = true, max(all[at].hints[hintLinked], l.hints[hintLinked])
@@ -196,34 +202,26 @@ func (st *state) ofStory(page Page, words string, q store.Question) bool {
 	return st.aboutStory(lead, page) && st.tells(lead, page, words)
 }
 
-// recalling gives a the answer it had before, where it was asked before. Else it has the
-// embedding model place what may answer it, and the language model say which does. It
-// reads nothing of the run's state, so several are asked side by side, and beside the
-// pages of a turn.
+// recalling has the embedding model place what may answer the question, and the language
+// model say which does, but for one answered before. It reads nothing of the run's state,
+// so several are asked side by side, and beside the pages of a turn.
 func (r Run) recalling(ctx context.Context, a remembering) remembering {
-	ctx, step := trace.Start(ctx, "ask memory", trace.Int("sentences", len(a.of)), trace.Int("known", len(a.known)))
-	defer func() { step.End(a.err) }()
-	// Without the known questions the search still says what it finds.
-	linked, _ := r.nearest(ctx, a.q, a.known)
-	if len(linked) > 0 && linked[0].hints[hintLinked] >= sameSure && r.stands(linked[0], a.q) {
-		a.of, a.before, a.pick, a.sure = linked[:1], true, 0, linked[0].hints[hintLinked]
+	if a.same != "" {
 		return a
 	}
-	if a.of = withLinked(linked, a.of); len(a.of) == 0 {
-		a.pick = stories.Unsure
-		return a
-	}
+	ctx, step := trace.Start(ctx, "ask memory", trace.Int("sentences", len(a.of)))
 	a.of = r.theNearest(ctx, a.news, a.q, a.of, func(ctx context.Context, texts []string) ([][]float32, error) {
 		return pointsOf(ctx, r.Embed, texts)
 	})
 	a.pick, a.sure, a.err = r.pickOf(ctx, a.news, a.q, a.of)
+	step.End(a.err)
 	return a
 }
 
 // remember asks memory the next of questions, as many at a time as there are slots,
 // where no page loads beside it: before the web is paid, and as a run ends.
 func (r Run) remember(ctx context.Context, st *state, c *Counts, questions []store.Question) {
-	asks := r.toRemember(st, questions, rememberMost)
+	asks := r.toRemember(ctx, st, questions, rememberMost)
 	if len(asks) == 0 {
 		return
 	}
@@ -258,14 +256,15 @@ func (r Run) remembered(st *state, c *Counts, a remembering) {
 		return
 	}
 	choice, held := st.choiceOf(a.q, a.of, a.pick, a.sure, r.now())
-	if a.before {
+	if a.same != "" {
 		choice.By = store.ChosenByWeights
 		c.Before++
 	}
-	if a.pick >= 0 && !a.before && !a.of[a.pick].story {
+	if a.pick >= 0 && a.same == "" && !a.of[a.pick].story {
 		c.Offered++
 	}
 	r.take(st, c, a.q, a.of, choice, held, a.pick)
+	st.question(a.q.ID).Same = a.same
 }
 
 // rarity is the words of a question and how rare each is in the archive.

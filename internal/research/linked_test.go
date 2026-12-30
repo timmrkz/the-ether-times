@@ -17,7 +17,8 @@ const (
 	knownAsk   = "Who runs Ink?"
 	knownPage  = "https://kraken.example"
 	knownWords = "Kraken operates it."
-	laterAsk   = "Which firm is behind the rollup?"
+	unnamedAsk = "Who runs the rollup?"
+	laterAsk   = "Which firm is behind Ink's rollup?"
 )
 
 // briefWithAnswer is a brief with one story that had knownAsk answered by knownWords,
@@ -63,7 +64,10 @@ func remembers(t *testing.T, r Run, st *state, asked string) (remembering, int) 
 		calls++
 		return picked(a.User, ""), nil
 	}
-	all := r.toRemember(st, []store.Question{{ID: 9, Text: asked, Own: true, State: store.QuestionOpen}}, 1)
+	known, stop := r.placeKnown(t.Context(), st.id)
+	defer stop()
+	st.answered = known
+	all := r.toRemember(t.Context(), st, []store.Question{{ID: 9, Text: asked, Own: true, State: store.QuestionOpen}}, 1)
 	if len(all) == 0 {
 		return remembering{}, 0
 	}
@@ -82,6 +86,7 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		change func(*store.Question)
+		words  string
 		asked  string
 		far    float64
 		story  string
@@ -93,12 +98,18 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 		"in the same words":             {asked: knownAsk, want: true},
 		"one of the user's note":        {change: func(q *store.Question) { q.Own, q.Note = false, true }, want: true},
 		"not one that lies far":         {far: 40},
-		"not of another number":         {asked: "Which firm is behind the rollup since 2024?"},
+		"not of another number":         {asked: "Which firm is behind Ink's rollup since 2024?"},
 		"not where none was picked":     {change: func(q *store.Question) { q.Best = 0 }},
 		"not where it stayed open":      {change: func(q *store.Question) { q.State = store.QuestionOpen }},
 		"not where nobody knew":         {change: func(q *store.Question) { q.Unsaid = true }},
 		"not why a story happened":      {change: func(q *store.Question) { q.Reason = true }},
 		"not one of Settings":           {change: func(q *store.Question) { q.Own = false }},
+		"not when it happened":          {change: func(q *store.Question) { q.Text = stories.WhenQuestion }, asked: stories.WhenQuestion},
+		"not where the two name nobody": {change: func(q *store.Question) { q.Text = unnamedAsk }, asked: unnamedAsk},
+		"not where only one names whom": {change: func(q *store.Question) { q.Text = unnamedAsk }},
+		"not an amount as it is now":    {change: func(q *store.Question) { q.Text = "What is Ink's TVL?" }, asked: "What is Ink's TVL?", words: "Ink holds $40 million."},
+		"but an amount that was taken":  {change: func(q *store.Question) { q.Text = "How much was stolen from Ink?" }, asked: "How much was stolen from Ink?", words: "Thieves took $40 million from Ink.", want: true},
+		"not whether something is so":   {change: func(q *store.Question) { q.Text = "Is Ink live?" }, asked: "Is Ink live?"},
 		"not of the story itself":       {story: "before"},
 		"not one said wrong then":       {graded: map[string]map[string]int{about: {sentence: store.GradeWrong}}},
 		"not of a bad question":         {graded: map[string]map[string]int{about: {"": store.GradeWrong}}},
@@ -116,9 +127,14 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 			if c.story != "" {
 				s.ID = c.story
 			}
-			embed := placedAt(map[string]float64{knownAsk: c.far, asked: 0})
+			embed := placedAt(map[string]float64{knownAsk: c.far, unnamedAsk: 0, asked: 0})
 			kept := &shelfBriefs{briefs: map[string]store.Brief{}, writes: map[string]uint64{}, read: map[string]int{}}
-			kept.write(briefWithAnswer(c.change))
+			before, words := briefWithAnswer(c.change), knownWords
+			if c.words != "" {
+				words = c.words
+				before.Stories[0].Research.Facts[1].Quote = words
+			}
+			kept.write(before)
 			if c.other != nil {
 				kept.write(*c.other)
 			}
@@ -128,10 +144,10 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 			}
 			run := Run{Embed: embed, Known: embed, Archive: archive, Graded: func(about string) map[string]int { return c.graded[about] }}
 			got, calls := remembers(t, run, newState(&store.Research{}, s, items, nil, nil), asked)
-			if got.before != c.want {
-				t.Fatalf("it was asked before: %v, want %v, %+v", got.before, c.want, got.of)
+			if (got.same != "") != c.want {
+				t.Fatalf("it was asked before: %q, want %v, %+v", got.same, c.want, got.of)
 			}
-			if c.want && (calls != 0 || len(got.of) != 1 || got.pick != 0 || got.of[0].words != knownWords || got.sure < sameSure || !got.of[0].day.Equal(day)) {
+			if c.want && (calls != 0 || len(got.of) != 1 || got.pick != 0 || got.of[0].words != words || got.sure < sameSure || !got.of[0].day.Equal(day)) {
 				t.Errorf("after %d asks of the model it is %+v", calls, got)
 			}
 		})
@@ -182,7 +198,7 @@ func TestAnswersOfQuestionsLikeItStandBesideTheSearch(t *testing.T) {
 					other = append(other, f.words)
 				}
 			}
-			if got.before || calls == 0 || !slices.Equal(known, c.want) || len(other) != stories.AnswerMost {
+			if (got.same != "") || calls == 0 || !slices.Equal(known, c.want) || len(other) != stories.AnswerMost {
 				t.Errorf("after %d asks of the model the known are %q, want %q, beside %q", calls, known, c.want, other)
 			}
 		})
@@ -196,7 +212,7 @@ func TestWhatBothFindIsTheSearchs(t *testing.T) {
 	sought := found{again: again{page: "p", words: "w", title: "The page", story: true}, hints: make([]float64, answerHints)}
 	linked := found{again: again{page: "p", words: "w"}, hints: make([]float64, answerHints), linked: true}
 	linked.hints[hintLinked] = 0.6
-	got := withLinked([]found{linked}, []found{sought})
+	got := withLinked([]led{{found: linked}}, []found{sought})
 	if len(got) != 1 || !got[0].story || got[0].title != "The page" || got[0].beside || got[0].hints[hintLinked] != 0.6 {
 		t.Errorf("it is %+v", got)
 	}

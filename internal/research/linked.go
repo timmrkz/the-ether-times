@@ -6,17 +6,19 @@ import (
 	"slices"
 	"strings"
 
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
 // A question research answered leads to its answer. When a later story asks it again,
-// in the same words or in others, the answer kept is taken as it is: nothing is searched
-// and no language model asked. The number space finds the known questions nearest to it,
-// and same.go says how sure it is that one of them is the same. Where that is not sure
-// enough, the sentences of the nearest are shown to the language model beside what a
-// search of everything kept finds. See
+// in the same words or in others, the answer kept is taken as it is: nothing kept is
+// searched and no language model asked. The number space finds the known questions
+// nearest to it, same.go says how sure it is that one of them is the same, and
+// Run.settles whether its answer still is one. Where any of that is not sure, the
+// sentences of the nearest are shown to the language model beside what a search of
+// everything kept finds. See
 // docs/decisions/2026-12-30-a-question-leads-to-its-answer.md.
 
 const (
@@ -29,14 +31,20 @@ const (
 type Answered struct {
 	// Story raised it, and About names it, see store.AskedOf.
 	Story, About, Text string
-	Page, Words        string
+	// Page and Words are the sentence, both empty for one whose answer the user took
+	// away since, and Short what answers it in a few words, empty where nobody cut it.
+	Page, Words, Short string
 	Numbers            []store.Number
+	// Same names the question this one took its answer from, see store.Question.Same,
+	// and copies those that took theirs from it.
+	Same   string
+	copies []string
 }
 
 // AnsweredOf is the questions of the stories of b that have an answer, those a story
 // raised and those of the user's notes. One closed without a pick has none anybody
-// stands for. Why a story happened is a question of that one alone, and one of Settings
-// is asked of every story in the same words.
+// stands for. Why and when a story happened are questions of that one alone, and one of
+// Settings is asked of every story in the same words.
 func AnsweredOf(b store.Brief) []Answered {
 	var out []Answered
 	for _, s := range b.Stories {
@@ -45,58 +53,55 @@ func AnsweredOf(b store.Brief) []Answered {
 			continue
 		}
 		for _, q := range found.Questions {
-			if q.State != store.QuestionAnswered || q.Best == 0 || q.Unsaid || q.Reason || !q.Own && !q.Note {
+			if q.Reason || !q.Own && !q.Note || q.Text == stories.WhenQuestion {
 				continue
 			}
+			a := Answered{Story: s.ID, About: store.AskedOf(s.ID, q), Text: q.Text, Same: q.Same}
 			at := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return f.ID == q.Best })
-			if at < 0 {
-				continue
+			if q.State == store.QuestionAnswered && q.Best > 0 && !q.Unsaid && at >= 0 {
+				if f := found.Facts[at]; f.Page != "" && !strings.HasPrefix(f.Page, earlierScheme) {
+					a.Page, a.Words, a.Numbers = f.Page, f.Quote, f.Numbers
+					if q.Short.Fact == q.Best {
+						a.Short = q.Short.Answer
+					}
+				}
 			}
-			if f := found.Facts[at]; f.Page != "" && !strings.HasPrefix(f.Page, earlierScheme) {
-				out = append(out, Answered{Story: s.ID, About: store.AskedOf(s.ID, q), Text: q.Text, Page: f.Page, Words: f.Quote, Numbers: f.Numbers})
+			if a.Words != "" || a.Same != "" {
+				out = append(out, a)
 			}
 		}
 	}
 	return out
 }
 
-// led is a known question and its answer, as the run may use it.
-type led struct {
-	Answered
-
-	found
-}
-
-// leading is the known questions whose answer may answer q. One of a page the run has
-// read is left out, since that page was asked already, and so is an answer the user said
-// is wrong for q.
-func (r Run) leading(st *state, q store.Question) []led {
-	if r.Known == nil {
+// answered is the known questions of every story but one. One that took its answer from
+// another says nothing new, so it only stands behind that one.
+func (a *Archive) answered(but string) []Answered {
+	if a == nil {
 		return nil
 	}
-	var from []Answered
-	var all []again
-	for _, a := range r.Archive.answered(st.id) {
-		page := r.Archive.page(a.Page)
-		if page.Code || st.own[a.Page] || st.read(a.Page) {
-			continue
+	var out []Answered
+	at := map[string]int{}
+	var copies []Answered
+	for _, all := range a.asked {
+		for _, q := range all {
+			if _, had := at[q.About]; had || q.Story == but {
+				continue
+			}
+			if q.Same != "" {
+				copies = append(copies, q)
+				continue
+			}
+			at[q.About] = len(out)
+			out = append(out, q)
 		}
-		page.Numbers = a.Numbers
-		from, all = append(from, a), append(all, st.keptAt(page, a.Words, q))
 	}
-	graded := map[string]int{}
-	if r.Graded != nil && len(all) > 0 {
-		graded = r.Graded(store.AskedOf(st.id, q))
-	}
-	may, words := st.mayAnswer(q), r.Archive.asks(q.Text)
-	var out []led
-	for i, p := range all {
-		if p.pressed = graded[from[i].id()]; p.pressed == store.GradeWrong || !may(p) {
-			continue
+	for _, q := range copies {
+		if i, is := at[q.Same]; is && (q.Words == "" || q.id() == out[i].id()) {
+			out[i].copies = append(out[i].copies, q.About)
+		} else if q.Words != "" {
+			out = append(out, q)
 		}
-		f := foundOf(p, words.share(p.title, p.words))
-		f.linked = true
-		out = append(out, led{from[i], f})
 	}
 	return out
 }
@@ -104,29 +109,73 @@ func (r Run) leading(st *state, q store.Question) []led {
 // id names the sentence that answers a.
 func (a Answered) id() string { return store.Sentence{Words: a.Words, Page: a.Page}.ID() }
 
-// wrong says that the user called the answer of a wrong, or a itself a bad question.
-// Of a brief that went out nothing else says so, since that one stays as it was sent.
+// wrong says that the user called the answer of a wrong, there or where it was taken over,
+// or a itself a bad question. Of a brief that went out nothing else says so, since that
+// one stays as it was sent.
 func (r Run) wrong(a Answered) bool {
 	if r.Graded == nil {
 		return false
 	}
-	graded := r.Graded(a.About)
-	return graded[""] == store.GradeWrong || graded[a.id()] == store.GradeWrong
+	return slices.ContainsFunc(append([]string{a.About}, a.copies...), func(about string) bool {
+		graded := r.Graded(about)
+		return graded[""] == store.GradeWrong || graded[a.id()] == store.GradeWrong
+	})
 }
 
-// nearest is the linkedAsks of known whose question lies nearest to q, the surest to be
-// the same question first, each with how sure that is as its hint.
-func (r Run) nearest(ctx context.Context, q store.Question, known []led) ([]found, error) {
+// placed is a known question with its point.
+type placed struct {
+	Answered
+
+	at []float32
+}
+
+// placeKnown has the known questions placed while the run does other work, all of them at
+// once, so the app asks the embedding model about each once while it is open. known waits
+// for them and gives none where that failed. stop ends it, and the run waits for that.
+func (r Run) placeKnown(ctx context.Context, story string) (known func() []placed, stop func()) {
+	none := func() []placed { return nil }
+	if r.Known == nil || r.Embed == nil {
+		return none, func() {}
+	}
+	all := r.Archive.answered(story)
+	if len(all) == 0 {
+		return none, func() {}
+	}
+	texts := make([]string, len(all))
+	for i, a := range all {
+		texts[i] = posedText(a.Text)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	var out []placed
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() { _ = recover() }() // Research goes on without them.
+		points, err := pointsOf(ctx, r.Known, texts)
+		if err != nil {
+			return
+		}
+		for i, a := range all {
+			out = append(out, placed{a, points[i]})
+		}
+	}()
+	return func() []placed { <-done; return out }, func() { cancel(); <-done }
+}
+
+// led is a known question and its answer as something that may answer another, how sure
+// it is that they are the same as its hint.
+type led struct {
+	placed
+	found
+}
+
+// nearest is the linkedAsks known questions that lie nearest to q, the surest to be the
+// same one first. Not among them is one of a page the run has read, which was asked
+// already, nor one whose answer the user said is wrong, for q or for itself.
+func (r Run) nearest(ctx context.Context, st *state, q store.Question) ([]led, error) {
+	known := st.answered()
 	if len(known) == 0 {
 		return nil, nil
-	}
-	texts := make([]string, len(known))
-	for i, k := range known {
-		texts[i] = posedText(k.Text)
-	}
-	at, err := pointsOf(ctx, r.Known, texts)
-	if err != nil {
-		return nil, err
 	}
 	asked := poseOf(q.Text)
 	its, err := pointsOf(ctx, r.Embed, []string{asked.text})
@@ -134,29 +183,38 @@ func (r Run) nearest(ctx context.Context, q store.Question, known []led) ([]foun
 		return nil, err
 	}
 	asked.about = its[0]
-	type near struct {
-		at   int
-		lies float32
+	lies := make([]float32, len(known))
+	order := make([]int, len(known))
+	for i, k := range known {
+		lies[i], order[i] = stories.Dot(asked.about, k.at), i
 	}
-	order := make([]near, len(known))
-	for i := range known {
-		order[i] = near{i, stories.Dot(asked.about, at[i])}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(lies[b], lies[a]) })
+	graded := map[string]int{}
+	if r.Graded != nil {
+		graded = r.Graded(store.AskedOf(st.id, q))
 	}
-	slices.SortStableFunc(order, func(a, b near) int { return cmp.Compare(b.lies, a.lies) })
-	var out []found
+	may, words := st.mayAnswer(q), r.Archive.asks(q.Text)
+	var out []led
 	var poses []posed
-	for _, n := range order {
+	for _, i := range order {
 		if len(out) == linkedAsks {
 			break
 		}
-		k := known[n.at]
-		if r.wrong(k.Answered) {
+		k := known[i]
+		page := r.Archive.page(k.Page)
+		if grade := graded[k.id()]; page.Code || st.own[k.Page] || st.read(k.Page) || grade == store.GradeWrong || r.wrong(k.Answered) {
 			continue
 		}
-		p := poseOf(k.Text)
-		p.about = at[n.at]
-		k.hints = slices.Clone(k.hints)
-		out, poses = append(out, k.found), append(poses, p)
+		page.Numbers = k.Numbers
+		p := st.keptAt(page, k.Words, q)
+		if p.pressed = graded[k.id()]; !may(p) {
+			continue
+		}
+		f := foundOf(p, words.share(p.title, p.words))
+		f.linked = true
+		pose := poseOf(k.Text)
+		pose.about = k.at
+		out, poses = append(out, led{k, f}), append(poses, pose)
 	}
 	same, err := likeness(ctx, r.Embed, asked, poses)
 	if err != nil {
@@ -165,34 +223,58 @@ func (r Run) nearest(ctx context.Context, q store.Question, known []led) ([]foun
 	for i := range out {
 		out[i].hints[hintLinked] = same[i]
 	}
-	slices.SortStableFunc(out, func(a, b found) int { return cmp.Compare(b.hints[hintLinked], a.hints[hintLinked]) })
+	slices.SortStableFunc(out, func(a, b led) int { return cmp.Compare(b.hints[hintLinked], a.hints[hintLinked]) })
 	return out, nil
 }
 
-// stands says that the answer f still is the last word on q: no fact of a later day
-// fills the place q asks for with something else.
-func (r Run) stands(f found, q store.Question) bool {
+// settles says that the answer of l is q's, with nobody asked. The two have to be surely
+// the same question, and both have to name what they are about: "How much was stolen?" is
+// another question in every story. What it asks for has to be a place of a fact, since
+// whether something is so may be otherwise tomorrow, and so may an amount that is told as
+// it is now. What was stolen stays stolen. And nothing kept since says otherwise.
+func (r Run) settles(l led, q store.Question) bool {
+	if l.hints[hintLinked] < sameSure {
+		return false
+	}
 	asks := graph.Ask("", q.Text)
+	if len(asks.Nodes) == 0 || len(graph.Ask("", l.Text).Nodes) == 0 || gapOf(asks) == nil {
+		return false
+	}
+	short := l.Short
+	if short == "" {
+		a, _ := r.cutter().AnswerIn(q.Text, l.words)
+		short = cmp.Or(a.Text, l.words)
+	}
+	if asks.Asks.Act.Time != grammar.Done && stories.Counts(short) {
+		return false
+	}
+	var later []graph.Fact
+	for _, n := range r.Archive.Knows().Find(asks, rememberNamed) {
+		if n.Fact.Day.After(l.day) {
+			later = append(later, n.Fact)
+		}
+	}
+	return !r.otherwise(asks, l.found, later)
+}
+
+// otherwise says that one of facts fills the place asks asks for with something else than
+// the answer f does.
+func (r Run) otherwise(asks graph.Fact, f found, facts []graph.Fact) bool {
 	kept := graph.Compare(asks, graph.Take(graph.Fact{Words: f.words, Title: f.title}), r.Verbs).Filled
-	return !slices.ContainsFunc(r.Archive.Knows().Find(asks, rememberNamed), func(n graph.Near) bool {
-		return n.Fact.Day.After(f.day) && n.Says.Is == graph.Fills && !graph.OneAnswer(n.Says.Filled, kept)
+	return slices.ContainsFunc(facts, func(o graph.Fact) bool {
+		says := graph.Compare(asks, o, r.Verbs)
+		return says.Is == graph.Fills && !graph.OneAnswer(says.Filled, kept)
 	})
 }
 
-// answered is the known questions of every story but one.
-func (a *Archive) answered(but string) []Answered {
-	if a == nil {
-		return nil
-	}
-	var out []Answered
-	had := map[string]bool{}
-	for _, all := range a.asked {
-		for _, q := range all {
-			if q.Story != but && !had[q.About] {
-				had[q.About] = true
-				out = append(out, q)
-			}
+// overtaken says that what the run itself found says otherwise than a, an answer from
+// before.
+func (r Run) overtaken(st *state, a remembering) bool {
+	facts := make([]graph.Fact, 0, len(st.res.Facts))
+	for _, f := range st.res.Facts {
+		if f.Page != a.of[0].page {
+			facts = append(facts, graph.Fact{Words: f.Words(), Title: st.titles[f.Page], Numbers: f.Numbers})
 		}
 	}
-	return out
+	return r.otherwise(graph.Ask("", a.q.Text), a.of[0], graph.TakeAll(facts))
 }

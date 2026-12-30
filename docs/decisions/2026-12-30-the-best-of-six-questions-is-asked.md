@@ -83,13 +83,15 @@ are dropped, for having one caller and for one ask a turn more.
   reader of it still misses, then asks for that. A question is a fact with a part empty,
   and asked for the question alone Gemma wrote those the story fills. See
   [the try](#what-the-try-showed).
-- **Code orders them** by five signs, `internal/research/raising.go`:
+- **Code orders them** by six signs, `internal/research/raising.go`:
   - how far the story answers it already: whole where the graph says that one of its
     facts holds the part asked for, else by how much of the plan's own guess at the
     answer the story states, a number however short
   - whether it asks for a forecast or an opinion
   - how many words it shares with a question asked anyway
   - the place it was raised at
+  - whether it names nothing it is about. "How much was stolen?" finds no page by its
+    words, and no later story can tell that it was asked before
   - how often questions of its kind paid off, who, how much, how. This one counts for
     nothing until it is learned.
 - **No sign throws a question away.** With room for all, all are asked.
@@ -176,7 +178,7 @@ answered by the story where four fifths of the words of the plan's own guess sta
   in other words. The first asked what the post says, the second for details nobody has
   told yet.
 - **Many of those are details no reader would miss,** like the address of a contract or
-  the legal name of a made-up firm. None of the five signs sees that. What comes of the
+  the legal name of a made-up firm. None of the signs sees that. What comes of the
   questions is to teach it, and whether it does is open.
 - **The three the app takes beside the first three Gemma names:** 12 of 18 are the same.
   They differ on 5 of 6 stories, by one question on four of them and by two on one. With

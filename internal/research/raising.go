@@ -33,7 +33,7 @@ const (
 	passedMost = maxTurns * raisedFor * ownOpen
 	// raisingWay is the way the hints of a choice of questions are worked out,
 	// counted up whenever one changes.
-	raisingWay = 1
+	raisingWay = 2
 	// raisingLeast is the fewest lessons of other briefs what was learned is tried
 	// with, a rule of thumb. That it is no luck the trial says.
 	raisingLeast = 90
@@ -56,15 +56,15 @@ const (
 )
 
 // raisingStart is where the weights begin, for each hint of raisedHints, set by hand:
-// what the story answers already counts most against a question, a forecast and one
-// like another half as much. On 53 pairs of questions of one story a reader marked in
-// December 2026, one worth asking and not known yet and one not, they put the better
-// one first in 57 of 100 and the language model's own order in 55, so they begin as
-// good as it and no better. How often questions of the kind paid off counts for
-// nothing until it is learned.
+// what the story answers already counts most against a question, a forecast and one like
+// another half as much, and one that names nothing a quarter. On 53 pairs of questions of
+// one story a reader marked in December 2026, one worth asking and not known yet and one
+// not, they put the better one first in 57 of 100 and the language model's own order in
+// 55, so they begin as good as it and no better. That was before there was a sign for
+// names. How often questions of the kind paid off counts for nothing until it is learned.
 var raisingStart = weigh.Start{
-	Weights: weigh.Weights{Of: []float64{-1, -2, -1, -0.2, 0}},
-	Spread:  []float64{0.3, 0.3, 0.2, 1.7, 0.1},
+	Weights: weigh.Weights{Of: []float64{-1, -2, -1, -0.2, -0.5, 0}},
+	Spread:  []float64{0.3, 0.3, 0.2, 1.7, 0.25, 0.1},
 	Pull:    30,
 }
 
@@ -394,18 +394,23 @@ func (st *state) raisedID(text string, at int) int {
 }
 
 // raisedHints is what is known of q before anybody looks for its answer, the place
-// at which the plan raised it among it: whether it asks for a forecast or an
-// opinion, how far the story answers it already, how many words it shares with a question asked anyway, its place, and how often
-// questions of its kind paid off.
+// at which the plan raised it: whether it asks for a forecast or an opinion, how far the
+// story answers it already, how many words it shares with a question asked anyway, its
+// place, whether it names nothing it is about, and how often questions of its kind paid
+// off. One that names nothing, "How much was stolen?", finds no page by its words, and no
+// later story can tell that it was asked before.
 func (st *state) raisedHints(r Raising, q store.Question, at int) []float64 {
-	foresees, near := 0.0, 0.0
+	foresees, near, nameless := 0.0, 0.0, 0.0
 	if asksToForesee(q.Text) {
 		foresees = 1
 	}
 	for _, o := range st.res.Questions {
 		near = max(near, sharedWords(o.Text, q.Text))
 	}
-	return []float64{foresees, st.knows(q), near, float64(at), r.kind(kindAsked(q))}
+	if len(graph.Ask("", q.Text).Nodes) == 0 {
+		nameless = 1
+	}
+	return []float64{foresees, st.knows(q), near, float64(at), nameless, r.kind(kindAsked(q))}
 }
 
 // The words by which a question asks for what no page states as a fact: what will

@@ -504,6 +504,10 @@ type Question struct {
 	// never names whom this one is about: the user said so, or what they said of others
 	// speaks for it. So Write is handed it like any other.
 	Goes bool `json:"goes,omitempty"`
+	// Same names the question of another story it was surely the same as, see AskedOf,
+	// whose answer it took with nobody asked, empty for every other. It stays when the
+	// user takes that answer away, so their word reaches the first one too.
+	Same string `json:"same,omitempty"`
 	// Held is the sentences it was held against last, the best first, for the
 	// user to say on Memory how near each comes to answering it.
 	Held []Sentence `json:"held,omitempty"`

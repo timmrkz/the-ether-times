@@ -72,7 +72,7 @@ const (
 type found struct {
 	again
 	hints []float64
-	// linked says it answered a question like this one before, see Run.leading, and
+	// linked says it answered a question like this one before, see Run.nearest, and
 	// beside that no search found it.
 	linked, beside bool
 }
@@ -100,12 +100,21 @@ func foundOf(p again, share float64) found {
 // What memory said of a question while the pages loaded is its answer only where none
 // of these has one: they say how a thing stands now, and memory how it stood. Every
 // question memory or a tool has something for is looked at, most of them beside those.
+// Only one that was answered before is answered without a look, see Run.settles.
 func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	all := st.passages()
 	asked := 0
 	for _, q := range st.toLookFor() {
 		if q.Reason || asked >= most && !st.waits(q) || ctx.Err() != nil {
 			continue
+		}
+		// One answered before needs no page, unless one of this run says otherwise.
+		if a, is := st.recalled[q.ID]; is && a.same != "" {
+			delete(st.recalled, q.ID)
+			if !r.overtaken(st, a) {
+				r.remembered(st, c, a)
+				continue
+			}
 		}
 		may := st.mayAnswer(q)
 		fresh := slices.DeleteFunc(slices.Clone(all), func(p again) bool { return p.at < st.looked[q.ID] || !may(p) })
@@ -245,6 +254,7 @@ func (r Run) take(st *state, c *Counts, q store.Question, of []found, choice sto
 	if now.State != store.QuestionAnswered {
 		c.Again++
 	}
+	now.Same = ""
 	now.Best, now.Sure, now.Day = st.answeredBy(q.ID, of[pick].again), choice.Sure, st.published(of[pick].page)
 	now.Goes = OfAnother(choice)
 	return true

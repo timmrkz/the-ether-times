@@ -19,9 +19,9 @@ func TestWhatCameOfQuestionsIsCountedByBrief(t *testing.T) {
 		{ID: 2, Text: "Who runs the bridge?", Own: true, State: store.QuestionAnswered, Best: 1, Sure: 1},
 		{ID: 3, Text: "Which wallet paid?", Own: true, State: store.QuestionDead},
 	}
-	choice := store.Choice{Kind: store.ChoiceWorth, About: "s", Way: 1, Took: []int{1, 2, 3}, Best: 1, By: store.ChosenByWeights}
+	choice := store.Choice{Kind: store.ChoiceWorth, About: "s", Way: 2, Took: []int{1, 2, 3}, Best: 1, By: store.ChosenByWeights}
 	for i, q := range questions {
-		choice.Of, choice.Hints = append(choice.Of, store.AskedOf("s", q)), append(choice.Hints, []float64{0, 0, 0, float64(i), 0})
+		choice.Of, choice.Hints = append(choice.Of, store.AskedOf("s", q)), append(choice.Hints, []float64{0, 0, 0, float64(i), 0, 0})
 	}
 	if err := w.Store.UpdateBrief(brief, func(b *store.Brief) error {
 		b.Stories[0].Research = &store.Research{Questions: questions, Facts: []store.Fact{{ID: 1, Quote: answer.Words, Page: answer.Page}}}

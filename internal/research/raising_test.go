@@ -63,9 +63,9 @@ func TestTheBestOfWhatAStoryRaisesIsAsked(t *testing.T) {
 		"How did the thief enter?|through a forged signature",
 		"Which auditor checked Gondi?|Trail of Bits",
 		"How much insurance did Gondi hold?|nothing",
-		"Who runs the affected vault?|a team from Berlin",
+		"Who runs Gondi's vault?|a team from Berlin",
 		"How does this affect other markets?|")
-	if want := []string{"Which auditor checked Gondi?", "How much insurance did Gondi hold?", "Who runs the affected vault?"}; !slices.Equal(own, want) {
+	if want := []string{"Which auditor checked Gondi?", "How much insurance did Gondi hold?", "Who runs Gondi's vault?"}; !slices.Equal(own, want) {
 		t.Errorf("asked %q, want %q", own, want)
 	}
 	if len(passed) != 3 || len(chose) != 1 {
@@ -79,7 +79,7 @@ func TestTheBestOfWhatAStoryRaisesIsAsked(t *testing.T) {
 	for _, q := range slices.Concat(res.Questions, res.Passed) {
 		names[store.AskedOf("s", q)] = q.Text
 	}
-	if len(names) != 7 || names[c.Of[0]] != "Will lenders ever trust Gondi again?" || names[c.Of[4]] != "Who runs the affected vault?" {
+	if len(names) != 7 || names[c.Of[0]] != "Will lenders ever trust Gondi again?" || names[c.Of[4]] != "Who runs Gondi's vault?" {
 		t.Errorf("the choice names %q of %q", c.Of, names)
 	}
 }
@@ -91,7 +91,7 @@ func TestANumberTheStoryStatesIsNotAskedFirst(t *testing.T) {
 		"How many millions did Gondi lose?|3",
 		"Which auditor checked Gondi?|Trail of Bits",
 		"How many lenders were hit?|41",
-		"Who runs the affected vault?|a team from Berlin")
+		"Who runs Gondi's vault?|a team from Berlin")
 	if want := []string{"How many millions did Gondi lose?"}; !slices.Equal(passed, want) {
 		t.Errorf("passed over %q, want %q", passed, want)
 	}
@@ -113,11 +113,11 @@ func TestAForecastIsAskedWhereThereIsRoom(t *testing.T) {
 // start can come to decide: here questions of a kind that pays off are asked first.
 func TestWhatWasLearnedDecidesWhatIsAsked(t *testing.T) {
 	t.Parallel()
-	questions := []string{"Which auditor checked Gondi?|", "Who runs the affected vault?|", "Which wallet took the loan?|", "How much insurance did Gondi hold?|"}
-	raising := Raising{Weights: weigh.Weights{Of: []float64{0, 0, 0, 0, 1}}, kinds: map[string]paidOff{"how much": {20, 20}, "who": {10, 20}, "which": {1, 20}}}
+	questions := []string{"Which auditor checked Gondi?|", "Who runs Gondi's vault?|", "Which wallet took Gondi's loan?|", "How much insurance did Gondi hold?|"}
+	raising := Raising{Weights: weigh.Weights{Of: []float64{0, 0, 0, 0, 0, 1}}, kinds: map[string]paidOff{"how much": {20, 20}, "who": {10, 20}, "which": {1, 20}}}
 	for learned, want := range map[bool][]string{
-		false: {"Which auditor checked Gondi?", "Who runs the affected vault?", "Which wallet took the loan?"},
-		true:  {"How much insurance did Gondi hold?", "Who runs the affected vault?", "Which auditor checked Gondi?"},
+		false: {"Which auditor checked Gondi?", "Who runs Gondi's vault?", "Which wallet took Gondi's loan?"},
+		true:  {"How much insurance did Gondi hold?", "Who runs Gondi's vault?", "Which auditor checked Gondi?"},
 	} {
 		raising.Learned = learned
 		if own, _, _ := askingOf(t, &store.Research{}, raising, questions...); !slices.Equal(own, want) {
@@ -129,7 +129,7 @@ func TestWhatWasLearnedDecidesWhatIsAsked(t *testing.T) {
 // A question like one asked anyway stands behind the others.
 func TestARepeatIsNotAskedFirst(t *testing.T) {
 	t.Parallel()
-	_, passed, _ := askingOf(t, &store.Research{}, Raising{}, "Which auditor checked Gondi?|", "Who runs the affected vault?|", "What did the thief do next?|", "How much insurance did Gondi hold?|")
+	_, passed, _ := askingOf(t, &store.Research{}, Raising{}, "Which auditor checked Gondi?|", "Who runs Gondi's vault?|", "What did the thief do next?|", "How much insurance did Gondi hold?|")
 	if want := []string{"What did the thief do next?"}; !slices.Equal(passed, want) {
 		t.Errorf("passed over %q, want %q", passed, want)
 	}
@@ -181,7 +181,7 @@ func TestAQuestionAskedKeepsItsLinks(t *testing.T) {
 func TestAQuestionPassedOverCanStillBeAsked(t *testing.T) {
 	t.Parallel()
 	res := &store.Research{}
-	_, passed, first := askingOf(t, res, Raising{}, "Which auditor checked Gondi?|", "Who runs the affected vault?|", "How much insurance did Gondi hold?|", "When was the contract deployed?|")
+	_, passed, first := askingOf(t, res, Raising{}, "Which auditor checked Gondi?|", "Who runs Gondi's vault?|", "How much insurance did Gondi hold?|", "When was the contract deployed?|")
 	if !slices.Equal(passed, []string{"When was the contract deployed?"}) {
 		t.Fatalf("passed %q", passed)
 	}
@@ -346,7 +346,7 @@ func taughtRaising(briefs int, paid func(brief int, hints []float64) bool) ([][]
 			c := store.Choice{Kind: store.ChoiceWorth, Way: raisingWay, Took: []int{1, 2, 3}, Best: 1}
 			for q := range 6 {
 				name := fmt.Sprintf("%d-%d?%d", b, s, q)
-				hints := []float64{0, dice.Float64(), dice.Float64() / 2, float64(q), 0}
+				hints := []float64{0, dice.Float64(), dice.Float64() / 2, float64(q), 0, 0}
 				c.Of, c.Hints = append(c.Of, name), append(c.Hints, hints)
 				if q < 3 {
 					came[name] = Came{Paid: paid(b, hints), Counts: 1, Kind: "who"}
@@ -428,5 +428,19 @@ func TestChanceTeachesNothingOfQuestions(t *testing.T) {
 	}
 	if learned > 4 {
 		t.Errorf("chance taught it something in %d of 40 rounds", learned)
+	}
+}
+
+// Of two questions alike in all else, the one that names whom it is about comes first:
+// no search finds a page for the other, and no later story can tell it was asked before.
+func TestAQuestionThatNamesNobodyComesLater(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	st := newState(&store.Research{}, s, items, nil, nil)
+	speaks := func(text string) float64 {
+		return Raising{}.speaks(st.raisedHints(Raising{}, store.Question{Text: text}, 1))
+	}
+	if named, not := speaks("How much was stolen from Balancer?"), speaks("How much was stolen from them?"); named <= not {
+		t.Errorf("the one with a name has %v, the other %v", named, not)
 	}
 }
