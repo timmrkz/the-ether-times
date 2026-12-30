@@ -57,7 +57,7 @@ type Page struct {
 	// Paywall says the page says itself that it is not free to read, see
 	// store.Linked.
 	Paywall bool
-	// Numbers are the numbers of Text the app read off a dashboard itself, see
+	// Given are the small facts Text tells that the app was given whole, see
 	// store.Given.
 	Given []store.Given
 }
