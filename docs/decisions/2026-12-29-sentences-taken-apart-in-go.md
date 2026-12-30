@@ -331,6 +331,53 @@ it was built. After the exam a list of names is found by its commas, since the p
 a new one wrongly, and "how much ETH" takes the ETH with it. That form has had no exam: 1,257
 of the public ones, and 216 of 360 practice cases against 206. What is left is mostly the wrong thing chosen, not a thing cut short.
 
+**The act as an answer.** "What happened to Aave?" and "What did Aave do?" ask for no thing but
+for the act, so `Ask` says so, `Act.Asked`, and leaves no place empty. Of "Aave was exploited
+hours ago" the answer is "exploited", where the cutter took "hours". Of 15 such public
+questions about half come out right, counted by hand by the session that built it, no exam.
+
+**When it was.** The parser had learned from texts with few dates, so a day broke the rest of
+the sentence: "On May 8th, Morpho announced" lost its act. A time has a form of its own, so
+it is found by its form, read by the parser as one word, "December", and put back whole.
+It stands in the fact as a place with `When`, on the last act in front of it, else on the
+first behind. Exam of 113 kept sentences it had not seen, setup checked by an agent, two
+blind Claude readers: of 133 times 99 stand on the right word, 70 before, 31 won and 2 lost.
+25 stand on a wrong one, 18 before, and 9 have no place, 45 before. Rules that asked the
+tree what a time belongs to had 104. The line written before asked for 12 more than the
+simple way, so they went. In the other facts the readers called the new reading truer in
+17 sentences and the old in 12.
+
+**A day before a thing.** "The May 2 exploit" says when the exploit was, not when what was
+done after it was, so there `On` is the place of the exploit. Where no fact holds the thing
+the day is left out. A first exam was thrown away: its readers said yes to nearly any thing.
+The second asked which of two answers is closer, with ten traps where neither is, setup
+checked by an agent, two blind Claude readers, 100 new sentences of posts: 80 on the right
+word against 6, 78 won and 4 lost, **held**. The old answer was true of the day too in 37,
+only less exact, the new one in 81. It puts 5 of 86 on a wrong word, "UTC" in "the end of
+March 3 UTC", and says nothing in 14, "the March 3 balance was $5 million" among them. Of
+the sentences research keeps about 2 in 100 have such a day.
+
+**A number no fact holds.** "Funds lost a net $5 billion" gives a fact without its amount,
+since the parser hangs it oddly, and then it reads the same as the news of the day before.
+In 318 of 2,678 kept sentences with a fact a number or a day is in none. One rule
+that put each on the nearest word above it in the tree was built and **failed**: setup
+checked by an agent, two blind Claude readers, 41 of 100 on the right act or thing, 79 of
+100 of those there before. So nothing guesses. `Left` names what is left over, and who holds
+two sentences against each other goes by it. The next of a list and an act the parser lost
+are the shapes to teach it.
+
+**What a "not" reaches.** "Hasn't named a buyer or set a date" denied the first act and told
+the second as done. Now it denies every act joined by "or" that has no subject or helping
+verb of its own. With "and" it may be the first alone, so that stays. "On March 3, not on May
+4" and "bought ETH, not BTC" name no May 4 and no BTC any more. And an act with "has" and no
+"been" is never done to its subject: "the bank has not named a buyer" had the bank named. All
+of it is read off the tree. It changes 39 of 2,942 kept sentences. Of 34 the session read
+nearly all became right and none got worse, no exam. The older marked sets did not get worse.
+
+**A capital against a verb.** "SEC Rule 40 is set to end" had "Rule" as its act. A capital
+inside a sentence now speaks against a verb, by a weight chosen on the held out part of the
+treebank: 6 of 4,839 such words are taken for verbs there, 27 before.
+
 **It is wrong** where the act stands under another, "plans to replace", which is read as
 the planning, and in a name with an "and" in it, "Securities and Exchange Commission",
 which comes out as two.

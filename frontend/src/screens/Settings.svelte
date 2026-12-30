@@ -11,6 +11,7 @@
   // A key is the exception: it is pasted whole and saved with Save, since
   // half a key is no key.
   import { onDestroy, onMount } from "svelte";
+  import { fromAction } from "svelte/attachments";
   import {
     api,
     errorText,
@@ -670,7 +671,7 @@
 {#snippet head(id: string, text: string, label: string, parts: Part[])}
   <div class="headrow">
     <h2><Marked text={text} /></h2>
-    <span class="ask" class:found={lit(areaNote(id))}>
+    <span class={["ask", { found: lit(areaNote(id)) }]}>
       <Info {label} side="left" found={lit(areaNote(id))}>{@render note(parts)}</Info>
     </span>
   </div>
@@ -699,7 +700,7 @@
 {/snippet}
 
 {#snippet settingsOf(g: SettingsGroup)}
-  {@const rows = group(g.name).filter((s) => found.row(g.name, s.key))}
+  {const rows = $derived(group(g.name).filter((s) => found.row(g.name, s.key)))}
   {#if rows.length && found.area(g.name)}
     <div class="group">
       <h2><Marked text={g.head} /></h2>
@@ -708,10 +709,10 @@
           <!-- What the setting does is behind the info mark after its
                name, which shows while the pointer is on its row, never
                on hover, see No hover text in CLAUDE.md. -->
-          <div class="item asks" class:tall={long(s) || line(s)}>
+          <div class={["item asks", { tall: long(s) || line(s) }]}>
             <div class="words">
               <span class="head"
-                ><Marked text={nameOf(s)} /><span class="ask after" class:found={lit(s.description)}
+                ><Marked text={nameOf(s)} /><span class={["ask after", { found: lit(s.description) }]}
                   ><Info label="About {nameOf(s)}" side="left" found={lit(s.description)}
                     ><Marked text={s.description} kind="note" />.</Info
                   ></span
@@ -726,7 +727,7 @@
                 <input
                   class="line"
                   type="text"
-                  use:holds={s}
+                  {@attach fromAction(holds, () => s)}
                   aria-label={nameOf(s)}
                   placeholder={s.key === "links_profile" ? "Paste the Profile Path from chrome://version" : undefined}
                   oninput={(e) => change(s, e.currentTarget.value)}
@@ -734,7 +735,7 @@
               {:else if long(s)}
                 <textarea
                   rows="5"
-                  use:holds={s}
+                  {@attach fromAction(holds, () => s)}
                   aria-label={nameOf(s)}
                   oninput={(e) => change(s, e.currentTarget.value)}
                 ></textarea>
@@ -745,7 +746,7 @@
                 class="num"
                 type={s.kind === "number" ? "number" : "text"}
                 min={s.min}
-                use:holds={s}
+                {@attach fromAction(holds, () => s)}
                 aria-label={nameOf(s)}
                 oninput={(e) => change(s, e.currentTarget.value)}
               />
@@ -783,12 +784,12 @@
       <p class="muted nothing">No setting matches “{sought.trim()}”</p>
     {/if}
 
-    <div class="group asks" class:gone={!found.area("keys")}>
+    <div class={["group asks", { gone: !found.area("keys") }]}>
       {@render head("keys", "Keys", "About the keys", keysNote)}
       <div class="card">
         {#each keys.filter((k) => found.row("keys", k.kind)) as k (k.kind)}
           <div class="item">
-            <span class="mark" class:ok={k.saved} aria-hidden="true">
+            <span class={["mark", { ok: k.saved }]} aria-hidden="true">
               {#if k.saved}<Icon name="check" />{:else}<span
                   class="dot off"
                 ></span>{/if}
@@ -841,11 +842,11 @@
       </div>
     </div>
 
-    <div class="group asks" class:gone={!found.area("budgets")}>
+    <div class={["group asks", { gone: !found.area("budgets") }]}>
       {@render head("budgets", "Budgets", "About the budgets", budgetsNote)}
       <div class="card">
         {#each budgets.filter((b) => found.row("budgets", b.api)) as b (b.api)}
-          {@const s = budgetSetting(b)}
+          {const s = $derived(budgetSetting(b))}
           <div class="item">
             <div class="words">
               <span class="head"><Marked text={b.api === "x" ? "X" : "Exa"} /></span>
@@ -858,7 +859,7 @@
                 <input
                   type="number"
                   min={s.min ?? 0}
-                  use:holds={s}
+                  {@attach fromAction(holds, () => s)}
                   aria-label="Monthly budget for {b.api === 'x' ? 'X' : 'Exa'}, in dollars"
                   oninput={(e) => change(s, e.currentTarget.value)}
                 />
@@ -870,17 +871,17 @@
     </div>
 
     {#if places.every((p) => p.on)}
-      <div class="group" class:gone={!found.area("publish")}>
+      <div class={["group", { gone: !found.area("publish") }]}>
         <h2><Marked text="Publish to" /></h2>
         <div class="places">
           {#each places.filter((p) => found.row("publish", p.name) || p.fields.some((f) => found.row("publish", f.key))) as p (p.name)}
-            {@const on = p.on?.value === true}
+            {const on = $derived(p.on?.value === true)}
             <!-- What the place does is behind the info mark after its
                  name, which shows while the pointer is on its tile. -->
-            <div class="place asks" class:off={!on}>
+            <div class={["place asks", { off: !on }]}>
               <div class="top">
                 <span class="head"
-                  ><Marked text={p.name} /><span class="ask after" class:found={lit(p.on?.description)}
+                  ><Marked text={p.name} /><span class={["ask after", { found: lit(p.on?.description) }]}
                     ><Info label="About publishing to {p.name}" side="left" found={lit(p.on?.description)}
                       ><Marked text={p.on?.description ?? ""} kind="note" />.</Info
                     ></span
@@ -889,13 +890,13 @@
                 <Switch {on} label="Publish to {p.name}" onturn={(v) => p.on && save(p.on, String(v))} />
               </div>
               <span class="small muted"><Marked text={p.what} /></span>
-              <span class="small" class:muted={p.busy} class:ok={!p.busy && p.ready} class:warn={!p.busy && !p.ready}><Marked text={placeLine(p)} kind="line" /></span>
+              <span class={["small", { muted: p.busy, ok: !p.busy && p.ready, warn: !p.busy && !p.ready }]}><Marked text={placeLine(p)} kind="line" /></span>
               {#if p.on && fieldError[p.on.key]}<span class="small error">{fieldError[p.on.key]}</span>{/if}
               {#each p.fields as f (f.key)}
                 <input
                   class="line"
                   type="text"
-                  use:holds={f}
+                  {@attach fromAction(holds, () => f)}
                   aria-label={nameOf(f)}
                   placeholder={nameOf(f)}
                   oninput={(e) => change(f, e.currentTarget.value)}
@@ -911,7 +912,7 @@
 
     {#each editorGroups as g (g.name)}{@render settingsOf(g)}{/each}
 
-    <div class="group asks" class:gone={!found.area("language")}>
+    <div class={["group asks", { gone: !found.area("language") }]}>
       {@render head("language", "Language model", "About the language model", languageNote)}
       <ModelCard
        
@@ -953,7 +954,7 @@
       </ModelCard>
     </div>
 
-    <div class="group asks" class:gone={!found.area("embedding")}>
+    <div class={["group asks", { gone: !found.area("embedding") }]}>
       {@render head("embedding", "Embedding model", "About the embedding model", embeddingNote)}
       {@render small(embedding, "Group with", "Stories are then grouped by their links, names and words alone.")}
     </div>
@@ -963,7 +964,7 @@
       {@render small(reading, "Read with", "Research then goes on without it.")}
     </div>
 
-    <div class="group asks" class:gone={!found.area("speech")}>
+    <div class={["group asks", { gone: !found.area("speech") }]}>
       {@render head("speech", "Speech model", "About the speech model", speechNote)}
       <ModelCard
        
@@ -994,7 +995,7 @@
       />
     </div>
 
-    <div class="group" class:gone={!found.area("appearance")}>
+    <div class={["group", { gone: !found.area("appearance") }]}>
       <h2><Marked text="Appearance" /></h2>
       <div class="card">
         <div class="item">
@@ -1018,7 +1019,7 @@
       </div>
     </div>
 
-    <div class="group asks" class:gone={!found.area("shortcuts")}>
+    <div class={["group asks", { gone: !found.area("shortcuts") }]}>
       {@render head("shortcuts", "Shortcuts", "About the shortcuts", shortcutsNote)}
       <Shortcuts shows={(id) => found.row("shortcuts", id)} />
     </div>
@@ -1028,7 +1029,7 @@
     <!-- The app's log, which a report of a problem carries. It lists the
          last toasts the app showed, so one that ran out unread can still
          be read and reported. -->
-    <div class="group" class:gone={!found.area("logs")}>
+    <div class={["group", { gone: !found.area("logs") }]}>
       <h2><Marked text="Logs" /></h2>
       <div class="card">
         <div class="item">
@@ -1078,7 +1079,7 @@
   </div>
 
   {#if removingKey}
-    {@const k = removingKey}
+    {const k = $derived(removingKey)}
     <Confirm title={k.connect ? "Remove the sign-in to X?" : `Remove the ${k.title}?`} oncancel={() => (removingKey = null)}>
       {#if k.connect}
         <p>

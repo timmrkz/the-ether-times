@@ -216,13 +216,6 @@ export function stepWords(step: Step): string {
 // them.
 type Places = { ghost: boolean; substack: boolean; x?: boolean; farcaster?: boolean };
 
-// placeWords names the places switched on, in the order of their tiles
-// in Settings, as the box Publish asks in says them: "Ghost", "Ghost and
-// X", "Ghost, Substack, X and Farcaster".
-export function placeWords(places: Places): string {
-  return listed([places.ghost && "Ghost", places.substack && "Substack", places.x && "X", places.farcaster && "Farcaster"]);
-}
-
 // socialWords names the social networks switched on, which the brief is
 // posted on once its email went out, or alone with no email: "X", "X
 // and Farcaster", "" for none.
@@ -234,23 +227,6 @@ export function socialWords(places: Places): string {
 function listed(names: (string | false | undefined)[]): string {
   const on = names.filter((p): p is string => !!p);
   return on.length > 1 ? `${on.slice(0, -1).join(", ")} and ${on.at(-1)}` : (on[0] ?? "");
-}
-
-// postWords is what the box Post the rest asks in says of the threads left
-// to post: each network, the account on X when it is known, and how many
-// posts, or casts on Farcaster, are left of its thread.
-export function postWords(threads: PreviewThread[], xAccount: string): { title: string; text: string } {
-  const left = threads.filter((t) => t.posts.some((p) => !p.posted));
-  const names = listed(left.map((t) => t.network));
-  const each = left.map((t) => {
-    const n = t.posts.filter((p) => !p.posted).length;
-    const what = t.network === "Farcaster" ? (n === 1 ? "cast" : "casts") : n === 1 ? "post" : "posts";
-    const as = t.network === "X" && xAccount ? ` as @${xAccount}` : "";
-    // A thread partly out says only what is left of it.
-    return n < t.posts.length ? `on ${t.network}${as}, the last ${n} ${what} of its thread` : `on ${t.network}${as}, a thread of ${n} ${what}`;
-  });
-  const goes = each.length > 1 ? `${each.slice(0, -1).join(", ")}, and ${each.at(-1)}` : (each[0] ?? "");
-  return { title: `Post the brief on ${names}?`, text: `The brief goes ${goes}. It cannot be taken back.` };
 }
 
 // out says the brief went out or is on its way, so it is never sent
@@ -289,20 +265,18 @@ function siteOf(link: string): string {
   }
 }
 
-// What Publish says: Publish while the brief can go out, then how far it
-// went, or that its email was stopped.
+// What Publish says: Publish while the brief can go out, Sending until its
+// email and every post of its threads are out, busy, then how far it went,
+// or that its email was stopped.
 export function publishWords(step: Step, link: string, busy: boolean, stopped = false): string {
-  if (busy) return "Publishing";
+  if (busy) return "Sending";
   if (stopped) return "Stopped";
   return out(step, link) ? stepWords(step === "" ? "sent" : step) : "Publish";
 }
 
 // When the brief goes out, in words, in the Mac's own time: today or
 // tomorrow at a time, or the day and date, see the spec's send time.
-// Short, for a button, a day within the week is only its name, Monday
-// at 13:00, since the whole date made the box's buttons wider than the
-// box, Tim saw on 11 December 2026. What the box says has the date.
-export function sendWords(at: string, now: Date, short = false): string {
+export function sendWords(at: string, now: Date): string {
   const when = new Date(at);
   if (Number.isNaN(when.getTime()) || when.getFullYear() < 2000) return "";
   const time = when.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -310,7 +284,6 @@ export function sendWords(at: string, now: Date, short = false): string {
   const days = Math.round((day(when) - day(now)) / 86_400_000);
   if (days === 0) return `today at ${time}`;
   if (days === 1) return `tomorrow at ${time}`;
-  if (short && days > 0 && days < 7) return `${when.toLocaleDateString("en-GB", { weekday: "long" })} at ${time}`;
   return `${when.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} at ${time}`;
 }
 
@@ -339,34 +312,24 @@ export function testWords(test: PreviewTest): string {
   return `Test of ${at} ${became} ${test.to}`;
 }
 
-// later says the time to send at is still ahead, so Publish can offer to
-// schedule it.
-export function later(at: string, now: Date): boolean {
-  const when = new Date(at).getTime();
-  return !Number.isNaN(when) && when > now.getTime() + 60_000;
-}
-
 // What a check that failed found, said as what is wrong, since a name of
 // the check read as a mystery in red, Tim said on 11 December 2026.
 const kinds: Record<Finding["kind"], string> = {
-  drafts: "No wording yet",
   words: "Words missing",
   links: "A link does not work",
-  length: "Length",
   credits: "No source to link",
   cashtags: "Too many cashtags",
 };
 
 // paneChecks are the checks a story's pane lists: only what was found
-// wrong. That a story has no wording yet is said by the cards waiting
-// for its drafts, and a check still running says nothing, since it
-// flashed under the cards for a moment each time the main source changed:
-// Tim found both of no use in red, 14 December 2026. A story of Tim's
-// own leaves out too that it has no source to link yet: he is writing
-// it, and the links of its note give it, 13 December 2026. Publish still
-// asks. Cashtags too many are red in the cards themselves.
+// wrong. A check still running says nothing, since it flashed under the
+// cards for a moment each time the main source changed: Tim found it of no
+// use in red, 14 December 2026. A story of Tim's own leaves out too that it
+// has no source to link yet: he is writing it, and the links of its note
+// give it, 13 December 2026. Nothing beside Publish lists them, as he asked
+// on 30 December 2026. Cashtags too many are red in the cards themselves.
 export function paneChecks(checks: Finding[], own: boolean): Finding[] {
-  return checks.filter((f) => !f.waiting && f.kind !== "drafts" && f.kind !== "cashtags" && !(own && f.kind === "credits"));
+  return checks.filter((f) => !f.waiting && f.kind !== "cashtags" && !(own && f.kind === "credits"));
 }
 
 export function kindWords(k: Finding["kind"]): string {
@@ -379,32 +342,6 @@ export function findingWords(f: Finding): string {
   return f.waiting ? `${kindWords(f.kind)}: checking` : f.says ? `${kindWords(f.kind)}: ${f.says}` : kindWords(f.kind);
 }
 
-// The checks that failed, one line for each story, as the box Publish
-// asks in lists them: the story's headline and what is wrong with it,
-// in a few words. A check of the whole brief, its length, has a line of
-// its own named The brief, as internal/brief's Says names it, with what
-// it found, since that is short and is the point. What a check of a
-// story found in full, a link and its answer, is in the story's pane.
-// Listed in full in the box, every check ran to a wall of red. There is
-// no check of a repeat: Tim had it taken out on 14 December 2026, as
-// wrong both ways.
-export function failedStories(failed: Finding[]): { headline: string; wrong: string }[] {
-  const lines: { headline: string; wrong: string }[] = [];
-  const by = new Map<string, Finding[]>();
-  for (const f of failed) {
-    if (!f.story) {
-      lines.push({ headline: "The brief", wrong: f.says || kindWords(f.kind) });
-      continue;
-    }
-    by.set(f.story, [...(by.get(f.story) ?? []), f]);
-  }
-  for (const fs of by.values()) {
-    const wrong = [...new Set(fs.map((f) => kindWords(f.kind)))].join(", ");
-    lines.push({ headline: fs[0].headline ?? "", wrong });
-  }
-  return lines;
-}
-
 // Whether a story of the brief holds more cashtags than X takes in a
 // post, so nothing is published until Tim took the $ off
 // those the preview shows in red, as he asked on 21 December 2026. A
@@ -412,12 +349,6 @@ export function failedStories(failed: Finding[]): { headline: string; wrong: str
 // none.
 export function cashtagsHold(p: Preview | null): boolean {
   return !!p && p.step !== "email copied" && p.findings.some((f) => f.kind === "cashtags");
-}
-
-// The checks that failed, and those still running, of a preview.
-export function failing(p: Preview | null): { failed: Finding[]; waiting: Finding[] } {
-  const all = p?.findings ?? [];
-  return { failed: all.filter((f) => !f.waiting), waiting: all.filter((f) => f.waiting) };
 }
 
 // How the brief's thread on a network stands, said after the time it
@@ -457,6 +388,17 @@ export function threadState(threads: PreviewThread[] | undefined, pressed = fals
     total: each.reduce((n, e) => n + e.total, 0),
     each,
   };
+}
+
+// shareOut is how much of the brief is out while it goes out, from 0 to 1:
+// its email one step, where it has one, and each post of its threads one, -1
+// with no post to count. So what is counted is never full before all is out.
+export function shareOut(p: Preview | null): number {
+  const posts = (p?.threads ?? []).flatMap((t) => t.posts);
+  if (!p || posts.length === 0) return -1;
+  const email = p.no_email ? 0 : 1;
+  const sent = p.step === "sent" ? email : 0;
+  return (sent + posts.filter((post) => post.posted).length) / (email + posts.length);
 }
 
 // threadOne is how one network's thread stands, t one with a post left.

@@ -57,8 +57,7 @@
 
 <button
   type="button"
-  class="dictate {kind}"
-  class:listening={d.listening}
+  class={[`dictate ${kind}`, { listening: d.listening }]}
   {onmousedown}
   onclick={onePress(() => void d.press())}
   disabled={d.hearing || writing || disabled}

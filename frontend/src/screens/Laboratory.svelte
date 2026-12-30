@@ -38,7 +38,7 @@
 
 <section class="page listing" aria-label="Laboratory" bind:this={here}>
   {#if now && test && laboratory.view}
-    {@const view = laboratory.view}
+    {const view = $derived(laboratory.view)}
     <div class="bar">
       <span class="tabs"><Tabs tabs={now.tests.map((t) => ({ value: t.key, label: t.tab, count: t.came.length }))} value={test.key} onpick={show} /></span>
       <!-- On a narrow window the field and the run go on a row of their own,
@@ -62,7 +62,7 @@
           {#snippet acts()}{/snippet}
           {#snippet cells(o)}
             <td class="name"><span class="lines words" data-private>{o.headline}</span></td>
-            <td class:good={o.came === "told"} class:bad={o.came === "failed"} class:muted={o.came === "whole" || o.came === "gone"}><ValuePill of="came" value={cameSaid(test, o.came)} bind:typed /></td>
+            <td class={{ good: o.came === "told", bad: o.came === "failed", muted: o.came === "whole" || o.came === "gone" }}><ValuePill of="came" value={cameSaid(test, o.came)} bind:typed /></td>
             <td class="muted"><span class="lines" data-private>{o.why || o.said || "—"}</span></td>
             <td class="n num">{Math.round(o.ms / 1000)}</td>
           {/snippet}

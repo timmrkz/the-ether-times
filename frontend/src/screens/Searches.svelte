@@ -232,13 +232,13 @@
             <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
           {/snippet}
           {#snippet cells(r)}
-            {@const mine = ownedByStory(r) || undefined}
+            {const mine = $derived(ownedByStory(r) || undefined)}
             <td class="name"><span class="line words" data-private={mine}>{nameOf(r)}</span></td>
             <td class="muted"><ValuePill of="kind" value={kindOf(r)} bind:typed /></td>
             <td class="muted num">{lastCollected(r.asked, now)}</td>
             <td class="n num">{answered(r) ? r.pages : "—"}</td>
             <td class="n num">{r.asked ? r.found : "—"}</td>
-            <td class="n num" class:good={r.added > 0}>{r.asked ? r.added : "—"}</td>
+            <td class={["n num", { good: r.added > 0 }]}>{r.asked ? r.added : "—"}</td>
           {/snippet}
           {#snippet acts(r)}
             {#if canPause(r)}
@@ -270,9 +270,9 @@
      columns it has, see listing.css. -->
 {#snippet offerRows()}
   {#each offered as o, i (o.kind)}
-    {@const on = i === Math.min(picked, offered.length - 1)}
-    {@const busy = doing?.kind === o.kind}
-    <tr class="offer" class:on>
+    {const on = $derived(i === Math.min(picked, offered.length - 1))}
+    {const busy = $derived(doing?.kind === o.kind)}
+    <tr class={["offer", { on }]}>
       <td colspan="2">
         <button class="offer-act item" data-log={o.kind === "add" ? "Add as a search" : "Leave out in every search"} disabled={!!doing} onclick={() => take(o)}>
           {#if o.kind === "add"}

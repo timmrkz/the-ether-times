@@ -96,7 +96,7 @@ func (m *Model) kindSaid(sentence string, from, to int) int {
 	}
 	k := &taker{}
 	t := m.read(plainWords(w), k)
-	says := capitals(w)
+	says := capitals(plainWords(w))
 	day, count, named, all := false, false, 0, 0
 	for i, x := range w {
 		if x.from < from || x.to > to {

@@ -32,7 +32,8 @@ type Place struct {
 	// object what it is.
 	Part string
 	// On is the place this one belongs to, by its index in Places, or Whole for the
-	// act: in "Aave's fees rose" Aave is "of" the place of the fees.
+	// act: in "Aave's fees rose" Aave is "of" the place of the fees, and in "after the
+	// May 2 exploit" the day is on the place of the exploit.
 	On int
 	// Words are the words of the thing without its amount, the ETH of "4,000 ETH", and
 	// Head the one the others belong to. None for a bare amount.
@@ -84,7 +85,9 @@ func Facts(sentence string) []Fact { return weights().Facts(sentence) }
 
 // Ask is a question as the fact that answers it, with the place it asks for left
 // empty, the one whose Asked is set: "Who runs Ink?" is runs, with Ink as the object
-// and nobody as the doer. It is false for one that asks for no place of a fact, for
+// and nobody as the doer. "What happened to Ink?" asks for the act, so its Act.Asked is
+// set, no place is empty, and Ink stands in a place without a Part, since it may be the
+// one who did it or the one it was done to. It is false for one that asks for no place of a fact, for
 // yes or no or how, and for one the parser can't take apart.
 func Ask(question string) (Fact, bool) { return weights().Ask(question) }
 
@@ -109,6 +112,38 @@ func (m *Model) Ask(question string) (Fact, bool) {
 		return Fact{}, false
 	}
 	return f[0], true
+}
+
+// Left is the numbers and the times of sentence that none of its facts hold, a time as one
+// word. A sentence with something left says more than its facts, so two sentences with the
+// same facts need not say the same: "12 of the 20 banks closed" can lose the 12.
+func Left(sentence string, facts []Fact) []Word {
+	held := map[int]bool{}
+	for _, f := range facts {
+		for _, p := range f.Places {
+			for _, w := range slices.Concat(p.Amount, p.Words) {
+				held[w.From] = true
+			}
+		}
+	}
+	var out []Word
+	for w := range slices.Chunk(words(sentence), MostWords) {
+		all := times(plainWords(w))
+		for i := 0; i < len(w); i++ {
+			x := stretch{from: i, to: i + 1}
+			if time, ok := inTime(all, i); ok {
+				x = time
+			} else if c := strings.TrimLeft(w[i].text, "~+-.") + " "; (c[0] < '0' || c[0] > '9') && !countsTime(w[i].text) {
+				continue
+			}
+			if !slices.ContainsFunc(w[x.from:x.to], func(p word) bool { return held[p.from] }) {
+				from, to := w[x.from].from, w[x.to-1].to
+				out = append(out, Word{Text: sentence[from:to], From: from, To: to})
+			}
+			i = x.to - 1
+		}
+	}
+	return out
 }
 
 // claim is a fact by the places of its words in the sentence.
@@ -150,7 +185,7 @@ func (c claim) spots() []spot {
 // nameChances is how likely each word is part of a name.
 func nameChances(w []word, k *taker) []float64 {
 	names := make([]float64, len(w))
-	for i, says := range capitals(w) {
+	for i, says := range capitals(plainWords(w)) {
 		names[i] = nameChance(w[i].text, k.named[i], says)
 	}
 	return names
@@ -226,7 +261,11 @@ func (p filled) kind(names []float64) Kinds {
 // a thing is.
 func (t *tree) claims() []claim {
 	var out []claim
+	t.later = true
 	add := func(c claim) {
+		if c.verb == none && slices.ContainsFunc(out, func(o claim) bool { return slices.Equal(o.spots(), c.spots()) }) {
+			return // the brackets and the parser both say it
+		}
 		if slices.ContainsFunc(c.places, func(p filled) bool { return p.on == Whole && (p.part == Doer || p.part == Object) }) {
 			out = append(out, c)
 		}
@@ -250,7 +289,7 @@ func (t *tree) claims() []claim {
 			continue
 		}
 		for _, c := range t.kids[i] {
-			if t.labels[c] == "appos" && t.words[c-1] != "(" && t.head(c) && !t.day(c) {
+			if t.labels[c] == "appos" && (c == 0 || t.words[c-1] != "(") && t.head(c) && !t.day(c) {
 				add(t.called(i, c))
 			}
 		}
@@ -261,6 +300,7 @@ func (t *tree) claims() []claim {
 			add(c)
 		}
 	}
+	t.dated(out)
 	return out
 }
 
@@ -273,7 +313,7 @@ func (t *tree) deed(i int) bool {
 // doing is what the verb at v tells.
 func (t *tree) doing(v int) claim {
 	c := claim{act: t.told(v), verb: v}
-	if x := v + 1; x < len(t.words) && t.heads[x] == v && t.labels[x] == "compound" {
+	if x := v + 1; x < len(t.words) && t.heads[x] == v && t.labels[x] == "compound" && !t.dateBehind(x) {
 		c.act.Word += " " + strings.ToLower(t.words[x]) // "took in"
 	}
 	part := Doer
@@ -435,6 +475,9 @@ func (t *tree) beside(v int, who []int) int {
 
 // passive says that the verb at v is done to its subject.
 func (t *tree) passive(v int) bool {
+	if t.has(v, "has", "have", "had", "'ve") && !t.has(v, "been", "being", "be") {
+		return false // "the bank has not named a buyer"
+	}
 	switch {
 	case t.kid(v, "obj") >= 0:
 		return t.kid(v, "nsubj:pass") >= 0
@@ -448,6 +491,11 @@ func (t *tree) passive(v int) bool {
 		return t.tags[t.heads[v]] == "VERB" && t.passive(t.heads[v])
 	}
 	return t.kid(v, "aux") < 0 && t.agent(v) >= 0 // "Aave drained by a bug"
+}
+
+// has says that one of the small words w hangs at the word at i.
+func (t *tree) has(i int, w ...string) bool {
+	return slices.ContainsFunc(t.kids[i], func(c int) bool { return is(t.words[c], w...) })
 }
 
 // subject is who the act at v is told of: its own, or the one of the act it is joined
@@ -488,7 +536,8 @@ func (t *tree) subject(v, most int) []int {
 
 // amount says that the word at i is how much or how many of what stands by itself.
 func (t *tree) amount(i int) bool {
-	return is(t.tags[i], "NUM", "SYM") && !is(t.labels[i], "nummod", "compound", "flat", "fixed") && !year(t.words[i])
+	return is(t.tags[i], "NUM", "SYM") && !is(t.labels[i], "nummod", "compound", "flat", "fixed") &&
+		(!year(t.words[i]) || t.kid(i, "nmod") > i || i+1 < len(t.words) && t.heads[i] == i+1)
 }
 
 // put puts the thing at i into the place part of c, with those joined to it, "Aave and
@@ -509,16 +558,20 @@ func (t *tree) fill(c *claim, part string, on, i, most int) {
 	}
 	p := filled{part: part, on: on, head: i}
 	of := i // the word whose own places these are
-	month := slices.IndexFunc(t.kids[i], func(k int) bool { return t.labels[k] == "nmod" && t.day(k) && t.preposition(k) == "" })
+	if t.has(i, "not") && t.kid(i, "cop") < 0 {
+		return // "bought ETH, not BTC", and not "is not a security"
+	}
+	if x, ok := t.timeWith(i); ok {
+		if !t.later && !slices.ContainsFunc(c.places, func(p filled) bool { return p.head == x.head }) {
+			c.places = append(c.places, filled{part: part, on: on, head: x.head, span: x.words(), when: true})
+		}
+		return
+	}
 	switch {
-	case t.amount(i) && month >= 0:
-		p.span, p.when = []int{i, t.kids[i][month]}, true // "12 December"
-		slices.Sort(p.span)
-		p.span = t.date(p.span)
 	case t.amount(i):
 		p.amount = t.span(i)
 		for _, k := range t.kids[i] {
-			if t.labels[k] == "nmod" && t.preposition(k) == "" && t.head(k) && k > i {
+			if _, day := t.timeWith(k); !day && t.labels[k] == "nmod" && t.preposition(k) == "" && t.head(k) && k > i {
 				p.head, p.span, of = k, t.span(k), k // "10,000 ETH", hung on its number
 				break
 			}
@@ -527,7 +580,6 @@ func (t *tree) fill(c *claim, part string, on, i, most int) {
 		p.span, _ = t.name(i)
 		p.when = when(t.words[i])
 		if p.when {
-			p.span = t.date(p.span)
 			break
 		}
 		for len(p.span) > 1 && is(t.tags[p.span[0]], "NUM", "SYM") {
@@ -554,8 +606,8 @@ func (t *tree) fill(c *claim, part string, on, i, most int) {
 			case t.labels[k] == "nmod:poss":
 				t.fill(c, "of", at, k, most-1)
 			case by == "":
-			case c.verb != none && on == Whole && t.amount(k) && is(by, "by", "to", "from"):
-				t.fill(c, by, Whole, k, most-1) // "raised fees by 20 %" raised by it
+			case c.verb != none && on == Whole && (t.amount(k) && is(by, "by", "to", "from") || len(p.span) == 0 && len(p.amount) > 0 && !is(by, "of", "in")):
+				t.fill(c, by, Whole, k, most-1) // "raised fees by 20 %" raised by it, and "$20 million from Paradigm" raised from
 			default:
 				t.fill(c, by, at, k, most-1)
 			}
@@ -592,7 +644,7 @@ func (t *tree) counted(span []int) (amount, words []int) {
 // name is the words of the thing at i, and where it is a name with what it is before
 // it, "crypto exchange Kraken", the two apart.
 func (t *tree) name(i int) (span, kind []int) {
-	span = t.span(i)
+	span = slices.DeleteFunc(t.span(i), func(j int) bool { _, ok := t.timeWith(j); return ok && j != i }) // the revision of "the 2 May revision"
 	from := slices.Index(span, i)
 	if t.names[i] < 0.5 {
 		return span, nil
@@ -604,6 +656,21 @@ func (t *tree) name(i int) (span, kind []int) {
 		return span, nil
 	}
 	return span[from:], span[:from]
+}
+
+// anyAct is the place a question leaves empty when its verb at v stands for any act and
+// what it asks for is the act: the doer of "What happened?", the object of "What did
+// Aave do?". Empty for every other verb.
+func (t *tree) anyAct(v int) string {
+	switch {
+	case v < 0:
+		return ""
+	case is(t.words[v], "happen", "happens", "happened", "happening"):
+		return Doer
+	case is(t.words[v], "do", "does", "did", "done", "doing"):
+		return Object
+	}
+	return ""
 }
 
 // asked is the question of the tree as the one fact that answers it, nil where it
@@ -686,7 +753,16 @@ func (t *tree) asked() []claim {
 		}
 	}
 	at := len(c.places)
-	c.places = append(c.places, want)
+	if open := t.anyAct(verb); open != "" && !kind && r.Kind == "what" && want.part == open {
+		c.act = Act{Asked: r.Kind, Time: c.act.Time, Not: c.act.Not}
+		for i := range c.places {
+			if open == Doer && c.places[i].on == Whole && is(c.places[i].part, "to", "with") {
+				c.places[i].part = ""
+			}
+		}
+	} else {
+		c.places = append(c.places, want)
+	}
 	if kind && r.Kind != "whose" {
 		for _, k := range t.kids[asked] {
 			if is(t.labels[k], "nmod", "nmod:poss") && k != q {

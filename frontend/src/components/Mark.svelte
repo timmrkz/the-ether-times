@@ -189,16 +189,20 @@
 <!-- The bounce is on the mark itself, an element of the page, whose
      animation events every webview sends. -->
 <span
-  class="mark"
-  class:done={shows}
-  class:working={phase !== "rest"}
-  class:bounce={phase === "finishing"}
-  class:bare
-  class:waits
-  class:filled={fill >= 0}
-  class:presses
-  class:starts={does === "start"}
-  class:stops={does === "stop"}
+  class={[
+    "mark",
+    {
+      done: shows,
+      working: phase !== "rest",
+      bounce: phase === "finishing",
+      bare,
+      waits,
+      filled: fill >= 0,
+      presses,
+      starts: does === "start",
+      stops: does === "stop",
+    },
+  ]}
   data-log={presses ? "Mark" : undefined}
   role={label ? "img" : undefined}
   aria-label={label || undefined}
@@ -206,7 +210,7 @@
   {@attach watch}
 >
   <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-    <circle cx="9" cy="9" r="8" class="wash" class:faint class:off={shows} />
+    <circle cx="9" cy="9" r="8" class={["wash", { faint, off: shows }]} />
     <!-- What only a mark at work or in line has is not there at rest, so
          a list of hundreds of rows opens at once. -->
     {#if waits || phase !== "rest"}
@@ -231,12 +235,12 @@
     {:else if does === "stop"}
       <rect x="6" y="6" width="6" height="6" rx="1" class="square" />
     {:else if numeral > 0}
-      <text x="9" y="12.6" class="place" class:two={numeral > 9}>{numeral}</text>
+      <text x="9" y="12.6" class={["place", { two: numeral > 9 }]}>{numeral}</text>
     {:else if dot}
       <circle cx="9" cy="9" r="1.9" class="dot" />
     {/if}
-    <circle cx="9" cy="9" r="8" class="disc" class:off={!shows} />
-    <path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" class:off={!shows} />
+    <circle cx="9" cy="9" r="8" class={["disc", { off: !shows }]} />
+    <path d="M5.2 9.3l2.4 2.4 5-5.2" class={["tick", { off: !shows }]} />
   </svg>
 </span>
 

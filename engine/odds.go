@@ -45,7 +45,7 @@ func odds(written []token, choices []string) [][]float64 {
 	}
 	var out [][]float64
 	for _, m := range value.FindAllStringSubmatchIndex(text.String(), -1) {
-		if m[2] < 0 {
+		for m[2] < 0 {
 			m = m[2:]
 		}
 		if !slices.Contains(choices, text.String()[m[2]:m[3]]) {
@@ -82,8 +82,20 @@ func odds(written []token, choices []string) [][]float64 {
 
 // value is a string of one word that is a value of a JSON answer: what
 // follows it is not the colon a key has. Or it is a whole number, the value
-// of a key, like the judge's score.
-var value = regexp.MustCompile(`(?:"([a-z]+)"|:\s*([0-9]+))\s*[,}\]]`)
+// of a key, like the judge's score. Or the one word is the whole answer, see
+// oneOf.
+var value = regexp.MustCompile(`(?:"([a-z]+)"|:\s*([0-9]+))\s*[,}\]]|(?:^|>\s*)([A-Za-z]+)$`)
+
+// oneOf is the grammar of an answer that is one of choices and nothing else. An
+// object around the word took 20 tokens, most of them white space, and this
+// takes 5. The thought a model opens first and the server closes at once, see
+// reasoning_budget_tokens in askAt, stays as it is in an object's answer. A form
+// with thinking switched off took 2 tokens and gave 13 of 148 pairs of posts
+// another answer, no worse by those read, but not shown to be as good, see
+// docs/decisions/2026-12-29-one-memory-that-learns.md.
+func oneOf(choices []string) string {
+	return `root ::= ("<|channel>thought" "\n"? "<channel|>" | "\n"* "</think>" "\n"*)? ("` + strings.Join(choices, `" | "`) + `")`
+}
 
 // bare is a token without the marks of the JSON around it.
 func bare(token string) string { return strings.Trim(token, "\"[]{},: \t\n") }

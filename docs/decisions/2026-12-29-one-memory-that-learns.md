@@ -277,10 +277,43 @@ stays out until it has better lessons.
 
 ## What it costs
 
-A Collect asks 40 short questions at most. The same kind took 0.75 s each on the
-user's Mac, one run of 74, so 15 s with two at a time, beside the usual 77 s. Each
-story researched costs two short questions more, about 2 s of the usual 337 s. Both
-are reckoned, neither was timed on the user's Mac.
+A Collect asks 40 short questions at most, two at a time, beside the usual 77 s. On
+the user's Mac they took 21.6, 22.5 and 22.0 s in three Collects of 29 December, 1.09 s
+a question, and 0.66 s of that went into writing an answer of one word: the mark of a
+thought the model may not think, a fence, an object and white space, 20 tokens in all.
+Now the answer is the word alone, `Question.Choices` with no schema, 5 tokens. What a
+Collect takes now is read from the user's next report.
+
+The word answers as the object did, on 248 pairs of the user's posts asked of the same
+model in a cloud session. 77 of them were close, and only those moved: 7 with the word, 5
+when the old form was asked twice. Of the 68 a session had marked 59 were right, 57
+before. All 7 went from yes to no, so it may join a little less, which the share of yes
+in the next reports will say.
+
+**Still open: 2 tokens,** with thinking switched off in the template too. 13 of 148 pairs
+moved, more than the 7 allowed beforehand, so it is not shown to be as good. It is not
+shown to be worse either: 7 of them turned right, 4 wrong and 2 nobody could say.
+
+Each story researched costs two short questions more, about 2 s of the usual 337 s,
+which is reckoned.
+
+**It costs little more after a year than after two months, and nothing is thrown
+away.** The app learns from the newest 60 briefs, `store.LessonBriefs`, and keeps the
+choices of every older one, as the user asked on 30 December 2026, for a way of learning
+nobody thought of yet. Only the links between stories are asked of all of them, and
+`Store.Links` reads each brief's once a run of the app. The presses are read once a call,
+`memory.Settled`. `BenchmarkWhatWasChosen`, in a cloud session, the middle of five runs,
+on briefs with as many choices as the user's of 29 December:
+
+| What is read | Briefs | Before (ms) | After (ms) | Change |
+| --- | ---: | ---: | ---: | --- |
+| for one story's research | 60 | 393 | 217 | 45 % faster, ± 5 % |
+| for one story's research | 365 | 1177 | 248 | 79 % faster, ± 5 % |
+| to settle one Collect's posts | 60 | 581 | 460 | 21 % faster, ± 5 % |
+| to settle one Collect's posts | 365 | 1124 | 456 | 59 % faster, ± 1 % |
+
+The first of them after the app starts reads the links of every brief, 282 ms more with
+365 briefs, once.
 
 ## What is not proven
 

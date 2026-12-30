@@ -44,7 +44,8 @@ type Message struct {
 // Question is one ask of the model.
 type Question struct {
 	Messages []Message
-	// Schema is the JSON Schema the answer is held to.
+	// Schema is the JSON Schema the answer is held to. With none and Choices
+	// the answer is one of those, and nothing else.
 	Schema json.RawMessage
 	// MaxTokens is the most the answer may take, after the thinking.
 	MaxTokens int
@@ -187,7 +188,10 @@ func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, err
 		"stream":                  true,
 		"stream_options":          map[string]any{"include_usage": true},
 	}
-	if q.Schema != nil {
+	if len(q.Schema) == 0 && q.Choices != nil {
+		ask["grammar"] = oneOf(q.Choices)
+	}
+	if len(q.Schema) > 0 {
 		ask["response_format"] = map[string]any{
 			"type":        "json_schema",
 			"json_schema": map[string]any{"name": "answer", "strict": true, "schema": q.Schema},

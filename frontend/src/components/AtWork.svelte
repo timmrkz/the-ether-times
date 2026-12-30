@@ -56,7 +56,7 @@
 </script>
 
 {#snippet row(w: Work)}
-  {@const headline = rowOf(today.now, w.story)?.headline}
+  {const headline = $derived(rowOf(today.now, w.story)?.headline)}
   <li>
     <span class="ring"><Mark done={false} busy={w.waits === 0} label="" bare place={w.waits} fraction={w.fraction} /></span>
     <button class="item what" data-log="Go to the work" onclick={() => go(w)}>
@@ -77,7 +77,7 @@
   <Popover.Root bind:open>
     <Popover.Trigger>
       {#snippet child({ props })}
-        <button {...props} class="quiet at-work" class:idle={!ring && !open} aria-label={ring ? `${label}, at work` : `${label}, worked before`} data-log="{label}, at work">
+        <button {...props} class={["quiet at-work", { idle: !ring && !open }]} aria-label={ring ? `${label}, at work` : `${label}, worked before`} data-log="{label}, at work">
           {#if !ring}<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.35" /></svg>{:else}
           <Mark done={false} busy={!!ring?.busy} label="" bare count={ring && !ring.waits ? ring.count : 0} place={ring?.waits ? Math.max(ring.count, 1) : 0} fraction={ring?.fraction ?? -1} />{/if}
         </button>

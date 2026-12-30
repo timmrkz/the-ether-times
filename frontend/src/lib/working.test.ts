@@ -17,6 +17,7 @@ const rest: InHand = {
   laboratory: null,
   lab: null,
   updating: null,
+  held: null,
 };
 const hand = (h: Partial<InHand>) => inHand({ ...rest, ...h });
 const finding = { running: true, stopping: false, step: "exa", done: 1, total: 2, last: null } as const;
@@ -37,6 +38,14 @@ describe("what the app works on", () => {
     const begun = hand({ finding, find: findView(finding), runs: [run("find sources")] });
     expect(pressed.map((w) => [w.key, w.page, w.stop, w.began])).toEqual([["find", "sources", "find", 0]]);
     expect(begun).toEqual([{ ...pressed[0], began: Date.parse("2026-12-29T17:00:00Z") }]);
+  });
+
+  // Review of pull request 724: with the preview closed nothing said that a
+  // brief was about to go out.
+  it("shows a Publish that waits out its countdown on Today, with a stop", () => {
+    const works = hand({ held: { act: "publish", at: 5000 } });
+    expect(works).toMatchObject([{ page: "today", says: "Sending the brief in a moment", stop: "publish", began: 5000, waits: 0 }]);
+    expect(atWork(works)).toBe(true);
   });
 
   it("shows a run after Collect on Sources, and one that waits as work to come", () => {

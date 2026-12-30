@@ -330,7 +330,7 @@ func FuzzApart(f *testing.F) {
 			}
 		}
 		for _, q := range Short(s, 12) {
-			if len(q) > len(read)+1 {
+			if q != s && len(q) > len(read)+1 {
 				t.Errorf("%q made longer: %q", s, q)
 			}
 		}
@@ -534,7 +534,121 @@ func TestAnAnswerIsWhole(t *testing.T) {
 	}
 }
 
+func TestAnActIsAnAnswer(t *testing.T) {
+	for _, c := range [][3]string{
+		{"What happened to Aave?", "Aave was exploited hours ago.", "exploited"},
+		{"What happened to Aave?", "Attackers drained Aave on Monday.", "Attackers drained"},
+		{"What happened to the bridge?", "The bridge was drained of $4 million.", "drained"},
+		{"What did Aave do on Monday?", "Curve said Aave paused withdrawals on Monday.", "paused withdrawals"},
+		{"What is Lido doing?", "Lido is closing its pools.", "closing its pools"},
+		{"What does Aave do?", "Nothing here names it.", ""},
+	} {
+		q, ok := Ask(c[0])
+		if !ok || q.Act.Asked != "what" || q.Act.Word != "" || slices.ContainsFunc(q.Places, func(p Place) bool { return p.Asked != "" }) {
+			t.Errorf("%s: %+v", c[0], q)
+		}
+		if a, _ := AnswerIn(c[0], c[1]); c[2] != "" && a.Text != c[2] {
+			t.Errorf("%s in %q: %q", c[0], c[1], a.Text)
+		}
+	}
+	for _, text := range []string{"What does Aave sell?", "What bank did Aave do it with?", "Who did the audit of Aave?"} {
+		if q, _ := Ask(text); q.Act.Asked != "" {
+			t.Errorf("%s asks for no act: %+v", text, q)
+		}
+	}
+}
+
+func TestANotReachesWhatItDenies(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"Kraken hasn't named a buyer or set a date.", "not named: Kraken, buyer. not set: Kraken, date"},
+		{"The bridge was never audited, tested or reviewed.", "not audited: bridge. not tested: bridge. not reviewed: bridge"},
+		{"Morpho hasn't slept and shipped a new vault.", "not slept: Morpho. shipped: Morpho, new vault"},
+		{"The token comes on March 3, not on May 4.", "comes: token, March 3"},
+		{"Aave bought ETH, not BTC.", "bought: Aave, ETH"},
+	} {
+		var got []string
+		for _, f := range Facts(c.text) {
+			act := f.Act.Word
+			if f.Act.Not {
+				act = "not " + act
+			}
+			var places []string
+			for _, p := range f.Places {
+				places = append(places, c.text[p.Words[0].From:p.Words[len(p.Words)-1].To])
+			}
+			got = append(got, act+": "+strings.Join(places, ", "))
+		}
+		if s := strings.Join(got, ". "); s != c.want {
+			t.Errorf("%s\n got %s\nwant %s", c.text, s, c.want)
+		}
+	}
+	f := Facts("The bank has named a buyer.")
+	if len(f) != 1 || f[0].Places[0].Part != Doer {
+		t.Errorf("who has done it is the doer: %+v", f)
+	}
+}
+
+func TestATimeStandsOnWhatWasThen(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"On May 8th, Morpho announced it is looking at Curve.", "May 8th > announced"},
+		{"Bond funds lost $20 million Friday.", "Friday > lost"},
+		{"Payments averaged $3 billion from Feb. 2 to Aug. 14, 2025, up from $1 billion in 2024.", "Feb. 2 > averaged, Aug. 14, 2025 > averaged, 2024 > averaged"},
+		{"As of March 3, 2025, volume on Curve totaled $40 million in the last 24 hours.", "March 3, 2025 > totaled, last 24 hours > totaled"},
+		{"Aave froze the pool after the May 2 exploit.", "May 2 > the exploit"},
+		{"Kraken's June report names three banks.", "June > the report"},
+		{"Aave froze the pool two weeks ago.", "two weeks ago > froze"},
+		{"Morpho shut down at 09:30 UTC on 4 June 2025.", "09:30 UTC on 4 June 2025 > shut"},
+		{"Banks may march on.", ""},
+	} {
+		var got []string
+		for _, f := range Facts(c.text) {
+			for _, p := range f.Places {
+				if !p.When {
+					continue
+				}
+				of := c.text[f.From:f.To]
+				if p.On != Whole {
+					of = "the " + f.Places[p.On].Words[0].Text
+				}
+				got = append(got, c.text[p.Words[0].From:p.Words[len(p.Words)-1].To]+" > "+of)
+			}
+		}
+		if s := strings.Join(got, ", "); s != c.want {
+			t.Errorf("%s\n got %s\nwant %s", c.text, s, c.want)
+		}
+	}
+	if f := Facts("SEC Rule 40 is set to end on June 2, 2025."); len(f) == 0 || slices.ContainsFunc(f, func(f Fact) bool { return f.Act.Word == "rule" }) {
+		t.Errorf("a name is no act: %+v", f)
+	}
+}
+
+func TestWhatNoFactHoldsIsLeft(t *testing.T) {
+	for text, want := range map[string]string{
+		"Bond funds have lost a net $5.1 billion so far.":       "5.1",
+		"Aave froze two pools on May 2, 2025.":                  "",
+		"Aave paid $3 million to 40 banks.":                     "",
+		"12 of the 20 largest banks closed.":                    "12",
+		"The March 3 balance was $5 million.":                   "March 3",
+		"Kraken runs Ink.":                                      "",
+		"Raise the cap for ETH on the hub from ~300M to ~400M.": "",
+	} {
+		var got []string
+		for _, w := range Left(text, Facts(text)) {
+			got = append(got, w.Text)
+		}
+		if s := strings.Join(got, ", "); s != want {
+			t.Errorf("%s\n left %q, want %q", text, s, want)
+		}
+	}
+	if left := Left("Aave paid $3 million on May 2, 2025.", nil); len(left) != 2 || left[1].Text != "May 2, 2025" {
+		t.Errorf("no fact holds the amount or the day: %+v", left)
+	}
+}
+
 func TestBracketsSayWhatAThingIs(t *testing.T) {
+	if f := Facts("ACE (Aave Credit Engine) is a rollup."); len(f) != 2 {
+		t.Errorf("%d facts, want what it stands for once and that it is a rollup: %+v", len(f), f)
+	}
 	for text, want := range map[string]string{
 		"ACE (Aave Credit Engine) is a rollup.":                 "ACE is Aave Credit Engine",
 		"Morpho bought 20.5M $ARB ($3.1M) in May.":              "20.5M $ARB is $3.1M",
@@ -693,7 +807,7 @@ func TestTheKindIsLearnedFromTheAnswers(t *testing.T) {
 }
 
 func FuzzFacts(f *testing.F) {
-	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $"} {
+	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $", "What happened to Aave?", "What did Aave do?", "sign extension |", "Built by Aave, Morpho is a rollup network that uses a proof system to compress data."} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -705,10 +819,18 @@ func FuzzFacts(f *testing.F) {
 					empty++
 				}
 			}
+			if q.Act.Asked != "" {
+				empty++
+			}
 			if empty != 1 {
 				t.Fatalf("%q asks for %d places", s, empty)
 			}
 			facts = append(facts, q)
+		}
+		for _, w := range Left(s, facts) {
+			if w.From >= w.To || w.To > len(s) {
+				t.Fatalf("%q: left %+v", s, w)
+			}
 		}
 		for _, x := range facts {
 			if x.From > x.To || x.To > len(s) {

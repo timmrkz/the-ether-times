@@ -830,9 +830,10 @@ func TestWalks(t *testing.T) {
 			mux.HandleFunc("POST /menu/{what}", func(w http.ResponseWriter, r *http.Request) {
 				b.Emit("undo", r.PathValue("what"))
 			})
-			// The first Cmd+Q, which a browser keeps for itself.
-			mux.HandleFunc("POST /quit", func(http.ResponseWriter, *http.Request) {
-				quitEvent.to(b, "ask")
+			// The first Cmd+Q, ask, which a browser keeps for itself, and
+			// the app on its way out, going.
+			mux.HandleFunc("POST /quit/{what}", func(_ http.ResponseWriter, r *http.Request) {
+				quitEvent.to(b, r.PathValue("what"))
 			})
 			// A brief opened after the newest, the day after it goes
 			// out, so the one that was newest is an earlier brief that

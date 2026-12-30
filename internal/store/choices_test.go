@@ -2,7 +2,9 @@ package store
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 )
@@ -47,4 +49,55 @@ func TestChoicesAreKeptBesideTheirBrief(t *testing.T) {
 	if err := st.AddChoices(filepath.Join("..", "out"), []Choice{first}); err == nil {
 		t.Error("choices went outside the briefs")
 	}
+}
+
+// The links between stories are asked of every brief there is, so each brief's are
+// read once, and one chosen since is among them. No other choice is, and every one
+// stays in the file, however old its brief is.
+func TestLinksAreReadOnceAndNothingIsLost(t *testing.T) {
+	st, files, c := open(t)
+	b, err := st.NewBrief(c.now(), c.now().Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := func(want ...string) {
+		t.Helper()
+		got, err := st.Links(b.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var of []string
+		for _, c := range got {
+			of = append(of, c.About)
+		}
+		if !slices.Equal(of, want) {
+			t.Errorf("the links are of %q, want %q", of, want)
+		}
+	}
+	links()
+	add := func(chosen ...Choice) {
+		t.Helper()
+		if err := st.AddChoices(b.ID, chosen); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(Choice{Kind: ChoiceEvent, About: "a"}, Choice{Kind: ChoiceGoesOn, About: "s"})
+	links("s")
+	add(Choice{Kind: ChoiceGoesOn, About: "later"})
+	links("s", "later")
+	c.at = c.at.Add(1000 * 24 * time.Hour)
+	if _, err := st.Forget(c.now()); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := st.Choices(b.ID); err != nil || len(all) != 3 {
+		t.Errorf("years later %+v are kept, %v, want all three", all, err)
+	}
+	path, err := st.choicesPath(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := files.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	links("s", "later")
 }

@@ -45,7 +45,7 @@ func TestAStoryWithTooManyCashtagsIsAFinding(t *testing.T) {
 		b := fixture()
 		change(&b)
 		var out []string
-		for _, f := range Findings(&b, Of(&b, issue()), Bounds{Least: 1, Most: 12, Cashtags: cashtags}) {
+		for _, f := range Findings(&b, Of(&b, issue()), cashtags) {
 			if f.Kind == CheckCashtags {
 				out = append(out, f.Story)
 			}

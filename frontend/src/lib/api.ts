@@ -544,7 +544,8 @@ export const api = {
   previewing: (on: boolean, seq: number) => call<void>("Previewing", on, seq),
   testEmail: () => call<Preview>("TestEmail"),
   // Sends the brief to every subscriber at a time in RFC 3339, or now
-  // for "". It cannot be taken back, so the window asks first.
+  // for "". It cannot be taken back, so the window waits five seconds
+  // before it asks, see lib/preview.svelte.ts.
   publish: (at: string, version: string) => call<Preview>("Publish", at, version),
   // With Substack switched on in Settings, the brief is handed to it by
   // the clipboard: the subject, and the email as formatted text, each
@@ -572,6 +573,9 @@ export const api = {
   redoAct: () => call<Today>("RedoAct"),
   // The question Cmd+Q asked, taken away, see quit.go.
   stayOpen: () => call<void>("StayOpen"),
+  // Whether a Publish waits out its countdown, so closing the window asks
+  // first, see quit.go.
+  publishWaits: (on: boolean) => call<void>("PublishWaits", on),
   openCommit: () => call<void>("OpenCommit"),
   // Puts text on the clipboard, what the system said when an update check
   // failed, for a report.
@@ -1855,12 +1859,11 @@ export interface Preview {
   seconds: number;
   cap: number;
   findings: Finding[];
-  // Names what the preview shows: Publish sends only that.
-  version: string;
-  // The same email sent now, dated today: Send now sends only that,
-  // under the subject title_now.
+  // Names what the preview shows, the email as it goes now, dated today:
+  // Publish sends only that. version is the same email dated the day it
+  // goes out by Settings.
   version_now: string;
-  title_now: string;
+  version: string;
   // When it goes out by Settings, or when it was sent or scheduled.
   send_at: string;
   step: Step;
@@ -1923,9 +1926,8 @@ export interface Marked {
 
 // A check that failed, or has not run on the brief as it is yet.
 export interface Finding {
-  kind: "drafts" | "words" | "links" | "length" | "credits" | "cashtags";
+  kind: "words" | "links" | "credits" | "cashtags";
   story?: string;
-  headline?: string;
   says: string;
   waiting?: boolean;
 }

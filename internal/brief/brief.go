@@ -501,6 +501,16 @@ func IssueAt(st *store.Store, b *store.Brief, at time.Time) (Issue, error) {
 	return is, nil
 }
 
+// GoesOut is when the brief b would go out, for the preview and a copy of
+// it: now for the newest brief not out yet, since Publish sends at the press,
+// and zero, the day by Settings or the day it went, for any other.
+func GoesOut(st *store.Store, b *store.Brief) time.Time {
+	if b.Out() || st.Newest(b.ID) != nil {
+		return time.Time{}
+	}
+	return st.Now()
+}
+
 // Tags is the tags the user keeps, to read outside the store's lock.
 func Tags(st *store.Store) store.Tags {
 	var out store.Tags
