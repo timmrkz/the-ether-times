@@ -244,3 +244,72 @@ marks changed 4 cuts, and the shipped ones stay. One run, and no agent checked t
 **It is wrong** where one word is a verb or a thing by the sense alone, "Circle stages
 settlement inventory", in headlines like "Clarity Act Collapses in Senate", and in an "if" that
 opens a sentence.
+
+## 30 December, afternoon: facts, and questions in the same shape
+
+The user: "A fact, a factoid, is, I don't know, 1, 2, 3 words and maybe a number. A
+fact is the atomic unit that carries knowledge." And of a question whose answer is
+known: "there's no point in doing all of this lookup stuff and trying to guess
+again". So a fact and a question have to be one shape. The design stands, functions of
+the text alone. What is kept, looked up and believed is the memory's.
+
+- **`grammar.Facts`** gives what a sentence says: an act with its places, who does it,
+  what it is done to, "from", "on", "of". Each holds one to three words and maybe an
+  amount, with the bytes they stand at. "Ink, a rollup" is one too, with no verb.
+- **`grammar.Ask`** gives a question as that, with one place empty: "Who runs Ink?" is
+  runs, Ink and nobody yet. `Place.Kinds` says what kind of thing goes there, an
+  amount, a day, a name or another thing. "What amount of ETH" is "how much ETH".
+- **`grammar.SameAct`** says how likely two verbs mean one act. The caller says how near
+  they lie in the number space, and what the graph knows goes on top by `Weigh`.
+- **A capital letter** is one hint among those the parser has. There were two rules of
+  its own for it. Whoever knows more of a word adds it by `Word.With`.
+
+A place the parser nearly read otherwise says so, and what can't be taken apart
+gives no fact.
+
+### What was taught
+
+| Weights | From | Size |
+| --- | --- | ---: |
+| `kinds.bin`, the kind a question asks for | 48,684 questions of SQuAD 2.0, each with the kind of its answer as the grammar reads it, and 81 of the user's reports | 0.4 MB |
+| `verbs.bin`, which verbs share a meaning | the verbs of WordNet 3.1, no explanation or example of it | 0.1 MB |
+| the eleven numbers of `SameAct` | 1,770 pairs of verbs in their sentences, marked by a Claude reader | none |
+
+WordNet's licence lets it go into a paid product with its notice, which stands on the
+page of licences.
+
+### How right it is
+
+**Facts.** On 148 marked sentences seen while it was built, so this is no proof: of 269
+acts 240 are met, of 219 doers 189 are right, of 193 objects 147. In small letters 185
+and 147. The proof is one exam for the whole way from a page to an answer, with the
+graph.
+
+**Two verbs.** Setup checked by an agent, 15 findings mended before the draw. 200 verbs
+of facts the app keeps, each way's best among the 754 others, two blind readers who
+agree on 390 of 411 whether an act is the same.
+
+| The best one is the same act, of 200 | Alone | Only it finds |
+| --- | ---: | ---: |
+| the number space, the word in its sentence | 38 | 21, "hit" and "reached" |
+| the dictionary | 33 | 17, "need" and "require" |
+| verbs told of the same two things | 3 | 1 |
+| number space and dictionary, taught | 50 | |
+
+The two together beat either, by reader A. Reader B marked half, 35 against 30 and 30,
+which is not enough to show it alone. The third way has 44 pairs of verbs to go by and
+says nothing yet. It joins "bought" with "sold", so it is left to the graph, which
+grows.
+
+A verb at the mean of the points of all its uses is a better place for it than the one
+use: 54 of 200 against 38, and 57 for all three. It knows more the more pages were read.
+That was a second look at the same 200 verbs, and no agent checked its setup.
+
+**The kind asked for.** 97 questions and the same ones in other words, used while it was
+built: 81 pairs ask for the same kind, and 7 more a name against another thing, "which
+wallets". By the question word alone it was 14 of 60. Of 3,417 public questions it did
+not learn from, 2,494 ask for the kind their answer is.
+
+**It is wrong** where the act stands under another, "plans to replace", which is read as
+the planning, and in a name with an "and" in it, "Securities and Exchange Commission",
+which comes out as two.

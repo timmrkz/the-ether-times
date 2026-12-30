@@ -46,9 +46,12 @@ type Place struct {
 	// Unsure says that the parser nearly read this place otherwise.
 	Unsure bool
 	// Asked is how a question asks for this place, "who", "how much", and empty for
-	// one that is filled. Words is then the kind of thing it asks for, the protocol of
-	// "which protocol", or nothing.
+	// one that is filled. Words is then what it asks for one of, the protocol of "which
+	// protocol", or how much of, the XRP of "how much XRP" and "what amount of XRP", or
+	// nothing.
 	Asked string
+	// Kinds is what kind of thing fills it, or is asked for.
+	Kinds Kinds
 }
 
 // Much is the amount of the place as the text has it, with what it is an amount of,
@@ -123,6 +126,7 @@ type filled struct {
 	span, amount []int
 	when, back   bool
 	asked        string
+	kinds        Kinds // of one asked for
 }
 
 // spot is a place by the words that decide it, to find it again in another reading.
@@ -190,11 +194,25 @@ func (m *Model) facts(w []word, read func(*tree) []claim) []Fact {
 			f.Places = append(f.Places, Place{
 				Part: p.part, On: p.on, Words: text(p.span), Head: max(slices.Index(p.span, p.head), 0),
 				Amount: text(p.amount), When: p.when, Back: p.back, Unsure: missed[s], Asked: p.asked,
+				Kinds: p.kind(names),
 			})
 		}
 		out[i] = f
 	}
 	return out
+}
+
+// kind is what kind of thing fills the place, by what it is in the sentence.
+func (p filled) kind(names []float64) Kinds {
+	switch {
+	case p.asked != "":
+		return p.kinds
+	case p.when:
+		return Kinds{Day: 1}
+	case len(p.amount) > 0:
+		return Kinds{Amount: 1}
+	}
+	return Kinds{Name: names[p.head], Thing: 1 - names[p.head]}
 }
 
 // claims are what the sentence says: what each of its verbs tells, and what it says
@@ -510,7 +528,7 @@ func (t *tree) name(i int) (span, kind []int) {
 // asks for no place of one.
 func (t *tree) asked() []claim {
 	r, q := t.apart(), t.question()
-	if q < 0 || r.Kind == "yes" || r.Kind == "how" {
+	if q < 0 || r.Kind == "yes" || r.Kind == "how" && !t.degree(q) {
 		return nil
 	}
 	asked, verb, doer, object := r.heads[0], r.heads[2], r.heads[3], r.heads[4]
@@ -526,7 +544,7 @@ func (t *tree) asked() []claim {
 	if asked >= 0 && being && t.labels[q] != "det" && t.labels[q] != "nmod:poss" && (r.Kind != "how much" || t.labels[asked] == "nsubj" && asked > q+2) {
 		kind = false
 	}
-	want := filled{on: Whole, head: q, asked: r.Kind}
+	want := filled{on: Whole, head: q, asked: r.Kind, kinds: t.kindOf(r, q)}
 	if kind {
 		want.head, want.span = asked, slices.DeleteFunc(t.span(asked), func(j int) bool {
 			return wh(t.words[j]) != "" || is(t.words[j], "much", "many")
@@ -563,7 +581,7 @@ func (t *tree) asked() []claim {
 		}
 		owned := len(c.places)
 		c.places = append(c.places, filled{part: part, on: Whole, head: asked, span: want.span})
-		want = filled{part: "of", on: owned, head: q, asked: r.Kind}
+		want = filled{part: "of", on: owned, head: q, asked: r.Kind, kinds: want.kinds}
 	default:
 		by := t.preposition(want.head)
 		switch {
@@ -573,6 +591,16 @@ func (t *tree) asked() []claim {
 			want.part = Doer
 		default:
 			want.part = Object
+		}
+	}
+	if kind && is(t.words[asked], measures...) {
+		// "what amount of XRP" is "how much XRP".
+		want.span = nil
+		for _, k := range t.kids[asked] {
+			if t.labels[k] == "nmod" && t.preposition(k) == "of" {
+				want.head, want.span, asked = k, t.span(k), k
+				break
+			}
 		}
 	}
 	at := len(c.places)
