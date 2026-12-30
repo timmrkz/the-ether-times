@@ -27,7 +27,7 @@
   const on = $derived(asked(typed).values[of] === value.toLowerCase());
 </script>
 
-<button class="quiet value" class:on class:dotted={!!dot} data-column={of} aria-pressed={on} onclick={() => (typed = withOnly(typed, of, value))}>{#if dot}<span class="dot {dot}"></span>{/if}{shows}</button>
+<button class={["quiet value", { on, dotted: !!dot }]} data-column={of} aria-pressed={on} onclick={() => (typed = withOnly(typed, of, value))}>{#if dot}<span class="dot {dot}"></span>{/if}{shows}</button>
 
 <style>
   /* A pill round its words, faint under the hand and filled with the

@@ -46,7 +46,7 @@ export const runSaid = (w: Pick<Working, "name">): RunSaid => runsSaid[w.name] ?
 
 // What Stop in the panel ends, none for work that ends by itself in
 // seconds or is stopped on its page.
-export type Stops = "collect" | "find" | "laboratory" | "research" | "draft";
+export type Stops = "collect" | "find" | "laboratory" | "research" | "draft" | "publish";
 
 // A piece of work a page has in hand.
 export type Work = {
@@ -87,6 +87,9 @@ export type InHand = {
   lab: LabView | null;
   // What the Updates page says it works on, null for nothing.
   updating: { head: string; more: string } | null;
+  // What was pressed and waits out its countdown, null for nothing, see
+  // lib/preview.svelte.ts.
+  held: { act: keyof typeof heldSaid; at: number } | null;
 };
 
 // Why a story is researched, by who started it, see workAs.by in Go.
@@ -96,6 +99,13 @@ const researchedBy: Record<string, string> = {
   app: "The app took it into the brief.",
   "moved on": "It has three new items or more since its research.",
   relaunch: "Goes on after the relaunch.",
+};
+
+// What waits out its countdown before anything is sent.
+const heldSaid = {
+  publish: { says: "Sending the brief in a moment", why: "You pressed Publish. Nothing is sent yet." },
+  mark: { says: "Marking the brief sent in a moment", why: "You pressed Publish. Nothing is marked yet." },
+  post: { says: "Posting the brief in a moment", why: "You pressed Post the rest. Nothing is posted yet." },
 };
 
 const collects = ["collect", "work on the stories"];
@@ -112,6 +122,7 @@ export function inHand(h: InHand): Work[] {
   const out: Work[] = [];
   const told = new Set<string>();
 
+  if (h.held) out.push(work("publish", { page: "today", ...heldSaid[h.held.act] }, { began: h.held.at, stop: "publish" }));
   if (h.collecting?.running) {
     collects.forEach((n) => told.add(n));
     const said = runsSaid[h.runs.some((r) => r.name === collects[1]) ? collects[1] : "collect"];

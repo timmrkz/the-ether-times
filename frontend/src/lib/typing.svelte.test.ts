@@ -28,7 +28,7 @@ vi.mock("./api", () => ({
     editDone: (_brief: string, id: string) => go.ask(`done ${id}`),
   },
 }));
-vi.mock("./preview.svelte", () => ({ preview: { load: () => go.ask("preview") } }));
+vi.mock("./preview.svelte", () => ({ preview: { load: () => go.ask("preview"), typed: () => {} } }));
 vi.mock("./today.svelte", () => ({ today: go.today }));
 
 import { Saves } from "./saves.svelte";

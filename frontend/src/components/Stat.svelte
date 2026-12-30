@@ -71,18 +71,18 @@
 <div class="stat">
   <div class="label muted">
     {label}{@render info?.()}
-    {#if corner}<span class="corner" class:far>{corner}</span>{/if}
+    {#if corner}<span class={["corner", { far }]}>{corner}</span>{/if}
   </div>
   <div class="value">{value}</div>
   {#if foot}{@render foot()}{:else}
-  <div class="sub" class:tall class:muted={!warn} class:warn>
+  <div class={["sub", { tall, muted: !warn, warn }]}>
     {#if legend}{#each legend as l (l.kind)}<span class="part" data-kind={l.kind}>{l.says}</span>{/each}{:else}{sub}{/if}
   </div>
   <div class="bars" style:--places={places} role="presentation" onpointerleave={() => onover(-1)}>
     {#each bars as b, i (i)}
-      <button class="point" class:kept={i === on} class:over={i === over} class:far={b.far} data-log={says} aria-label={b.label} aria-pressed={pressed ? i === on : undefined} onpointerenter={() => onover(i)} onclick={() => onpick(i)}>
+      <button class={["point", { kept: i === on, over: i === over, far: b.far }]} data-log={says} aria-label={b.label} aria-pressed={pressed ? i === on : undefined} onpointerenter={() => onover(i)} onclick={() => onpick(i)}>
         <span class="says">{b.says}</span>
-        <span class="fill" class:parted={b.parts} style:--share={b.share}>
+        <span class={["fill", { parted: b.parts }]} style:--share={b.share}>
           {#each b.parts ?? [] as p (p.kind)}<span class="part" data-kind={p.kind} style:--part={p.share}></span>{/each}
         </span>
       </button>

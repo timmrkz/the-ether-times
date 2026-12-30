@@ -221,40 +221,30 @@ func TestEachCheckFailsOnAFixtureMadeToFailIt(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		kind   string
-		break_ func(b *store.Brief, is *Issue)
+		break_ func(b *store.Brief)
 	}{
-		{CheckDrafts, func(b *store.Brief, _ *Issue) { b.Stories[0].Drafts = nil }},
-		// A story whose words were emptied, issue 498, is named by the
-		// headline it had before.
-		{CheckWords, func(b *store.Brief, _ *Issue) { b.Stories[0].HandEdit, b.Stories[0].Mine = &store.Draft{}, true }},
-		{CheckLength, func(b *store.Brief, is *Issue) { is.Cap = 5 }},
-		{CheckCredits, func(b *store.Brief, _ *Issue) { b.Stories[1].Items = nil }},
+		// A story whose words were emptied, issue 498.
+		{CheckWords, func(b *store.Brief) { b.Stories[0].HandEdit, b.Stories[0].Mine = &store.Draft{}, true }},
+		{CheckCredits, func(b *store.Brief) { b.Stories[1].Items = nil }},
 	} {
 		b := fixture()
 		is := issue()
-		passing := Findings(&b, Of(&b, is), Bounds{Least: 1, Most: 12})
+		passing := Findings(&b, Of(&b, is), 0)
 		for _, f := range passing {
 			if f.Kind == c.kind {
 				t.Errorf("%s fails on the brief made to pass: %+v", c.kind, f)
 			}
 		}
-		c.break_(&b, &is)
+		c.break_(&b)
 		failed := false
-		for _, f := range Findings(&b, Of(&b, is), Bounds{Least: 1, Most: 12}) {
+		for _, f := range Findings(&b, Of(&b, is), 0) {
 			if f.Kind == c.kind && !f.Waiting {
 				failed = true
-			}
-			if f.Story != "" && f.Headline == "" {
-				t.Errorf("%s names no story: %+v", c.kind, f)
 			}
 		}
 		if !failed {
 			t.Errorf("%s did not fail on the fixture made to fail it", c.kind)
 		}
-	}
-	b := fixture()
-	if f := Findings(&b, Of(&b, issue()), Bounds{Least: 3, Most: 12}); len(f) == 0 || f[0].Kind != CheckLength {
-		t.Errorf("two stories where Settings asks for three: %+v", f)
 	}
 }
 
@@ -292,7 +282,7 @@ func TestTheChecksThatAskFailAndAreKept(t *testing.T) {
 	}
 	b, _ := st.Brief("2026-12-11")
 	got := map[string]string{}
-	for _, f := range Findings(&b, Of(&b, issue()), Bounds{Least: 1, Most: 12}) {
+	for _, f := range Findings(&b, Of(&b, issue()), 0) {
 		got[f.Kind+" "+f.Story] = f.Says
 	}
 	if !strings.Contains(got["links l2"], "404") || len(got) != 1 {

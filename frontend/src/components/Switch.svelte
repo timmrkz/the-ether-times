@@ -15,7 +15,7 @@
   } = $props();
 </script>
 
-<button class="quiet switch" class:on role="switch" aria-checked={on} aria-label={label} onclick={() => onturn(!on)}
+<button class={["quiet switch", { on }]} role="switch" aria-checked={on} aria-label={label} onclick={() => onturn(!on)}
 ></button>
 
 <style>

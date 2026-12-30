@@ -9,7 +9,7 @@
 </script>
 
 <section class="needs" aria-label={head}>
-  <p class="label muted"><span class="dot" class:warn></span>{label}</p>
+  <p class="label muted"><span class={["dot", { warn }]}></span>{label}</p>
   <h2>{head}</h2>
   <p class="more muted num">{more}</p>
   {#if why}<p class="why muted">{why}</p>{/if}

@@ -85,9 +85,9 @@ export function unmark(el: Element) {
   if (marked.delete(el)) paint();
 }
 
-// The action: use:tagged={{ text, tags, out }} on an element that
-// shows a draft's words. The text is given so the action runs again when
-// it changes.
+// The action, fromAction(tagged, () => ({ text, tags, out })) on an element
+// that shows a draft's words. The text is given so the action runs again
+// when it changes.
 type Tagged = Marks & { text: string };
 export function tagged(el: HTMLElement, p: Tagged) {
   queueMicrotask(() => mark(el, p));

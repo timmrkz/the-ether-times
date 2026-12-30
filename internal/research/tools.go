@@ -110,24 +110,21 @@ type Asks struct {
 	allAsked, all int
 }
 
-// asksBriefs is how many briefs, the newest, the app learns from which tool to
-// ask, as many as it learns the events from.
-const asksBriefs = 60
-
-// Choices is where what was chosen is kept: the store.
+// Choices is where what was chosen is kept, with what the user pressed over it:
+// memory.Settled.
 type Choices interface {
 	Briefs() ([]string, error)
 	Choices(brief string) ([]store.Choice, error)
 }
 
-// AsksFrom is what the choices kept in st teach, see AsksOf.
+// AsksFrom is what the choices kept in st teach, see AsksOf and store.LessonBriefs.
 func AsksFrom(st Choices) (Asks, error) {
 	ids, err := st.Briefs()
 	if err != nil {
 		return Asks{}, err
 	}
 	var briefs [][]store.Choice
-	for _, id := range ids[max(0, len(ids)-asksBriefs):] {
+	for _, id := range ids[max(0, len(ids)-store.LessonBriefs):] {
 		chosen, err := st.Choices(id)
 		if err != nil {
 			return Asks{}, err

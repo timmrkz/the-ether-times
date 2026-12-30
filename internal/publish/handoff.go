@@ -85,14 +85,14 @@ func (p *Publisher) hands(id string) (bool, error) {
 
 // shown gives the brief id as the preview shows it, and its Markdown for
 // a paste that takes only text: what went out, once it is out, and until
-// then the brief as it is, dated by Settings. It writes nothing and waits
+// then the brief as it is, dated as the preview is, see brief.GoesOut. It writes nothing and waits
 // for no send, so the brief is copied whatever Settings publishes to.
 func (p *Publisher) shown(id string) (Post, string, error) {
 	b, err := p.Store.Brief(id)
 	if err != nil {
 		return Post{}, "", err
 	}
-	post, md, err := PostOf(p.Store, &b)
+	post, md, err := PostAt(p.Store, &b, brief.GoesOut(p.Store, &b))
 	if err != nil || !b.Out() || b.Sent == nil {
 		return post, md, err
 	}

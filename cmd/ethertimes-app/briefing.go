@@ -975,9 +975,9 @@ func (s *EtherTimes) substackOn() bool {
 }
 
 // Publish sends the brief to every subscriber at at, a time in RFC 3339,
-// or now for "". It cannot be taken back, so the window asks first, and
-// sends only the brief its box showed, version, the preview's Version:
-// one that changed since is refused. It is never sent twice, see
+// or now for "". It cannot be taken back, so the window waits five seconds
+// in which the press can, and sends only the brief it was pressed on,
+// version, the preview's VersionNow: one that changed since is refused. It is never sent twice, see
 // internal/publish. With Ghost and Substack both off, it posts the brief
 // on the social networks switched on alone, now, see
 // publish.PostOnly.

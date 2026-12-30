@@ -54,6 +54,7 @@ class MailTyping {
   // typed keeps what the story reads now, once the hand rests.
   typed(story: string, words: EmailWords) {
     if (!story || story !== this.story) return;
+    preview.typed();
     if (!this.changed) {
       // The marks of a polish go once the card is changed.
       const cards = today.story?.id === story ? today.story.cards : [];

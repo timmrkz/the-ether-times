@@ -772,8 +772,8 @@ func TestABriefIsHandedToSubstack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.Places.Substack || p.Places.Ghost || p.Step == istore.StepEmailCopied || clip != p.TitleNow {
-		t.Errorf("after Copy subject: places %+v, step %q, clipboard %q, want %q", p.Places, p.Step, clip, p.TitleNow)
+	if !p.Places.Substack || p.Places.Ghost || p.Step == istore.StepEmailCopied || clip != p.Title {
+		t.Errorf("after Copy subject: places %+v, step %q, clipboard %q, want %q", p.Places, p.Step, clip, p.Title)
 	}
 	p, err = s.CopyEmail(s.newest())
 	if err != nil {

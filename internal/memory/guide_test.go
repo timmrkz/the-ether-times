@@ -179,7 +179,7 @@ func TestThePressesStandOverTheAppsChoices(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.press(w.next(store.ChoiceAnswers), store.GradeWrong)
-	chosen, err := w.Choices(brief)
+	chosen, err := w.settled(brief)
 	if err != nil || len(chosen) != 2 || chosen[0].Best != 0 || chosen[0].By != store.ChosenByUser || chosen[1].Best != 0 {
 		t.Errorf("what is learned from is %+v, %v, want the user's no of the sentence and so of the tool", chosen, err)
 	}
@@ -217,7 +217,7 @@ func TestAPressOnWhatAToolSaidIsOfTheToolToo(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		chosen, err := w.Choices(brief)
+		chosen, err := w.settled(brief)
 		if err != nil || len(chosen) < 2 || chosen[len(chosen)-1].Best != c.best || chosen[len(chosen)-1].By != c.by {
 			t.Errorf("%s: what the tools learn from is %+v, %v", name, chosen, err)
 		}
@@ -348,7 +348,7 @@ func TestEveryPairInDoubtIsACard(t *testing.T) {
 	if c = w.next(store.ChoiceEvent); c == nil || c.Of != "o" {
 		t.Fatalf("the second card is %+v, want the other pair", c)
 	}
-	chosen, err := w.Choices(brief)
+	chosen, err := w.settled(brief)
 	if err != nil || chosen[1].By != store.ChosenByUser || chosen[1].Best != 0 {
 		t.Errorf("the pair is %+v, %v, want the user's no", chosen, err)
 	}
@@ -398,4 +398,13 @@ func TestOneCardInTenIsDrawnByLot(t *testing.T) {
 	if few[0].About != "a" {
 		t.Error("with nothing to teach the order changed")
 	}
+}
+
+// settled is what was chosen for brief with what the user pressed over it.
+func (w *world) settled(brief string) ([]store.Choice, error) {
+	over, err := w.Settled()
+	if err != nil {
+		return nil, err
+	}
+	return over.Choices(brief)
 }

@@ -196,7 +196,7 @@
         {#snippet cells(r, wrong)}
           <td class="name"><Typed value={r.name} field="Name" label="Name of {r.name}" save={(words) => give(r, "name", words)} {wrong} /></td>
           {#each networks as n (n.field)}
-            {@const handle = r[n.field]}
+            {const handle = $derived(r[n.field])}
             <td class="muted"
               ><Typed
                 value={handle && handleSaid(handle)}

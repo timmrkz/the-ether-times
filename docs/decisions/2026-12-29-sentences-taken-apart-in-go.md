@@ -357,6 +357,15 @@ only less exact, the new one in 81. It puts 5 of 86 on a wrong word, "UTC" in "t
 March 3 UTC", and says nothing in 14, "the March 3 balance was $5 million" among them. Of
 the sentences research keeps about 2 in 100 have such a day.
 
+**A number no fact holds.** "Funds lost a net $5 billion" gives a fact without its amount,
+since the parser hangs it oddly, and then it reads the same as the news of the day before.
+In 318 of 2,678 kept sentences with a fact a number or a day is in none. One rule
+that put each on the nearest word above it in the tree was built and **failed**: setup
+checked by an agent, two blind Claude readers, 41 of 100 on the right act or thing, 79 of
+100 of those there before. So nothing guesses. `Left` names what is left over, and who holds
+two sentences against each other goes by it. The next of a list and an act the parser lost
+are the shapes to teach it.
+
 **What a "not" reaches.** "Hasn't named a buyer or set a date" denied the first act and told
 the second as done. Now it denies every act joined by "or" that has no subject or helping
 verb of its own. With "and" it may be the first alone, so that stays. "On March 3, not on May

@@ -1,7 +1,6 @@
 package brief
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -19,48 +18,34 @@ import (
 // Those that only read the brief run each time it is read. The one that
 // asks the web, links, runs when the preview opens and before a send,
 // and their findings are kept in the brief, Brief.Checks, each with what
-// it checked, so only what changed since is checked again.
+// it checked, so only what changed since is checked again. A story's pane
+// says what they found. That the brief is short or long, or a story has no
+// drafts yet, is no check any more: only the box before Publish listed
+// those, and Tim did not need them, 30 December 2026.
 const (
-	CheckDrafts  = "drafts"
 	CheckWords   = "words"
 	CheckLinks   = "links"
-	CheckLength  = "length"
 	CheckCredits = "credits"
 	// CheckCashtags is the one check Publish does not go past: a story
 	// with more cashtags than a post on X takes.
 	CheckCashtags = "cashtags"
 )
 
-// Bounds is what the length check holds the brief to, the story count
-// from Settings, and Cashtags how many a post may hold where the brief is
-// posted, 0 for as many as it likes, see store.CashtagsAPost.
-type Bounds struct {
-	Least, Most int
-	Cashtags    int
-}
-
-// Finding is one check as the preview and Publish show it.
+// Finding is one check as a story's pane and the preview show it.
 type Finding struct {
 	Kind  string `json:"kind"`
 	Story string `json:"story,omitempty"`
-	// Headline names the story for the reader.
-	Headline string `json:"headline,omitempty"`
-	Says     string `json:"says"`
+	Says  string `json:"says"`
 	// Waiting says it has not run on the brief as it is yet.
 	Waiting bool `json:"waiting,omitempty"`
 }
 
 // Findings is every check of the brief out that failed or has not run
-// yet, in the order of the brief. None means every check passed.
-func Findings(b *store.Brief, out Brief, bounds Bounds) []Finding {
+// yet, in the order of the brief. None means every check passed. cashtags
+// is how many a post may hold where the brief is posted, 0 for as many as it
+// likes, see store.CashtagsAPost.
+func Findings(b *store.Brief, out Brief, cashtags int) []Finding {
 	found := []Finding{}
-	all := out.Stories()
-	if n := len(all); n < bounds.Least || n > bounds.Most {
-		found = append(found, Finding{Kind: CheckLength, Says: fmt.Sprintf("%d stories, Settings asks for %d to %d", n, bounds.Least, bounds.Most)})
-	}
-	if out.Cap > 0 && out.Seconds > out.Cap {
-		found = append(found, Finding{Kind: CheckLength, Says: fmt.Sprintf("%d seconds to read, Settings allows %d", out.Seconds, out.Cap)})
-	}
 	byID := map[string]*store.Story{}
 	for i := range b.Stories {
 		byID[b.Stories[i].ID] = &b.Stories[i]
@@ -69,24 +54,16 @@ func Findings(b *store.Brief, out Brief, bounds Bounds) []Finding {
 	for _, c := range b.Checks {
 		kept[c.Kind+"/"+c.Story+"/"+c.Of] = c
 	}
-	for _, e := range all {
+	for _, e := range out.Stories() {
 		s := byID[e.Story]
-		// A story with an empty headline is named by the one it had
-		// before its drafts.
-		name := e.Headline
-		if name == "" && s != nil {
-			name = s.Headline
-		}
 		say := func(kind, says string) {
-			found = append(found, Finding{Kind: kind, Story: e.Story, Headline: name, Says: says})
+			found = append(found, Finding{Kind: kind, Story: e.Story, Says: says})
 		}
-		if !e.Drafted {
-			say(CheckDrafts, "")
-		} else if says := empty(e); says != "" {
+		if says := empty(e); e.Drafted && says != "" {
 			say(CheckWords, says)
 		}
-		if n := len(store.Cashtags(e.Headline)) + len(store.Cashtags(e.Blurb)); tooMany(n, bounds) {
-			say(CheckCashtags, fmt.Sprintf("%d, X takes %d a post", n, bounds.Cashtags))
+		if n := len(store.Cashtags(e.Headline)) + len(store.Cashtags(e.Blurb)); tooMany(n, cashtags) {
+			say(CheckCashtags, fmt.Sprintf("%d, X takes %d a post", n, cashtags))
 		}
 		// The check that a story repeats news a recent brief ran was
 		// taken out on 14 December 2026: the marks it read were wrong
@@ -102,7 +79,7 @@ func Findings(b *store.Brief, out Brief, bounds Bounds) []Finding {
 			c, ok := kept[CheckLinks+"/"+e.Story+"/"+of(CheckLinks, e)]
 			switch {
 			case !ok:
-				found = append(found, Finding{Kind: CheckLinks, Story: e.Story, Headline: name, Says: "Not checked yet", Waiting: true})
+				found = append(found, Finding{Kind: CheckLinks, Story: e.Story, Says: "Not checked yet", Waiting: true})
 			case c.Says != "":
 				say(CheckLinks, c.Says)
 			}
@@ -125,7 +102,7 @@ func empty(e Entry) string {
 }
 
 // tooMany says n cashtags are more than one post may hold.
-func tooMany(n int, bounds Bounds) bool { return bounds.Cashtags > 0 && n > bounds.Cashtags }
+func tooMany(n, most int) bool { return most > 0 && n > most }
 
 // of is what a check of e checks, as a fingerprint: the addresses for
 // links.
@@ -158,7 +135,7 @@ func (c *Checker) Run(ctx context.Context, id string, is Issue, told func()) err
 		return err
 	}
 	out := Of(&b, is)
-	for _, f := range Findings(&b, out, Bounds{Least: 0, Most: 1 << 30}) {
+	for _, f := range Findings(&b, out, 0) {
 		if !f.Waiting {
 			continue
 		}
@@ -217,17 +194,4 @@ func short(s string) string {
 		return s
 	}
 	return string([]rune(s)[:119]) + "…"
-}
-
-// Passed says no check of the brief failed or waits.
-func Passed(found []Finding) bool { return len(found) == 0 }
-
-// Says is the findings in words, one line each, as Publish asks with
-// them.
-func Says(found []Finding) string {
-	lines := make([]string, 0, len(found))
-	for _, f := range found {
-		lines = append(lines, cmp.Or(f.Headline, "The brief")+": "+f.Says)
-	}
-	return strings.Join(lines, "\n")
 }
