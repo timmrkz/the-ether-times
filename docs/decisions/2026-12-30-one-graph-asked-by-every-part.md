@@ -171,7 +171,8 @@ small facts, verbs alike and sentences together, and for 94 with a search of sen
 alone, 80 of them the same. Small facts alone, in this form, 56. So the sentence finds, and the
 small fact is what is given and linked.
 
-**In the right sentence** the gap is filled rightly for 111 of 194, and the grammar's cutter,
+**In the right sentence** the gap is filled rightly for 129 of 194, 111 before the grammar
+found times by their form, and the grammar's cutter,
 which learned from marks, is right for 142. One of the two is for 161. Practice, the
 script's own marks. So both speak, and which to go by is a choice to learn.
 
@@ -201,8 +202,15 @@ among the first five for 121 and 116, all of those among them. Practice, no setu
 same things and amounts with another verb, "bought back" and "repurchased". Of 23 pairs told
 of two different things two blind readers called 18 one act and 5 steps of one. It needs every
 sentence of every page taken apart, 65 s in the cloud for the 20 days of one report, while the
-4295 noted sentences alone teach one pair. So it waits until the facts of a page are kept
-once they are read.
+4295 noted sentences alone teach one pair. It grows with the days read, 7 pairs of two things
+from 5 days and 23 from 20. But of 15 known facts that only another verb hid it tied none, so
+it is not built.
+
+**So the small facts of whole pages are not kept.** They are taken from the few sentences that
+lie near what is asked, under a millisecond each, by the grammar as it is that day. A file
+of them would need every page taken apart again whenever the grammar gets better, and
+nothing asks for all of them at once. Should the words of old pages go one day while what they
+said stays, that file is the way.
 
 **The whole pages research read** are asked too, not only the sentences it noted of them,
 `research.ReadOf`. Of 57 questions the app had left open, one blind reader found an answer
@@ -218,8 +226,8 @@ from where to count, since "the date of a page does not automatically equal the 
 event", as the user said on 30 December 2026, and a fact that says no day has none. It is
 worked out each time, so a page whose day is put right puts right every "yesterday" on it.
 What was done on Tuesday and again on Wednesday is not one fact. Of 1500 kept sentences 405
-name a time and 277 have a small fact with one. The session that built it read 70 of those
-and found 6 wrong, a year of another number or the day of what came before. The rest name
+name a time and 277 had a small fact with one, 359 since the grammar finds times by their
+form. The session that built it read 70 of the 277 and found 6 wrong, a year of another number or the day of what came before. The rest name
 the time of a thing, "the April 2026 exploit", or the parser misses its place.
 
 **No fact is taken away because a later one says otherwise.** The other way was counted
