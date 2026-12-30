@@ -13,11 +13,12 @@
 //   ?deaf       a microphone that hears nothing
 //   ?nosources  no sources added yet
 //   ?nostories  no stories yet on Today
+//   ?setup      what is still to be set up holds Collect, as in the app
 // and those of the updates, see below.
 import noticeList from "../../notices/notices.json";
 import timed from "./performance.json";
 import counted from "./briefs.json";
-import type { MemorySide, OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
+import type { MemorySide, Need, OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
   query: "?raw",
@@ -81,7 +82,7 @@ const languageModel = (name: string, title: string, maker: string, download: num
   inUse: languageInUse === name,
   // As standing.go judges it: a model not downloaded is still to fetch,
   // chosen or not.
-  standing: !installed.has(name) ? { state: "warn", says: "fetch" } : missingOf(name, download) > 0 ? { state: "ok", says: "helper" } : fits,
+  standing: !installed.has(name) ? { state: "err", says: "fetch" } : missingOf(name, download) > 0 ? { state: "ok", says: "helper" } : fits,
 });
 const languageModels = () => [
   languageModel("qwen3.6-35b-a3b", "Qwen3.6 35B A3B", "Alibaba", 21.2e9, 24.1e9, "tight", false),
@@ -93,26 +94,31 @@ const languageModels = () => [
 // ?models has a second language model here, for the lists of them.
 const installed = new Set<string>(["parakeet", "gemma-4-26b-a4b", ...(location.search.includes("models") ? ["qwen3.6-35b-a3b"] : [])]);
 let languageInUse = "gemma-4-26b-a4b";
-type StubDownload = { kind: "speech" | "language" | "embedding"; name: string; state: string; bytes: number; fraction: number; remaining: number; error?: string };
+type StubDownload = { kind: "speech" | "language" | "embedding" | "reading"; name: string; state: string; bytes: number; fraction: number; remaining: number; error?: string };
 const downloads: StubDownload[] = [];
 const modelsListeners = new Set<(ev: unknown) => void>();
+const smallModel = (name: string, title: string, maker: string, about: string, download: number, onDisk: number) => ({
+  name,
+  title,
+  maker,
+  about,
+  download,
+  needs: 0,
+  url: "https://huggingface.co/",
+  installed: installed.has(name),
+  onDisk: installed.has(name) ? onDisk : 0,
+  inUse: true,
+  standing: installed.has(name) ? { state: "ok", says: "ready" } : { state: "err", says: "fetch" },
+});
 const modelsNow = () => ({
   speech: speechModels(),
   language: languageModels(),
-  // The embedding model, not downloaded until Download is pressed.
+  // Neither is downloaded until Download is pressed.
   embedding: [
-    {
-      name: "qwen3-embedding",
-      title: "Qwen3 Embedding 0.6B",
-      maker: "Alibaba",
-      about: "Says which items tell the same news in other words, and which are not about crypto.",
-      download: 639150592,
-      needs: 0,
-      url: "https://huggingface.co/",
-      installed: installed.has("qwen3-embedding"),
-      inUse: true,
-      standing: installed.has("qwen3-embedding") ? { state: "ok", says: "ready" } : { state: "warn", says: "fetch" },
-    },
+    smallModel("qwen3-embedding", "Qwen3 Embedding 0.6B", "Alibaba", "Says which items tell the same news in other words, and which are not about crypto.", 639150592, 639150592),
+  ],
+  reading: [
+    smallModel("minilm-squad2", "MiniLM SQuAD2", "deepset", "Marks the words of a sentence that answer a question of research. It can't write.", 133466376, 67579200),
   ],
   memory: 32 * 2 ** 30,
   hasServer: true,
@@ -120,14 +126,55 @@ const modelsNow = () => ({
   modelsDir: "/Users/tim/.ethertimes/models",
   home: "/Users/tim",
 });
-const modelsSend = () => modelsListeners.forEach((fn) => fn({ data: modelsNow() }));
+const modelsSend = () => {
+  modelsListeners.forEach((fn) => fn({ data: modelsNow() }));
+  setupSend();
+};
+// What is still to be set up, the way setup.go works it out. Only ?setup has
+// it hold the work, since the embedding and the reading model are never here
+// at the start.
+const setupListeners = new Set<(ev: unknown) => void>();
+const setupSend = () => setupListeners.forEach((fn) => fn({ data: setupNow() }));
+function setupNow() {
+  const text = (key: string) => String(editorSettings.find((s) => s.key === key)?.value ?? "");
+  const place = (id: string, ready: boolean, needs: string, typed = needs) => ({ id, ready, needs: ready ? "" : needs, typed: ready ? "" : typed });
+  const ghost = text("ghost_address") !== "";
+  const places = [
+    place("publish_ghost", ghost && keysSaved.has("ghost"), keysSaved.has("ghost") ? "Needs its address" : ghost ? "Needs its token, under Keys" : "Needs its address, and its token under Keys", keysSaved.has("ghost") ? "" : "Needs its token, under Keys"),
+    place("publish_substack", text("substack_address") !== "", "Needs its address", ""),
+    place("publish_x", keysSaved.has("x-posting"), "Needs connecting, under Keys"),
+    place("publish_farcaster", keysSaved.has("neynar") && keysSaved.has("farcaster-signer"), "Needs the Neynar key and its signer, under Keys"),
+  ];
+  const needs: Need[] = [];
+  if (location.search.includes("setup")) {
+    const add = (id: string, state: Need["state"], name: string, why: string, fetching = false) => needs.push({ id, state, name, why, find: name, fetching });
+    const m = modelsNow();
+    const missing = (kind: StubDownload["kind"], name: string, all: { inUse: boolean; name: string; standing: { state: string; says: string } }[]) => {
+      const used = all.find((x) => x.inUse) ?? all[0];
+      if (used.standing.state === "ok") return;
+      const coming = m.downloads.some((d) => d.kind === kind && d.state === "running");
+      add(kind, used.standing.state as Need["state"], name, coming ? "Downloading." : "Not downloaded yet.", coming);
+    };
+    missing("language", "Language model", m.language);
+    missing("embedding", "Embedding model", m.embedding);
+    missing("reading", "Reading model", m.reading);
+    for (const k of keyList) {
+      if (keysSaved.has(k.kind)) continue;
+      if (k.kind === "exa") add("exa", "err", k.title, "Not saved. Research searches the web with it.");
+      if (k.kind === "x" || k.kind === "neynar") add(k.kind, "err", k.title, "Not saved. Save it, or pause the sources read with it.");
+      if (k.kind === "github") add("github", "warn", k.title, "Not saved. Most links to GitHub are left unread.");
+    }
+    needs.sort((a, b) => a.state.localeCompare(b.state));
+  }
+  return { needs, places };
+}
 // A download runs over four seconds and installs its model, the way
 // models.go tells it, about once a second. Its share is unknown until the
 // first bytes come, as models.go starts it.
 const downloadTimers = new Map<string, ReturnType<typeof setInterval>>();
 const bytesOf = (kind: string, name: string) =>
-  kind === "language" ? (languageModels().find((m) => m.name === name)?.missing ?? 0) : kind === "speech" ? speechModels()[0].download : 639150592;
-function startDownload(kind: "speech" | "language" | "embedding", name: string) {
+  kind === "language" ? (languageModels().find((m) => m.name === name)?.missing ?? 0) : kind === "speech" ? speechModels()[0].download : kind === "reading" ? 133466376 : 639150592;
+function startDownload(kind: "speech" | "language" | "embedding" | "reading", name: string) {
   if (downloads.some((d) => d.kind === kind && d.state === "running")) throw new Error(`a ${kind} model is already on its way`);
   const d: StubDownload = { kind, name, state: "running", bytes: bytesOf(kind, name), fraction: -1, remaining: -1 };
   downloads.splice(0, downloads.length, ...downloads.filter((o) => o.kind !== kind), d);
@@ -189,7 +236,10 @@ const keysNow = () =>
 // hears the keys event, told when it starts and ends.
 let connectingX: (() => void) | null = null;
 const keysListeners = new Set<(ev: { data: unknown }) => void>();
-const tellKeys = () => keysListeners.forEach((fn) => fn({ data: keysNow() }));
+const tellKeys = () => {
+  keysListeners.forEach((fn) => fn({ data: keysNow() }));
+  setupSend();
+};
 
 // The settings of the brief, the editor and the budgets, see internal/store/settings.go.
 const editorSettings = [
@@ -592,8 +642,8 @@ const stubTimedStories: Record<string, string> = Object.fromEntries(Array.from({
 const guidedPresses = new Set<string>();
 const guidedCards: Record<string, [MemorySide, MemorySide][]> = {
   answers: [
-    [side("Who paid the users back?"), side("Acme covered every loss from its own treasury within a day.", { more: "The bridge, a week on", from: "news.example" })],
-    [side("How many people use the wallet?"), side("Active addresses reached 40,000 on Monday.", { from: "defillama.com" })],
+    [side("Who paid the users back?"), side("Acme covered every loss from its own treasury within a day.", { more: "The bridge, a week on", from: "news.example", answer: { from: 29, to: 45 } })],
+    [side("How many people use the wallet?"), side("Active addresses reached 40,000 on Monday.", { from: "defillama.com", answer: { from: 25, to: 31 } })],
   ],
   "goes on": [[side("The bridge opens again", { more: "Two weeks after it was drained, users can withdraw." }), side("A bridge was drained", { more: "Somebody took $4 million.", brief: "2026-12-10" })]],
   "same event": [[side("Bridge back online", { more: "Withdrawals work again.", from: "acme" }), side("Acme restarts its bridge", { more: "The bridge is live after two weeks.", from: "news.example" })]],
@@ -604,7 +654,7 @@ function side(words: string, rest: Partial<MemorySide> = {}): MemorySide {
 }
 function guidedDeck() {
   const left = (k: string) =>
-    guidedCards[k].map(([one, other], i) => ({ kind: k, about: `${k}${i}`, of: "a", brief: "2026-12-14", story: k === "answers" ? "Acme restarts its bridge" : "", grew: k === "answers" ? "The bridge was stopped for two weeks after a thief took $4 million from it, and opens again on Monday." : "", one, other, open: true, teaches: i === 0 })).filter((c) => !guidedPresses.has(JSON.stringify([c.kind, c.about])));
+    guidedCards[k].map(([one, other], i) => ({ kind: k, about: `${k}${i}`, of: "a", brief: "2026-12-14", story: k === "answers" ? "Acme restarts its bridge" : "", grew: k === "answers" ? "The bridge was stopped for two weeks after a thief took $4 million from it, and opens again on Monday." : "", one, other, open: true, teaches: i === 0, everywhere: false })).filter((c) => !guidedPresses.has(JSON.stringify([c.kind, c.about])));
   const kinds = Object.keys(guidedCards);
   return { cards: Object.fromEntries(kinds.map((k) => [k, left(k)])), waiting: Object.fromEntries(kinds.map((k) => [k, left(k).length])), pressed: Object.fromEntries(kinds.map((k) => [k, guidedCards[k].length - left(k).length])) };
 }
@@ -1056,6 +1106,7 @@ const Answers = {
           s.value = text as never;
         }
         (s as any).updated_at = new Date().toISOString();
+        setupSend();
         return { ...s };
       }
       case "Budgets":
@@ -1069,6 +1120,7 @@ const Answers = {
         const [kind, key] = args as [string, string];
         if (!String(key).trim()) throw new Error(`paste the key from ${keyList.find((k) => k.kind === kind)?.where}`);
         keysSaved.add(kind);
+        setupSend();
         return keysNow();
       }
       case "RemoveKey":
@@ -1101,6 +1153,8 @@ const Answers = {
         connectingX?.();
         return null;
 
+      case "Setup":
+        return setupNow();
       case "Models":
         return modelsNow();
       case "InstallSpeechModel":
@@ -1112,6 +1166,10 @@ const Answers = {
       case "InstallEmbeddingModel":
         startDownload("embedding", String(args[0]));
         return null;
+      case "InstallReadingModel":
+        startDownload("reading", String(args[0]));
+        return null;
+      case "RemoveReadingModel":
       case "RemoveEmbeddingModel":
         installed.delete(String(args[0]));
         modelsSend();
@@ -1517,6 +1575,8 @@ const Answers = {
       // A few made up cards of each kind but one, and one fewer after each press.
       case "Memory":
         return guidedDeck();
+      case "MemoryMarks":
+        return [];
       case "MemoryLearnt":
         return [
           { kind: "answers", pressed: 41, judged: [{ brief: "2026-12-12", of: 12, same: 6 }, { brief: "2026-12-13", of: 14, same: 9 }, { brief: "2026-12-14", of: 11, same: 9 }], lessons: 37, needs: 30, tried: 26, right: 23, start: 17, used: true },
@@ -1524,6 +1584,8 @@ const Answers = {
           { kind: "same event", pressed: 0, judged: [], lessons: 40, needs: 100, tried: 0, right: 0, start: 0, used: false },
           { kind: "known before", pressed: 2, judged: [], lessons: 0, needs: 30, tried: 0, right: 0, start: 0, used: false },
           { kind: "asks", pressed: 6, judged: [{ brief: "2026-12-14", of: 5, same: 4 }], lessons: 12, needs: 30, tried: 0, right: 0, start: 0, used: false },
+          { kind: "worth asking", pressed: 4, judged: [{ brief: "2026-12-13", of: 28, same: 12 }, { brief: "2026-12-14", of: 27, same: 14 }], lessons: 55, needs: 90, tried: 0, right: 0, start: 0, used: false },
+          { kind: "marks", pressed: 7, judged: [{ brief: "2026-12-13", of: 3, same: 1 }, { brief: "2026-12-14", of: 4, same: 3 }], lessons: 7, needs: 5, tried: 6, right: 4, start: 4, used: false },
         ];
       case "PressMemory":
         guidedPresses.add(JSON.stringify([(args[1] as any).kind, (args[1] as any).about]));
@@ -2123,6 +2185,10 @@ export const Events = {
     if (name === "loudness") {
       loudListeners.add(fn);
       return () => loudListeners.delete(fn);
+    }
+    if (name === "setup") {
+      setupListeners.add(fn);
+      return () => setupListeners.delete(fn);
     }
     if (name === "models") {
       modelsListeners.add(fn);

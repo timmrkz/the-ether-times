@@ -12,6 +12,7 @@
   // text in CLAUDE.md.
   import type { Snippet } from "svelte";
   import { onePress } from "../lib/press";
+  import Held from "./Held.svelte";
   import Info from "./Info.svelte";
   import Rule from "./Rule.svelte";
 
@@ -26,7 +27,11 @@
 {:else}
   <!-- The second click of a double click does not stop the run the
        first started, see lib/press.ts. -->
-  <button disabled={!view.press} onclick={onePress(onpress)}>{view.button}<Rule on={view.busy} fraction={view.fraction} /></button>
+  <Held on={view.press !== "stop" && !view.busy}>
+    {#snippet children(held)}
+      <button disabled={held || !view.press} onclick={onePress(onpress)}>{view.button}<Rule on={view.busy} fraction={view.fraction} /></button>
+    {/snippet}
+  </Held>
 {/if}
 
 <style>

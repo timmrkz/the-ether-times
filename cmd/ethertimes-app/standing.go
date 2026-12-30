@@ -14,9 +14,9 @@ import "strings"
 // chosen, so the settings show a choice made by a click in the frame of
 // the click, before Go has heard of it.
 type Standing struct {
-	// State is "ok" when the model can do its work now, "warn" when a
-	// step is still to take, a key or a download, and "err" when what is
-	// there does not work.
+	// State is "ok" when the model can do its work now, "warn" when the app
+	// works with less until a step is taken, and "err" when it does no work
+	// without it, see setup.go.
 	State string `json:"state"`
 	// Says is what the line under the choice says, in the settings' own
 	// words: "fetch", one
@@ -48,11 +48,14 @@ const (
 // for it. server says whether llama-server is here, without which a model
 // answers nothing.
 //
+// One that is not downloaded is in the way of all the app does, as the user
+// asked on 30 December 2026, so it is no warning but an error.
+//
 // A model here that works says so also when its helper is still to come,
 // helper, since it judges and writes without it, only slower.
 func hereStanding(installed, inUse bool, check Check, server, helper bool) Standing {
 	if !installed {
-		return Standing{State: standingWarn, Says: saysFetch}
+		return Standing{State: standingErr, Says: saysFetch}
 	}
 	if inUse && !check.OK {
 		return Standing{State: standingErr, Says: saysProblem, Detail: check.Detail}
@@ -69,12 +72,13 @@ func hereStanding(installed, inUse bool, check Check, server, helper bool) Stand
 // speechStanding is how the speech model in use stands. check is the
 // speech model's check, see speechCheck, named says its folder was named
 // by hand in the settings, and installed that the model in use is in the
-// models folder. A problem is the check's first line, so the line under
-// the choice stays one line.
+// models folder. Only Dictate goes without it, so it is never more than a
+// warning. A problem is the check's first line, so the line under the choice
+// stays one line.
 func speechStanding(check Check, named, installed bool) Standing {
 	switch {
 	case !check.OK:
-		return Standing{State: standingErr, Says: saysProblem, Detail: firstLine(check.Detail)}
+		return Standing{State: standingWarn, Says: saysProblem, Detail: firstLine(check.Detail)}
 	case named:
 		return Standing{State: standingOK, Says: saysFolder, Detail: check.Detail}
 	case !installed:

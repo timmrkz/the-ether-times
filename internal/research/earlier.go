@@ -24,6 +24,14 @@ type Earlier struct {
 	Brief, Story    string
 	Headline, Blurb string
 	File            string
+	// Given are the small facts of its own findings and of the file that the app was
+	// given whole.
+	Given []store.Given
+	// Facts are the facts of its research off pages of the web, which a sentence of the
+	// file is traced back to, see state.factOf. A dashboard's number is left out: it was
+	// news on its day alone. So is one whose page never names whom that story was about,
+	// see itsOwn.
+	Facts []store.Known
 	// Sent says the brief went out.
 	Sent bool
 }
@@ -75,22 +83,49 @@ func EarlierFrom(briefs iter.Seq[store.Brief]) []Earlier {
 // told nobody anything.
 func StoriesRan(b store.Brief) []Earlier {
 	var out []Earlier
+	numbers := map[string][]store.Given{}
+	for _, it := range b.Items {
+		if len(it.Given) > 0 {
+			numbers[it.ID] = it.Given
+		}
+	}
 	for _, st := range b.Stories {
 		d, ok := st.Chosen()
 		if !ok || !slices.Contains(b.Order, st.ID) {
 			continue
 		}
 		e := Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb, Sent: b.Step == store.StepSent}
+		for _, id := range st.Told() {
+			e.Given = append(e.Given, numbers[id]...)
+		}
 		if found := st.Found(); found != nil {
 			// A fact of other news stood beside this story, not the next.
 			own := found.OwnNews()
 			// What its note asked was asked of that story alone.
 			own.Questions = nil
 			e.File = stories.ResearchFile(&own)
+			for _, f := range own.Facts {
+				e.Given = append(e.Given, f.Given...)
+				if len(f.Given) == 0 && f.Quote != "" && strings.HasPrefix(f.Page, "https://") && itsOwn(f, d) {
+					title, day := found.PageOf(f.Page)
+					e.Facts = append(e.Facts, store.Known{Brief: b.ID, Story: st.ID, Fact: f.ID, Quote: f.Quote, Before: f.Before, Page: f.Page, Title: title, Day: day})
+				}
+			}
 		}
 		out = append(out, e)
 	}
 	return out
+}
+
+// itsOwn says that f, a fact of the story d told, is off a page that names whom that
+// story was about. Where nobody looked, before 28 December 2026, the sentence has to name
+// them itself. Any other was not the story's own when it was found, and the story that
+// kept it names them, so nothing would tell any more.
+func itsOwn(f store.Fact, d store.Draft) bool {
+	if f.Unnamed == nil {
+		return NamesAll(f.Before+" "+f.Quote, d.Headline, d.Blurb)
+	}
+	return len(f.Unnamed) == 0
 }
 
 // link is where research keeps e.
@@ -102,7 +137,7 @@ func (e Earlier) page() Page {
 	if e.File != "" {
 		text += "\n\nWhat research found for it then:\n" + e.File
 	}
-	return Page{Link: e.link(), Title: "The Ether Times of " + e.Brief + ": " + e.Headline, Text: text}
+	return Page{Link: e.link(), Title: "The Ether Times of " + e.Brief + ": " + e.Headline, Text: text, Given: e.Given}
 }
 
 // storyParts are what a story is compared to earlier ones by: its

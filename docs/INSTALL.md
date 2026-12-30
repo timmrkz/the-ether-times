@@ -30,13 +30,19 @@ way is in [PACKAGING.md](PACKAGING.md).
 
 ## 3. The models
 
-The app fetches both models from Settings, the way a person using it gets
-them, into `~/.ethertimes/models`. `make models` fetches the same two from
-a terminal.
+The app fetches its four models from Settings, the way a person using it
+gets them, into `~/.ethertimes/models`. `make models` fetches the same four
+from a terminal. The app collects nothing before the language, the
+embedding and the reading model are there, and dictates once the speech
+model is.
 
 - The language model is Google's Gemma 4 26B A4B in its official 4-bit
   version, a 14.4 GB download that needs about 18 GB of free memory while
   it runs.
+- The embedding model, Qwen3 Embedding 0.6B, 639 MB, says which items tell
+  the same news.
+- The reading model, MiniLM SQuAD2, 133 MB to download, marks the words of a
+  sentence that answer a question of research.
 - The speech model, for dictation, is NVIDIA's Parakeet TDT 0.6B v3,
   about 670 MB to download and on disk. It covers 25 European
   languages, German and English among them.

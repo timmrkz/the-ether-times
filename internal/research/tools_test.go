@@ -71,8 +71,11 @@ func near(_ context.Context, texts []string) ([][]float32, error) {
 }
 
 func said(text, url string) data.Answer {
-	return data.Answer{Outcome: data.Said, Says: []data.Sentence{{Text: text, URL: url, By: "DefiLlama", Day: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)}}}
+	return data.Answer{Outcome: data.Said, Says: []data.Sentence{{Text: text, URL: url, By: "DefiLlama", Day: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), Given: store.GivenIn(text, []store.Given{metricTraded})}}}
 }
+
+// metricTraded is the number of metricVolume, taken apart.
+var metricTraded = store.Given{Of: "Metric", What: "volume on Metric", Is: "$2.1 billion", To: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), Days: 7}
 
 // News of a post, with no number of a dashboard in it, has a question left open
 // looked up: the tool that can answer it is asked, about the app the question
@@ -106,6 +109,9 @@ func TestAnyStorysOpenQuestionIsLookedUp(t *testing.T) {
 	}
 	if q := res.Questions[0]; q.State != store.QuestionAnswered || sought || len(res.Facts) != 1 || res.Facts[0].Quote != metricVolume || res.Facts[0].Page != clean(metricPage) {
 		t.Errorf("the question is %+v with the facts %+v, the web asked %v", q, res.Facts, sought)
+	}
+	if got := res.Facts[0].Given; len(got) != 1 || got[0] != metricTraded {
+		t.Errorf("the fact keeps the numbers %+v, want whose it is and its days", got)
 	}
 	chose = slices.DeleteFunc(chose, func(c store.Choice) bool { return c.Kind == store.ChoiceAnswers })
 	if len(chose) != 1 || chose[0].Kind != store.ChoiceAsks || chose[0].About != store.AskedOf(s.ID, res.Questions[0]) || chose[0].Best != 1 || !slices.Equal(chose[0].Of, []string{"trades"}) {
@@ -264,10 +270,10 @@ func TestWhatAToolGaveIsShownForItsQuestion(t *testing.T) {
 			st.had = []Page{{Link: "https://metric.example", Title: "Metric", Text: elsewhere}}
 			st.near["https://metric.example"] = c.own
 			run := Run{Model: ask, Embed: points, Tools: box}
-			if !run.lookUpOpen(t.Context(), st) {
+			if run.lookUpOpen(t.Context(), st, againQuestions); len(st.had) != 2 {
 				t.Fatal("no tool gave anything")
 			}
-			run.lookAgain(t.Context(), st, &Counts{}, againQuestions, false)
+			run.lookAgain(t.Context(), st, &Counts{}, againQuestions)
 			if open := st.res.Questions[0].State == store.QuestionOpen; open != c.open {
 				t.Errorf("the question is %+v", st.res.Questions[0])
 			}
@@ -346,6 +352,39 @@ func TestAToolIsAskedOfTheDayInTheQuestion(t *testing.T) {
 	run := Run{Embed: points, Tools: box, Now: func() time.Time { return time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC) }}
 	if told := run.askTools(t.Context(), st, "How much volume did it have on 5 December?", 4); len(told) != 1 || !got.From.IsZero() || !got.To.Equal(time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("told %+v, asked %+v", told, got)
+	}
+}
+
+// Why a number moved is asked of the days it is about, also where the story is
+// researched later. Of a number of yesterday a tool is asked as of any other.
+func TestWhyIsAskedOfTheDaysOfTheStorysNumber(t *testing.T) {
+	t.Parallel()
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
+	for name, c := range map[string]struct{ of, want time.Time }{
+		"three days before": {day(11), day(11)},
+		"yesterday":         {day(13), time.Time{}},
+		"no number":         {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			box, points, _ := lookups(t, data.Answer{})
+			var got []data.Question
+			box.Tools[0].Explains = true
+			box.Tools[0].Ask = func(_ context.Context, q data.Question) data.Answer {
+				got = append(got, q)
+				return said(metricVolume, metricPage)
+			}
+			item := store.Item{ID: "i", URL: "https://metric.example/pool", Title: "Metric opens a pool"}
+			if !c.of.IsZero() {
+				item.Given = []store.Given{{Of: "Metric", Is: "$4 million", To: c.of}}
+			}
+			st := newState(&store.Research{}, store.Story{ID: "s", Headline: item.Title, Items: []string{"i"}}, []store.Item{item}, nil, nil)
+			st.askReason()
+			Run{Embed: points, Tools: box, Now: func() time.Time { return day(14).Add(12 * time.Hour) }}.lookUpWhy(t.Context(), st)
+			if len(got) != 1 || !got[0].To.Equal(c.want) {
+				t.Errorf("asked %+v, want once, of %s", got, c.want)
+			}
+		})
 	}
 }
 
@@ -472,5 +511,87 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 				t.Errorf("the reason is %+v of the facts %+v", why, res.Facts)
 			}
 		})
+	}
+}
+
+// What a dashboard says behind a finding keeps the parts of its numbers, on a page
+// of its own and on the finding's own page alike.
+func TestThePagesBehindANumberKeepItsParts(t *testing.T) {
+	t.Parallel()
+	it := store.Item{ID: "a", Kind: "finding", URL: metricPage, Title: "Metric up", Text: "Metric is up."}
+	for _, page := range []string{metricPage, "https://defillama.com/chain/other"} {
+		m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
+			if strings.Contains(user, metricVolume) {
+				return `{"facts":[{"quote":"` + metricVolume + `"}],"links":[],"note":"a page"}`
+			}
+			return `{"facts":[],"links":[],"note":"nothing"}`
+		}}
+		run := Run{Model: m.ask, Read: pages{}.read, Numbers: func(context.Context, store.Item) data.Behind {
+			return data.Behind{Pages: []store.Linked{{URL: page, Title: "Metric", Text: metricVolume, Given: []store.Given{metricTraded}}}}
+		}}
+		res, _, err := run.Research(t.Context(), store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it})
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(res.Facts, func(f store.Fact) bool { return strings.Contains(f.Quote, "$2.1 billion") })
+		if i < 0 || !slices.Equal(res.Facts[i].Given, []store.Given{metricTraded}) {
+			t.Errorf("%s: the facts are %+v, want the volume with its parts", page, res.Facts)
+		}
+	}
+}
+
+// Everything the tools were asked beside the first pages reaches its question, however
+// many there were, and those raised since are asked too.
+func TestWhatTheToolsSayReachesEveryQuestion(t *testing.T) {
+	t.Parallel()
+	box, points, _ := lookups(t, said(metricVolume, metricPage))
+	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Metric opens a pool"}, nil, nil, nil)
+	ask := func(from, to int) {
+		for i := from; i <= to; i++ {
+			st.res.Questions = append(st.res.Questions, store.Question{ID: i, Text: fmt.Sprintf("How much volume did Metric have on %d December?", i), Own: true, State: store.QuestionOpen})
+		}
+	}
+	reached := func() (n int) {
+		for _, q := range st.res.Questions {
+			if len(st.untold(q.Text)) > 0 {
+				n++
+			}
+		}
+		return n
+	}
+	run := Run{Embed: points, Tools: box}
+	ask(1, againQuestions)
+	heard, stop := run.askToolsAhead(t.Context(), st)
+	defer stop()
+	heard()
+	ask(againQuestions+1, 2*againQuestions+1)
+	if run.lookUpOpen(t.Context(), st, 0); reached() != againQuestions {
+		t.Errorf("%d questions have what the tools said, want the %d asked", reached(), againQuestions)
+	}
+	if run.lookUpOpen(t.Context(), st, againQuestions); reached() != 2*againQuestions {
+		t.Errorf("%d questions have what the tools said, want %d more", reached(), againQuestions)
+	}
+}
+
+// Nobody waits for a tool to say why once a page did.
+func TestNobodyWaitsForWhyOnceAPageSaidIt(t *testing.T) {
+	t.Parallel()
+	box, points, _ := lookups(t, data.Answer{Outcome: data.Nothing})
+	asked := make(chan struct{})
+	box.Tools = append(box.Tools, data.Tool{Name: "blocks", Answers: "Who moved the volume.", Of: data.App, Explains: true, Ask: func(ctx context.Context, _ data.Question) data.Answer {
+		close(asked)
+		<-ctx.Done()
+		return data.Answer{Outcome: data.NotRead}
+	}})
+	var told []string
+	box.Told = func(tool string, _ data.Answer, _ time.Duration) { told = append(told, tool) }
+	st := newState(&store.Research{Questions: []store.Question{{ID: 1, Text: "Why did the volume of Metric rise?", Reason: true, State: store.QuestionOpen}}}, store.Story{ID: "s", Headline: "Metric's volume doubles"}, nil, nil, nil)
+	heard, stop := Run{Embed: points, Tools: box}.askToolsAhead(t.Context(), st)
+	defer stop()
+	<-asked
+	st.res.Questions[0].State = store.QuestionAnswered
+	heard()
+	if len(told) > 0 {
+		t.Errorf("%q counts as not read, though nobody waited for it", told)
 	}
 }

@@ -709,6 +709,8 @@ func TestTheTimeABuildStillTakesIsSaid(t *testing.T) {
 	// pick on, which the rule of Check drew until GitHub answered.
 	var mu sync.Mutex
 	var picked []UpdateState
+	// The look before may still be telling what GitHub said, see send.
+	c.sending.Lock()
 	was := c.emit
 	c.emit = func(s UpdateState) {
 		mu.Lock()
@@ -718,6 +720,7 @@ func TestTheTimeABuildStillTakesIsSaid(t *testing.T) {
 		mu.Unlock()
 		was(s)
 	}
+	c.sending.Unlock()
 	gh.says("", github.Nothing, github.ErrNoKey)
 	_ = c.Follow("main")
 	waitDone(t, c, "main is ready", func(s UpdateState) bool { return s.Phase == "ready" })

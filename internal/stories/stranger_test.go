@@ -91,7 +91,7 @@ func TestAWhalesNextPostIsToldAgain(t *testing.T) {
 	t.Parallel()
 	a, b := post("a", "This mysterious whale keeps swapping $BTC for $ETH, a total of 3,914 $BTC", day), post("b", swapped, day.Add(72*time.Hour))
 	before := []earlier{{by: store.Again{Brief: "b", Story: "s"}, items: []store.Item{a}}}
-	if got := retold(&store.Brief{Items: []store.Item{b}}, before, map[string][]float32{"a": {1, 0}, "b": {1, 0}}).by["b"]; len(got) != 1 {
+	if got := retold(&store.Brief{Items: []store.Item{b}}, before, map[string][]float32{"a": {1, 0}, "b": {1, 0}}, nil).by["b"]; len(got) != 1 {
 		t.Errorf("told again by %v, want the story before", got)
 	}
 }

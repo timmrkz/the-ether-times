@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"ethertimes/internal/grammar"
 )
 
 // Research is what research found on a story and where it stands, kept
@@ -64,6 +66,9 @@ type Research struct {
 	// Questions is every question research asked, open, answered or
 	// dead, so none is asked twice.
 	Questions []Question `json:"questions,omitempty"`
+	// Passed is the questions the story raised that others were asked before,
+	// nobody looks for their answers. Which were taken a ChoiceWorth says.
+	Passed []Question `json:"passed,omitempty"`
 	// Note is Tim's note as it stood when it was last split into its
 	// questions, so a note not changed since is not asked about again.
 	Note string `json:"note,omitempty"`
@@ -350,6 +355,13 @@ type Fact struct {
 	// see stories.MarkApart. It stays in the file, and no draft is given it,
 	// see Research.LeftOut.
 	Apart bool `json:"apart,omitempty"`
+	// Given are the small facts in Quote the app knows whole, off a dashboard or a
+	// list it read itself, for this story or an earlier one. Empty for what anybody
+	// else wrote.
+	Given []Given `json:"given,omitempty"`
+	// First is, for a fact read off an earlier brief's story, the fact of that story it
+	// is, with the page that said it. Nil for one off any other page.
+	First *Known `json:"first,omitempty"`
 }
 
 // Known is a fact of an earlier story, as its page says it. Day is when the page
@@ -360,13 +372,30 @@ type Known struct {
 	Fact  int    `json:"fact"`
 	Quote string `json:"quote"`
 	// Before is the sentence before it on the page, as Fact.Before.
-	Before string    `json:"before,omitempty"`
-	Page   string    `json:"page"`
-	Day    time.Time `json:"day,omitzero"`
+	Before string `json:"before,omitempty"`
+	Page   string `json:"page"`
+	// Title is the page's own, where the run that read it kept one.
+	Title string    `json:"title,omitempty"`
+	Day   time.Time `json:"day,omitzero"`
 }
 
 // ID names the fact among all stories, in a Choice.
 func (k Known) ID() string { return fmt.Sprintf("%s/%d", k.Story, k.Fact) }
+
+// PageOf is the title and the day of the page at link, as the run that read it kept them,
+// or as they stood with a sentence of it a question was held against: one from memory or
+// off a tool comes of no page the run read. Both are empty where neither has them.
+func (r *Research) PageOf(link string) (title string, day time.Time) {
+	if i := slices.IndexFunc(r.Trail, func(on Read) bool { return on.Link == link }); i >= 0 {
+		title, day = r.Trail[i].Title, r.Trail[i].Day
+	}
+	for _, q := range r.Questions {
+		if i := slices.IndexFunc(q.Held, func(s Sentence) bool { return s.Page == link && s.Title != "" }); title == "" && i >= 0 {
+			title, day = q.Held[i].Title, q.Held[i].Day
+		}
+	}
+	return title, day
+}
 
 // LeftOut says the drafts of the story do without f: its page is about
 // something else, and it is not why the story happened.
@@ -419,20 +448,38 @@ func (f Fact) Words() string {
 	return f.Quote
 }
 
+// What a question that no language model wrote was made of, see Question.Gap: an empty
+// place of a fact, who did it or which one, or a name nobody in the story explains.
+const (
+	GapPlace = "place"
+	GapName  = "name"
+)
+
 // Question is one question research serves: one of the research
 // questions of Settings, Tim's note, or one the story raised.
 type Question struct {
 	ID   int    `json:"id"`
 	Text string `json:"text"`
+	// Whole is the question as the language model wrote it, where Text is a
+	// shorter one made of it, see grammar.Short.
+	Whole string `json:"whole,omitempty"`
+	// Parts is Text taken apart, what it asks for, of what, who does it and to
+	// whom, and which of these are in doubt. Made as a run ends, nil
+	// for a question kept from before 30 December 2026.
+	Parts *grammar.Parts `json:"parts,omitempty"`
 	// Serves is the research question of Settings it hangs under,
 	// counted from 1, 0 for one of Settings itself or Tim's note.
 	Serves int `json:"serves,omitempty"`
 	// Own says the story raised it, Note that it is Tim's note.
 	Own  bool `json:"own,omitempty"`
 	Note bool `json:"note,omitempty"`
-	// Reason says it is the one every story has for why it happened, made
+	// Gap says it was made of what the story leaves open, with no language model, see
+	// research.Run.gaps: GapPlace or GapName. Empty for one the model raised.
+	Gap string `json:"gap,omitempty"`
+	// Reason says it is the story's one question for why it happened, made
 	// by the app, asked of every page and answered only by a fact that
-	// joins the news as its reason, see Fact.Joins. It is Note too while the
+	// joins the news as its reason, see Fact.Joins. A story whose news names
+	// nothing to ask why of has none, and its pages are asked all the same. It is Note too while the
 	// user's note asks just that, so it is never asked twice.
 	Reason bool `json:"reason,omitempty"`
 	// Subject is what a question of the note is about, a name or a term
@@ -457,6 +504,10 @@ type Question struct {
 	// Grew is what From stated, kept with the question since the fact may leave the
 	// file: it is what says what the question was asked of.
 	Grew Sentence `json:"grew,omitzero"`
+	// Had is the last fact there was when the story raised it, so an answer no newer
+	// than that was in hand already, see research.CameOf. 0 for one kept from before
+	// 30 December 2026.
+	Had int `json:"had,omitempty"`
 	// State is open, answered, unfound when no page had a lead to it,
 	// dead after DeadPages pages read for it gave nothing, or aside for one
 	// nobody asks any more, by the user's word on Memory too.
@@ -480,6 +531,14 @@ type Question struct {
 	Best int       `json:"best,omitempty"`
 	Sure float64   `json:"sure,omitempty"`
 	Day  time.Time `json:"day,omitzero"`
+	// Goes says the app goes by Best though another story brought it, on a page that
+	// never names whom this one is about: the user said so, or what they said of others
+	// speaks for it. So Write is handed it like any other.
+	Goes bool `json:"goes,omitempty"`
+	// Same names the question of another story it was surely the same as, see AskedOf,
+	// whose answer it took with nobody asked, empty for every other. It stays when the
+	// user takes that answer away, so their word reaches the first one too.
+	Same string `json:"same,omitempty"`
 	// Held is the sentences it was held against last, the best first, for the
 	// user to say on Memory how near each comes to answering it.
 	Held []Sentence `json:"held,omitempty"`
@@ -507,6 +566,10 @@ func (q Question) OfStory() bool { return q.Own || q.Reason || q.Note }
 // rewritten since is set aside.
 func (q Question) Asked() bool { return q.Note && q.State != QuestionAside }
 
+// Confirmed says the user said on Memory that Best answers q: the app itself is
+// never as sure of an answer, and Was is there where they changed something.
+func (q Question) Confirmed() bool { return q.Was != nil && q.Best > 0 && q.Sure == 1 }
+
 // The states of a question. A question set aside is no longer asked: a
 // note rewritten or cleared, or a question taken out of Settings. It is
 // not served and the file does not name it, and asking it again opens it.
@@ -522,8 +585,14 @@ const (
 // its text, so the same page under two links, or copied onto another
 // site, is read once.
 type Read struct {
-	Link  string `json:"link"`
-	Print string `json:"print,omitempty"`
+	Link string `json:"link"`
+	// Title is the page's own and Day when it was published, both empty where the
+	// page says neither and on one read before 30 December 2026. Most sentences of a
+	// page name nobody, "The network took in $395k last week", so without them nobody
+	// can tell later whom a fact is about, nor of which day it is.
+	Title string    `json:"title,omitempty"`
+	Day   time.Time `json:"day,omitzero"`
+	Print string    `json:"print,omitempty"`
 	// Note is why a page that opened was not read, and on one read before
 	// 25 December 2026 what it gave, in one line. Facts is how many facts.
 	Note  string `json:"note,omitempty"`

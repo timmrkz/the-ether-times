@@ -96,7 +96,7 @@ try {
   });
   expect(card.bars === 1 && card.corner === "" && !card.sub.includes("usually"), `after one Collect, its tile says ${JSON.stringify(card)}`);
   await here.locator(".stat", { hasText: "Memory, right by itself" }).waitFor();
-  await here.locator(".stat", { hasText: "Memory, lessons in use" }).getByText("0 of 5", { exact: true }).waitFor();
+  await here.locator(".stat", { hasText: "Memory, lessons in use" }).getByText("0 of 6", { exact: true }).waitFor();
 
   say("No box comes up behind the bar at the right end under the pointer, the one the card stands on");
   const last = page.locator('[data-log="Run of Collect"]').last();
@@ -140,10 +140,11 @@ try {
   await tab("model");
   expect((await here.locator(".cards .stat").count()) === 4, "Model does not have its four cards");
 
-  say("Memory has a card for each kind of choice the user guides");
+  say("Memory has a card for each kind of choice the user guides, for the words they mark and for the questions stories raise");
   await tab("memory");
   await here.locator(".stat", { hasText: "Storylines" }).waitFor();
-  expect((await here.locator(".stat").count()) === 5, "Memory does not have its five cards");
+  await here.locator(".stat", { hasText: "Questions" }).waitFor();
+  expect((await here.locator(".stat").count()) === 7, "Memory does not have its seven cards");
 
   say("Mac draws the day: the memory the app held, which the pointer reads out, and the Collect under it, whose bar opens it on Runs");
   await tab("mac");

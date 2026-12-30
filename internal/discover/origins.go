@@ -179,10 +179,10 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		if a.many > 1 {
 			got = slices.DeleteFunc(slices.Clone(got), func(o sources.Origin) bool {
 				kind, address, mine := k.candidate(o.Link)
-				return followed[siteOf(o.Link)] || (kind == "" && mine) || (kind != "" && known[keyOf(kind, address)])
+				return followed[sources.SiteOf(o.Link)] || (kind == "" && mine) || (kind != "" && known[keyOf(kind, address)])
 			})
 		}
-		for _, page := range pages(got, a.many, func(o sources.Origin) string { return siteOf(o.Link) }) {
+		for _, page := range pages(got, a.many, func(o sources.Origin) string { return sources.SiteOf(o.Link) }) {
 			// Exa was paid for the page, so what it points at is asked
 			// at once, at the weight the pickiest kind needs.
 			start, ok := k.start(page.Link, why, ByExa, page.At, enough)
@@ -251,7 +251,7 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		res.Searched++
 		why := a.why
 		if a.way == store.SearchHome {
-			got = f.home(ctx, m, a.made, got, func(link string) bool { return followed[siteOf(link)] }, res)
+			got = f.home(ctx, m, a.made, got, func(link string) bool { return followed[sources.SiteOf(link)] }, res)
 		}
 		if *m != nil && a.way == store.SearchStory {
 			// Only a page the model reads as written by whoever made the

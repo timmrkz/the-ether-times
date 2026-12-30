@@ -286,8 +286,8 @@ func TestRisesAndFallsAreCountedApart(t *testing.T) {
 	if x := fall.stands(0); x < priceBar {
 		t.Errorf("the fall stands %.2f, under the bar %.1f", x, priceBar)
 	}
-	if !strings.Contains(fall.text("A token"), "A fall this large") {
-		t.Errorf("a fall is told as %q", fall.text("A token"))
+	if !strings.Contains(textOf(fall, "A token"), "A fall this large") {
+		t.Errorf("a fall is told as %q", textOf(fall, "A token"))
 	}
 	s.Values = slices.Clone(s.Values)
 	s.Values[i] = s.Values[i-1] * 1.12
@@ -750,7 +750,7 @@ func TestACalendarMonthsFallIsToldOnItsLastDay(t *testing.T) {
 	if got, want := f.title("A token"), "A token down 25 % in October 2026"; got != want {
 		t.Errorf("title %q, want %q", got, want)
 	}
-	text := f.text("A token")
+	text := textOf(f, "A token")
 	for _, want := range []string{
 		"On 30 September 2026, the end of September 2026: $",
 		"A fall this large over 31 days came never in the",

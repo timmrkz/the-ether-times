@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 
+	"ethertimes/engine/reader"
 	"ethertimes/internal/store"
 )
 
@@ -65,31 +66,54 @@ func (e *Editor) Asking() (ask Embed, stop func()) {
 	if e.Hold == nil {
 		return e.Embed, func() {}
 	}
-	var mu sync.Mutex
-	var embed Embed
-	end := func() {}
-	start := func(ctx context.Context) (Embed, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		if embed == nil {
-			started, stop, err := e.Hold(ctx)
-			if err != nil {
-				return nil, err
-			}
-			embed, end = started, stop
-		}
-		return embed, nil
-	}
+	start, stop := once(e.Hold)
 	return func(ctx context.Context, texts []string) ([][]float32, error) {
-			started, err := start(ctx)
-			if err != nil {
-				return nil, err
+		embed, err := start(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return embed(ctx, texts)
+	}, stop
+}
+
+// Reading gives the reading model to ask as often as wanted until stop, nil without one.
+// It is started at the first question, as Asking does it.
+func (e *Editor) Reading() (read Read, stop func()) {
+	if e == nil || e.HoldReader == nil {
+		return nil, func() {}
+	}
+	start, stop := once(e.HoldReader)
+	return func(ctx context.Context, question string, sentences []string) ([]reader.Mark, error) {
+		read, err := start(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return read(ctx, question, sentences)
+	}, stop
+}
+
+// once holds a small model from the first time start is asked for it until stop.
+func once[Model any](hold func(context.Context) (Model, func(), error)) (start func(context.Context) (Model, error), stop func()) {
+	var mu sync.Mutex
+	var model Model
+	var end func()
+	return func(ctx context.Context) (Model, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			if end == nil {
+				started, stop, err := hold(ctx)
+				if err != nil {
+					return model, err
+				}
+				model, end = started, stop
 			}
-			return started(ctx, texts)
+			return model, nil
 		}, sync.OnceFunc(func() {
 			mu.Lock()
 			defer mu.Unlock()
-			end()
+			if end != nil {
+				end()
+			}
 		})
 }
 

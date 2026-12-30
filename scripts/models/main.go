@@ -1,5 +1,5 @@
-// Command models downloads the speech model and the language model into
-// ~/.ethertimes/models, where the programs look for them, for the command
+// Command models downloads the speech, the language, the embedding and the
+// reading model into ~/.ethertimes/models, where the programs look for them, for the command
 // line, which has no window to ask in. The app fetches its own on its first
 // run.
 //
@@ -66,7 +66,7 @@ func fetch(ctx context.Context, log *runlog.Log, languageAlone bool) error {
 	return machine.InstallLanguageModel(ctx, log, m, "")
 }
 
-// fetchOthers fetches the speech model and the embedding model.
+// fetchOthers fetches the speech model, the embedding model and the reading model.
 func fetchOthers(ctx context.Context, log *runlog.Log, machine *engine.Machine) error {
 	for _, m := range engine.SpeechModels() {
 		if !m.Recommended {
@@ -78,11 +78,20 @@ func fetchOthers(ctx context.Context, log *runlog.Log, machine *engine.Machine) 
 			return err
 		}
 	}
-	// The embedding model, which groups items by meaning, in its folder.
-	if em := engine.EmbeddingModel(); em.Installed(engine.EmbeddingDir()) {
-		fmt.Println("Embedding model already there")
-	} else if err := machine.InstallLanguageModel(ctx, log, em, engine.EmbeddingDir()); err != nil {
-		return err
+	// The embedding model, which groups items by meaning, and the reading model, which marks
+	// what answers a question, each in its folder.
+	for _, small := range []struct {
+		says, dir string
+		model     engine.LanguageModel
+	}{
+		{"Embedding model", engine.EmbeddingDir(), engine.EmbeddingModel()},
+		{"Reading model", engine.ReadingDir(), engine.ReadingModel()},
+	} {
+		if small.model.Installed(small.dir) {
+			fmt.Println(small.says, "already there")
+		} else if err := machine.InstallLanguageModel(ctx, log, small.model, small.dir); err != nil {
+			return err
+		}
 	}
 	return nil
 }

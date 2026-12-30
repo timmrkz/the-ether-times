@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"ethertimes/engine"
+	"ethertimes/engine/runlog"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/memory"
@@ -1268,6 +1269,43 @@ func TestResearchAloneNotesAsManyPagesAsTheModelAnswers(t *testing.T) {
 	}
 	if _, err := s.Research(before.LeftOut[0].ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Research with no reading model says so in the log, each of them, and whether the model
+// is on its way.
+//
+// On the real disk: the app's log is a file.
+func TestResearchWithNoReadingModelIsInTheLog(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	id := mustToday(t, s).LeftOut[0].ID
+	// The research of what the Collect took in is over.
+	s.researchRuns.Wait()
+	_, read := testLog(t)
+	arrives, over := make(chan struct{}), make(chan struct{})
+	if err := s.downloads.start(kindReading, "reading", 1, func(context.Context, *runlog.Log) error {
+		<-arrives
+		return errors.New("the line went dead")
+	}, func() { close(over) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	close(arrives)
+	<-over
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	var coming []any
+	for _, line := range read() {
+		if strings.HasPrefix(fmt.Sprint(line["msg"]), "research goes on without the reading model") {
+			coming = append(coming, line["downloading"])
+		}
+	}
+	if !slices.Equal(coming, []any{true, false}) {
+		t.Errorf("two researches say in the log that they go without it, downloading %v, want true, then false", coming)
 	}
 }
 
@@ -3619,6 +3657,66 @@ func TestResearchLearnsFromTheBriefsAndLogsIt(t *testing.T) {
 		t.Fatalf("the log says %d times that a site is left alone, want once: %v", len(said), said)
 	}
 	has(t, said[0], map[string]any{"sites_left": []any{"wall.example"}})
+}
+
+// What came of the questions other stories asked reaches a run: how often one of its
+// kind paid off is among what the choice kept says of each question raised.
+func TestResearchGoesByWhatCameOfOtherQuestions(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.memory = &memory.Memory{Store: s.store.data}
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	id := before.LeftOut[0].ID
+	found := &istore.Research{Facts: []istore.Fact{{ID: 1, Quote: "The rollup cuts its fees.", Page: "https://rollup.example"}}}
+	paid := istore.Question{ID: 1, Text: "Who audited the bridge?", Own: true, State: istore.QuestionAnswered, Best: 1, Sure: 1}
+	if err := s.store.data.UpdateBrief(before.Brief, func(b *istore.Brief) error {
+		for i := range b.Stories {
+			if b.Stories[i].ID == id {
+				b.Stories[i].Research = found
+			}
+		}
+		b.Stories = append(b.Stories, istore.Story{ID: "asked", Headline: "Another story", Research: &istore.Research{
+			Questions: []istore.Question{paid, {ID: 2, Text: "How much was lost?", Own: true, State: istore.QuestionDead}},
+			Facts:     []istore.Fact{{ID: 1, Quote: "Two firms looked at it.", Page: "https://audits.example"}}}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	story, err := s.store.data.Brief(before.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := story.Stories[len(story.Stories)-1].Research.Questions
+	if err := s.store.data.AddChoices(before.Brief, []istore.Choice{{Kind: istore.ChoiceWorth, About: "asked", Way: 4, Took: []int{1, 2}, Best: 1, By: istore.ChosenByWeights,
+		Of: []string{istore.AskedOf("asked", asked[0]), istore.AskedOf("asked", asked[1])}, Hints: [][]float64{{0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 1, 0, 0, 0, 0}}}}); err != nil {
+		t.Fatal(err)
+	}
+	ask := s.askModel
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"own"`) {
+			from := regexp.MustCompile(`(?m)^Facts by id:\n(\d+)\.`).FindStringSubmatch(a.User)
+			if from == nil {
+				return `{"open":[],"own":[]}`, nil
+			}
+			return fmt.Sprintf(`{"open":[],"own":[{"text":"Who runs the sequencer of the rollup?","serves":1,"from":%s,"guess":"","links":[]}]}`, from[1]), nil
+		}
+		return ask(ctx, a)
+	}
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	kept, err := s.store.data.Choices(before.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := slices.IndexFunc(kept, func(c istore.Choice) bool { return c.Kind == istore.ChoiceWorth && c.About == id })
+	if at < 0 {
+		t.Fatalf("no choice of the questions of %s among %+v", id, kept)
+	}
+	if h := kept[at].Hints[0]; h[len(h)-1] <= 0 {
+		t.Errorf("the hints are %v, and the last knows nothing of other questions that ask who", h)
+	}
 }
 
 // A note written on a story before its first Research steers it to the

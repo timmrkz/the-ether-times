@@ -111,9 +111,9 @@ func (w *world) today(a, b string, said store.Said) {
 	}
 }
 
-// reader is a language model that has read which story goes on from which, by
+// linker is a language model that has read which story goes on from which, by
 // their headlines, and what it was asked of.
-type reader struct {
+type linker struct {
 	on    map[string]string
 	asked []string
 	fails error
@@ -121,7 +121,7 @@ type reader struct {
 	unfit string
 }
 
-func (r *reader) model(_ context.Context, a stories.Ask) (string, error) {
+func (r *linker) model(_ context.Context, a stories.Ask) (string, error) {
 	_, new, _ := strings.Cut(a.User, "\nThe new story, ")
 	_, new, _ = strings.Cut(new, ": ")
 	new, _, _ = strings.Cut(new, ". ")

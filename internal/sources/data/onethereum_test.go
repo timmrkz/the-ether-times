@@ -125,7 +125,7 @@ func TestAPartOfAProjectIsToldBesideTheWhole(t *testing.T) {
 		if tc.rule == RuleMove {
 			f.Change, f.Days = c, 7
 		}
-		if says, why := f.whole(tc.project, "Aave"); says != tc.says || why != tc.why {
+		if says, why := f.whole(tc.project, "Aave", counter{}, 0); says != tc.says || why != tc.why {
 			t.Errorf("%s: says %q, %q, want %q, %q", tc.name, says, why, tc.says, tc.why)
 		}
 	}
@@ -140,12 +140,12 @@ func TestALowOrAMoveElsewhereIsNotTold(t *testing.T) {
 	i := len(low.Values) - 1
 	for _, rule := range []string{RuleYear, RuleMilestone} {
 		f := Finding{Rule: rule, Day: low.Day(i), At: i, Series: low}
-		if says, why := f.whole(high, "Aave"); says != "" || why == "" {
+		if says, why := f.whole(high, "Aave", counter{}, 0); says != "" || why == "" {
 			t.Errorf("%s: says %q, %q while the whole stood still", rule, says, why)
 		}
 		whole := high
 		whole.Values = append(calm(400, 10e6, 0), 6e6)
-		if says, why := f.whole(whole, "Aave"); says == "" || why != "" {
+		if says, why := f.whole(whole, "Aave", counter{}, 0); says == "" || why != "" {
 			t.Errorf("%s: says %q, %q while the whole fell too", rule, says, why)
 		}
 	}
@@ -382,13 +382,13 @@ func TestAMoveThatTakesBackAnotherSaysSo(t *testing.T) {
 	if got := back.title("The number"); got != "The number up 100 % in a week, after a fall" {
 		t.Errorf("title %q", got)
 	}
-	if got := back.text("The number"); !strings.Contains(got, " Before that it had fallen from ") {
+	if got := textOf(back, "The number"); !strings.Contains(got, " Before that it had fallen from ") {
 		t.Errorf("text %q", got)
 	}
 	if got := grown.title("The number"); got != "The number up 100 % in a week" {
 		t.Errorf("title %q", got)
 	}
-	if got := grown.text("The number"); strings.Contains(got, "Before that") {
+	if got := textOf(grown, "The number"); strings.Contains(got, "Before that") {
 		t.Errorf("text %q", got)
 	}
 	if a, b := back.stands(1), grown.stands(1); a > b/2+0.01 {

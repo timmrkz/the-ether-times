@@ -3,7 +3,7 @@
 // makes as in any text: with the pointer, a double click or Shift and
 // the arrows.
 
-import type { Field } from "./facts";
+import type { Field, Span } from "./facts";
 
 // The field, a headline or a blurb, that holds a node of the page.
 export function fieldOf(n: Node | null | undefined): HTMLElement | null {
@@ -15,10 +15,17 @@ export function fieldOf(n: Node | null | undefined): HTMLElement | null {
 // its letters are selected, counted as its textContent counts, or null.
 // One that ran out of its field counts as far as the field goes.
 export function chosenIn(root: HTMLElement): { el: HTMLElement; field: Field; start: number; end: number } | null {
+  const el = fieldOf(getSelection()?.anchorNode);
+  const at = el && root.contains(el) ? selectedIn(el) : null;
+  return el && at && { el, field: el.classList.contains("headline") ? "headline" : "blurb", start: at[0], end: at[1] };
+}
+
+// selectedIn is which letters of el are selected, where the selection began in it,
+// counted as its textContent counts, or null. One that ran out of it counts as far
+// as it goes.
+export function selectedIn(el: HTMLElement): Span | null {
   const sel = getSelection();
-  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
-  const el = fieldOf(sel.anchorNode);
-  if (!el || !root.contains(el)) return null;
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return null;
   const all = document.createRange();
   all.selectNodeContents(el);
   const said = sel.getRangeAt(0);
@@ -28,7 +35,7 @@ export function chosenIn(root: HTMLElement): { el: HTMLElement; field: Field; st
   const upTo = all.cloneRange();
   if (said.compareBoundaryPoints(Range.END_TO_END, all) < 0) upTo.setEnd(said.endContainer, said.endOffset);
   const [start, end] = [before.toString().length, upTo.toString().length];
-  return end > start ? { el, field: el.classList.contains("headline") ? "headline" : "blurb", start, end } : null;
+  return end > start ? [start, end] : null;
 }
 
 // keepIn cuts a selection let go of outside the field it began in back to

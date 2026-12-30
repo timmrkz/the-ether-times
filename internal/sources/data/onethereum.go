@@ -177,8 +177,10 @@ func (st site) tellWhole(fetch func(address string) ([]byte, error), p store.Pla
 	if f.of.mostOf(all) {
 		f.item.Quiet = quiet
 	}
-	whole, untold := f.of.whole(all, keyName(s.parent, "-"))
-	f.item.Text += whole
+	kept := parts{f.item.Given}
+	name := keyName(s.parent, "-")
+	whole, untold := f.of.whole(all, name, kept.of(name, k.name(name)), kept.days())
+	f.item.Text, f.item.Given = f.item.Text+whole, kept.numbers
 	return untold
 }
 
@@ -262,8 +264,9 @@ func (f Finding) lowToo(all []float64, i int) bool {
 
 // whole is the sentence that says what the series all, of the project name,
 // did over the span of f, one of its parts, and why f is not to be told when
-// it is a fall the project did not have.
-func (f Finding) whole(all store.Series, name string) (says, untold string) {
+// it is a fall the project did not have. kept keeps the project's number apart,
+// days what each day of it adds up.
+func (f Finding) whole(all store.Series, name string, kept counter, days int) (says, untold string) {
 	i := int(f.Day.Sub(all.First) / (24 * time.Hour))
 	if i < 0 || i >= len(all.Values) || all.Values[i] <= f.Series.Values[f.At]/allLeast {
 		return "", ""
@@ -274,12 +277,13 @@ func (f Finding) whole(all store.Series, name string) (says, untold string) {
 		// user's words, "only telling half of the truth": Aave V4 had grown.
 		return "", fmt.Sprintf("%s as a whole, of which it is a part, had %s and is at no such low", name, now)
 	}
+	told := func() string { return kept.on(now, all.Day(i), days) }
 	c, ok := change(all.Values, i, f.Days)
 	if f.Days == 0 || !ok {
-		return fmt.Sprintf(" %s as a whole, of which it is a part, had %s.", name, now), ""
+		return fmt.Sprintf(" %s as a whole, of which it is a part, had %s.", name, told()), ""
 	}
 	if !f.Up && c > wholeFell*f.Change {
 		return "", fmt.Sprintf("%s as a whole, of which it is a part, went %s, and not %s", name, signed(c), signed(f.Change))
 	}
-	return fmt.Sprintf(" %s as a whole, of which it is a part, had %s, %s.", name, now, signed(c)), ""
+	return fmt.Sprintf(" %s as a whole, of which it is a part, had %s, %s.", name, told(), signed(c)), ""
 }

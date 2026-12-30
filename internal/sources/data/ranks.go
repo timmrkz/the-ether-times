@@ -730,6 +730,11 @@ func (s swap) item(o order, by second, history tokenCloses) store.Item {
 	first, crossed := o.on(s.before+1), o.on(s.before+1).Format("2 January 2006")
 	var title string
 	var t strings.Builder
+	var p parts
+	// worth keeps the market cap a list has of a token apart, on the day it is read.
+	worth := func(t token, list string) string {
+		return p.of(t.title(), "market cap on "+list).on(amount(t.cap, USD), o.on(s.settled), 0)
+	}
 	switch {
 	case s.edge == 0:
 		largest := "the largest token"
@@ -753,9 +758,9 @@ func (s swap) item(o order, by second, history tokenCloses) store.Item {
 			fmt.Fprintf(&t, " %s fell out.", y.full())
 		}
 	}
-	fmt.Fprintf(&t, " On CoinGecko %s is %s now with %s", now[0].title(), nth(now[0].place), amount(now[0].cap, USD))
+	fmt.Fprintf(&t, " On CoinGecko %s is %s now with %s", now[0].title(), nth(now[0].place), worth(now[0], "CoinGecko"))
 	if len(now) > 1 {
-		fmt.Fprintf(&t, ", and %s is %s with %s, %s less", now[1].title(), nth(now[1].place), amount(now[1].cap, USD), apart(now[0].cap, now[1].cap))
+		fmt.Fprintf(&t, ", and %s is %s with %s, %s less", now[1].title(), nth(now[1].place), worth(now[1], "CoinGecko"), apart(now[0].cap, now[1].cap))
 	}
 	t.WriteString(".")
 	if len(s.too) > 0 {
@@ -768,7 +773,7 @@ func (s swap) item(o order, by second, history tokenCloses) store.Item {
 	if x.ticker == "eth" && x.place == 1 {
 		t.WriteString(" Ethereum's community has long called this moment the flippening.")
 	}
-	t.WriteString(movedText(now, history, o.on(s.settled)))
+	t.WriteString(movedText(now, history, o.on(s.settled), &p))
 	if s.edge == 0 {
 		t.WriteString(beforeText(x, y, history, first))
 	} else {
@@ -777,13 +782,13 @@ func (s swap) item(o order, by second, history tokenCloses) store.Item {
 	a, b := by.about, by.against
 	switch {
 	case s.edge == 0:
-		fmt.Fprintf(&t, " CoinMarketCap has the two in the same order, %s %s with %s and %s %s with %s.", x.title(), nth(a.place), amount(a.cap, USD), b.title(), nth(b.place), amount(b.cap, USD))
+		fmt.Fprintf(&t, " CoinMarketCap has the two in the same order, %s %s with %s and %s %s with %s.", x.title(), nth(a.place), worth(a, "CoinMarketCap"), b.title(), nth(b.place), worth(b, "CoinMarketCap"))
 	default:
 		side := "outside"
 		if s.fell {
 			side = "among"
 		}
-		fmt.Fprintf(&t, " CoinMarketCap has %s %s with %s, and %s, which CoinGecko has %s them, %s with %s.", x.title(), nth(a.place), amount(a.cap, USD), b.title(), side, nth(b.place), amount(b.cap, USD))
+		fmt.Fprintf(&t, " CoinMarketCap has %s %s with %s, and %s, which CoinGecko has %s them, %s with %s.", x.title(), nth(a.place), worth(a, "CoinMarketCap"), b.title(), side, nth(b.place), worth(b, "CoinMarketCap"))
 	}
 	if g, ok := byTicker(o.tokens, b.ticker); ok && a.place < x.place && b.place < g.place {
 		t.WriteString(" It leaves some tokens out of its places that CoinGecko counts.")
@@ -800,6 +805,8 @@ func (s swap) item(o order, by second, history tokenCloses) store.Item {
 		Stands:  o.stands(s),
 		Place:   tokens.fixed[0].Key() + "/" + s.key(o),
 		Section: tokens.Section,
+
+		Given: p.numbers,
 	}
 }
 
@@ -859,10 +866,12 @@ func wentBy(c float64) string {
 // of tokens did to it. Of two, the one that stands higher now first, it
 // says which made the swap: "USDC actually grew so much, or BNB fell so
 // much". It is "" where history does not say.
-func movedText(all []token, history tokenCloses, at time.Time) string {
+func movedText(all []token, history tokenCloses, at time.Time, kept *parts) string {
 	from := at.AddDate(0, 0, -movedOver)
 	var said []string
 	var moved []float64
+	// Kept only once history says it of all.
+	var told parts
 	for _, t := range all {
 		a, b := valueOn(history.caps[t.ticker], from), valueOn(history.caps[t.ticker], at)
 		p, q := valueOn(history.prices[t.ticker], from), valueOn(history.prices[t.ticker], at)
@@ -870,8 +879,10 @@ func movedText(all []token, history tokenCloses, at time.Time) string {
 			return ""
 		}
 		moved = append(moved, b/a-1)
-		said = append(said, fmt.Sprintf("%s went from %s to %s, %s, with its price %s and its supply %s", t.title(), amount(a, USD), amount(b, USD), wentBy(b/a-1), wentBy(q/p-1), wentBy((b/q)/(a/p)-1)))
+		cap := told.of(t.title(), "market cap by Coin Metrics")
+		said = append(said, fmt.Sprintf("%s went from %s to %s, %s, with its price %s and its supply %s", t.title(), cap.on(amount(a, USD), from, 0), cap.on(amount(b, USD), at, 0), wentBy(b/a-1), wentBy(q/p-1), wentBy((b/q)/(a/p)-1)))
 	}
+	kept.numbers = append(kept.numbers, told.numbers...)
 	why := ""
 	if len(all) == 2 {
 		x, y, a, b := all[0].title(), all[1].title(), moved[0], moved[1]

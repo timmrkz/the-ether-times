@@ -55,8 +55,8 @@ func chainTools(client *http.Client, names Names, now func() time.Time) []Tool {
 }
 
 // ended is the answer for a reading of a chain that says lines on page, or none:
-// how is how it ended, one of the senders kinds.
-func ended(how string, lines []string, page, by string, at time.Time) Answer {
+// how is how it ended, one of the senders kinds. numbers are those of the lines.
+func ended(how string, lines []string, page, by string, at time.Time, numbers ...store.Given) Answer {
 	lines = slices.DeleteFunc(lines, func(l string) bool { return strings.TrimSpace(l) == "" })
 	if len(lines) == 0 {
 		ending, _, _ := strings.Cut(how, ", ")
@@ -69,7 +69,7 @@ func ended(how string, lines []string, page, by string, at time.Time) Answer {
 	_, trouble, _ := strings.Cut(how, ", ")
 	out := Answer{Outcome: Said, Why: trouble}
 	for _, l := range lines {
-		out.Says = append(out.Says, Sentence{l, page, by, at})
+		out.Says = append(out.Says, Sentence{Text: l, URL: page, By: by, Day: at, Given: store.GivenIn(l, numbers)})
 	}
 	return out
 }
@@ -193,7 +193,7 @@ func whoBought(ctx context.Context, client *http.Client, q Question, now time.Ti
 	get, _ := askers(ctx, client)
 	at := q.lastDay(now)
 	says, how := fundOf(ctx, client, once(get), anyMost(ctx, client), q.About.Key, at)
-	return ended(how, append(strings.Split(says.who, "\n"), says.size), chainNodes["ethereum"].explorer+"/token/"+says.coin, "the chain", at)
+	return ended(how, append(strings.Split(says.who, "\n"), says.size), chainNodes["ethereum"].explorer+"/token/"+says.coin, "the chain", at, says.numbers...)
 }
 
 // pagesSaid is what pages say, a paragraph each.
@@ -202,7 +202,7 @@ func pagesSaid(pages []store.Linked, by string, at time.Time) Answer {
 	for _, p := range pages {
 		for line := range strings.SplitSeq(p.Text, "\n") {
 			if line != "" {
-				out.Outcome, out.Says = Said, append(out.Says, Sentence{line, p.URL, by, at})
+				out.Outcome, out.Says = Said, append(out.Says, Sentence{Text: line, URL: p.URL, By: by, Day: at, Given: store.GivenIn(line, p.Given)})
 			}
 		}
 	}

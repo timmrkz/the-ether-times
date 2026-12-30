@@ -63,7 +63,7 @@
 <rect class="box" x="64" y="374" width="672" height="108" rx="8"/>
 <text class="n" x="76" y="396">the stories, the brief and the review</text>
 <text class="p" x="76" y="414">internal/stories/, internal/research/, internal/brief/, internal/review/</text>
-<text class="p" x="76" y="432">internal/timings/, internal/quality/, internal/lab/, internal/memory/</text>
+<text class="p" x="76" y="432">internal/timings/, internal/quality/, internal/lab/, internal/memory/, internal/graph/</text>
 <rect class="chip" x="76" y="442" width="200" height="22" rx="6"/>
 <text class="c" x="84" y="457">stories, the ties, the judge</text>
 <rect class="chip" x="282" y="442" width="116" height="22" rx="6"/>
@@ -114,7 +114,7 @@
 <rect class="box" x="64" y="816" width="672" height="108" rx="8"/>
 <text class="n" x="76" y="838">small libraries</text>
 <text class="p" x="76" y="856">engine/fileio/, engine/runlog/, engine/tool/, engine/trace/</text>
-<text class="p" x="76" y="874">internal/browser/, internal/wake/, internal/weigh/</text>
+<text class="p" x="76" y="874">internal/browser/, internal/grammar/, internal/wake/, internal/weigh/</text>
 <rect class="chip" x="76" y="884" width="188" height="22" rx="6"/>
 <text class="c" x="84" y="899">writes that survive a crash</text>
 <rect class="chip" x="270" y="884" width="118" height="22" rx="6"/>

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -139,6 +140,18 @@ func (s *EtherTimes) graded(about string) map[string]int {
 	return out
 }
 
+// right is the sentences the user said are right for other stories than about names.
+func (s *EtherTimes) right(about string) map[string]bool {
+	if s.memory == nil {
+		return nil
+	}
+	out, err := s.memory.Rights(about)
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "memory").Err(err).Msg("the answers the user said are right could not be read")
+	}
+	return out
+}
+
 // trusted is what the user taught of when to go by the model's picks of kind.
 // Research is as good without it as with a memory nobody guided.
 func (s *EtherTimes) trusted(kind string) memory.Trust {
@@ -151,6 +164,24 @@ func (s *EtherTimes) trusted(kind string) memory.Trust {
 	}
 	sayTrust(t)
 	return t
+}
+
+// MemoryMarks has the reading model mark the answers in the cards of Answers research
+// marked none in, see memory.MarkCards. The page is there before it, and the marks come
+// as they are ready.
+func (s *EtherTimes) MemoryMarks() (marks []memory.CardMark, err error) {
+	if s.memory == nil {
+		return []memory.CardMark{}, nil
+	}
+	left, err := s.memory.Unmarked()
+	read, done := s.editor().Reading()
+	defer done()
+	if err != nil || read == nil || len(left) == 0 {
+		return []memory.CardMark{}, err
+	}
+	ctx, run := startTimed(context.Background(), jobAnswers, false)
+	defer func() { run.End(err) }()
+	return s.memory.MarkCards(ctx, read, left)
 }
 
 // sayTrust says in the log how what the user taught of a kind of pick did on briefs

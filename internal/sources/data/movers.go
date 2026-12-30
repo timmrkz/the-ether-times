@@ -122,11 +122,12 @@ func movers(fetch func(address string, most int64) ([]byte, error), kind, chain 
 		return nil, read
 	}
 	var out []store.Linked
-	if text := appsText(m, bodies[2], bodies[3], chain, name, on.at, own.change); text != "" {
-		out = append(out, store.Linked{URL: growthepieAppsPage, Title: "The apps on " + name + " on growthepie", Text: text})
+	var apps, alike parts
+	if text := appsText(&apps, m, bodies[2], bodies[3], chain, name, on.at, own.change); text != "" {
+		out = append(out, store.Linked{URL: growthepieAppsPage, Title: "The apps on " + name + " on growthepie", Text: text, Given: apps.numbers})
 	}
-	if text := alikeText(m, all, names, chain, on.at.UTC(), on.days); text != "" {
-		out = append(out, store.Linked{URL: growthepieKinds[m.kind].page(chain), Title: "The other chains beside " + name + " on growthepie", Text: text})
+	if text := alikeText(&alike, m, all, names, chain, on.at.UTC(), on.days); text != "" {
+		out = append(out, store.Linked{URL: growthepieKinds[m.kind].page(chain), Title: "The other chains beside " + name + " on growthepie", Text: text, Given: alike.numbers})
 	}
 	return out, read
 }
@@ -210,7 +211,7 @@ type appMoved struct {
 // the week before, and "" when growthepie knows none of its apps, or they
 // did not move the chain, which changed by change in the week to the day
 // at, see appsApart.
-func appsText(m moved, doc, projects []byte, chain, name string, at time.Time, change float64) string {
+func appsText(kept *parts, m moved, doc, projects []byte, chain, name string, at time.Time, change float64) string {
 	t, col, ok := readTable(doc, "owner_project", "origin_key", m.apps, "prev_"+m.apps)
 	if !ok {
 		return ""
@@ -241,19 +242,22 @@ func appsText(m moved, doc, projects []byte, chain, name string, at time.Time, c
 		return cmp.Compare(math.Abs(b.now-b.before), math.Abs(a.now-a.before))
 	})
 	names, about := appNames(projects)
+	on, days := m.what+" on "+name, week
+	if growthepieKinds[m.kind].flow == "" {
+		days = 0
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s on %s by app in the 7 days to %s, against the 7 days before, for the apps growthepie knows", m.what, name, to.Format("2 January 2006"))
 	if m.apps != "daa" {
 		// One address counts for every app it uses, so no sum of them says
 		// how many there were.
-		b.WriteString(", together " + amount(all.now, m.unit) + weekBefore(all.now, &all.before, m.unit))
+		b.WriteString(", together " + weekOf(kept.of(name, on+" by the apps growthepie knows"), all.now, &all.before, m.unit, to, days))
 	}
 	b.WriteString(". The apps that changed the most, up or down:")
 	for i, a := range apps[:min(len(apps), breakdownApps)] {
-		fmt.Fprintf(&b, " %d. %s, %s", i+1, cmp.Or(names[a.key], keyName(a.key, "-")), amount(a.now, m.unit))
-		if a.before > 0 {
-			b.WriteString(weekBefore(a.now, &a.before, m.unit))
-		} else {
+		app := cmp.Or(names[a.key], keyName(a.key, "-"))
+		fmt.Fprintf(&b, " %d. %s, %s", i+1, app, weekOf(kept.of(app, on), a.now, &a.before, m.unit, to, days))
+		if a.before <= 0 {
 			b.WriteString(", none the week before")
 		}
 		b.WriteString(".")
@@ -345,7 +349,7 @@ func chainMoves(m moved, byDay map[string]map[string]float64, to time.Time, days
 // alikeText says which other chains of all moved the same way as chain
 // in the days to the day to, the largest first, how many did and how
 // many moved as much the other way, and "" when there is no other.
-func alikeText(m moved, all map[string]chainMoved, names map[string]string, chain string, to time.Time, days int) string {
+func alikeText(kept *parts, m moved, all map[string]chainMoved, names map[string]string, chain string, to time.Time, days int) string {
 	k := growthepieKinds[m.kind]
 	own := all[chain]
 	least := max(alikeFloor, min(alikeLeast, math.Abs(own.change)/2))
@@ -373,14 +377,22 @@ func alikeText(m moved, all map[string]chainMoved, names map[string]string, chai
 	if own.change > 0 {
 		way = "up"
 	}
+	adds := 0
+	if k.flow == Sum {
+		adds = week
+	}
+	stood := func(name string, x float64) string {
+		return kept.of(name, k.name(name)).on(amount(x, k.unit), to, adds)
+	}
+	name := cmp.Or(names[chain], keyName(chain, "_"))
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s on %s against %s before, by growthepie's numbers: %s, %s. Of the %d other chains it follows, %d went %s by %s or more over the same days, and %d went the other way by as much.",
-		k.name(cmp.Or(names[chain], keyName(chain, "_"))), to.Format("2 January 2006"), spanName(days), amount(own.now, k.unit), signed(own.change), of, len(alike), way, percent(least), against)
+		k.name(name), to.Format("2 January 2006"), spanName(days), stood(name, own.now), signed(own.change), of, len(alike), way, percent(least), against)
 	if len(alike) > 0 {
 		fmt.Fprintf(&b, " The largest that went %s too:", way)
 	}
 	for i, o := range alike[:min(len(alike), breakdownApps)] {
-		fmt.Fprintf(&b, " %d. %s, %s, %s.", i+1, o.name, amount(o.now, k.unit), signed(o.change))
+		fmt.Fprintf(&b, " %d. %s, %s, %s.", i+1, o.name, stood(o.name, o.now), signed(o.change))
 	}
 	return b.String()
 }

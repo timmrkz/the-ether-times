@@ -37,6 +37,10 @@ type board struct {
 	// Week says the board compares with a week before, not a month: a
 	// row's Month and MonthBefore are its number now and a week before.
 	Week bool
+	// To is the last day its numbers are of, where the site says one, zero for
+	// the day it is read, or Lag days before that.
+	To  time.Time
+	Lag int
 	// Note says what a row's number is, where the board's name does not.
 	Note string
 	// Floor is the smallest week a row of a flow over 30 days is compared
@@ -352,27 +356,28 @@ func usualWeek(r row) float64 {
 // of their number, report of 28 December 2026.
 func (b board) item(dashboard string, day time.Time, o standout, s standing, now, then []row) store.Item {
 	sum := sha256.Sum256([]byte(strings.Join([]string{dashboard, b.Key, o.rule, s.row.Name, fmt.Sprint(s.now), o.way}, "\n")))
-	var t strings.Builder
+	t := telling{b: b, to: day.AddDate(0, 0, -b.Lag)}
+	if !b.To.IsZero() {
+		t.to = b.To
+	}
 	r := s.row
 	switch {
 	case o.rule == RuleJump:
-		fmt.Fprintf(&t, "%s: %s in the last 7 days, %s in the last 30 days.", r.Name, amount(r.Week, b.Unit), amount(r.Month, b.Unit))
-		b.weekTop(&t, r)
+		week, month := t.row(r.Name, r.Week, 7, 0), t.row(r.Name, r.Month, 30, 0)
+		fmt.Fprintf(&t.text, "%s: %s %s, %s %s.", r.Name, week.Is, week.When(), month.Is, month.When())
+		t.weekTop(r)
 	case !b.Week && (o.rule == RuleApart || o.rule == RuleWeek):
-		span, before := "in the last 7 days", "in the 7 days before"
-		if !b.Flow {
-			span, before = "now", "a week before"
-		}
-		fmt.Fprintf(&t, "%s: %s %s, %s %s, %s.", r.Name, amount(r.Week, b.Unit), span, amount(r.WeekBefore, b.Unit), before, signed(s.weekChange))
-		b.weekTop(&t, r)
+		week, before := t.row(r.Name, r.Week, 7, 0), t.row(r.Name, r.WeekBefore, 7, 1)
+		fmt.Fprintf(&t.text, "%s: %s %s, %s %s, %s.", r.Name, week.Is, week.When(), before.Is, t.before(7), signed(s.weekChange))
+		t.weekTop(r)
 	default:
-		b.spanText(&t, s, now, then)
+		t.span(s, now, then)
 		if o.rule == RuleShare {
 			of := fmt.Sprintf("all %d", len(now))
 			if len(now) >= top {
 				of = fmt.Sprintf("the top %d", top)
 			}
-			fmt.Fprintf(&t, " Its %s is %s of what %s have together, worked out by the app.", amount(r.Month, b.Unit), percent(s.share), of)
+			fmt.Fprintf(&t.text, " Its %s is %s of what %s have together, worked out by the app.", amount(r.Month, b.Unit), percent(s.share), of)
 		}
 	}
 	page := b.Page
@@ -385,60 +390,98 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 		At:     day,
 		URL:    page,
 		Title:  o.title,
-		Text:   t.String(),
+		Text:   t.text.String(),
 		Kind:   "finding",
 		Stands: o.stands,
 		Quiet:  o.way == wayDown || o.way == wayShrinks,
 
 		Measure: o.measure,
 		Moved:   o.moved,
+		Given:   t.numbers,
 	}
 }
 
-// spanText says s over the span b is ranked by, and the span before it:
-// its number and place in each, and the top five of each.
-func (b board) spanText(t *strings.Builder, s standing, now, then []row) {
-	r := s.row
-	span, before, then5 := "now", "A month before", "a month before"
+// telling writes what a finding says of the board b, and keeps every number it
+// writes apart beside the words, see store.Given. Both are made at once from
+// what the site gave, so the two never say a different thing. to is the last day
+// b is of. Every sentence names whose its numbers are and of which days: a page
+// is read a sentence at a time, and "In the 30 days before: $1.28 million, 11th"
+// was told of another fund, and 30 days' fees as those of 28 December, report of
+// 29 December 2026.
+type telling struct {
+	b    board
+	to   time.Time
+	text strings.Builder
+	parts
+}
+
+// row keeps apart the number x of name, over days days, or as it stood where b
+// counts no flow, back such spans ago.
+func (t *telling) row(name string, x float64, days, back int) store.Given {
+	to := t.to.AddDate(0, 0, -back*days)
+	if !t.b.Flow {
+		days = 0
+	}
+	t.of(name, t.b.Name).on(amount(x, t.b.Unit), to, days)
+	return t.numbers[len(t.numbers)-1]
+}
+
+// before is the span of days before the one a finding is about, in words.
+func (t *telling) before(days int) string {
 	switch {
-	case b.Week && b.Flow:
-		span, before, then5 = "in the last 7 days", "In the 7 days before", "in the 7 days before"
-	case b.Week:
-		before, then5 = "A week before", "a week before"
-	case b.Flow:
-		span, before = "in the last 30 days", "In the 30 days before"
+	case t.b.Flow:
+		return fmt.Sprintf("in the %d days before", days)
+	case days == 7:
+		return "a week before"
 	}
-	fmt.Fprintf(t, "%s: %s %s, %s of %d %s on the board.", r.Name, amount(r.Month, b.Unit), span, nth(s.now), len(now), b.Of)
+	return "a month before"
+}
+
+// span says s over the span b is ranked by, and the span before it: its number
+// and place in each, and the top five of each.
+func (t *telling) span(s standing, now, then []row) {
+	r, days := s.row, 30
+	if t.b.Week {
+		days = 7
+	}
+	n := t.row(r.Name, r.Month, days, 0)
+	fmt.Fprintf(&t.text, "%s: %s %s, %s of %d %s on the board.", r.Name, n.Is, n.When(), nth(s.now), len(now), t.b.Of)
 	if s.then > 0 {
-		fmt.Fprintf(t, " %s: %s, %s.", before, amount(r.MonthBefore, b.Unit), nth(s.then))
+		fmt.Fprintf(&t.text, " %s %s: %s, %s.", r.Name, t.before(days), t.row(r.Name, r.MonthBefore, days, 1).Is, nth(s.then))
 	} else {
-		fmt.Fprintf(t, " %s it was not on the board.", before)
+		fmt.Fprintf(&t.text, " %s was not on the board %s.", r.Name, t.before(days))
 	}
-	b.note(t, r)
-	fmt.Fprintf(t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))
-	fmt.Fprintf(t, " The top 5 %s: %s.", then5, leaders(then, b.Unit, func(r row) float64 { return r.MonthBefore }))
+	t.note(r)
+	fmt.Fprintf(&t.text, " The top 5 %s: %s.", n.When(), t.leaders(now, days, 0, func(r row) float64 { return r.Month }))
+	fmt.Fprintf(&t.text, " The top 5 %s: %s.", t.before(days), t.leaders(then, days, 1, func(r row) float64 { return r.MonthBefore }))
 }
 
 // note says what the row r is and b's note.
-func (b board) note(t *strings.Builder, r row) {
-	for _, s := range []string{r.About, b.Note} {
+func (t *telling) note(r row) {
+	for _, s := range []string{r.About, t.b.Note} {
 		if s != "" {
-			t.WriteString(" " + s)
+			t.text.WriteString(" " + s)
 		}
 	}
 }
 
 // weekTop says b's note and its top five over the last week, which a
 // finding about a week tells in place of the span b is ranked by.
-func (b board) weekTop(t *strings.Builder, r row) {
-	b.note(t, r)
-	_, weekFloor := b.least()
-	week := ranked(b.Rows, weekFloor, func(r row) float64 { return r.Week })
-	span := "in the last 7 days"
-	if !b.Flow {
-		span = "now"
+func (t *telling) weekTop(r row) {
+	t.note(r)
+	_, weekFloor := t.b.least()
+	week := ranked(t.b.Rows, weekFloor, func(r row) float64 { return r.Week })
+	fmt.Fprintf(&t.text, " The top 5 %s: %s.", t.numbers[0].When(), t.leaders(week, 7, 0, func(r row) float64 { return r.Week }))
+}
+
+// leaders names the first five of rows with their numbers over days days, back
+// such spans ago.
+func (t *telling) leaders(rows []row, days, back int, by func(row) float64) string {
+	var out []string
+	for _, r := range rows[:min(5, len(rows))] {
+		out = append(out, r.Name+" "+t.row(r.Name, by(r), days, back).Is)
 	}
-	fmt.Fprintf(t, " The top 5 %s: %s.", span, leaders(week, b.Unit, func(r row) float64 { return r.Week }))
+	return strings.Join(out, ", ")
 }
 
 // least is the smallest number a row of b is read at, and the smallest a
@@ -495,15 +538,6 @@ func median(sorted []float64) float64 {
 		return sorted[n/2]
 	}
 	return (sorted[n/2-1] + sorted[n/2]) / 2
-}
-
-// leaders names the first five of rows with their numbers.
-func leaders(rows []row, unit string, by func(row) float64) string {
-	var out []string
-	for _, r := range rows[:min(5, len(rows))] {
-		out = append(out, r.Name+" "+amount(by(r), unit))
-	}
-	return strings.Join(out, ", ")
 }
 
 // nth is a place in words: 1st, 2nd, 3rd, 11th.

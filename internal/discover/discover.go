@@ -1073,7 +1073,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 							}
 						}
 					case !mine:
-						if site := siteOf(link); site != "" && !followed[site] {
+						if site := sources.SiteOf(link); site != "" && !followed[site] {
 							pointSite(sites, site, link, it.At, 1, once, true)
 						}
 					}
@@ -1122,7 +1122,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 							t.posts = k.free(t.posts, kind, it.URL)
 						}
 					case !mine:
-						if site := siteOf(it.URL); site != "" && !followed[site] {
+						if site := sources.SiteOf(it.URL); site != "" && !followed[site] {
 							pointSite(sites, site, it.URL, it.At, w, once, false)
 						}
 					}
@@ -1138,7 +1138,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 								}
 							}
 						case !mine:
-							if site := siteOf(link); site != "" && !followed[site] {
+							if site := sources.SiteOf(link); site != "" && !followed[site] {
 								pointSite(sites, site, link, it.At, w, once, false)
 							}
 						}

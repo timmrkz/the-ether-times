@@ -35,9 +35,11 @@ import (
 
 // Memory reads what was learned from the store, and keeps what is chosen there.
 type Memory struct {
-	Store *store.Store
-	pages store.PerBrief[map[string]pages]
-	stood store.PerBrief[map[string]standing]
+	Store  *store.Store
+	pages  store.PerBrief[map[string]pages]
+	stood  store.PerBrief[map[string]standing]
+	came   store.PerBrief[map[string]research.Came]
+	marked marked
 }
 
 // newest is how many stories are compared, the newest: about two months of

@@ -1,0 +1,661 @@
+[
+ {
+  "new": "Who runs the Ink rollup?",
+  "known": "Which company operates the Ink rollup?",
+  "points": {
+   "Who runs the Ink rollup?": [
+    -0.93939,
+    0.13882,
+    0.17832,
+    -0.13215,
+    -0.20703,
+    0.07839
+   ],
+   "Which company operates the Ink rollup?": [
+    -0.94943,
+    0.12566,
+    -0.13287,
+    0.17642,
+    -0.16082,
+    -0.09024
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: Who runs the Ink rollup?": [
+    -0.88709,
+    0.28283,
+    0.2287,
+    -0.22341,
+    0.16603,
+    -0.05749
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: Which company operates the Ink rollup?": [
+    -0.89316,
+    0.30867,
+    -0.16962,
+    0.21377,
+    0.1679,
+    0.0658
+   ],
+   "runs": [
+    -0.59706,
+    -0.69037,
+    0.37963,
+    0.14226,
+    0.05052,
+    0.00151
+   ],
+   "company operates": [
+    -0.69366,
+    -0.5249,
+    -0.46046,
+    -0.1745,
+    0.0285,
+    0.00485
+   ]
+  },
+  "sure": false,
+  "chance": 0.206
+ },
+ {
+  "new": "When did the Fusaka upgrade go live on mainnet?",
+  "known": "On what date did the Fusaka upgrade activate on mainnet?",
+  "points": {
+   "When did the Fusaka upgrade go live on mainnet?": [
+    -0.94674,
+    -0.14068,
+    0.17889,
+    0.21319,
+    -0.02515,
+    -0.07621
+   ],
+   "On what date did the Fusaka upgrade activate on mainnet?": [
+    -0.95196,
+    -0.23383,
+    0.01607,
+    0.13809,
+    0.11976,
+    0.07362
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: When did the Fusaka upgrade go live on mainnet?": [
+    -0.94225,
+    -0.25839,
+    0.03309,
+    -0.10028,
+    -0.18099,
+    0.0385
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: On what date did the Fusaka upgrade activate on mainnet?": [
+    -0.91647,
+    -0.22893,
+    -0.18534,
+    -0.2509,
+    0.0922,
+    -0.04331
+   ],
+   "go live": [
+    -0.58365,
+    0.70209,
+    0.39109,
+    -0.11223,
+    0.02843,
+    0.00874
+   ],
+   "date activate": [
+    -0.62589,
+    0.63795,
+    -0.43817,
+    0.09049,
+    -0.03316,
+    0.00061
+   ]
+  },
+  "sure": false,
+  "chance": 0.832
+ },
+ {
+  "new": "How much did the attacker steal from Balancer?",
+  "known": "What amount did the attacker take from Balancer?",
+  "points": {
+   "How much did the attacker steal from Balancer?": [
+    -0.96049,
+    -0.15706,
+    0.07747,
+    0.16986,
+    -0.1264,
+    -0.04415
+   ],
+   "What amount did the attacker take from Balancer?": [
+    -0.95052,
+    -0.19131,
+    -0.01618,
+    0.22206,
+    0.09087,
+    0.04554
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: How much did the attacker steal from Balancer?": [
+    -0.93406,
+    -0.26087,
+    0.00827,
+    -0.2166,
+    -0.10406,
+    0.04074
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: What amount did the attacker take from Balancer?": [
+    -0.93413,
+    -0.2863,
+    -0.06163,
+    -0.14955,
+    0.13225,
+    -0.04208
+   ],
+   "steal": [
+    -0.6728,
+    0.63027,
+    0.38328,
+    -0.04613,
+    0.03254,
+    0.00185
+   ],
+   "amount take": [
+    -0.67235,
+    0.62432,
+    -0.39721,
+    -0.00174,
+    -0.01964,
+    -0.0013
+   ]
+  },
+  "sure": true,
+  "chance": 0.912
+ },
+ {
+  "new": "Which bank issues the EURCV stablecoin?",
+  "known": "What bank is the issuer of the EURCV stablecoin?",
+  "points": {
+   "Which bank issues the EURCV stablecoin?": [
+    -0.97401,
+    -0.11945,
+    0.0485,
+    0.16715,
+    -0.07203,
+    -0.03955
+   ],
+   "What bank is the issuer of the EURCV stablecoin?": [
+    -0.9738,
+    -0.12126,
+    -0.003,
+    0.17556,
+    0.0674,
+    0.04037
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: Which bank issues the EURCV stablecoin?": [
+    -0.93405,
+    -0.30329,
+    0.02541,
+    -0.16682,
+    -0.07661,
+    0.03492
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: What bank is the issuer of the EURCV stablecoin?": [
+    -0.9357,
+    -0.30571,
+    -0.01701,
+    -0.15082,
+    0.08194,
+    -0.03551
+   ],
+   "issues": [
+    -0.47775,
+    0.80581,
+    0.34679,
+    -0.04536,
+    0.01013,
+    0.00065
+   ],
+   "issuer": [
+    -0.57963,
+    0.72253,
+    -0.37578,
+    -0.02615,
+    -0.00938,
+    -0.00086
+   ]
+  },
+  "sure": true,
+  "chance": 0.907
+ },
+ {
+  "new": "Who audited the Balancer vault contracts?",
+  "known": "Which firm audited the vault contracts of Balancer?",
+  "points": {
+   "Who audited the Balancer vault contracts?": [
+    -0.96014,
+    0.04885,
+    0.24825,
+    -0.10166,
+    0.06142
+   ],
+   "Which firm audited the vault contracts of Balancer?": [
+    -0.97069,
+    0.0303,
+    -0.05763,
+    -0.22031,
+    -0.07066
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: Who audited the Balancer vault contracts?": [
+    -0.93662,
+    0.20569,
+    0.09488,
+    0.26366,
+    -0.04385
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: Which firm audited the vault contracts of Balancer?": [
+    -0.9469,
+    0.13944,
+    -0.28151,
+    0.04229,
+    0.05388
+   ],
+   "firm": [
+    -0.44988,
+    -0.89137,
+    -0.0105,
+    0.0544,
+    -0.00073
+   ]
+  },
+  "sure": false,
+  "chance": 0.209
+ },
+ {
+  "new": "Who runs the Ink rollup?",
+  "known": "Who runs the Base rollup?",
+  "points": {
+   "Who runs the Ink rollup?": [
+    -0.90033,
+    0.19748,
+    0.29886,
+    -0.12092,
+    -0.20503,
+    0.06659
+   ],
+   "Who runs the Base rollup?": [
+    -0.91091,
+    0.08509,
+    -0.3348,
+    0.09482,
+    -0.19055,
+    -0.07484
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: Who runs the Ink rollup?": [
+    -0.84374,
+    0.32751,
+    0.35482,
+    -0.12992,
+    0.18617,
+    -0.0584
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: Who runs the Base rollup?": [
+    -0.84095,
+    0.31881,
+    -0.36949,
+    0.15771,
+    0.16198,
+    0.05937
+   ],
+   "Ink": [
+    -0.68206,
+    -0.56624,
+    0.39398,
+    0.24085,
+    0.03043,
+    0.00176
+   ],
+   "Base": [
+    -0.68681,
+    -0.60212,
+    -0.32245,
+    -0.23992,
+    0.06424,
+    0.00928
+   ]
+  },
+  "sure": false,
+  "chance": 0.009
+ },
+ {
+  "new": "How much was stolen from Balancer?",
+  "known": "How much was recovered for Balancer?",
+  "points": {
+   "How much was stolen from Balancer?": [
+    -0.92637,
+    0.15287,
+    0.22528,
+    -0.23891,
+    -0.0881,
+    -0.05371
+   ],
+   "How much was recovered for Balancer?": [
+    -0.92206,
+    0.21212,
+    -0.24472,
+    -0.17654,
+    0.09785,
+    0.06467
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: How much was stolen from Balancer?": [
+    -0.89238,
+    0.2744,
+    0.27604,
+    0.19452,
+    -0.10865,
+    0.05033
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: How much was recovered for Balancer?": [
+    -0.89027,
+    0.32607,
+    -0.23616,
+    0.18372,
+    0.08868,
+    -0.06084
+   ],
+   "stolen": [
+    -0.72673,
+    -0.60426,
+    0.2789,
+    0.03475,
+    0.16659,
+    -0.00102
+   ],
+   "recovered": [
+    -0.71636,
+    -0.60477,
+    -0.30964,
+    0.03028,
+    -0.15588,
+    0.00016
+   ]
+  },
+  "sure": false,
+  "chance": 0.51
+ },
+ {
+  "new": "How much ETH did Lido stake over the past week?",
+  "known": "How much ETH did Lido unstake over the past week?",
+  "points": {
+   "How much ETH did Lido stake over the past week?": [
+    -0.93249,
+    0.24555,
+    0.16923,
+    -0.18336,
+    -0.07687,
+    -0.04476
+   ],
+   "How much ETH did Lido unstake over the past week?": [
+    -0.94725,
+    0.15736,
+    -0.18542,
+    -0.18515,
+    0.08652,
+    0.0426
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: How much ETH did Lido stake over the past week?": [
+    -0.90422,
+    0.33403,
+    0.18693,
+    0.16262,
+    -0.08751,
+    0.04213
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: How much ETH did Lido unstake over the past week?": [
+    -0.92166,
+    0.26197,
+    -0.19997,
+    0.18234,
+    0.08448,
+    -0.03922
+   ],
+   "stake": [
+    -0.7212,
+    -0.63151,
+    0.25293,
+    0.02572,
+    0.12816,
+    -0.00088
+   ],
+   "unstake": [
+    -0.71188,
+    -0.65469,
+    -0.20971,
+    0.01785,
+    -0.1425,
+    0.0001
+   ]
+  },
+  "sure": false,
+  "chance": 0.839
+ },
+ {
+  "new": "How many seats at the CFTC are vacant?",
+  "known": "How many seats at the CFTC are filled?",
+  "points": {
+   "How many seats at the CFTC are vacant?": [
+    -0.92509,
+    0.20175,
+    0.19801,
+    0.18513,
+    -0.16865,
+    0.03979
+   ],
+   "How many seats at the CFTC are filled?": [
+    -0.90879,
+    0.24119,
+    -0.18129,
+    0.25641,
+    0.12632,
+    -0.03682
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: How many seats at the CFTC are vacant?": [
+    -0.93305,
+    0.21904,
+    0.12981,
+    -0.23004,
+    -0.09394,
+    -0.05323
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: How many seats at the CFTC are filled?": [
+    -0.92133,
+    0.25519,
+    -0.16391,
+    -0.20373,
+    0.1231,
+    0.04999
+   ],
+   "vacant": [
+    -0.6107,
+    -0.70082,
+    0.3423,
+    0.0071,
+    0.13665,
+    0.00099
+   ],
+   "filled": [
+    -0.56634,
+    -0.7369,
+    -0.34885,
+    -0.01108,
+    -0.12008,
+    -0.00061
+   ]
+  },
+  "sure": false,
+  "chance": 0.829
+ },
+ {
+  "new": "When did Aave pause the market?",
+  "known": "Who paused the Aave market?",
+  "points": {
+   "When did Aave pause the market?": [
+    -0.93544,
+    -0.24391,
+    0.18241,
+    0.14556,
+    -0.017,
+    0.10349
+   ],
+   "Who paused the Aave market?": [
+    -0.9468,
+    -0.20169,
+    -0.03336,
+    0.22576,
+    -0.02243,
+    -0.10151
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: When did Aave pause the market?": [
+    -0.89442,
+    -0.29592,
+    0.19716,
+    -0.26744,
+    0.0112,
+    -0.04389
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: Who paused the Aave market?": [
+    -0.88125,
+    -0.30706,
+    -0.34415,
+    -0.09029,
+    0.0319,
+    0.03878
+   ],
+   "pause": [
+    -0.74951,
+    0.63345,
+    -0.03882,
+    -0.058,
+    -0.17905,
+    0.00644
+   ],
+   "paused": [
+    -0.73627,
+    0.65143,
+    0.02307,
+    0.01675,
+    0.18093,
+    -0.0006
+   ]
+  },
+  "sure": false,
+  "chance": 0.282
+ },
+ {
+  "new": "How high was the ETH price on 3 December?",
+  "known": "How high was the ETH price on 9 December?",
+  "points": {
+   "How high was the ETH price on 3 December?": [
+    -0.942,
+    0.21236,
+    0.22239,
+    0.10603,
+    -0.08063,
+    0.01834
+   ],
+   "How high was the ETH price on 9 December?": [
+    -0.95152,
+    0.20056,
+    -0.03819,
+    0.21533,
+    0.07889,
+    -0.01838
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: How high was the ETH price on 3 December?": [
+    -0.9265,
+    0.29422,
+    0.04982,
+    -0.21527,
+    -0.07684,
+    -0.01762
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: How high was the ETH price on 9 December?": [
+    -0.92997,
+    0.26503,
+    -0.21646,
+    -0.09975,
+    0.08826,
+    0.01796
+   ],
+   "3": [
+    -0.56366,
+    -0.79347,
+    0.18158,
+    -0.08373,
+    0.11274,
+    -0.00019
+   ],
+   "9": [
+    -0.61507,
+    -0.75228,
+    -0.1957,
+    0.05631,
+    -0.1196,
+    -9e-05
+   ]
+  },
+  "sure": false,
+  "chance": 0.0
+ },
+ {
+  "new": "Who audited the Balancer vault contracts?",
+  "known": "Who wrote the Balancer vault contracts?",
+  "points": {
+   "Who audited the Balancer vault contracts?": [
+    -0.94913,
+    0.13127,
+    0.15305,
+    -0.03202,
+    0.2212,
+    -0.09247
+   ],
+   "Who wrote the Balancer vault contracts?": [
+    -0.92558,
+    0.19746,
+    -0.20904,
+    0.19633,
+    0.11558,
+    0.09333
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: Who audited the Balancer vault contracts?": [
+    -0.89385,
+    0.22242,
+    0.26367,
+    -0.26818,
+    -0.0778,
+    0.06386
+   ],
+   "Instruct: Represent only what is asked for: which person, thing, amount, day or place\nQuery: Who wrote the Balancer vault contracts?": [
+    -0.88592,
+    0.31587,
+    -0.22094,
+    0.08279,
+    -0.23594,
+    -0.06359
+   ],
+   "audited": [
+    -0.60516,
+    -0.66146,
+    0.40139,
+    0.1687,
+    -0.08165,
+    0.00376
+   ],
+   "wrote": [
+    -0.55122,
+    -0.69973,
+    -0.42564,
+    -0.15795,
+    0.02005,
+    -0.00298
+   ]
+  },
+  "sure": false,
+  "chance": 0.115
+ }
+]

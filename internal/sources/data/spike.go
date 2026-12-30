@@ -137,30 +137,33 @@ func spikeBreakdown(fetch func(string) ([]byte, error), trace func() (func(strin
 	if len(hours) == 0 {
 		return store.Linked{}, false
 	}
-	parts := []string{feeHoursText(hours, usual, day)}
+	var kept parts
+	said := []string{feeHoursText(&kept, hours, usual, day)}
 	closes, venue := ethHours(bodies[1], fetch, from)
-	if s := ethHoursText(closes, venue, hours, day); s != "" {
-		parts = append(parts, s)
+	if s := ethHoursText(&kept, closes, venue, hours, day); s != "" {
+		said = append(said, s)
 	}
-	if s := dexDayText(bodies[2], day); s != "" {
-		parts = append(parts, s)
+	if s := dexDayText(&kept, bodies[2], day); s != "" {
+		said = append(said, s)
 	}
 	blocks, board, span := spikeBlocks(bodies[3], day)
-	if s := burnersText(blocks, board, span, day); s != "" {
-		parts = append(parts, s)
+	if s := burnersText(&kept, blocks, board, span, day); s != "" {
+		said = append(said, s)
 	}
 	if len(blocks) > 0 {
 		get, post, stop := trace()
 		s := traceText(get, post, blocks, burnerNames(board), day)
 		stop()
 		if s != "" {
-			parts = append(parts, s)
+			said = append(said, s)
 		}
 	}
 	return store.Linked{
 		URL:   ultrasoundPage,
 		Title: "The hours of the base fee's spike on " + day.Format("2 January 2006"),
-		Text:  strings.Join(parts, "\n"),
+		Text:  strings.Join(said, "\n"),
+
+		Given: kept.numbers,
 	}, true
 }
 
@@ -241,20 +244,21 @@ func hoursWord(n int) string {
 
 // feeHoursText says the hours of the spike: each with its base fee, and
 // the highest against the usual hour.
-func feeHoursText(hours []point, usual float64, day time.Time) string {
+func feeHoursText(kept *parts, hours []point, usual float64, day time.Time) string {
+	fee := kept.of("Ethereum", "base fee of an hour")
 	var b strings.Builder
 	fmt.Fprintf(&b, "The base fee on %s by the hour, on ultrasound.money, in UTC: it was over %d times its usual hour, the median of the last 30 days, %s, in %s:",
-		day.Format("2 January 2006"), spikeTimes, amount(usual, Gwei), hoursWord(len(hours)))
+		day.Format("2 January 2006"), spikeTimes, fee.as(aMedianHour).on(amount(usual, Gwei), day, 0), hoursWord(len(hours)))
 	for i, h := range hours {
 		sep := ","
 		if i == 0 {
 			sep = ""
 		}
-		fmt.Fprintf(&b, "%s %s %s", sep, hourOf(h.At, day), amount(h.Value, Gwei))
+		fmt.Fprintf(&b, "%s %s %s", sep, hourOf(h.At, day), fee.on(amount(h.Value, Gwei), h.At, 0))
 	}
 	top := slices.MaxFunc(hours, func(a, b point) int { return cmp.Compare(a.Value, b.Value) })
 	fmt.Fprintf(&b, ". Its highest, %s in the hour from %s, was %s times its usual hour.",
-		amount(top.Value, Gwei), hourOf(top.At, day), ratio(top.Value/usual))
+		fee.on(amount(top.Value, Gwei), top.At, 0), hourOf(top.At, day), ratio(top.Value/usual))
 	return b.String()
 }
 
@@ -281,7 +285,7 @@ func ethHours(body []byte, fetch func(string) ([]byte, error), from time.Time) (
 // from the close of the hour before, and its largest move of an hour
 // from the start of the day, or of the spike if that is sooner, to the
 // end of either, and whether that was an hour of the spike.
-func ethHoursText(closes []point, venue string, hours []point, day time.Time) string {
+func ethHoursText(kept *parts, closes []point, venue string, hours []point, day time.Time) string {
 	if len(closes) == 0 {
 		return ""
 	}
@@ -305,7 +309,7 @@ func ethHoursText(closes []point, venue string, hours []point, day time.Time) st
 			if said == 0 {
 				sep = "ETH on " + venue + " in those hours, from the close of the hour before:"
 			}
-			fmt.Fprintf(&b, "%s %s %s to %s", sep, hourOf(h.At, day), signedTenths(m), price(at[h.At]))
+			fmt.Fprintf(&b, "%s %s %s to %s", sep, hourOf(h.At, day), signedTenths(m), kept.of("ETH", "hourly close of ETH on "+venue).on(price(at[h.At]), h.At, 0))
 			said++
 		}
 	}
@@ -342,7 +346,7 @@ func ethHoursText(closes []point, venue string, hours []point, day time.Time) st
 
 // dexDayText says what the DEXs on Ethereum traded on day, against the
 // median day of the 30 before, from DefiLlama's chart of the chain.
-func dexDayText(body []byte, day time.Time) string {
+func dexDayText(kept *parts, body []byte, day time.Time) string {
 	var ov struct {
 		Chart [][2]float64 `json:"totalDataChart"`
 	}
@@ -371,8 +375,9 @@ func dexDayText(body []byte, day time.Time) string {
 	if usual <= 0 {
 		return ""
 	}
+	traded := kept.of("Ethereum", "trading volume of the DEXs on Ethereum")
 	return fmt.Sprintf("Trading volume of the DEXs on Ethereum on %s, on DefiLlama: %s, %s times the median day of the 30 days before, %s.",
-		day.Format("2 January 2006"), amount(that, USD), ratio(that/usual), amount(usual, USD))
+		day.Format("2 January 2006"), traded.on(amount(that, USD), day, 0), ratio(that/usual), traded.as(aMedianDay).on(amount(usual, USD), day, 0))
 }
 
 // spikeBlocks is the blocks of day among those that burned the most
@@ -423,17 +428,18 @@ func burnerNames(board []ultrasoundBurner) map[string]string {
 // burnersText says the blocks of the spike's day that burned the most,
 // as spikeBlocks gives them, and what burned the most over the same
 // span of days. Nothing when there are no blocks.
-func burnersText(blocks []ultrasoundBlock, board []ultrasoundBurner, span string, day time.Time) string {
+func burnersText(kept *parts, blocks []ultrasoundBlock, board []ultrasoundBurner, span string, day time.Time) string {
 	if len(blocks) == 0 {
 		return ""
 	}
 	var b strings.Builder
 	var said []string
 	for _, bl := range blocks[:min(len(blocks), burnersShown)] {
-		said = append(said, fmt.Sprintf("block %d at %s, %s", bl.Number, bl.MinedAt.UTC().Format("15:04"), amount(float64(bl.Burned)*1e-18, ETH)))
+		said = append(said, fmt.Sprintf("block %d at %s, %s", bl.Number, bl.MinedAt.UTC().Format("15:04"), kept.of(fmt.Sprintf("block %d", bl.Number), "ETH burned in a block").on(amount(float64(bl.Burned)*1e-18, ETH), bl.MinedAt.UTC(), 0)))
 	}
 	fmt.Fprintf(&b, "Of the blocks that burned the most ETH in the last %s days, on ultrasound.money, %d were mined on %s: %s.",
 		span, len(blocks), day.Format("2 January 2006"), strings.Join(said, ", "))
+	spanDays, _ := strconv.Atoi(span)
 	var rows []string
 	for _, r := range board {
 		if len(rows) == burnersShown {
@@ -443,7 +449,8 @@ func burnersText(blocks []ultrasoundBlock, board []ultrasoundBurner, span string
 			continue
 		}
 		if s := burnerName(r); s != "" {
-			rows = append(rows, fmt.Sprintf("%d. %s, %s", len(rows)+1, s, amount(float64(r.Fees)*1e-18, ETH)))
+			// The list ends as it is read, and no answer says when that is.
+			rows = append(rows, fmt.Sprintf("%d. %s, %s", len(rows)+1, s, kept.of(s, "ETH burned").on(amount(float64(r.Fees)*1e-18, ETH), time.Time{}, spanDays)))
 		}
 	}
 	if len(rows) > 0 {

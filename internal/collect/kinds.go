@@ -184,6 +184,18 @@ var ErrDaySpent = errors.New("today's share of the month is spent")
 // or none whose key is saved.
 var ErrNoOrigins = errors.New("no kind with its key can tell where a story started")
 
+// KeysOf is the keys a collection reads srcs with, each once, those of the
+// sources it reads alone.
+func (k Kinds) KeysOf(srcs []*store.Source) []keys.Kind {
+	var out []keys.Kind
+	for _, s := range srcs {
+		if kind := k[s.Kind]; s.Due() && kind.Reader != nil && kind.Key != "" && !slices.Contains(out, kind.Key) {
+			out = append(out, kind.Key)
+		}
+	}
+	return out
+}
+
 // CanSearch says a kind can tell where words were published and its key
 // is saved, so Origins has somebody to ask.
 func (k Kinds) CanSearch(keyring Keys) bool {

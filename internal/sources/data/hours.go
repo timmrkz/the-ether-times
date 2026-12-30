@@ -404,12 +404,15 @@ func (h hourMove) item(ser series, venue string, daily store.Series) store.Item 
 	if h.change < 0 {
 		moved = "fell"
 	}
+	var p parts
+	c := p.of(ser.About, ser.Name+" on "+venue)
+	before, after := c.on(amount(h.before, ser.Unit), h.at.Add(-time.Duration(h.hours)*time.Hour), 0), c.on(amount(h.after, ser.Unit), h.at, 0)
 	text := fmt.Sprintf("%s %s %s on %s, from %s to %s, in the %s to %s UTC on %s. A %s this large over %s came on %s of the %d days before.",
-		ser.Name, moved, percent(math.Abs(h.change)), venue, amount(h.before, ser.Unit), amount(h.after, ser.Unit), hoursSpan(h.hours, false),
+		ser.Name, moved, percent(math.Abs(h.change)), venue, before, after, hoursSpan(h.hours, false),
 		h.at.Format("15:04"), h.at.Format("2 January 2006"), what, hoursSpan(h.hours, true), daysName(h.days), h.of)
 	if h.of < historyLeast {
 		text = fmt.Sprintf("%s %s %s on %s, from %s to %s, in the %s to %s UTC on %s.",
-			ser.Name, moved, percent(math.Abs(h.change)), venue, amount(h.before, ser.Unit), amount(h.after, ser.Unit), hoursSpan(h.hours, false),
+			ser.Name, moved, percent(math.Abs(h.change)), venue, before, after, hoursSpan(h.hours, false),
 			h.at.Format("15:04"), h.at.Format("2 January 2006"))
 	}
 	it := store.Item{
@@ -422,6 +425,8 @@ func (h hourMove) item(ser series, venue string, daily store.Series) store.Item 
 		Kind:   "finding",
 		Stands: h.stands(),
 		Quiet:  h.change < 0,
+
+		Given: p.numbers,
 	}
 	if len(kept.Values) > 0 {
 		it.Series = &kept

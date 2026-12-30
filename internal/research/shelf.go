@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"ethertimes/internal/graph"
 	"ethertimes/internal/store"
 )
 
@@ -13,6 +14,13 @@ type Briefs interface {
 	store.BriefReader
 	// Briefs is the IDs of every brief, oldest first.
 	Briefs() ([]string, error)
+}
+
+// Kept is the briefs with the pages kept beside them: the store.
+type Kept interface {
+	Briefs
+	// Pages is the pages research read for a story of brief.
+	Pages(brief, story string) []store.ResearchPage
 }
 
 // A Shelf keeps the parts of the archive of each brief between runs of
@@ -34,13 +42,18 @@ type shelved struct {
 	items   *Part
 	teaches lesson
 	facts   *Part
+	read    *Part
 	notes   []Noted
+	// known is what of b goes into the graph, made when it is first asked for.
+	known func() []graph.Fact
+	asked []Answered
 }
 
-// shelve makes what a Shelf keeps of b.
-func shelve(b store.Brief) shelved {
+// shelve makes what a Shelf keeps of b, a brief of st.
+func shelve(st Kept, b store.Brief) shelved {
+	b = withTitles(st, b)
 	ran := StoriesRan(b)
-	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b), facts: FactsOf(b), notes: NotesOf(b), teaches: lessonOf(b)}
+	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b), facts: FactsOf(b), read: ReadOf(st, b), notes: NotesOf(b), teaches: lessonOf(b), known: KnownOf(b), asked: AnsweredOf(b)}
 }
 
 // For is the earlier stories research of a story of brief reads, see
@@ -48,7 +61,7 @@ func shelve(b store.Brief) shelved {
 // as those made from every brief read again, with brief itself read
 // again and the others as kept. With them comes what the briefs before it
 // teach of where to look, as of now, see Learned.
-func (sh *Shelf) For(st Briefs, brief string, now time.Time) ([]Earlier, *Archive, *Learned, error) {
+func (sh *Shelf) For(st Kept, brief string, now time.Time) ([]Earlier, *Archive, *Learned, error) {
 	ids, err := st.Briefs()
 	if err != nil {
 		return nil, nil, nil, err
@@ -63,14 +76,14 @@ func (sh *Shelf) For(st Briefs, brief string, now time.Time) ([]Earlier, *Archiv
 		if err != nil {
 			return shelved{}, err
 		}
-		return shelve(b), nil
+		return shelve(st, b), nil
 	})
 	// part is the brief id as kept. The run's own brief is read every
 	// run, since it is written all the time, and not kept. A brief that
 	// cannot be read is left out, as it always was.
 	part := func(id string) (shelved, bool) {
 		if id != brief {
-			k, err := sh.kept.Of(st, id, shelve)
+			k, err := sh.kept.Of(st, id, func(b store.Brief) shelved { return shelve(st, b) })
 			return k, err == nil
 		}
 		k, err := own()
@@ -88,13 +101,18 @@ func (sh *Shelf) For(st Briefs, brief string, now time.Time) ([]Earlier, *Archiv
 		earlier = append(earlier, k.ran...)
 		parts = append(parts, k.stories)
 	}
-	var facts []*Part
+	var facts, whole []*Part
 	var notes []Noted
+	var known []func() []graph.Fact
+	var asked [][]Answered
 	for i := len(ids) - 1; i >= 0; i-- {
 		if k, ok := part(ids[i]); ok {
 			parts = append(parts, k.items)
 			facts = append(facts, k.facts)
+			whole = append(whole, k.read)
 			notes = append(notes, k.notes...)
+			known = append(known, k.known)
+			asked = append(asked, k.asked)
 		}
 	}
 	var lessons []lesson
@@ -109,7 +127,8 @@ func (sh *Shelf) For(st Briefs, brief string, now time.Time) ([]Earlier, *Archiv
 			open = k.teaches
 		}
 	}
-	archive := Join(append(parts, facts...)...)
-	archive.notes = notes
+	archive := Join(slices.Concat(parts, facts, whole)...)
+	archive.notes, archive.asked = notes, asked
+	archive.know(known)
 	return earlier, archive, learnedOf(lessons, open, now), nil
 }

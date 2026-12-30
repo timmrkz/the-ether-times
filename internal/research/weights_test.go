@@ -218,7 +218,7 @@ func TestWeightsThatOnlyFitTheirOwnPagesAreNotUsed(t *testing.T) {
 // A page the search of the web brings is compared like any other, before it
 // is picked.
 func TestAPageSearchedForIsComparedToo(t *testing.T) {
-	s := store.Story{ID: "s", Headline: "Ethereum doubles its gas limit", Items: []string{"a"}}
+	s := store.Story{ID: "s", Headline: "The team raised the gas limit of Ethereum", Items: []string{"a"}}
 	items := []store.Item{{ID: "a", URL: "https://news.example/a", Title: s.Headline}}
 	found := "https://site.example/why-the-gas-limit-of-ethereum-rises"
 	var asked [][]string
@@ -382,6 +382,8 @@ func TestARunEndsWhereNoLinkLeftIsWorthATurn(t *testing.T) {
 				run.Embed = nil
 			}
 			if c.web {
+				// The web is asked why the news happened, so it names what to ask why of.
+				s.Headline, items[0].Title = "The team raised the gas limit of Ethereum", "The team raised the gas limit of Ethereum"
 				run.Seek = func(context.Context, store.Research, []store.Question, func(string) bool) []store.Lead {
 					return []store.Lead{{Link: found, Step: 1, For: []int{1}}}
 				}
