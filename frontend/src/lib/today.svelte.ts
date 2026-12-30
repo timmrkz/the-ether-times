@@ -79,9 +79,6 @@ class TodayState {
   stopping = $state<string[]>([]);
   // room is how many researches run at once, as the Go side last said.
   room = $state(1);
-  // usual is how many seconds one research usually takes, as the Go side
-  // last said, 0 before enough of them ran.
-  usual = $state(0);
   // The stories whose research the Go side says is done, while the press
   // that started it has no answer yet.
   private over = $state<string[]>([]);
@@ -171,6 +168,10 @@ class TodayState {
     }
   }
 
+  // The newest brief as it was last seen, whose stories the app works on while
+  // an earlier one is shown, see lib/working.svelte.ts.
+  newest = $state.raw<Today | null>(null);
+
   // The places left by goTo, the latest last. Whatever way he comes back
   // to a brief left like this, Back, Escape, T, the arrows or the
   // calendar, the story he left opens, see follow, as Tim asked on 27
@@ -202,7 +203,7 @@ class TodayState {
     // Kept too where the story is no more in that brief: he left all the same.
     if (from.brief !== id) this.left = [...this.left, from];
     if (!rowOf(this.now, story)) return;
-    this.tab = "brief";
+    this.tab = groupOf(this.now, story) ?? "brief";
     // A search typed would leave its row out of the list.
     this.query = "";
     this.show(story);
@@ -246,6 +247,7 @@ class TodayState {
     this.asked++;
     const before = this.said;
     this.now = t;
+    if (!t.earlier) this.newest = t;
     this.problem = "";
     if (before?.brief !== t.brief) {
       this.last = null;
@@ -792,7 +794,6 @@ class TodayState {
   // that started by itself failed, as Research says it for a press.
   heard(r: Researching) {
     if (r.room) this.room = r.room;
-    if (r.usual) this.usual = r.usual;
     this.heardOf = heardResearch(this.heardOf, this.pressed, r);
     if (r.done && this.pressed.includes(r.story)) this.over = [...this.over, r.story];
     if (r.done && !this.pressed.includes(r.story)) this.stopping = this.stopping.filter((s) => s !== r.story);

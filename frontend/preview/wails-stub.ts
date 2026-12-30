@@ -436,6 +436,7 @@ let works: any = {
         { id: "c", name: "load the language model", story: "", by: "", began: ago(5000), took: 6000, outcome: "done" },
       ]
     : [],
+  usual: { research: 230000, "find sources": 87000, collect: 104000, "check the user's words": 1000, "load the language model": 2000 },
 };
 if (atWork) found = { ...found, waiting: true };
 (window as any).__working = (w: any) => {
@@ -2122,8 +2123,8 @@ export const Events = {
       (window as any).__research = (r: unknown) => fn({ data: r });
       if (atWork) {
         const brief = todayNow().brief;
-        [0.6, 0.15].forEach((fraction, i) => fn({ data: { brief, story: `s${i + 2}`, fraction, room: 2, usual: 230 } }));
-        fn({ data: { brief, story: "s4", fraction: -1, place: 1, room: 2, usual: 230 } });
+        [0.6, 0.15].forEach((fraction, i) => fn({ data: { brief, story: `s${i + 2}`, fraction, room: 2 } }));
+        fn({ data: { brief, story: "s4", fraction: -1, place: 1, room: 2 } });
       }
       return () => delete (window as any).__research;
     }

@@ -573,7 +573,7 @@ describe("the line of research", () => {
     for (let again = 0; again < 2; again++) {
       const pressed = today.research("a");
       expect(today.line).toEqual([{ id: "a", place: 0, since: 0 }]);
-      says({ step: "reading", run: { n: 1, start, pages: [] }, usual: 240 });
+      says({ step: "reading", run: { n: 1, start, pages: [] } });
       expect(today.line).toEqual([{ id: "a", place: 0, since: Date.parse(start) }]);
       says({ fraction: 1, done: true });
       expect(today.researching).toEqual(["a"]);

@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"ethertimes/engine"
+	"ethertimes/engine/runlog"
+	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/memory"
 	"ethertimes/internal/research"
@@ -1270,6 +1272,43 @@ func TestResearchAloneNotesAsManyPagesAsTheModelAnswers(t *testing.T) {
 	}
 }
 
+// Research with no reading model says so in the log, each of them, and whether the model
+// is on its way.
+//
+// On the real disk: the app's log is a file.
+func TestResearchWithNoReadingModelIsInTheLog(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	id := mustToday(t, s).LeftOut[0].ID
+	// The research of what the Collect took in is over.
+	s.researchRuns.Wait()
+	_, read := testLog(t)
+	arrives, over := make(chan struct{}), make(chan struct{})
+	if err := s.downloads.start(kindReading, "reading", 1, func(context.Context, *runlog.Log) error {
+		<-arrives
+		return errors.New("the line went dead")
+	}, func() { close(over) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	close(arrives)
+	<-over
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	var coming []any
+	for _, line := range read() {
+		if strings.HasPrefix(fmt.Sprint(line["msg"]), "research goes on without the reading model") {
+			coming = append(coming, line["downloading"])
+		}
+	}
+	if !slices.Equal(coming, []any{true, false}) {
+		t.Errorf("two researches say in the log that they go without it, downloading %v, want true, then false", coming)
+	}
+}
+
 // Research's asks of the language model give way, and the asks of a
 // Collect's judging and of a pressed Write go while research is held
 // back, so the user never waits behind research, see
@@ -2514,6 +2553,71 @@ func TestTheAppsPickIsResearchedBehindTimsOwn(t *testing.T) {
 	}
 }
 
+// The line of research goes by who picked a story and then by when. What the
+// app took in waits behind what Tim takes in after it, but not what it took in
+// for a post he bookmarked: on 30 December 2026 two stories he moved to Brief
+// went ahead of one he had bookmarked, and he said "the Q got messed up".
+// Stories taken in together are researched in the order they were taken in.
+func TestTheLineOfResearchGoesByWhoPickedAStory(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		bookmarked bool
+		want       []int // The places of the app's two stories and of Tim's, taken in last.
+	}{
+		{"the app's own picks", false, []int{2, 3, 1}},
+		{"posts he bookmarked", true, []int{1, 2, 3}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, idle, _ := todayWith(t)
+			s.collecting.collector.Kinds[istore.KindFeed] = collect.Kind{Reader: dayOfNews{}}
+			s.Collect()
+			ended(t, s, idle)
+			now := mustToday(t, s)
+			if len(now.LeftOut) != 3 {
+				t.Fatalf("Rejected holds %d stories, want 3", len(now.LeftOut))
+			}
+			ids := []string{now.LeftOut[0].ID, now.LeftOut[1].ID, now.LeftOut[2].ID}
+			if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
+				for i := range b.Items {
+					b.Items[i].ByBookmark = tt.bookmarked
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var mu sync.Mutex
+			places := map[string]int{}
+			s.tell = emitterFunc(func(name string, data ...any) bool {
+				if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && r.Place > 0 {
+					mu.Lock()
+					places[r.Story] = r.Place
+					mu.Unlock()
+				}
+				return true
+			})
+			give, err := s.researchTurn.take(context.Background(), func(int) {})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waits := make(chan struct{}, 3)
+			s.researchTurn.waits = func() { waits <- struct{}{} }
+			s.takenIn(now.Brief, ids[:2], true)
+			<-waits
+			<-waits
+			s.takenIn(now.Brief, ids[2:], false)
+			<-waits
+			mu.Lock()
+			got := []int{places[ids[0]], places[ids[1]], places[ids[2]]}
+			mu.Unlock()
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("the places in the line were %v, want %v", got, tt.want)
+			}
+			give()
+			s.researchRuns.Wait()
+		})
+	}
+}
+
 // A story taken in since Tim bookmarked a post of it on X is researched
 // and drafted by itself, and one that has its drafts keeps them as they
 // are.
@@ -3225,10 +3329,10 @@ func TestResearchARelaunchEndedStartsAgainAsTheAppComesBack(t *testing.T) {
 	for _, st := range b.Stories {
 		marked[st.ID] = st.Resume
 	}
-	if m := marked[mine]; m == nil || *m != (istore.Resume{}) {
+	if m := marked[mine]; m == nil || *m != (istore.Resume{Nth: 1}) {
 		t.Errorf("Tim's research is marked %+v, want his own", m)
 	}
-	if m := marked[apps]; m == nil || *m != (istore.Resume{Taken: true, ByApp: true}) {
+	if m := marked[apps]; m == nil || *m != (istore.Resume{Taken: true, ByApp: true, Nth: 2}) {
 		t.Errorf("the app's research is marked %+v, want the app's own", m)
 	}
 
@@ -3821,47 +3925,5 @@ func TestResearchLooksInDefiLlamasLists(t *testing.T) {
 	}
 	if !strings.Contains(days, "DefiLlama lists the hack of Kleros on 8 January 2025, with $26.4 million taken.") {
 		t.Errorf("the lists were asked for %v, and the day of the hack is asked from %q", lists.asked, days)
-	}
-}
-
-// A research tells the window what is usual from the runs the brief keeps.
-func TestAResearchTellsWhatIsUsual(t *testing.T) {
-	s, idle, _ := todayWith(t)
-	s.Collect()
-	ended(t, s, idle)
-	now, err := s.Today()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ran []istore.Ran
-	for i := range 5 {
-		at := time.Date(2026, 12, 10, 12, i, 0, 0, time.UTC)
-		ran = append(ran, istore.Ran{Start: at, Drafted: at.Add(4 * time.Minute)})
-	}
-	if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
-		i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == now.LeftOut[1].ID })
-		b.Stories[i].Research = &istore.Research{Runs: len(ran), Ran: ran}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	var mu sync.Mutex
-	usual := map[int]bool{}
-	s.tell = emitterFunc(func(name string, data ...any) bool {
-		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && !r.Done {
-			mu.Lock()
-			usual[r.Usual] = true
-			mu.Unlock()
-		}
-		return true
-	})
-	if _, err := s.TakeIn(now.LeftOut[0].ID); err != nil {
-		t.Fatal(err)
-	}
-	s.researchRuns.Wait()
-	mu.Lock()
-	defer mu.Unlock()
-	if !usual[240] {
-		t.Errorf("the window was told %v seconds, want 240 among them", usual)
 	}
 }
