@@ -1,0 +1,445 @@
+package grammar
+
+import (
+	_ "embed"
+	"encoding/binary"
+	"errors"
+	"math"
+	"slices"
+	"strings"
+	"sync"
+	"unicode"
+)
+
+// Answer is the words of a sentence that answer a question, the concrete answer and
+// not the sentence around it: "$39.3 million". From and To are the bytes of the
+// sentence it stands at, and Chance how likely these words are the answer if the
+// sentence has one, from 0 to 1.
+type Answer struct {
+	Text     string
+	From, To int
+	Chance   float64
+}
+
+// Sure is the chance from which on an answer is worth showing. In 79 sentences of
+// research that had the answer it was there for 40, and right for 24 of them.
+const Sure = 0.3
+
+// AnswerIn is the words of sentence that answer question best. It does not know
+// whether the sentence answers it at all: most that name the same things do not, and
+// the grammar cannot tell. So it is asked of a sentence that something else chose. It
+// says false for a question of yes or no, whose answer is in no words, and for a
+// sentence with nothing to choose from.
+func AnswerIn(question, sentence string) (Answer, bool) {
+	return weights().answerIn(answering(), question, sentence)
+}
+
+func (m *Model) answerIn(c *cutter, question, sentence string) (Answer, bool) {
+	q := m.ask(question)
+	w := words(sentence)
+	if q == nil || q.Kind == "yes" || len(w) == 0 || len(w) > MostWords {
+		return Answer{}, false
+	}
+	k := &taker{}
+	t := m.read(plainWords(w), k)
+	pieces := t.pieces()
+	best, chance := c.choose(q.cues(t, k.named, pieces))
+	if best < 0 {
+		return Answer{}, false
+	}
+	from, to := w[pieces[best].from].from, w[pieces[best].to-1].to
+	return Answer{Text: sentence[from:to], From: from, To: to, Chance: chance}, true
+}
+
+// cutter is what each cue is worth for a piece that is the answer, at the place its
+// hash gives it. It was taught on SQuAD 2.0, whose answers people marked, and then
+// on 355 questions of research.
+type cutter struct {
+	step   float32
+	weight []byte
+}
+
+//go:embed answers.bin
+var answersBin []byte
+
+// answering is the cutter in the program.
+var answering = sync.OnceValue(func() *cutter {
+	c, err := readCutter(answersBin)
+	if err != nil {
+		panic("grammar: answers.bin: " + err.Error()) // It is in the program, so a test finds it.
+	}
+	return c
+})
+
+// cueSlots is how many weights a cutter has.
+const cueSlots = 1 << 18
+
+func readCutter(b []byte) (*cutter, error) {
+	if len(b) != 4+cueSlots {
+		return nil, errors.New("it has not the size of one")
+	}
+	return &cutter{step: math.Float32frombits(binary.LittleEndian.Uint32(b)), weight: b[4:]}, nil
+}
+
+// choose is the piece the cues speak for most, -1 for none, and its chance among
+// them all.
+func (c *cutter) choose(cues [][]uint32) (best int, chance float64) {
+	best = -1
+	sums := make([]float64, len(cues))
+	for i, f := range cues {
+		for _, x := range f {
+			sums[i] += float64(int8(c.weight[x])) * float64(c.step)
+		}
+		if best < 0 || sums[i] > sums[best] {
+			best = i
+		}
+	}
+	all := 0.0
+	for _, s := range sums {
+		all += math.Exp(s - sums[best])
+	}
+	return best, 1 / all
+}
+
+// piece is the words from one to before another that hang on the one at head.
+type piece struct{ from, to, head int }
+
+// longest is the most words a piece has.
+const longest = 12
+
+// pieces are the parts of a sentence that could be an answer: each thing alone, with
+// what it is of, and with all that hangs on it, each act with its own, and each
+// run of names and of numbers.
+func (t *tree) pieces() []piece {
+	n := len(t.words)
+	seen := map[[2]int]bool{}
+	var out []piece
+	add := func(from, to, head int) {
+		for from < to && slices.Contains([]string{"DET", "PUNCT", "CCONJ"}, t.tags[from]) {
+			from++
+		}
+		for to > from && t.tags[to-1] == "PUNCT" && t.words[to-1] != "%" && t.words[to-1] != ")" {
+			to--
+		}
+		if from < to && to-from <= longest && !seen[[2]int{from, to}] {
+			seen[[2]int{from, to}] = true
+			out = append(out, piece{from, to, head})
+		}
+	}
+	// The first and last word of what hangs on each.
+	low, high := make([]int, n), make([]int, n)
+	for i := range n {
+		low[i], high[i] = i, i
+	}
+	for i := range n {
+		for j, steps := t.heads[i], 0; j >= 0 && steps < n; j, steps = t.heads[j], steps+1 {
+			low[j], high[j] = min(low[j], i), max(high[j], i)
+		}
+	}
+	for i := range n {
+		if !slices.Contains([]string{"NOUN", "PROPN", "X", "NUM", "SYM", "ADJ", "VERB"}, t.tags[i]) {
+			continue
+		}
+		own := t.span(i)
+		from, to := own[0], own[len(own)-1]+1
+		add(from, to, i)
+		add(low[i], high[i]+1, i)
+		if t.tags[i] == "VERB" {
+			continue
+		}
+		for _, c := range t.kids[i] {
+			if t.labels[c] == "nmod" && c > i && t.preposition(c) == "of" {
+				of := t.span(c)
+				to = max(to, of[len(of)-1]+1)
+			}
+		}
+		add(from, to, i)
+	}
+	name := func(i int) bool { return t.tags[i] == "PROPN" }
+	amount := func(i int) bool {
+		return t.tags[i] == "NUM" || is(t.words[i], "%", "$", "€", "£", "percent", "million", "billion", "trillion")
+	}
+	for i := 0; i < n; i++ {
+		to := i
+		for to < n && (name(to) || to > i && t.words[to] == "-") {
+			to++
+		}
+		if to > i {
+			add(i, to, to-1)
+		}
+		to = i
+		for to < n && amount(to) {
+			to++
+		}
+		if to > i {
+			add(i, to, to-1)
+			i = to - 1
+		}
+	}
+	return out
+}
+
+// asking is a question as the pieces of a sentence are held to it.
+type asking struct {
+	Parts
+	// stems are its words that say something, thing the one asked for and verb
+	// what is done.
+	stems       map[string]bool
+	thing, verb string
+}
+
+// ask reads a question, nil for one without words or with too many.
+func (m *Model) ask(question string) *asking {
+	w := words(question)
+	if len(w) == 0 || len(w) > MostWords {
+		return nil
+	}
+	t := m.read(plainWords(w), &taker{})
+	r := t.apart()
+	q := &asking{Parts: r.Parts, stems: map[string]bool{}}
+	for i, x := range t.words {
+		if t.says(i) {
+			q.stems[stem(x)] = true
+		}
+	}
+	if i := r.heads[0]; i >= 0 {
+		q.thing = stem(t.words[i])
+	}
+	if i := r.heads[2]; i >= 0 {
+		q.verb = stem(t.words[i])
+	}
+	return q
+}
+
+// says is whether the word at i says something by itself, unlike "the" and "of".
+func (t *tree) says(i int) bool {
+	return slices.Contains([]string{"NOUN", "PROPN", "VERB", "ADJ", "NUM", "X", "ADV"}, t.tags[i]) && wh(t.words[i]) == "" &&
+		strings.ContainsFunc(t.words[i], func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) })
+}
+
+// stem is a word without its end, so "closed" and "closes" are one.
+func stem(w string) string {
+	w = strings.ToLower(w)
+	for _, end := range []string{"ies", "ied", "ing", "ed", "es", "s", "ion", "e", "y"} {
+		if len(w) > len(end)+2 && strings.HasSuffix(w, end) {
+			return strings.TrimSuffix(w, end)
+		}
+	}
+	return w
+}
+
+// when says a word tells a day or a time.
+func when(w string) bool {
+	switch strings.ToLower(w) {
+	case "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+		"jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+		"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "today", "yesterday", "tomorrow",
+		"day", "week", "month", "quarter", "year", "decade", "century":
+		return true
+	}
+	return len(w) == 4 && (w[0] == '1' || w[0] == '2') && strings.Trim(w, "0123456789") == ""
+}
+
+// cues are what is known of each piece when it is held to the question: what it is,
+// what stands around it, what part it has in the sentence and how near it hangs to
+// the words the question has too. What each is worth was learned, so none of them
+// decides. Their numbers and their order are those the weights were taught with.
+func (q *asking) cues(t *tree, named []float32, pieces []piece) [][]uint32 {
+	n := len(t.words)
+	low, stems, both := make([]string, n), make([]string, n), make([]bool, n)
+	met := map[string]bool{}
+	for i, x := range t.words {
+		low[i], stems[i] = same(x), stem(x)
+		if t.says(i) && q.stems[stems[i]] {
+			both[i], met[stems[i]] = true, true
+		}
+	}
+	all := math.Max(1, float64(len(q.stems)))
+	covered := share(float64(len(met))/all, 5)
+	places := t.places()
+	missing := "-"
+	if q.Doer == "" {
+		missing = "d"
+	} else if q.Object == "" {
+		missing = "o"
+	}
+	out := make([][]uint32, 0, len(pieces))
+	for _, p := range pieces {
+		near := t.near(p, both)
+		hangs := near.sum / all
+		inside, number, name, date := 0, false, 0.0, false
+		var tags strings.Builder
+		for i := p.from; i < p.to; i++ {
+			if both[i] {
+				inside++
+			}
+			number = number || t.tags[i] == "NUM"
+			date = date || when(t.words[i])
+			name = math.Max(name, nameChance(named[i]))
+			if i-p.from < 4 {
+				tags.WriteString(t.tags[i])
+			}
+		}
+		kind := "t"
+		switch {
+		case date:
+			kind = "date"
+		case number:
+			kind = "num"
+		case name > 0.5:
+			kind = "name"
+		}
+		size := num(p.to - p.from)
+		if p.to-p.from > 7 {
+			size = "8"
+		}
+		act, on := "", ""
+		if i := places[p.head].on; i >= 0 {
+			on, act = stems[i], "other"
+			if on == q.verb {
+				act = "verb"
+			} else if q.stems[on] {
+				act = "word"
+			}
+		}
+		beside, unit := "n", "n"
+		if q.thing != "" {
+			if slices.Contains(stems[max(0, p.from-3):min(n, p.to+3)], q.thing) {
+				beside = "y"
+			}
+			if stems[p.head] == q.thing {
+				unit = "y"
+			}
+		}
+		label, tag := "-", "-"
+		if near.at >= 0 && near.steps <= 3 {
+			label, tag = t.labels[near.at], t.tags[near.at]
+		}
+		head, part := stems[p.head], places[p.head].part
+		before, after := at(low, p.from-1), at(low, p.to)
+		out = append(out, numbered([][]string{
+			{q.Kind},
+			{q.Kind, kind},
+			{q.Kind, q.thing, kind},
+			{q.Kind, t.tags[p.head]},
+			{q.Kind, head},
+			{q.thing, head},
+			{q.Kind, low[p.from]},
+			{q.Kind, before},
+			{q.thing, before, kind},
+			{q.Kind, before, kind},
+			{q.Kind, at(low, p.from-2), before},
+			{q.Kind, after},
+			{q.Kind, at(t.tags, p.from-1), at(t.tags, p.to)},
+			{q.Kind, part, act},
+			{q.Kind, part, act, missing},
+			{missing, part, act, kind},
+			{on, q.verb},
+			{on, q.verb, part},
+			{q.Kind, num(near.steps), kind},
+			{q.Kind, num(near.steps), label, t.labels[p.head]},
+			{num(near.steps), label, tag},
+			{q.Kind, num(near.words)},
+			{num(near.words), num(near.steps)},
+			{q.Kind, share(hangs, 5)},
+			{q.Kind, share(hangs, 5), covered},
+			{share(hangs, 10)},
+			{q.Kind, num(near.close)},
+			{num(inside), size},
+			{q.Kind, num(inside), num(p.to - p.from - inside)},
+			{q.Kind, size},
+			{q.Kind, size, kind},
+			{q.Kind, share(name, 4)},
+			{q.Kind, unit, kind},
+			{q.Kind, unit, size},
+			{q.Kind, beside, kind},
+			{q.Kind, tags.String()},
+			{q.Kind, t.labels[p.head]},
+			{t.labels[p.head], size, at(t.tags, p.to)},
+			{q.Kind, shape(t.words[p.from])},
+			{share(float64(p.from)/float64(n), 5)},
+			{q.Kind, q.thing, head},
+		}))
+	}
+	return out
+}
+
+// share is how many of so many parts of one x is.
+func share(x float64, parts int) string { return num(int(x * float64(parts))) }
+
+// firstCue is the number of the first cue, apart from those of the parser's hints.
+const firstCue = 201
+
+// numbered is the places of the cues, each by its number and its words.
+func numbered(cues [][]string) []uint32 {
+	out := make([]uint32, len(cues))
+	for i, words := range cues {
+		h := h1(firstCue+uint64(i), "")
+		for _, w := range words {
+			h = hash(h, w)
+		}
+		out[i] = uint32((h ^ h>>29) % cueSlots)
+	}
+	return out
+}
+
+// nearness is how a piece hangs together with the words the question has too:
+// the nearest of them at the word at, so many steps away in the tree and so many
+// words in the line, how many are close, and the sum of one over the steps to each.
+type nearness struct {
+	at, steps, words, close int
+	sum                     float64
+}
+
+// away is the steps and words a word that is far away counts as.
+const away = 9
+
+func (t *tree) near(p piece, both []bool) nearness {
+	steps := t.steps(p)
+	out := nearness{at: none, steps: away, words: away}
+	for i, b := range both {
+		if !b || i >= p.from && i < p.to {
+			continue
+		}
+		s := away
+		if steps[i] >= 0 {
+			s = min(away, steps[i])
+		}
+		out.sum += 1 / float64(s)
+		if s <= 2 {
+			out.close++
+		}
+		if s < out.steps {
+			out.steps, out.at = s, i
+		}
+		out.words = min(out.words, max(p.from-i, i-p.to+1))
+	}
+	return out
+}
+
+// steps is how far each word is from the piece in the tree, -1 where no way leads.
+func (t *tree) steps(p piece) []int {
+	out := make([]int, len(t.words))
+	line := make([]int, 0, len(t.words))
+	for i := range out {
+		out[i] = none
+		if i >= p.from && i < p.to {
+			out[i] = 0
+			line = append(line, i)
+		}
+	}
+	for k := 0; k < len(line); k++ {
+		i := line[k]
+		step := func(j int) {
+			if j >= 0 && out[j] < 0 {
+				out[j] = out[i] + 1
+				line = append(line, j)
+			}
+		}
+		step(t.heads[i])
+		for _, j := range t.kids[i] {
+			step(j)
+		}
+	}
+	return out
+}

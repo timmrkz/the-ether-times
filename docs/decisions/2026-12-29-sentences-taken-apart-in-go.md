@@ -97,7 +97,7 @@ itself.
   questions come apart where each says by itself what it is about, and one over 12
   words loses words like "specific". The first means is the ask itself, which now
   says 12 words and one thing.
-- **The weights** are 3.2 MB in the program, a number for the hash of each hint.
+- **The weights** are 5.4 MB in the program, a number for the hash of each hint.
   No text of what they were learned from is in them.
 
 ```
@@ -126,8 +126,9 @@ page of licences.
 
 ## What follows
 
-- **It costs** 3.1 MB of the app, 7 MB of memory and 6 ms once a run first asks,
-  and a fifth of a millisecond a question, on a cloud machine.
+- **It costs** 5.4 MB of the app, 13 MB of memory and 12 ms once a run first asks,
+  a quarter of a millisecond a question, half of one for an answer and about one for the things
+  of a sentence, on a cloud machine.
 - **It buys** finer things for the weights of the memory to learn from: which parts
   of a question a sentence shares, in place of how close the two texts are.
 - **How right it is.** Counted three times, each on questions no count had used,
@@ -149,3 +150,62 @@ The numbers are by reader A. Reader B gives 56, 57 and 29. 47 questions tell 64 
 - **It is wrong** when the parts bring no answer closer. The trial of matching part
   by part held narrowly on 96 answered questions and is to be counted again on new
   days, see [LEARNING.md](../LEARNING.md#open-ideas).
+
+## 30 December: any sentence, not only questions
+
+The user, on nodes found by their capital letters: "that's not good enough. Because
+why would we assume that other people capitalize for us in order to identify a
+node?" And on Memory: "none of those sentences figured out as answer or actually
+the concrete answer itself". The design above stands, a function of the text
+alone. It has two more, and nobody else moved:
+
+- **`grammar.Things`** gives each thing a sentence speaks of: its words and
+  where they stand, how likely each is part of a name, whether it does what is done or has it done to it, and the act
+  with its time and whether it is denied. So "the vote is open" and "the vote has
+  passed" are two.
+- **`grammar.AnswerIn`** gives the words of a sentence that answer a question and
+  where they stand. Its weights are a file of their own, `answers.bin`, of 262 kB.
+
+Neither decides. A word like Ink or Base is a name or none by more than its
+sentence, so the names met before and the number space weigh with it. And
+whether a sentence answers a question at all is said by whoever chose the sentence.
+
+### What was taught
+
+The parser learned its lessons once more in small letters, some with a capital on
+every word, and 5,374 headlines made of the treebank's sentences by leaving out "the"
+and "is". The cutting learned on 48,684 questions of SQuAD 2.0 whose answers
+people marked, CC BY-SA 4.0, and then on 81 of the user's reports marked by a
+Claude reader.
+
+### How right it is
+
+98 sentences of posts and pages of 29 December, read by two Claude readers, with the setup checked by an
+agent first. Counted by the words that belong to names, with the parser before it learned headlines, one run:
+
+| Way | As written: found, of 100 | As written: right, of 100 | In small letters: found, of 100 | In small letters: right, of 100 |
+| --- | ---: | ---: | ---: | ---: |
+| the rule of today, by capitals | 95 | 72 | 5 | 73 |
+| the grammar | 61 | 89 | 41 | 89 |
+| the grammar and the names met in 17 days | 65 | 91 | 62 | 93 |
+
+As written, only the rule of today finds Curve, wstETH, Base and BLS, 51 words, and
+only it takes Register, Early and Followers for names, 52 words against 4. In small letters only the
+grammar and the names met before find 94 words, among them Starknet, Aave and Morpho. The names met before lift what is found there
+from 41 to 62 after 5 days, and to no more after 17.
+
+On 105 more sentences nobody had scored, the graph's own trial counted the
+grammar beside the number space, found and right in one number. In small letters the app's rule has
+11 of 100, the grammar 68, the number space 74, and the two with the capital 80. As written no way beats
+the rule of today by enough to show, 84 against 83. So they are weighed together.
+
+- **The act** of a plain sentence is right in 99 of 138, who does it in 80 of 115 and what it
+  is done to in 67 of 133.
+- **The answer.** A first try, which also had to say whether there is one, marked
+  5 of 114 sentences and failed. This one is asked only where there is one. Of 26
+  unseen ones it marked 12, 9 right, and of the second reader's 22 it marked 9, 7 right. That is too few to call it
+  shown. It was counted twice on them, 7 of 12 before it was taught again without the choice of "none".
+- **Questions** come apart as before: 30 of the last 47 with all five parts right,
+  91 of 96 parts it is sure of.
+- **It is wrong** most in headlines with a capital on every word: "Congress Bans War
+  and Death Contracts" has no act for it.
