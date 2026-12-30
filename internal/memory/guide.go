@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 )
@@ -36,7 +37,8 @@ func Kinds() []string {
 
 // Side is one of the two things a card holds: its Words, More that explains
 // them, and where they are from: Brief the brief that told them, or From who
-// wrote them, a site or an author, on Page.
+// wrote them, a site or an author, on Page. Answer is where the Words say what was
+// asked, nothing where the app is not sure which words do.
 type Side struct {
 	Words string    `json:"words"`
 	More  string    `json:"more"`
@@ -44,6 +46,8 @@ type Side struct {
 	From  string    `json:"from"`
 	Page  string    `json:"page"`
 	Day   time.Time `json:"day,omitzero"`
+
+	Answer store.Letters `json:"answer,omitzero"`
 }
 
 // Card is what the user is shown: how near does Of come to About.
@@ -430,6 +434,7 @@ func (w words) fill(c *Card) (bool, error) {
 		}
 		c.Story, c.Grew, c.One = w.told(s).Words, bare(grewFrom(s, q)), Side{Words: q.Text}
 		c.Other = onPage(Side{Words: bare(of.Words), More: of.Title, Day: of.Day}, of.Page)
+		c.Other.Answer = answerIn(q.Text, c.Other.Words)
 	case store.ChoiceGoesOn:
 		if s == nil {
 			return false, nil
@@ -445,6 +450,16 @@ func (w words) fill(c *Card) (bool, error) {
 		c.One, c.Other = post(r.items[c.About]), post(r.items[c.Of])
 	}
 	return c.One.Words != "" && c.Other.Words != "", nil
+}
+
+// answerIn is where words say what question asks, nothing where the grammar is not
+// sure, or where it would be the whole sentence, since that marks nothing in it.
+func answerIn(question, words string) store.Letters {
+	a, ok := grammar.AnswerIn(question, words)
+	if !ok || a.Chance < grammar.Sure || a.Text == strings.TrimRight(words, " .!") {
+		return store.Letters{}
+	}
+	return store.LettersOf(words, a.From, a.To)
 }
 
 // grewFrom is the sentence q of s grew from, "" where nothing says so. A question of
@@ -614,6 +629,9 @@ func worthPressed(p store.Press) store.Press {
 
 // Pressable refuses a press that is of no card of the page.
 func Pressable(p store.Press) error {
+	if m := p.Marked; m != (store.Letters{}) && (p.Kind != store.ChoiceAnswers || p.Grade <= store.GradeLeft || m.From < 0 || m.To <= m.From) {
+		return fmt.Errorf("a press of the kind %q and the grade %d marks no answer from %d to %d", p.Kind, p.Grade, m.From, m.To)
+	}
 	if !slices.Contains(Kinds(), p.Kind) && (p.Kind != store.ChoiceWorth || p != worthPressed(p)) || p.About == "" || p.Of == "" || p.Grade < store.GradeWrong || p.Grade > store.GradeRight {
 		return fmt.Errorf("a press of the kind %q and the grade %d is none of the page's", p.Kind, p.Grade)
 	}

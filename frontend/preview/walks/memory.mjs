@@ -59,6 +59,27 @@ try {
   expect((await chosen()) === "Leave it", `a card starts on ${await chosen()}`);
   const stood = await at();
 
+  say("The app marks the answer in its sentence, a double click marks another word and chooses Right, and Undo brings that back, as the user asked on 30 December 2026");
+  const marked = here.locator("mark");
+  expect((await marked.innerText()) === "Acme", `marked is ${await marked.innerText()}`);
+  const words = await marked.evaluate((el) => {
+    const range = document.createRange();
+    range.setStart(el.previousSibling, 4);
+    range.setEnd(el.previousSibling, 10);
+    const { x, y, width, height } = range.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  });
+  await page.mouse.dblclick(words.x, words.y);
+  await marked.getByText("bridge", { exact: true }).waitFor();
+  expect((await chosen()) === "Right", `with words marked ${await chosen()} is chosen`);
+  await page.keyboard.press("Enter");
+  await card("When does it open again?");
+  await page.keyboard.press("z");
+  await marked.getByText("bridge", { exact: true }).waitFor();
+  await goTo("Sources");
+  await goTo("Memory");
+  await marked.getByText("Acme", { exact: true }).waitFor();
+
   say("B says the question itself is a bad one, and Undo brings it back, as the user asked on 29 December 2026");
   await page.keyboard.press("b");
   await card("When does it open again?");

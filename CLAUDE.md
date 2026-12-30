@@ -1142,7 +1142,9 @@ messages, pull request text, code comments and chat replies.
 - **Memory is where the user guides those choices,** as they asked on 29 December
   2026. One thing, one other, and five points, Wrong, Farther, Leave it, Closer and
   Right, the middle chosen on every new card. H and L or the arrows move, Return
-  takes it and goes on, one click does both, Z brings the last card back. A question
+  takes it and goes on, one click does both, Z brings the last card back. The words
+  that are the answer are marked in its sentence, as they chose on 30 December 2026, and
+  selecting others marks those. A question
   says what story and what sentence it came from, and Bad question, or B, ends it
   whatever its answer, as they asked that evening: "not all questions are good
   questions". A tab

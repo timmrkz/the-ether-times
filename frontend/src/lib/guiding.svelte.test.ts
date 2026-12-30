@@ -12,7 +12,7 @@ const go = vi.hoisted(() => ({
     return new Promise<never>((ok, no) => go.answers.push((v) => (v instanceof Error ? no(v) : ok(v as never))));
   },
 }));
-const said = (p: MemoryPress) => `${p.about} ${p.of} ${p.grade}`;
+const said = (p: MemoryPress) => `${p.about} ${p.of} ${p.grade}${p.marked ? ` marked ${p.marked.from} to ${p.marked.to}` : ""}`;
 vi.mock("./api", () => ({
   errorText: (e: Error) => e.message,
   api: {
@@ -69,6 +69,21 @@ describe("the cards of Memory", () => {
     expect(go.asked).toEqual(["press q1 a 2"]);
     await answer();
     expect(go.asked).toEqual(["press q1 a 2", "undo q1 a"]);
+  });
+
+  test("words marked by hand choose Right, go with the press, and come back with Undo", async () => {
+    guiding.mark({ from: 3, to: 9 });
+    expect([guiding.grade, guiding.marked]).toEqual([2, { from: 3, to: 9 }]);
+    guiding.take();
+    expect([guiding.card?.about, guiding.marked]).toEqual(["q2", undefined]);
+    guiding.undo();
+    expect([guiding.card?.about, guiding.grade, guiding.marked]).toEqual(["q1", 2, { from: 3, to: 9 }]);
+    guiding.take(1);
+    guiding.mark({ from: 0, to: 2 });
+    guiding.take(-2);
+    for (let i = 0; i < 4; i++) await answer();
+    // Closer holds the answer too, and a sentence that is none has no words of it.
+    expect(go.asked).toEqual(["press q1 a 2 marked 3 to 9", "undo q1 a", "press q1 a 1 marked 3 to 9", "press q2 a -2"]);
   });
 
   test("a bad question ends its card and Undo brings it back in the middle, and no other kind of card has one", async () => {

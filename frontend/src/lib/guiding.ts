@@ -4,7 +4,7 @@
 // one kind of question alone, since going from one kind to another is what
 // tires. The middle is where every card starts. See internal/memory/guide.go.
 
-import type { MemoryCard, MemoryKind, MemoryPress, MemorySide } from "./api";
+import type { Letters, MemoryCard, MemoryKind, MemoryPress, MemorySide } from "./api";
 import { dayOfBrief } from "./research";
 
 export type Grade = -2 | -1 | 0 | 1 | 2;
@@ -88,9 +88,11 @@ export const BAD = "bad";
 export const saidOf = (g: Grade | typeof BAD): string => (g === BAD ? "Bad question" : gradeSaid(g));
 
 // The press answering card so is.
-export function pressOf(card: MemoryCard, grade: Grade | typeof BAD): MemoryPress {
+// marked is the words the user marked as the answer, which only a sentence that
+// comes close to one has.
+export function pressOf(card: MemoryCard, grade: Grade | typeof BAD, marked?: Letters): MemoryPress {
   if (grade === BAD) return { kind: "worth asking", about: card.about.split("?")[0], of: card.about, grade: -2 };
-  return { kind: card.kind, about: card.about, of: card.of, grade };
+  return { kind: card.kind, about: card.about, of: card.of, grade, ...(marked && grade > 0 ? { marked } : {}) };
 }
 
 // What a press did, said beside the way to take it back: to the story, and to what

@@ -3,7 +3,7 @@
 // said is kept behind it, one press after the other, so an Undo never overtakes
 // the press it takes back.
 
-import { api, errorText, type MemoryCard, type MemoryDeck, type MemoryKind } from "./api";
+import { api, errorText, type MemoryCard, type MemoryDeck, type MemoryKind, type Letters } from "./api";
 import { BAD, cardKey, dealt, GUIDED, pressOf, stepped, tabWithCards, type Grade } from "./guiding";
 import { toasts } from "./toast.svelte";
 
@@ -13,6 +13,7 @@ const FEW = 10;
 interface Answered {
   card: MemoryCard;
   grade: Grade | typeof BAD;
+  marked?: Letters;
 }
 
 class Guiding {
@@ -20,6 +21,8 @@ class Guiding {
   problem = $state("");
   // The one of the five chosen for the card shown, the middle to begin with.
   grade = $state<Grade>(0);
+  // The words of the card shown the user marked as the answer, over the app's own.
+  marked = $state.raw<Letters | undefined>();
   #cards = $state.raw<Partial<Record<MemoryKind, MemoryCard[]>>>({});
   #waiting = $state.raw<Partial<Record<MemoryKind, number>>>({});
   // What was answered since the app opened, by tab, the last one last, for Undo.
@@ -40,7 +43,7 @@ class Guiding {
   // unless one was picked meanwhile.
   open(): Promise<void> {
     this.#cards = {};
-    this.grade = 0;
+    this.#fresh();
     const from = this.tab;
     return this.load().then(() => {
       if (this.tab === from && !this.problem) this.tab = tabWithCards(from, this.#waiting);
@@ -50,7 +53,7 @@ class Guiding {
   show(tab: MemoryKind) {
     if (tab === this.tab) return;
     this.tab = tab;
-    this.grade = 0;
+    this.#fresh();
     void this.load();
   }
 
@@ -87,16 +90,28 @@ class Guiding {
     this.grade = stepped(this.grade, by);
   }
 
+  // mark takes the words the user marked as the answer. That they are one says the
+  // sentence is right, so Right is chosen, and Return or another button says it.
+  mark(words: Letters) {
+    this.marked = words;
+    if (this.grade <= 0) this.grade = 2;
+  }
+
+  #fresh() {
+    this.grade = 0;
+    this.marked = undefined;
+  }
+
   // take answers the card shown with grade and brings the next.
   take(grade: Grade | typeof BAD = this.grade) {
-    const card = this.card;
+    const { card, marked } = this;
     const kind = this.tab;
     if (!card || (grade === BAD && kind !== "answers")) return;
     this.#put(kind, this.cards!.slice(1), -1);
-    this.#answered = { ...this.#answered, [kind]: [...(this.#answered[kind] ?? []), { card, grade }] };
-    this.grade = 0;
+    this.#answered = { ...this.#answered, [kind]: [...(this.#answered[kind] ?? []), { card, grade, marked }] };
+    this.#fresh();
     this.#keep(
-      () => api.pressMemory(card.brief, pressOf(card, grade)),
+      () => api.pressMemory(card.brief, pressOf(card, grade, marked)),
       () => this.#back(kind, card),
     );
     if (this.cards!.length < FEW && this.cards!.length < (this.#waiting[kind] ?? 0)) void this.load();
@@ -108,6 +123,7 @@ class Guiding {
     if (!last) return;
     this.#back(last.card.kind, last.card);
     this.grade = last.grade === BAD ? 0 : last.grade;
+    this.marked = last.marked;
     this.#keep(
       () => api.unpressMemory(last.card.brief, { ...pressOf(last.card, last.grade), grade: 0 }),
       () => {},

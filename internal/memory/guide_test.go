@@ -68,7 +68,7 @@ func (w *world) press(c *Card, grade int) {
 func TestACardAsksOfTheAppsPickAndThenOfTheNext(t *testing.T) {
 	w, _, first, second := asking(t)
 	c := w.next(store.ChoiceAnswers)
-	if c == nil || c.One.Words != "Who paid the users back?" || c.Story != "A bridge was drained" || c.Other != (Side{Words: first.Words, More: "The bridge", From: "news.example", Page: said, Day: noon}) {
+	if c == nil || c.One.Words != "Who paid the users back?" || c.Story != "A bridge was drained" || c.Other != (Side{Words: first.Words, More: "The bridge", From: "news.example", Page: said, Day: noon, Answer: store.Letters{From: 24, To: 28}}) {
 		t.Fatalf("the first card is %+v", c)
 	}
 	picked := c
@@ -94,6 +94,44 @@ func TestACardAsksOfTheAppsPickAndThenOfTheNext(t *testing.T) {
 	}
 	if c = w.next(store.ChoiceAnswers); c == nil || c.On() != picked.On() {
 		t.Errorf("with both taken back the card is %+v, want the first", c)
+	}
+}
+
+// The answer is marked in its sentence, counted in letters as the window counts them,
+// and nothing is where the app is not sure. The words the user marked are kept with
+// their press, which stands on the card whatever was marked.
+func TestACardMarksTheAnswerInItsSentence(t *testing.T) {
+	w := newWorld(t)
+	brief := w.day(told{id: "s", words: "A bridge was drained"})
+	const asks = "How much did the attacker take?"
+	sure := store.Sentence{Words: "Acme’s attacker took $39.3 million from the bridge on Monday.", Page: said}
+	unsure := store.Sentence{Words: "Nobody has said so far.", Page: said}
+	w.update(brief, func(s *store.Story) {
+		s.Research.Questions = []store.Question{{ID: 4, Text: asks, Own: true, State: store.QuestionAnswered, Held: []store.Sentence{sure, unsure}}}
+	})
+	about := store.AskedOf("s", store.Question{ID: 4, Text: asks})
+	if err := w.Store.AddChoices(brief, []store.Choice{{Kind: store.ChoiceAnswers, About: about, Of: []string{sure.ID(), unsure.ID()}, Best: 1, Sure: 0.6, By: store.ChosenByModel}}); err != nil {
+		t.Fatal(err)
+	}
+	c := w.next(store.ChoiceAnswers)
+	at := c.Other.Answer
+	if got := string([]rune(c.Other.Words)[at.From:at.To]); got != "$39.3 million" {
+		t.Errorf("marked is %q, %+v", got, at)
+	}
+	p := c.On()
+	p.Grade, p.Marked = store.GradeRight, store.Letters{From: 0, To: 15}
+	if err := w.Press(p); err != nil {
+		t.Fatal(err)
+	}
+	if was, err := w.Standing(c.On()); err != nil || was.Marked != p.Marked {
+		t.Errorf("kept is %+v, %v, want the words marked", was, err)
+	}
+	p.Grade, p.Marked = store.GradeWrong, store.Letters{}
+	if err := w.Press(p); err != nil {
+		t.Fatal(err)
+	}
+	if c = w.next(store.ChoiceAnswers); c == nil || c.Other.Words != unsure.Words || c.Other.Answer != (store.Letters{}) {
+		t.Errorf("the card after is %+v, want nothing marked", c)
 	}
 }
 
@@ -269,6 +307,9 @@ func TestAPressOfNoCardIsRefused(t *testing.T) {
 		{Kind: "taste", About: whoPaid, Of: first.ID()},
 		{Kind: store.ChoiceAnswers, About: whoPaid, Of: first.ID(), Grade: 3},
 		{Kind: store.ChoiceAnswers, Of: first.ID()},
+		{Kind: store.ChoiceAnswers, About: whoPaid, Of: first.ID(), Grade: store.GradeWrong, Marked: store.Letters{From: 1, To: 4}},
+		{Kind: store.ChoiceAnswers, About: whoPaid, Of: first.ID(), Grade: store.GradeRight, Marked: store.Letters{From: 4, To: 4}},
+		{Kind: store.ChoiceGoesOn, About: "a", Of: "b", Grade: store.GradeRight, Marked: store.Letters{From: 1, To: 4}},
 	} {
 		if err := w.Press(p); err == nil {
 			t.Errorf("the press %+v was taken", p)

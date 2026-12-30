@@ -164,8 +164,8 @@ func TestANameKnownIsFoundInAnyText(t *testing.T) {
 	g := New(append(facts, fact("once", "Deribit was bought.", 9)))
 	for text, want := range map[string][]string{
 		"https://news.example/coinbase-and-uniswap-labs-open-pool": {"coinbase", "uniswap labs"},
-		"UNISWAP RAISES ITS FEE, SAYS COINBASE":                {"uniswap", "coinbase"},
-		"deribit was sold":                                     nil,
+		"UNISWAP RAISES ITS FEE, SAYS COINBASE":                    {"uniswap", "coinbase"},
+		"deribit was sold":                                         nil,
 	} {
 		if got := g.Named(text); !slices.Equal(got, want) {
 			t.Errorf("%q names %q, not %q", text, got, want)
