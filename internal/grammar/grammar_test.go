@@ -518,11 +518,11 @@ func TestAQuestionInOtherWordsAsksForTheSameKind(t *testing.T) {
 
 func TestAnAnswerIsWhole(t *testing.T) {
 	for _, c := range [][3]string{
-		{"When did ICE file the rule change?", "ICE filed a proposed rule change with the CFTC on Dec. 6.", "Dec. 6"},
-		{"On which networks has Lido paused deposits?", "Lido has paused deposits on Arbitrum, Optimism, Base and Linea.", "Arbitrum, Optimism, Base and Linea"},
-		{"How much storage does a node need?", "A full node takes 1.7 to 2.2 TB today depending on the client.", "1.7 to 2.2 TB"},
-		{"How much XRP did TRM Labs trace?", "TRM Labs traced 233.46 million XRP in four minutes, 18,270 BTC and about $3.79 billion in ETH.", "233.46 million XRP"},
-		{"What number of protocols does DefiLlama follow?", "DefiLlama tracks 670 yield protocols.", "670"},
+		{"When did Aave file its appeal?", "Aave filed a second appeal with the court on Dec. 6.", "Dec. 6"},
+		{"On which networks has Curve closed its pools?", "Curve has closed its pools on Gnosis, Optimism, Base and Scroll.", "Gnosis, Optimism, Base and Scroll"},
+		{"How much storage does a node need?", "A small node takes 1.1 to 1.4 TB today.", "1.1 to 1.4 TB"},
+		{"How much XRP did Morpho sell?", "Morpho sold 12.5 million XRP in two days, 300 BTC and about $4 million in ETH.", "12.5 million XRP"},
+		{"What number of banks does Aave serve?", "Aave serves 45 regional banks.", "45 regional banks"},
 	} {
 		if a, _ := AnswerIn(c[0], c[1]); strings.TrimPrefix(a.Text, "on ") != c[2] {
 			t.Errorf("%s in %q: %q", c[0], c[1], a.Text)
@@ -536,10 +536,10 @@ func TestAnAnswerIsWhole(t *testing.T) {
 
 func TestBracketsSayWhatAThingIs(t *testing.T) {
 	for text, want := range map[string]string{
-		"BOB (Build on Bitcoin) is a rollup.":                   "BOB is Build on Bitcoin",
-		"Binance recovered 74.56M $ARB ($7.9M) in December.":    "74.56M $ARB is $7.9M",
+		"ACE (Aave Credit Engine) is a rollup.":                 "ACE is Aave Credit Engine",
+		"Morpho bought 20.5M $ARB ($3.1M) in May.":              "20.5M $ARB is $3.1M",
 		"The bank (which paid in May) fined Aave (December 6).": "",
-		"The US and EU issued a record 73 crypto designations.": "",
+		"Two banks issued a record 60 bonds.":                   "",
 	} {
 		got := ""
 		for _, f := range Facts(text) {
@@ -561,7 +561,7 @@ func TestBracketsSayWhatAThingIs(t *testing.T) {
 			t.Errorf("%s: %q", text, got)
 		}
 	}
-	for text, want := range map[string]string{"3 banks bought bonds.": "3 banks", "The EU issued a record 73 crypto designations.": "73 crypto designations"} {
+	for text, want := range map[string]string{"3 banks bought bonds.": "3 banks", "The bank issued a record 60 crypto bonds.": "60 crypto bonds"} {
 		found := false
 		for _, f := range Facts(text) {
 			for _, p := range f.Places {
@@ -633,7 +633,7 @@ func TestVerbsLieWhereTheirSentencesDo(t *testing.T) {
 // "The bug drained the pool, affecting 179 wallets" says who affected them.
 func TestWhoDoesWhatFollowsAComma(t *testing.T) {
 	doer := ""
-	for _, f := range Facts("Ripple USD supply rises to $1.5 billion, overtaking PYUSD.") {
+	for _, f := range Facts("The supply of GHO rises to $4 billion, overtaking FRAX.") {
 		for _, p := range f.Places {
 			if f.Act.Word == "overtaking" && p.Part == Doer {
 				for _, w := range p.Words {

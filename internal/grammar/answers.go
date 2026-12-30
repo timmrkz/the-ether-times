@@ -45,12 +45,13 @@ func (c *Cutter) AnswerIn(question, sentence string) (Answer, bool) {
 	}
 	k := &taker{}
 	t := m.read(plainWords(w), k)
+	t.names = nameChances(w, k)
 	pieces := t.pieces()
 	best, chance := c.choose(q.cues(t, k.named, pieces))
 	if best < 0 {
 		return Answer{}, false
 	}
-	from, to := w[pieces[best].from].from, w[pieces[best].to-1].to
+	from, to := w[pieces[best].from].from, w[q.unit(t, pieces[best])-1].to
 	return Answer{Text: sentence[from:to], From: from, To: to, Chance: chance}, true
 }
 
@@ -164,10 +165,9 @@ func (t *tree) pieces() []piece {
 			}
 		}
 		add(from, to, i)
-		if last := t.last(i); last > i {
-			end := t.span(last)
-			add(from, end[len(end)-1]+1, i) // "Arbitrum, Optimism, Base and Linea"
-		}
+	}
+	for _, l := range t.lists() {
+		add(l.from, l.to, l.head)
 	}
 	for i, open := 0, none; i < n; i++ {
 		switch {
@@ -175,7 +175,7 @@ func (t *tree) pieces() []piece {
 			open = i
 		case is(t.words[i], ")", "\"") && open >= 0:
 			if i > open+1 {
-				add(open+1, i, t.top(open+1, i)) // "BOB (Build on Bitcoin)"
+				add(open+1, i, t.top(open+1, i)) // "ACE (Aave Credit Engine)"
 			}
 			open = none
 		}
@@ -209,7 +209,7 @@ func (t *tree) pieces() []piece {
 				if end < n && t.head(end) {
 					end++
 				}
-				add(i, end, end-1) // "1.7 to 2.2 TB"
+				add(i, end, end-1) // "1.1 to 1.4 TB"
 			}
 			i = to - 1
 		}
@@ -217,16 +217,58 @@ func (t *tree) pieces() []piece {
 	return out
 }
 
-// last is the last of the things the one at i is joined to, "Aave, Morpho and Sky", and
-// i where there is none.
-func (t *tree) last(i int) int {
-	last := i
-	for _, k := range t.kids[i] {
-		if t.labels[k] == "conj" && (t.head(k) || t.amount(k)) && t.kid(k, "nsubj") < 0 {
-			last = max(last, t.last(k))
+// lists are the runs of names with commas between them and an "and" before the last,
+// "Gnosis, Optimism, Base and Scroll", however the parser joins them, which it does
+// wrongly in many a long one.
+func (t *tree) lists() []piece {
+	var out []piece
+	n := len(t.words)
+	name := func(i int) bool { return i < n && (t.tags[i] == "PROPN" || t.names[i] >= 0.5) }
+	for i := 0; i < n; i++ {
+		if !name(i) {
+			continue
 		}
+		to, last, head := i, false, none
+		for name(to) && !last {
+			for name(to) {
+				to++
+			}
+			if head < 0 {
+				head = to - 1
+			}
+			next := to
+			if next < n && t.words[next] == "," {
+				next++
+			}
+			if next < n && is(t.words[next], "and", "or", "&") {
+				last = true
+				next++
+			}
+			if next == to || !name(next) {
+				last = false
+				break
+			}
+			if to = next; last {
+				for name(to) {
+					to++
+				}
+			}
+		}
+		if last {
+			out = append(out, piece{i, to, head})
+		}
+		i = to
 	}
-	return last
+	return out
+}
+
+// unit is where the piece p ends with what it is an amount of, the XRP of "12.5 million
+// XRP" where the question asks how much XRP. How many is answered by the number alone.
+func (q *asking) unit(t *tree, p piece) int {
+	if !q.many && q.of != "" && t.tags[p.to-1] == "NUM" && p.to < len(t.words) && stem(t.words[p.to]) == q.of {
+		return p.to + 1
+	}
+	return p.to
 }
 
 // top is the word from one to before another that the others there hang on.
@@ -344,7 +386,7 @@ func (q *asking) cues(t *tree, named []float32, pieces []piece) [][]uint32 {
 	}
 	all := math.Max(1, float64(len(q.stems)))
 	covered := share(float64(len(met))/all, 5)
-	places := t.places()
+	places, lists := t.places(), t.lists()
 	missing := "-"
 	if q.Doer == "" {
 		missing = "d"
@@ -411,12 +453,13 @@ func (q *asking) cues(t *tree, named []float32, pieces []piece) [][]uint32 {
 		head, part := stems[p.head], places[p.head].part
 		before, after := at(low, p.from-1), at(low, p.to)
 		list := "one"
-		if last := t.last(p.head); last >= p.to {
-			list = "cut"
-		} else if last > p.head {
-			list = "whole"
-		} else if t.labels[p.head] == "conj" {
-			list = "of"
+		for _, l := range lists {
+			switch {
+			case p.from <= l.from && p.to >= l.to:
+				list = "whole"
+			case p.from < l.to && p.to > l.from:
+				list = "cut"
+			}
 		}
 		of := "-"
 		if q.of != "" {

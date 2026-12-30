@@ -563,12 +563,12 @@ func (t *tree) fill(c *claim, part string, on, i, most int) {
 	}
 }
 
-// numeral is a number as a page has it, "7,578", "~4", "74.56M", also where the parser
+// numeral is a number as a page has it, "4,500", "~4", "20.5M", also where the parser
 // takes it for a name.
 var numeral = regexp.MustCompile(`^~?\d[\d.,]*(?:[kKmMbBtT]|[mMbB]n)?$`)
 
 // counted is the number of the thing with the words of span that stands before it or
-// among them, "2 attackers", "a record 73 designations", however the parser hangs it, and
+// among them, "3 banks", "a record 60 bonds", however the parser hangs it, and
 // the words without it. The number of a name, "Rule 611", is none.
 func (t *tree) counted(span []int) (amount, words []int) {
 	number := func(i int) bool {

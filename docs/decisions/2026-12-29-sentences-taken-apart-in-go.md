@@ -319,15 +319,17 @@ wallets". By the question word alone it was 14 of 60. Of 3,417 public questions 
 not learn from, 2,494 ask for the kind their answer is.
 
 **Whole answers.** The graph finds the right sentence far more often than the cutter takes
-the right words from it: "Dec" of "Dec. 26", "Arbitrum" of "Arbitrum, Optimism, Base and
-Linea". A day, a list, an amount with its unit, "1.7 to 2.2 TB" and what stands in
-brackets are pieces of their own now, and "BOB (Build on Bitcoin)" is a fact. What kind of
+the right words from it: "Dec" of "Dec. 6", "Gnosis" of "Gnosis, Optimism, Base and
+Scroll". A day, a list, an amount with its unit, "1.1 to 1.4 TB" and what stands in
+brackets are pieces of their own now, and "ACE (Aave Credit Engine)" is a fact. What kind of
 thing the question asks for, and whether for several, weighs in the choice. The cutter
 also learned from 2,032 questions the grammar made itself from small facts of pages, so it
 can go on learning from what is read. Exam of 146 questions in two wordings, setup checked
 by an agent: 147 of 292 word for word against 143 before, 13 won and 9 lost, **not shown**.
 Of 3,644 public questions 1,268 against 1,216, a hint only, since they were looked at while
-it was built. What is left is mostly the wrong thing chosen, not a thing cut short.
+it was built. After the exam a list of names is found by its commas, since the parser joined
+a new one wrongly, and "how much ETH" takes the ETH with it. That form has had no exam: 1,257
+of the public ones, and 216 of 360 practice cases against 206. What is left is mostly the wrong thing chosen, not a thing cut short.
 
 **It is wrong** where the act stands under another, "plans to replace", which is read as
 the planning, and in a name with an "and" in it, "Securities and Exchange Commission",

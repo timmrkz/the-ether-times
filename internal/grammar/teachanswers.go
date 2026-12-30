@@ -180,6 +180,7 @@ func (m *Model) hold(c Answered) held {
 	}
 	k := &taker{}
 	t := m.read(plainWords(w), k)
+	t.names = nameChances(w, k)
 	pieces := t.pieces()
 	alike, best := make([]float64, len(pieces)), 0.0
 	for i, p := range pieces {
