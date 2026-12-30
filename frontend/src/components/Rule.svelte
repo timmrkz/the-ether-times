@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { prefersReducedMotion } from "svelte/motion";
   import { onFrame } from "../lib/frames";
   import { follow, gone, leaving, moving, reach } from "../lib/rule";
   import { advance, place, strokes } from "../lib/strokes";
@@ -46,7 +47,9 @@
     ondrained?: () => void;
   } = $props();
 
-  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Followed while the rule is up: switched on in the middle of a drain it
+  // stops every transition, and the end waited for would never come.
+  const still = $derived(prefersReducedMotion.current);
   const see = follow();
   const shown = $derived(see(fraction, on));
 
@@ -62,6 +65,8 @@
   let armedLap = $state(-1);
   let settledLap = $state(-1);
   let drainedLap = $state(-1);
+  // The lap that came up full, so sliding in took it to the end already.
+  let wholeLap = $state(-1);
   const away = $derived(gone(shown, drainedLap));
   const going = $derived(leaving(shown, leftLap, still));
   const width = $derived(armedLap === shown.lap ? reach(shown.share) : "0%");
@@ -85,7 +90,10 @@
   // transition.
   function arm(node: HTMLElement) {
     void getComputedStyle(node).width;
-    untrack(() => (armedLap = shown.lap));
+    untrack(() => {
+      armedLap = shown.lap;
+      if (shown.phase === "full") wholeLap = shown.lap;
+    });
   }
 
   // What the handlers below need to know, kept apart from the rule's
@@ -173,7 +181,7 @@
     {:else}
       {#key shown.lap}
         <span
-          class={["done", { entering, full: draining }]}
+          class={["done", { entering, full: draining, filling: draining && wholeLap !== shown.lap }]}
           style="width: {width}"
           {@attach arm}
           ontransitionend={moved}
@@ -259,12 +267,15 @@
       background-color 300ms ease;
   }
 
-  /* Work that is over is seen whole first: it drains once the width
-     above has reached the end, or its last step never shows, as Tim found
-     on 30 December 2026. */
   .done.full {
     background: var(--text);
     transform: translateX(100%);
+  }
+
+  /* Work that is over is seen whole first: it drains once the width
+     above has reached the end, or its last step never shows, as Tim found
+     on 30 December 2026. */
+  .done.filling {
     transition-delay: 0ms, 560ms, 0ms;
   }
 

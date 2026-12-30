@@ -146,6 +146,13 @@ describe("the rule of work in hand", () => {
     expect(ruleSource).toMatch(/@starting-style/);
   });
 
+  // A setting read once left Publish on Sending for good, with Reduce
+  // Motion turned on as its line ran off: every transition stops, and the
+  // rule waited for the end of one.
+  test("follows Reduce Motion while it is on the page", () => {
+    expect(ruleSource).toMatch(/const still = \$derived\(prefersReducedMotion\.current\)/);
+  });
+
   // What is done slid in past where the work stood and came back, which
   // read as work going backwards, found by Tim. An easing curve whose
   // points stay between 0 and 1 never goes past where it ends.

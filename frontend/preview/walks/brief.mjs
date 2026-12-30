@@ -13,7 +13,7 @@
 // It waits only on what the page shows, never on the clock.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { iconStands, launch } from "../walk-browser.mjs";
+import { iconStands, launch, lineEnds } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -1248,28 +1248,14 @@ try {
   await page.locator(".pane .head .split > button").click();
   const frames = await page.evaluate(() => window.__frames);
   expect(frames.every((f) => f === "Posting 0 0"), `after Post the rest the button says, has moved by and has icons ${frames.join(", ")}, want Posting 0 0`);
-  // Every frame from here to the button's next word: how far from the left
-  // edge of the button the line starts and ends, in percent of the button.
-  await page.evaluate(() => {
-    window.__line = [];
-    const split = document.querySelector(".pane .head .split");
-    const read = () => {
-      if (split.querySelector("button:not(.flip)").textContent.trim() !== "Posting") return;
-      const frame = split.querySelector(".rule-frame")?.getBoundingClientRect();
-      const done = split.querySelector(".rule-frame .done")?.getBoundingClientRect();
-      window.__line.push(frame && done ? [done.left, done.right].map((x) => Math.round(((x - frame.left) / frame.width) * 100)) : null);
-      requestAnimationFrame(read);
-    };
-    read();
-  });
+  const lineWent = await lineEnds(page);
   await page.evaluate(() => window.__release("PostAgain"));
   await until(() => window.__calls.some((c) => c.name === "PostAgain"));
   const order = await page.evaluate(() => window.__calls.filter((c) => c.name === "RewordPost" || c.name === "PostAgain").map((c) => `${c.name} ${c.args?.[2] ?? ""}`));
   expect(order.at(-2) === "RewordPost A headline X takes at last. Every operator has to act on it." && order.at(-1) === "PostAgain ", `the Go side was asked ${order.join(", ")}`);
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() !== "Posting");
-  const line = await page.evaluate(() => window.__line);
-  const reached = line.findIndex((l) => l?.[0] === 0 && l[1] === 100);
-  expect(reached >= 0 && line.at(-1)?.[0] >= 95, `the line of Posting went ${line.filter((l, i) => String(l) !== String(line[i - 1])).map((l) => l?.join(" to ")).join(", ")}, want it whole and then run off before the next word`);
+  const ends = await lineWent();
+  expect(ends === "whole, ran off, Send a test", `the line of Posting and the button went ${ends || "nowhere"}`);
   // The test sent before still says its time after the brief's.
   await until(() => /^Sent today at \d\d:\d\d( · Test of \d\d:\d\d on its way to editor@example\.org)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Send a test");

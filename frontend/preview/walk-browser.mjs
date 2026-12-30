@@ -27,3 +27,27 @@ export function iconStands(page, split) {
     return `${icon.left < word.left ? "left" : "right"} ${icon.left} ${icon.right}`;
   }, split);
 }
+
+// lineEnds listens to the split button in the preview's head from here on,
+// and says what became of its line and its words, in order: "whole" as a
+// line that reached the end begins to run off, "short" as one does that
+// did not, "ran off" once it is gone, and every new word. It hears the
+// browser's own events, so a frame that comes late changes nothing.
+export async function lineEnds(page) {
+  await page.evaluate(() => {
+    const heard = (window.__lineWent = []);
+    const split = document.querySelector(".pane .head .split");
+    const word = () => split.querySelector("button:not(.flip)")?.textContent.trim();
+    let last = word();
+    const done = (e) => e.propertyName === "transform" && e.target.matches(".rule-line > .done") && e.target;
+    split.addEventListener("transitionstart", (e) => {
+      const line = done(e);
+      if (line) heard.push(line.offsetWidth === line.offsetParent.clientWidth ? "whole" : "short");
+    });
+    split.addEventListener("transitionend", (e) => done(e) && heard.push("ran off"), { capture: true });
+    new MutationObserver(() => {
+      if (word() !== last) heard.push((last = word()));
+    }).observe(split, { subtree: true, childList: true, characterData: true });
+  });
+  return () => page.evaluate(() => window.__lineWent.join(", "));
+}
