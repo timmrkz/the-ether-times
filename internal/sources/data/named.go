@@ -634,7 +634,7 @@ func (r namedReader) transaction(h handle) (line string, whole bool) {
 		receipt
 		Logs []movedCoin `json:"logs"`
 	}
-	param := fmt.Sprintf("[%q]", h.id)
+	param := "[" + jsonText(h.id) + "]"
 	raw := ask("eth_getTransactionReceipt", []string{param})[0]
 	if raw == nil || json.Unmarshal(raw, &doc) != nil || !addressOK.MatchString(strings.ToLower(doc.From)) {
 		return "", false
@@ -672,7 +672,7 @@ func (r namedReader) transaction(h handle) (line string, whole bool) {
 	who = who[:min(len(who), gainersTold)]
 	codes := make([]string, len(who))
 	for i, a := range who {
-		codes[i] = fmt.Sprintf("[%q,\"latest\"]", a)
+		codes[i] = fmt.Sprintf(`[%s,"latest"]`, jsonText(a))
 	}
 	names := r.names(h.chain, who)
 	var got []string
@@ -1016,7 +1016,7 @@ func (r namedReader) stepsOf(h handle, moves []movedCoin, coins map[string]coin)
 	own := map[string]bool{}
 	asked := make([]string, len(brought))
 	for i, id := range brought {
-		asked[i] = fmt.Sprintf("[%q]", id)
+		asked[i] = "[" + jsonText(id) + "]"
 	}
 	for i, raw := range r.asks[h.chain]("eth_getTransactionByHash", asked) {
 		var tx sent

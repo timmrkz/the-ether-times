@@ -1604,3 +1604,10 @@ func handled(ask nodeAsk, c chainNode, s sampled, from string) (says, seen strin
 	}
 	return "", ""
 }
+
+// jsonText is s as a string of JSON. An address comes from what a node answered, and %q
+// writes the odd letters of one the way Go reads them, which JSON does not.
+func jsonText(s string) string {
+	b, _ := json.Marshal(s) // a string always has one
+	return string(b)
+}

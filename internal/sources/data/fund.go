@@ -231,7 +231,7 @@ type buy struct {
 func (r namedReader) boughtOf(token string, first, last int64) (by map[string]*buy, more float64, ok bool) {
 	var asked []string
 	for to := last; to > first; to -= logsSpan {
-		asked = append(asked, fmt.Sprintf(`[{"topics":[%q],"address":%q,"fromBlock":"0x%x","toBlock":"0x%x"}]`, transferEvent, token, max(first+1, to-logsSpan+1), to))
+		asked = append(asked, fmt.Sprintf(`[{"topics":[%q],"address":%s,"fromBlock":"0x%x","toBlock":"0x%x"}]`, transferEvent, jsonText(token), max(first+1, to-logsSpan+1), to))
 	}
 	moves, ok := r.transfers(asked, fundMoves)
 	if !ok || len(moves) > fundMoves {
@@ -264,7 +264,7 @@ func (r namedReader) boughtOf(token string, first, last int64) (by map[string]*b
 // coinCall is the number the coin c at address answers call with, as of a
 // block, in whole coins.
 func (r namedReader) coinCall(c coin, address, call string, block int64) (float64, bool) {
-	raw := r.asks["ethereum"]("eth_call", []string{fmt.Sprintf(`[{"to":%q,"data":%q},"0x%x"]`, address, call, block)})[0]
+	raw := r.asks["ethereum"]("eth_call", []string{fmt.Sprintf(`[{"to":%s,"data":%s},"0x%x"]`, jsonText(address), jsonText(call), block)})[0]
 	n, ok := wordOf(raw)
 	if !ok {
 		return 0, false

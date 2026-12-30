@@ -118,9 +118,9 @@ func (r chainReader) blocksBefore(t time.Time) []mined {
 // public ones of Ethereum, Arbitrum and Robinhood Chain do not. there says it is
 // there now, which an address that is no contract has no code to be.
 func sinceWhen(ask nodeAsk, blocks []mined, method, address string) (since string, there bool) {
-	params := []string{fmt.Sprintf(`[%q,"latest"]`, address)}
+	params := []string{fmt.Sprintf(`[%s,"latest"]`, jsonText(address))}
 	for _, b := range blocks {
-		params = append(params, fmt.Sprintf(`[%q,"0x%x"]`, address, b.number))
+		params = append(params, fmt.Sprintf(`[%s,"0x%x"]`, jsonText(address), b.number))
 	}
 	got := ask(method, params)
 	if there, _ = wasThere(got[0]); !there {
@@ -287,7 +287,7 @@ func (r chainReader) exactly(w windows, accounts []part) []part {
 	read := func(i int) {
 		params := make([]string, len(of))
 		for j, a := range of {
-			params[j] = fmt.Sprintf(`[%q,"0x%x"]`, a.address, w.edges[i]-1)
+			params[j] = fmt.Sprintf(`[%s,"0x%x"]`, jsonText(a.address), w.edges[i]-1)
 		}
 		for _, raw := range r.ask("eth_getTransactionCount", params) {
 			if n, ok := countOf(raw); ok {
@@ -335,7 +335,7 @@ func (r chainReader) newSaid(blocks []mined, accounts []string) string {
 	for _, b := range blocks {
 		params := make([]string, len(accounts))
 		for i, a := range accounts {
-			params[i] = fmt.Sprintf(`[%q,"0x%x"]`, a, b.number)
+			params[i] = fmt.Sprintf(`[%s,"0x%x"]`, jsonText(a), b.number)
 		}
 		n := 0
 		for _, raw := range r.ask("eth_getTransactionCount", params) {

@@ -1024,3 +1024,15 @@ func repeated(s sampled) sampled {
 	}
 	return out
 }
+
+// An address a node answered with odd letters in it is asked about in JSON all the same,
+// which the fuzzing in CI found it was not.
+func TestAnOddAddressIsAskedAboutInJSON(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{"0xab", "\x7f\x01", "\xff", `"\`, "é\u2028"} {
+		var back string
+		if err := json.Unmarshal([]byte(jsonText(s)), &back); err != nil {
+			t.Errorf("%q is quoted as %s: %v", s, jsonText(s), err)
+		}
+	}
+}

@@ -118,7 +118,7 @@ type receiptLog struct {
 // did.
 func readReceipts(post func(string, []byte) ([]byte, error), number int64) ([]receipt, string, bool) {
 	tag := "0x" + strconv.FormatInt(number, 16)
-	ask := fmt.Appendf(nil, `{"jsonrpc":"2.0","id":1,"method":"eth_getBlockReceipts","params":[%q]}`, tag)
+	ask := fmt.Appendf(nil, `{"jsonrpc":"2.0","id":1,"method":"eth_getBlockReceipts","params":[%s]}`, jsonText(tag))
 	for _, node := range receiptNodes {
 		body, err := post(node, ask)
 		if err != nil {
