@@ -44,7 +44,7 @@ type Answered struct {
 	// Page and Words are the sentence, both empty for one whose answer the user took
 	// away since, and Short what answers it in a few words, empty where nobody cut it.
 	Page, Words, Short string
-	Numbers            []store.Number
+	Given              []store.Given
 	// On is until when the news of its brief runs.
 	On time.Time
 	// Same names the question this one took its answer from, see store.Question.Same,
@@ -105,7 +105,7 @@ func AnsweredOf(b store.Brief) []Answered {
 			at := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return f.ID == q.Best })
 			if q.State == store.QuestionAnswered && q.Best > 0 && !q.Unsaid && at >= 0 {
 				if f := found.Facts[at]; f.Page != "" && !strings.HasPrefix(f.Page, earlierScheme) {
-					a.Page, a.Words, a.Numbers = f.Page, f.Quote, f.Numbers
+					a.Page, a.Words, a.Given = f.Page, f.Quote, f.Given
 					if q.Short.Fact == q.Best {
 						a.Short = q.Short.Answer
 					}
@@ -263,7 +263,7 @@ func (r Run) nearest(ctx context.Context, st *state, q store.Question) ([]led, e
 		if grade := graded[k.id()]; page.Code || st.own[k.Page] || st.read(k.Page) || grade == store.GradeWrong || r.wrong(k.Answered) {
 			continue
 		}
-		page.Numbers = k.Numbers
+		page.Given = k.Given
 		p := st.keptAt(page, k.Words, q)
 		if p.pressed = graded[k.id()]; !may(p) {
 			continue
@@ -344,7 +344,7 @@ func (r Run) overtaken(st *state, a remembering) bool {
 	facts := make([]graph.Fact, 0, len(st.res.Facts))
 	for _, f := range st.res.Facts {
 		if f.Page != a.of[0].page {
-			facts = append(facts, graph.Fact{Words: f.Words(), Title: st.titles[f.Page], Numbers: f.Numbers})
+			facts = append(facts, graph.Fact{Words: f.Words(), Title: st.titles[f.Page], Given: f.Given})
 		}
 	}
 	took := graph.TakeAll(facts)

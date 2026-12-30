@@ -354,7 +354,7 @@ func TestTheFlippeningIsTold(t *testing.T) {
 		t.Fatalf("told %q", titles(res.Items))
 	}
 	it := res.Items[0]
-	keptApart(t, it.Text, it.Numbers)
+	keptApart(t, it.Text, it.Given)
 	if it.Title != "ETH passes BTC to become the largest token by market cap" || !strings.Contains(it.Text, "the flippening") || it.Stands != 4 {
 		t.Errorf("finding %+v", it)
 	}

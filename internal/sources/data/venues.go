@@ -493,7 +493,7 @@ func (g gap) item(p store.Place, since time.Time, score float64, rate map[time.T
 		Place:  p.Key(),
 		Stands: score,
 
-		Numbers: kept.numbers,
+		Given: kept.numbers,
 	}
 }
 

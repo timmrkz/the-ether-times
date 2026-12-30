@@ -174,9 +174,9 @@ func TestACoinOffItsPegIsTold(t *testing.T) {
 		first.URL != "https://www.coingecko.com/en/coins/dai" || first.Place != "peg/DAI-USD" || first.Stands < priceBar || first.Series == nil {
 		t.Fatalf("%+v", first)
 	}
-	keptApart(t, first.Text, first.Numbers)
+	keptApart(t, first.Text, first.Given)
 	// Both prices are DAI's, at the close of the same day.
-	for _, n := range first.Numbers {
+	for _, n := range first.Given {
 		if n.Of != "DAI" || !n.To.Equal(time.Date(2023, 3, 11, 0, 0, 0, 0, time.UTC)) {
 			t.Errorf("%+v is kept, want DAI's on 11 March 2023", n)
 		}

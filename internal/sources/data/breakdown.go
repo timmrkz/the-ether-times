@@ -406,7 +406,7 @@ func chainBreakdown(fetch func(string) ([]byte, error), chain, called string, to
 		Title: "The apps behind " + name + "'s fees and trades on DefiLlama",
 		Text:  strings.Join(said, "\n"),
 
-		Numbers: kept.numbers,
+		Given: kept.numbers,
 	}, project, true
 }
 
@@ -442,7 +442,7 @@ func overviewText(kept *parts, ov llamaOverview, what, called string, to time.Ti
 	slices.SortStableFunc(apps, func(a, b llamaApp) int { return cmp.Compare(*b.Total7d, *a.Total7d) })
 	var b strings.Builder
 	chain := cmp.Or(clip(ov.Chain), "the chain")
-	fmt.Fprintf(&b, "%s on %s %s", what, chain, store.Number{To: to, Days: week}.When())
+	fmt.Fprintf(&b, "%s on %s %s", what, chain, store.Given{To: to, Days: week}.When())
 	on := what + " on " + cmp.Or(called, chain)
 	if ov.Total7d != nil {
 		b.WriteString(": " + weekOf(kept.of(cmp.Or(called, chain), on), *ov.Total7d, ov.Total14dTo7d, USD, to, week))

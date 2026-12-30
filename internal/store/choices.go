@@ -99,11 +99,11 @@ type Sentence struct {
 	Page  string    `json:"page"`
 	Title string    `json:"title,omitempty"`
 	Day   time.Time `json:"day,omitzero"`
-	// Kind is the page's, Unnamed whom it never names, and Numbers those it writes
+	// Kind is the page's, Unnamed whom it never names, and Given the small facts in it
 	// that the app knows whole, for the fact it becomes, see Fact.
 	Kind    string   `json:"kind,omitempty"`
 	Unnamed []string `json:"unnamed,omitzero"`
-	Numbers []Number `json:"numbers,omitempty"`
+	Given   []Given  `json:"given,omitempty"`
 }
 
 // In says f holds the sentence whole.

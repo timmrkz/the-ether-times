@@ -355,10 +355,10 @@ type Fact struct {
 	// see stories.MarkApart. It stays in the file, and no draft is given it,
 	// see Research.LeftOut.
 	Apart bool `json:"apart,omitempty"`
-	// Numbers are the numbers in Quote the app knows whole, since it read them off
-	// a dashboard itself, for this story or an earlier one. Empty for what anybody
+	// Given are the small facts in Quote the app knows whole, off a dashboard or a
+	// list it read itself, for this story or an earlier one. Empty for what anybody
 	// else wrote.
-	Numbers []Number `json:"numbers,omitempty"`
+	Given []Given `json:"given,omitempty"`
 }
 
 // Known is a fact of an earlier story, as its page says it. Day is when the page

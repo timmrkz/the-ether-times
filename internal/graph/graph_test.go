@@ -10,7 +10,6 @@ import (
 
 	"ethertimes/internal/grammar"
 	"ethertimes/internal/store"
-	"ethertimes/internal/stories"
 )
 
 func day(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
@@ -169,12 +168,12 @@ func TestAFactFillsWhatAQuestionAsksFor(t *testing.T) {
 	}
 }
 
-// Numbers the app read itself are held against each other by whose they are, what
-// they count and their days, whatever the words around them.
-func TestNumbersAgreeOrSpeakAgainstEachOther(t *testing.T) {
+// What the app was given whole is held against each other by whose it is, what is said
+// and its days, whatever the words around it.
+func TestGivenFactsAgreeOrSpeakAgainstEachOther(t *testing.T) {
 	t.Parallel()
 	of := func(whose, much string, to int) Fact {
-		return Take(Fact{Words: "In the 30 days: " + much + ".", Day: day(to), Numbers: []store.Number{{Of: whose, What: "fees", Much: much, To: day(to), Days: 30}}})
+		return Take(Fact{Words: "In the 30 days: " + much + ".", Day: day(to), Given: []store.Given{{Of: whose, What: "fees", Is: much, To: day(to), Days: 30}}})
 	}
 	ours := of("Invesco USTB", "$1.28 million", 28)
 	if got := Compare(ours, of("Invesco USTB", "$1.3 million", 28), nil).Is; got != Same {
@@ -186,9 +185,29 @@ func TestNumbersAgreeOrSpeakAgainstEachOther(t *testing.T) {
 	if got := Compare(ours, of("BlackRock BUIDL", "$1.28 million", 28), nil).Is; got != Other {
 		t.Errorf("another fund's number: %v", got)
 	}
-	later := Compare(ours, of("Invesco USTB", "$2.4 million", 29), nil)
-	if later.Is != Unknown || later.Days < 0.93 || later.Days > 0.94 {
-		t.Errorf("a day later 29 of 31 days are shared: %+v", later)
+	if got := Compare(ours, of("Invesco USTB", "$2.4 million", 29), nil).Is; got != Unknown {
+		t.Errorf("another amount a day later: %v", got)
+	}
+	runs := func(on string) Fact {
+		return Take(Fact{Words: "Obex runs on " + on + ".", Day: day(22), Given: []store.Given{{Of: "Obex", What: "runs on", Is: on}}})
+	}
+	if got := Compare(runs("Ethereum"), runs("Ethereum"), nil).Is; got != Same {
+		t.Errorf("a thing told twice: %v", got)
+	}
+	if got := Compare(runs("Ethereum"), runs("Base"), nil).Is; got == Against {
+		t.Error("an app can run on two chains")
+	}
+}
+
+// A question is filled by what the app was given as by what it read.
+func TestAGivenFactFillsAGap(t *testing.T) {
+	t.Parallel()
+	f := Take(Fact{Words: "In the 30 days: $1.28 million, 11th.", Day: day(28), Given: []store.Given{{Of: "Invesco USTB", What: "fees", Is: "$1.28 million", To: day(28), Days: 30}}})
+	if got := Compare(Ask("q", "How much are the fees of Invesco USTB?", day(28)), f, nil); got.Filled != "$1.28 million" {
+		t.Errorf("filled with %q, fit %.2f", got.Filled, got.Fit)
+	}
+	if when := f.When(len(f.Small) - 1); !when.To.Equal(day(28)) || !when.From.Equal(day(28).AddDate(0, 0, -29)) {
+		t.Errorf("its 30 days are %v", when)
 	}
 }
 
@@ -315,27 +334,6 @@ func TestManyFactsAreTakenApartInTheirOrder(t *testing.T) {
 	for i, f := range TakeAll(in) {
 		if f.ID != in[i].ID || !slices.Equal(f.Nodes, []string{"coinbase"}) {
 			t.Fatalf("at %d stands %+v", i, f)
-		}
-	}
-}
-
-// What two facts share is told by degree too, for a choice to weigh where Compare
-// alone can't say what they are to each other.
-func TestWhatTwoFactsShareIsToldByDegree(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		a, b    string
-		things  float64
-		amounts stories.Agreement
-	}{
-		{"Congress approved the restriction.", "Congress passed the restriction.", 1, stories.AgreeUnknown},
-		{"Coinbase bought Deribit for $2.9 billion.", "Coinbase bought Echo for $375 million.", 0.5, stories.AgreeNot},
-		{"Thieves drained the bridge for $13.58 million.", "Thieves emptied the bridge for $13.6 million.", 1, stories.AgreeSame},
-		{"It rained.", "Coinbase bought Echo.", 0, stories.AgreeUnknown},
-	} {
-		got := Compare(fact("a", c.a, 20), fact("b", c.b, 21), nil)
-		if math.Abs(got.Things-c.things) > 1e-9 || got.Amounts != c.amounts {
-			t.Errorf("%q and %q share %.2f of their things and amounts %v, want %.2f and %v", c.a, c.b, got.Things, got.Amounts, c.things, c.amounts)
 		}
 	}
 }

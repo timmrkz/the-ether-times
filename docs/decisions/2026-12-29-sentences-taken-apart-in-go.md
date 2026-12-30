@@ -346,7 +346,15 @@ blind Claude readers: of 133 times 99 stand on the right word, 70 before, 31 won
 tree what a time belongs to had 104. The line written before asked for 12 more than the
 simple way, so they went. In the other facts the readers called the new reading truer in
 17 sentences and the old in 12. A time before a thing, "the May 2 exploit", goes to an act
-too, and so does a day the sentence denies. Both are wrong and known.
+too, which is wrong and known.
+
+**What a "not" reaches.** "Hasn't named a buyer or set a date" denied the first act and told
+the second as done. Now it denies every act joined by "or" that has no subject or helping
+verb of its own. With "and" it may be the first alone, so that stays. "On March 3, not on May
+4" and "bought ETH, not BTC" name no May 4 and no BTC any more. And an act with "has" and no
+"been" is never done to its subject: "the bank has not named a buyer" had the bank named. All
+of it is read off the tree. It changes 39 of 2,942 kept sentences. Of 34 the session read
+nearly all became right and none got worse, no exam. The older marked sets did not get worse.
 
 **A capital against a verb.** "SEC Rule 40 is set to end" had "Rule" as its act. A capital
 inside a sentence now speaks against a verb, by a weight chosen on the held out part of the

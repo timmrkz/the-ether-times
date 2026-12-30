@@ -225,7 +225,7 @@ func (a Asks) speaks(hints []float64) float64 {
 type told struct {
 	Text, URL, By string
 	Day           time.Time
-	Numbers       []store.Number
+	Given         []store.Given
 }
 
 // toolAsk is one tool asked about one thing, and of which days, see
@@ -615,12 +615,12 @@ func (r Run) lookUpWhy(ctx context.Context, st *state) int {
 			if p, there := st.items[link]; there {
 				if st.given[link] && !strings.Contains(p.Text, t.Text) {
 					p.Text += "\n" + t.Text
-					p.Numbers = slices.Concat(p.Numbers, t.Numbers)
+					p.Given = slices.Concat(p.Given, t.Given)
 					st.items[link] = p
 				}
 				continue
 			}
-			st.items[link] = Page{Link: link, Title: t.By, Text: t.Text, Numbers: t.Numbers}
+			st.items[link] = Page{Link: link, Title: t.By, Text: t.Text, Given: t.Given}
 			st.given[link] = true
 			st.lead(store.Lead{Link: link, Why: FromTool, Step: 0, For: []int{q.ID}})
 			n++
@@ -673,7 +673,7 @@ func (r Run) whyAsks(ctx context.Context, st *state, question string) []toolAsk 
 func (st *state) numbersDay(now time.Time) time.Time {
 	var to time.Time
 	for _, it := range st.from {
-		for _, n := range itemKept(it).Numbers {
+		for _, n := range itemKept(it).Given {
 			if n.To.After(to) {
 				to = n.To
 			}
@@ -724,8 +724,8 @@ func (r Run) lookUpOpen(ctx context.Context, st *state, most int) {
 			}
 			st.led[link] = store.Lead{Link: link, Why: FromTool, Step: 1, For: []int{q.ID}}
 			st.titles[link] = t.By
-			st.had = append(st.had, Page{Link: link, Title: t.By, Text: t.Text, Numbers: t.Numbers})
-			st.count(link, t.Numbers)
+			st.had = append(st.had, Page{Link: link, Title: t.By, Text: t.Text, Given: t.Given})
+			st.count(link, t.Given)
 		}
 	}
 }

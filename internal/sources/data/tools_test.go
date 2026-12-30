@@ -73,7 +73,7 @@ func TestANumberIsToldWithItsDays(t *testing.T) {
 		var out []string
 		for _, s := range a.Says {
 			out = append(out, s.Text)
-			keptApart(t, s.Text, s.Numbers)
+			keptApart(t, s.Text, s.Given)
 		}
 		return strings.Join(out, "\n")
 	}
@@ -105,7 +105,7 @@ func TestWhatIsLockedInAnApp(t *testing.T) {
 	if want := "Value locked in Aave on every chain it runs on: $14.1 billion on 29 December 2026, against $13.5 billion a week before, +4 %, and $16 billion a month before, -12 %."; got.Outcome != Said || got.Says[0].Text != want {
 		t.Errorf("it said %+v, want %q", got, want)
 	}
-	keptApart(t, got.Says[0].Text, got.Says[0].Numbers)
+	keptApart(t, got.Says[0].Text, got.Says[0].Given)
 	if got := locked.Ask(t.Context(), Question{About: Thing{App, "aave", "Aave"}, To: now.AddDate(0, 0, -9)}); got.Outcome != NotRead {
 		t.Errorf("of a day gone by it said %+v", got)
 	}

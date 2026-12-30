@@ -152,7 +152,7 @@ func (r Run) kept(st *state, q store.Question) []found {
 	named := map[string][]string{}
 	for _, n := range r.Archive.Knows().Find(graph.Ask("", q.Text, r.now()), rememberNamed) {
 		if page := r.Archive.page(n.Fact.Page); !skip(page) {
-			page.Numbers = n.Fact.Numbers
+			page.Given = n.Fact.Given
 			named[n.Fact.ID] = n.Named
 			add(page, n.Fact.Words)
 		}
@@ -173,7 +173,7 @@ func (st *state) keptAt(page Page, words string, q store.Question) again {
 	if _, is := st.titles[page.Link]; !is {
 		st.titles[page.Link], st.unnamed[page.Link], st.days[page.Link] = page.Title, st.neverNamed(page.Link, page), page.At
 	}
-	st.count(page.Link, page.Numbers)
+	st.count(page.Link, page.Given)
 	return again{page: page.Link, title: st.titles[page.Link], words: words, story: st.ofStory(page, words, q), day: page.At}
 }
 

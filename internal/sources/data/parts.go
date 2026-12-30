@@ -9,7 +9,7 @@ import (
 
 // Whatever the app reads itself and puts into words, a finding, a page of what
 // is behind one or a sentence of a tool, keeps the parts of its numbers beside the
-// words, see store.Number. There is one way of it: the words are written with what
+// words, see store.Given. There is one way of it: the words are written with what
 // counter.on gives back, so a number that is told is one that is kept. keptApart in
 // the tests fails on one that is not.
 //
@@ -20,7 +20,7 @@ import (
 // event.
 
 // parts is the numbers of a text, taken apart as it is written.
-type parts struct{ numbers []store.Number }
+type parts struct{ numbers []store.Given }
 
 // of counts what of whose. A chart's name says over which days too, "Weekly
 // transactions on Ink" and "Throughput of Ink, weekly average": those go where they
@@ -51,7 +51,7 @@ func (p *parts) days() int {
 }
 
 // counter keeps the numbers of one thing by one measure. The zero one keeps none.
-// how is how they were worked out, see store.Number.As.
+// how is how they were worked out, see store.Given.As.
 type counter struct {
 	in            *parts
 	of, what, how string
@@ -61,7 +61,7 @@ type counter struct {
 // stood then, and gives it back to be written. A zero to is a day nobody told.
 func (c counter) on(much string, to time.Time, days int) string {
 	if c.in != nil {
-		c.in.numbers = append(c.in.numbers, store.Number{Of: c.of, What: c.what, Much: much, To: to, Days: days, As: c.how})
+		c.in.numbers = append(c.in.numbers, store.Given{Of: c.of, What: c.what, Is: much, To: to, Days: days, As: c.how})
 	}
 	return much
 }

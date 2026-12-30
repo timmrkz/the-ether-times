@@ -83,7 +83,7 @@ func TestASpikeIsReadWithItsHours(t *testing.T) {
 		t.Errorf("the breakdown links %s titled %q", page.URL, page.Title)
 	}
 	hours, _, _ := strings.Cut(page.Text, "\nTransaction by transaction")
-	keptApart(t, hours, page.Numbers)
+	keptApart(t, hours, page.Given)
 	for _, want := range []string{
 		"it was over 10 times its usual hour, the median of the last 30 days, 0.12 gwei, in 10 hours: 18:00 1.89 gwei,",
 		"23:00 192 gwei, 00:00 on 5 December 23.5 gwei, 01:00 on 5 December 27.2 gwei, 02:00 on 5 December 10.3 gwei, 03:00 on 5 December 3.44 gwei. Its highest, 192 gwei in the hour from 23:00, was 1,631 times its usual hour.",

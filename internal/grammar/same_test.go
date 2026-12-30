@@ -80,6 +80,28 @@ func TestAWordFewTextsHaveTellsMoreOfWhatTwoThingsShare(t *testing.T) {
 	}
 }
 
+func TestHowMuchAndWhichDayAreNewsAndALongerNameIsNot(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		a, inA, b, y string
+		told, back   bool
+	}{
+		{"It moved 1,026,962 USDC.", "USDC", "Circle froze USDC.", "USDC", false, true},
+		{"BitMine holds 6,109,405 ETH.", "6,109,405", "BitMine holds 6 million ETH.", "6 million", false, true},
+		{"It launched on 13 December.", "December", "It launched in December.", "December", false, true},
+		{"Hylo Protocol raised $5 million.", "Hylo", "Hylo raised $5 million.", "Hylo", true, true},
+		{"It raised $20 million.", "20", "It raised $30 million.", "30", false, false},
+	} {
+		a, b := placeOf(t, c.a, c.inA), placeOf(t, c.b, c.y)
+		if got := SamePlace(a, b, nil); got.Told >= maybe != c.told {
+			t.Errorf("%q told by %q is %+v, want told %v", c.a, c.b, got, c.told)
+		}
+		if got := SamePlace(b, a, nil); got.Told >= maybe != c.back {
+			t.Errorf("%q told by %q is %+v, want told %v", c.b, c.a, got, c.back)
+		}
+	}
+}
+
 func TestAPlaceThatOnlyPointsIsNobody(t *testing.T) {
 	t.Parallel()
 	if got := SamePlace(placeOf(t, "It runs Ink.", "It"), placeOf(t, "Kraken runs Ink.", "Kraken"), nil); got != (Alike{}) {

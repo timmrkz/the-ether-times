@@ -109,7 +109,7 @@ func TestUltrasoundTellsTheDaysGasSpiked(t *testing.T) {
 		if it.Title != tc.title || !strings.HasPrefix(it.Text, tc.text) || it.URL != "https://ultrasound.money" || it.Section != "protocol" || it.Kind != "finding" {
 			t.Errorf("%s: finding %+v", tc.day.Format(time.DateOnly), it)
 		}
-		keptApart(t, it.Text, it.Numbers)
+		keptApart(t, it.Text, it.Given)
 	}
 }
 

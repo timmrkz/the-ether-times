@@ -623,7 +623,7 @@ func (f Finding) Item(s series) store.Item {
 		Stands: f.stands(s.floor()),
 		Quiet:  !f.Up && !s.Either,
 
-		Numbers: numbers,
+		Given: numbers,
 	}
 	if f.Days == week && (f.Rule == RuleMove || f.Rule == RuleWeek) {
 		it.Measure, it.Moved = store.MeasureWeek, math.Abs(f.Change)
@@ -843,12 +843,12 @@ func (f Finding) title(name string) string {
 // 18 December 2026. What stands beside it says how the two go together, a
 // fall it takes back and a year before it stands far from, see beside.
 //
-// It gives every number it writes apart too, see store.Number. A week's sum is
+// It gives every number it writes apart too, see store.Given. A week's sum is
 // said to be of the 7 days to its day and never of that day: "Ink recorded 7.82
 // million transactions on December 15" was written off these words as they were
 // until 30 December 2026, "Weekly transactions on Ink was 7.82 million on 15
 // December 2026".
-func (f Finding) text(s series) (string, []store.Number) {
+func (f Finding) text(s series) (string, []store.Given) {
 	v, i, unit := f.Series.Values, f.At, f.Series.Unit
 	var p parts
 	// of keeps apart the number much of the day j, and gives its days in words.

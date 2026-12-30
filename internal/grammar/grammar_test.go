@@ -573,6 +573,36 @@ func TestAnActIsAnAnswer(t *testing.T) {
 	}
 }
 
+func TestANotReachesWhatItDenies(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"Kraken hasn't named a buyer or set a date.", "not named: Kraken, buyer. not set: Kraken, date"},
+		{"The bridge was never audited, tested or reviewed.", "not audited: bridge. not tested: bridge. not reviewed: bridge"},
+		{"Morpho hasn't slept and shipped a new vault.", "not slept: Morpho. shipped: Morpho, new vault"},
+		{"The token comes on March 3, not on May 4.", "comes: token, March 3"},
+		{"Aave bought ETH, not BTC.", "bought: Aave, ETH"},
+	} {
+		var got []string
+		for _, f := range Facts(c.text) {
+			act := f.Act.Word
+			if f.Act.Not {
+				act = "not " + act
+			}
+			var places []string
+			for _, p := range f.Places {
+				places = append(places, c.text[p.Words[0].From:p.Words[len(p.Words)-1].To])
+			}
+			got = append(got, act+": "+strings.Join(places, ", "))
+		}
+		if s := strings.Join(got, ". "); s != c.want {
+			t.Errorf("%s\n got %s\nwant %s", c.text, s, c.want)
+		}
+	}
+	f := Facts("The bank has named a buyer.")
+	if len(f) != 1 || f[0].Places[0].Part != Doer {
+		t.Errorf("who has done it is the doer: %+v", f)
+	}
+}
+
 func TestATimeStandsOnWhatWasThen(t *testing.T) {
 	for _, c := range []struct{ text, want string }{
 		{"On May 8th, Morpho announced it is looking at Curve.", "May 8th > announced"},

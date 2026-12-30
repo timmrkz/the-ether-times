@@ -39,11 +39,11 @@ func TestToldSaysTheNumbersOfASeries(t *testing.T) {
 		}
 	}
 	// Each comes with whose it is, what it counts and its day.
-	if want := (store.Number{Of: "World Chain", What: it.Author, Much: "2,600", To: time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)}); !slices.Contains(numbers, want) {
+	if want := (store.Given{Of: "World Chain", What: it.Author, Is: "2,600", To: time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)}); !slices.Contains(numbers, want) {
 		t.Errorf("its numbers are %+v, want %+v among them", numbers, want)
 	}
 	// One that adds up a week says so, or a week is written as a day.
-	it.Numbers = []store.Number{{Much: "2,000", Days: week}}
+	it.Given = []store.Given{{Is: "2,000", Days: week}}
 	if got, numbers = Told(it); !strings.HasPrefix(got, "In the 7 days to 4 January 2027, World Chain") || numbers[0].Days != week {
 		t.Errorf("a weekly sum is told as %q with %+v", got, numbers[0])
 	}

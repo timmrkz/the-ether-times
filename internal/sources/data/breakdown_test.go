@@ -48,7 +48,7 @@ func TestAChainsFindingIsReadWithTheAppsBehindIt(t *testing.T) {
 	if page.URL != "https://defillama.com/chain/Fraxtal" || !strings.Contains(page.Title, "Fraxtal") {
 		t.Errorf("the breakdown links %s titled %q, want Fraxtal's page on DefiLlama", page.URL, page.Title)
 	}
-	keptApart(t, page.Text, page.Numbers)
+	keptApart(t, page.Text, page.Given)
 	for _, want := range []string{
 		"Fees on Fraxtal in the 7 days to 19 December 2026: $6,550, $2,393 the week before, +174 %.",
 		"1. Frax Swap (Dexs, part of Frax Finance), $4,145, $1,723 the week before, +141 %.",

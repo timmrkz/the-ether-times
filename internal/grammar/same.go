@@ -20,6 +20,10 @@ type Alike struct {
 	// "13 December", "6 million" beside "6,109,405", Hylo beside Hylo Protocol, -1 where
 	// the second tells less, and 0 where neither does.
 	Wider int
+	// Told is how likely the second says all that the first does. "USDC" is told by
+	// "604,095 USDC", and "604,095 USDC" isn't by "USDC", though both may be one: how
+	// much is news. The longer of two names is none.
+	Told float64
 }
 
 // Rare is how much a word tells one thing from another, more for one that few texts
@@ -41,6 +45,16 @@ func SamePlace(a, b Place, rare Rare) Alike {
 		return Alike{}
 	}
 	x, y := a.said(), b.said()
+	out := x.alike(y, rare)
+	out.Told = out.Same
+	if more := x.day != nil || x.much.ok; more && out.Wider < 0 {
+		out.Told *= 1 - mostly
+	}
+	return out
+}
+
+// alike is SamePlace of two places read, but for what is told.
+func (x saidIn) alike(y saidIn, rare Rare) Alike {
 	switch {
 	case x.day != nil && y.day != nil:
 		return x.day.alike(y.day)
@@ -51,7 +65,15 @@ func SamePlace(a, b Place, rare Rare) Alike {
 	case x.much.ok && len(x.words) == 0 || y.much.ok && len(y.words) == 0:
 		return Alike{}
 	}
-	return sameWords(x.words, y.words, rare)
+	out := sameWords(x.words, y.words, rare)
+	// Of two of one thing one says how much. They may be one, "the USDC" it lost.
+	if x.much.ok != y.much.ok && out.Same > 0 {
+		out.Same, out.Wider = out.Same*mostly, 1
+		if x.much.ok {
+			out.Wider = -1
+		}
+	}
+	return out
 }
 
 // How sure two places are one or two, where the words leave little to doubt and where

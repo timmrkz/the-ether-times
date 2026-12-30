@@ -40,13 +40,14 @@ type Fact struct {
 	Title string
 	Of    []string
 	Day   time.Time
-	// Numbers are those in it the app knows whole.
-	Numbers []store.Number
+	// Given are the small facts in it the app was given whole, off a dashboard or a list.
+	Given []store.Given
 	// Things are what it names, and Nodes the names among them, see Names.
 	Things []grammar.Thing
 	Nodes  []string
 	// Small are the facts its words tell, each an act with who, what, when and how much
-	// around it. The sentence is only where they were read, and a gap is filled from them.
+	// around it, and behind them those of Given. The sentence is only where they were read,
+	// and a gap is filled from them, wherever each came from.
 	Small []grammar.Fact
 	// Asks is, of a question, the fact that would answer it, with the place it asks for
 	// empty. It has no place at all where the question asks for none, why or whether. It is nil
@@ -67,6 +68,9 @@ type Fact struct {
 func Take(f Fact) Fact {
 	f = take(f)
 	f.Small = grammar.Facts(f.Words)
+	for _, g := range f.Given {
+		f.Small = append(f.Small, grammar.Known{Of: g.Of, What: g.What, Is: g.Is, As: g.As}.Fact(f.Words))
+	}
 	return f
 }
 
@@ -77,7 +81,7 @@ func take(f Fact) Fact {
 		titled := grammar.Things(f.Title)
 		f.Of, f.titled = names(titled), spell(f.Title, titled)
 	}
-	for _, n := range f.Numbers {
+	for _, n := range f.Given {
 		if of := key(n.Of); of != "" && !slices.Contains(f.Nodes, of) {
 			f.Nodes = append(f.Nodes, of)
 		}

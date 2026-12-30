@@ -224,7 +224,7 @@ func ItemsOf(b store.Brief) *Part {
 // reads like one that lost them.
 func FactsOf(b store.Brief) *Part {
 	var links []string
-	said, numbers := map[string][]string{}, map[string][]store.Number{}
+	said, numbers := map[string][]string{}, map[string][]store.Given{}
 	for _, s := range b.Stories {
 		found := s.Found()
 		if found == nil {
@@ -239,13 +239,13 @@ func FactsOf(b store.Brief) *Part {
 				links = append(links, f.Page)
 			}
 			said[f.Page] = append(said[f.Page], f.Quote)
-			numbers[f.Page] = append(numbers[f.Page], f.Numbers...)
+			numbers[f.Page] = append(numbers[f.Page], f.Given...)
 		}
 	}
 	of := pagesOf(b)
 	out := partOf(func(yield func(Page) bool) {
 		for _, l := range links {
-			if !yield(Page{Link: l, Title: of[l].Title, At: of[l].At, Code: of[l].Code, Text: store.FactMark + strings.Join(said[l], "\n"+store.FactMark), Numbers: numbers[l]}) {
+			if !yield(Page{Link: l, Title: of[l].Title, At: of[l].At, Code: of[l].Code, Text: store.FactMark + strings.Join(said[l], "\n"+store.FactMark), Given: numbers[l]}) {
 				return
 			}
 		}
@@ -457,7 +457,7 @@ func KnownOf(b store.Brief) func() []graph.Fact {
 				continue
 			}
 			had[id] = true
-			out = append(out, graph.Fact{ID: id, Words: f.Quote, Page: f.Page, Title: of[f.Page].Title, Day: of[f.Page].At, Numbers: f.Numbers})
+			out = append(out, graph.Fact{ID: id, Words: f.Quote, Page: f.Page, Title: of[f.Page].Title, Day: of[f.Page].At, Given: f.Given})
 		}
 	}
 	return sync.OnceValue(func() []graph.Fact { return graph.TakeAll(out) })

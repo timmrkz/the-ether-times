@@ -66,7 +66,7 @@ func TestAChainsFindingIsReadWithWhatMovedIt(t *testing.T) {
 		for _, l := range breakdownOf(context.Background(), breakdownClient(a), it, askedOn).Pages {
 			if strings.HasPrefix(l.URL, growthepiePages) {
 				got[l.URL] = l.Text
-				keptApart(t, l.Text, l.Numbers)
+				keptApart(t, l.Text, l.Given)
 			}
 		}
 		for page, want := range tc.says {
