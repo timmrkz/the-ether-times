@@ -336,6 +336,22 @@ for the act, so `Ask` says so, `Act.Asked`, and leaves no place empty. Of "Aave 
 hours ago" the answer is "exploited", where the cutter took "hours". Of 15 such public
 questions about half come out right, counted by hand by the session that built it, no exam.
 
+**When it was.** The parser had learned from texts with few dates, so a day broke the rest of
+the sentence: "On May 8th, Morpho announced" lost its act. A time has a form of its own, so
+it is found by its form, read by the parser as one word, "December", and put back whole.
+It stands in the fact as a place with `When`, on the last act in front of it, else on the
+first behind. Exam of 113 kept sentences it had not seen, setup checked by an agent, two
+blind Claude readers: of 133 times 99 stand on the right word, 70 before, 31 won and 2 lost.
+25 stand on a wrong one, 18 before, and 9 have no place, 45 before. Rules that asked the
+tree what a time belongs to had 104. The line written before asked for 12 more than the
+simple way, so they went. In the other facts the readers called the new reading truer in
+17 sentences and the old in 12. A time before a thing, "the May 2 exploit", goes to an act
+too, and so does a day the sentence denies. Both are wrong and known.
+
+**A capital against a verb.** "SEC Rule 40 is set to end" had "Rule" as its act. A capital
+inside a sentence now speaks against a verb, by a weight chosen on the held out part of the
+treebank: 6 of 4,839 such words are taken for verbs there, 27 before.
+
 **It is wrong** where the act stands under another, "plans to replace", which is read as
 the planning, and in a name with an "and" in it, "Securities and Exchange Commission",
 which comes out as two.

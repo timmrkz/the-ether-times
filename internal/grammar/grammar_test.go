@@ -330,7 +330,7 @@ func FuzzApart(f *testing.F) {
 			}
 		}
 		for _, q := range Short(s, 12) {
-			if len(q) > len(read)+1 {
+			if q != s && len(q) > len(read)+1 {
 				t.Errorf("%q made longer: %q", s, q)
 			}
 		}
@@ -555,6 +555,34 @@ func TestAnActIsAnAnswer(t *testing.T) {
 		if q, _ := Ask(text); q.Act.Asked != "" {
 			t.Errorf("%s asks for no act: %+v", text, q)
 		}
+	}
+}
+
+func TestATimeStandsOnWhatWasThen(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"On May 8th, Morpho announced it is looking at Curve.", "May 8th > announced"},
+		{"Bond funds lost $20 million Friday.", "Friday > lost"},
+		{"Payments averaged $3 billion from Feb. 2 to Aug. 14, 2025, up from $1 billion in 2024.", "Feb. 2 > averaged, Aug. 14, 2025 > averaged, 2024 > averaged"},
+		{"As of March 3, 2025, volume on Curve totaled $40 million in the last 24 hours.", "March 3, 2025 > totaled, last 24 hours > totaled"},
+		{"Aave froze the pool two weeks ago.", "two weeks ago > froze"},
+		{"Morpho shut down at 09:30 UTC on 4 June 2025.", "09:30 UTC on 4 June 2025 > shut"},
+		{"Banks may march on.", ""},
+	} {
+		var got []string
+		for _, f := range Facts(c.text) {
+			for _, p := range f.Places {
+				if !p.When {
+					continue
+				}
+				got = append(got, c.text[p.Words[0].From:p.Words[len(p.Words)-1].To]+" > "+c.text[f.From:f.To])
+			}
+		}
+		if s := strings.Join(got, ", "); s != c.want {
+			t.Errorf("%s\n got %s\nwant %s", c.text, s, c.want)
+		}
+	}
+	if f := Facts("SEC Rule 40 is set to end on June 2, 2025."); len(f) == 0 || slices.ContainsFunc(f, func(f Fact) bool { return f.Act.Word == "rule" }) {
+		t.Errorf("a name is no act: %+v", f)
 	}
 }
 

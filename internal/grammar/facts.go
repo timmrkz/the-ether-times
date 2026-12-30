@@ -152,7 +152,7 @@ func (c claim) spots() []spot {
 // nameChances is how likely each word is part of a name.
 func nameChances(w []word, k *taker) []float64 {
 	names := make([]float64, len(w))
-	for i, says := range capitals(w) {
+	for i, says := range capitals(plainWords(w)) {
 		names[i] = nameChance(w[i].text, k.named[i], says)
 	}
 	return names
@@ -228,6 +228,7 @@ func (p filled) kind(names []float64) Kinds {
 // a thing is.
 func (t *tree) claims() []claim {
 	var out []claim
+	t.later = true
 	add := func(c claim) {
 		if c.verb == none && slices.ContainsFunc(out, func(o claim) bool { return slices.Equal(o.spots(), c.spots()) }) {
 			return // the brackets and the parser both say it
@@ -266,6 +267,7 @@ func (t *tree) claims() []claim {
 			add(c)
 		}
 	}
+	t.dated(out)
 	return out
 }
 
@@ -278,7 +280,7 @@ func (t *tree) deed(i int) bool {
 // doing is what the verb at v tells.
 func (t *tree) doing(v int) claim {
 	c := claim{act: t.told(v), verb: v}
-	if x := v + 1; x < len(t.words) && t.heads[x] == v && t.labels[x] == "compound" {
+	if x := v + 1; x < len(t.words) && t.heads[x] == v && t.labels[x] == "compound" && !t.dateBehind(x) {
 		c.act.Word += " " + strings.ToLower(t.words[x]) // "took in"
 	}
 	part := Doer
@@ -493,7 +495,8 @@ func (t *tree) subject(v, most int) []int {
 
 // amount says that the word at i is how much or how many of what stands by itself.
 func (t *tree) amount(i int) bool {
-	return is(t.tags[i], "NUM", "SYM") && !is(t.labels[i], "nummod", "compound", "flat", "fixed") && !year(t.words[i])
+	return is(t.tags[i], "NUM", "SYM") && !is(t.labels[i], "nummod", "compound", "flat", "fixed") &&
+		(!year(t.words[i]) || t.kid(i, "nmod") > i || i+1 < len(t.words) && t.heads[i] == i+1)
 }
 
 // put puts the thing at i into the place part of c, with those joined to it, "Aave and
@@ -514,16 +517,17 @@ func (t *tree) fill(c *claim, part string, on, i, most int) {
 	}
 	p := filled{part: part, on: on, head: i}
 	of := i // the word whose own places these are
-	month := slices.IndexFunc(t.kids[i], func(k int) bool { return t.labels[k] == "nmod" && t.day(k) && t.preposition(k) == "" })
+	if x, ok := t.timeWith(i); ok {
+		if !t.later && !slices.ContainsFunc(c.places, func(p filled) bool { return p.head == x.head }) {
+			c.places = append(c.places, filled{part: part, on: on, head: x.head, span: x.words(), when: true})
+		}
+		return
+	}
 	switch {
-	case t.amount(i) && month >= 0:
-		p.span, p.when = []int{i, t.kids[i][month]}, true // "12 December"
-		slices.Sort(p.span)
-		p.span = t.date(p.span)
 	case t.amount(i):
 		p.amount = t.span(i)
 		for _, k := range t.kids[i] {
-			if t.labels[k] == "nmod" && t.preposition(k) == "" && t.head(k) && k > i {
+			if _, day := t.timeWith(k); !day && t.labels[k] == "nmod" && t.preposition(k) == "" && t.head(k) && k > i {
 				p.head, p.span, of = k, t.span(k), k // "10,000 ETH", hung on its number
 				break
 			}
@@ -532,7 +536,6 @@ func (t *tree) fill(c *claim, part string, on, i, most int) {
 		p.span, _ = t.name(i)
 		p.when = when(t.words[i])
 		if p.when {
-			p.span = t.date(p.span)
 			break
 		}
 		for len(p.span) > 1 && is(t.tags[p.span[0]], "NUM", "SYM") {
@@ -559,8 +562,8 @@ func (t *tree) fill(c *claim, part string, on, i, most int) {
 			case t.labels[k] == "nmod:poss":
 				t.fill(c, "of", at, k, most-1)
 			case by == "":
-			case c.verb != none && on == Whole && t.amount(k) && is(by, "by", "to", "from"):
-				t.fill(c, by, Whole, k, most-1) // "raised fees by 20 %" raised by it
+			case c.verb != none && on == Whole && (t.amount(k) && is(by, "by", "to", "from") || len(p.span) == 0 && len(p.amount) > 0 && !is(by, "of", "in")):
+				t.fill(c, by, Whole, k, most-1) // "raised fees by 20 %" raised by it, and "$20 million from Paradigm" raised from
 			default:
 				t.fill(c, by, at, k, most-1)
 			}
@@ -597,7 +600,7 @@ func (t *tree) counted(span []int) (amount, words []int) {
 // name is the words of the thing at i, and where it is a name with what it is before
 // it, "crypto exchange Kraken", the two apart.
 func (t *tree) name(i int) (span, kind []int) {
-	span = t.span(i)
+	span = slices.DeleteFunc(t.span(i), func(j int) bool { _, ok := t.timeWith(j); return ok && j != i }) // the revision of "the 2 May revision"
 	from := slices.Index(span, i)
 	if t.names[i] < 0.5 {
 		return span, nil

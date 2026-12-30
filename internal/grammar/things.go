@@ -93,7 +93,7 @@ func (m *Model) Things(sentence string) []Thing {
 func (m *Model) things(w []word) []Thing {
 	k, plain := &taker{}, plainWords(w)
 	t := m.read(plain, k)
-	named, says := k.named, capitals(w)
+	named, says := k.named, capitals(plainWords(w))
 	parts := t.places()
 	unsure := make([]bool, len(w))
 	for _, c := range k.close(near, turns) {
@@ -108,11 +108,13 @@ func (m *Model) things(w []word) []Thing {
 		}
 		x := Thing{Part: p.part, Unsure: unsure[i], When: when(t.words[i])}
 		span := t.span(i)
+		if at, ok := t.timeWith(i); ok {
+			x.When, span = true, at.words()
+		}
 		for len(span) > 1 && t.labels[span[0]] == "nummod" {
 			span = span[1:] // of "10,000 ETH" the ETH, the same with every number
 		}
 		if x.When {
-			span = t.date(span)
 			if p.on > i && p.on <= span[len(span)-1] {
 				// "on Dec. 15": both hang on what was done that day.
 				x.Part, p.on = t.place(p.on)
@@ -130,18 +132,6 @@ func (m *Model) things(w []word) []Thing {
 		out = append(out, x)
 	}
 	return out
-}
-
-// date is the words of a time with the numbers behind it, "Dec. 15, 2026".
-func (t *tree) date(span []int) []int {
-	for i := span[len(span)-1] + 1; i < len(t.words); i++ {
-		mark := is(t.words[i], ".", ",") && i+1 < len(t.words) && t.tags[i+1] == "NUM"
-		if t.tags[i] != "NUM" && !mark {
-			break
-		}
-		span = append(span, i)
-	}
-	return span
 }
 
 // told is the act or the thing at i, with its time and whether it is denied.
@@ -257,6 +247,9 @@ func (t *tree) places() []place {
 // head says that a thing hangs on the word at i, and that it is not only a word
 // before another, the "node" of "node operators".
 func (t *tree) head(i int) bool {
+	if x, ok := t.timeWith(i); ok {
+		return i == x.head
+	}
 	switch t.tags[i] {
 	case "NOUN", "PROPN", "X":
 	case "NUM":
