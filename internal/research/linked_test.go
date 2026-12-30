@@ -135,7 +135,7 @@ func TestAKnownQuestionGivesItsAnswerWithNoModelAsked(t *testing.T) {
 		"not one of last week":                          {change: func(q *store.Question) { q.Text = "Who drained Ink last week?" }, asked: "Who drained Ink last week?", words: "Lazarus drained Ink last week."},
 		"not one of the week before":                    {change: func(q *store.Question) { q.Text = "Who drained Ink the week before?" }, asked: "Who drained Ink the week before?", words: "Lazarus drained Ink."},
 		"not who comes first":                           {change: func(q *store.Question) { q.Text = "Who holds the most tokens of Ink?" }, asked: "Who holds the most tokens of Ink?", words: "Kraken holds the most tokens of Ink."},
-		"not an amount told in no number": {change: func(q *store.Question) { q.Text = "How many clients does Ink have?" }, asked: "How many clients does Ink have?", words: "Ink has hardly any clients."},
+		"not an amount told in no number":               {change: func(q *store.Question) { q.Text = "How many clients does Ink have?" }, asked: "How many clients does Ink have?", words: "Ink has hardly any clients."},
 		"not how something stands":                      {change: func(q *store.Question) { q.Text = "What is the status of the Izar fork?" }, asked: "What is the status of the Izar fork?", words: "The Izar fork is delayed."},
 		"not one of a kind of thing":                    {change: func(q *store.Question) { q.Text = "Who audits the L2?" }, asked: "Who audits the L2?", words: "Kraken audits the L2.", other: new(fact("Many L2s are cheap.", day.AddDate(0, 0, -3)))},
 		"but with a copy nobody minded":                 {other: new(copied), want: true},
