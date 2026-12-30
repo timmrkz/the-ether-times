@@ -153,6 +153,15 @@ describe("the rule of work in hand", () => {
     expect(ruleSource).toMatch(/const still = \$derived\(prefersReducedMotion\.current\)/);
   });
 
+  // Strokes sent off in the frame they came began where they were going,
+  // so nothing moved, nothing ended and the rule showed strokes for good.
+  test("strokes sent off in the frame they came still cross the rule", () => {
+    const [leave, start] = [/\n  \.ahead\.going \{/, /@starting-style \{\s*\.ahead\.going \{\s*transform: translateX\(-100%\)/].map((r) => ruleSource.search(r));
+    expect(leave).toBeGreaterThan(0);
+    // The start only counts after the rule it starts, both being as strong.
+    expect(start).toBeGreaterThan(leave);
+  });
+
   // What is done slid in past where the work stood and came back, which
   // read as work going backwards, found by Tim. An easing curve whose
   // points stay between 0 and 1 never goes past where it ends.

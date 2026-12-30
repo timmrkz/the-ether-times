@@ -256,6 +256,16 @@
     transition: transform 320ms cubic-bezier(0.5, 0, 0.9, 0.5);
   }
 
+  /* Work whose share comes in the frame it began sends its strokes off at
+     once. They cross from the left all the same: with no way to go no
+     transition ends, and the rule waits for them for good, see leaving in
+     lib/rule.ts. It has to come after the rule above, which would win. */
+  @starting-style {
+    .ahead.going {
+      transform: translateX(-100%);
+    }
+  }
+
   /* What is done slides in from nothing, quick and then slowing, and
      stops where the work stands. It never goes past it and comes back:
      a bounce past it read as work going backwards, found by Tim. Then it
