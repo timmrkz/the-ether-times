@@ -21,7 +21,7 @@ func planned(questions ...string) string {
 	var own []map[string]any
 	for _, q := range questions {
 		text, guess, _ := strings.Cut(q, "|")
-		own = append(own, map[string]any{"text": text, "serves": 1, "from": 1, "guess": guess, "links": []int{}})
+		own = append(own, map[string]any{"lacks": "what nobody told", "text": text, "serves": 1, "from": 1, "guess": guess, "links": []int{}})
 	}
 	raw, _ := json.Marshal(map[string]any{"open": []any{}, "own": own})
 	return string(raw)

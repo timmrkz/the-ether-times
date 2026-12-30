@@ -660,6 +660,9 @@ type asked struct {
 		Links    []int  `json:"links"`
 	} `json:"open"`
 	Own []struct {
+		// Lacks is what a reader still misses, which the model names before it asks
+		// for it, see raiseAsk. Nothing reads it.
+		Lacks  string `json:"lacks"`
 		Text   string `json:"text"`
 		Serves int    `json:"serves"`
 		From   int    `json:"from"`
@@ -700,8 +703,13 @@ const askWords = 12
 // stories researched from 21 to 24 December 2026 ended with three open.
 // It asks for a number outright: told that it may raise up to six, or that only
 // three of them are asked, the model stopped at two or three.
+//
+// What a reader still misses is written before the question, in lacks. A question is
+// a fact with a part empty, and asked for the question alone the model wrote those the
+// file fills: on eight plans of 29 December 2026 its guess at the answer stood in the
+// file for 19 of the 24 it named first. It names the gap now, and asks for that.
 const raiseAsk = `
-Raise %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. A question asks for one thing, in at most 12 words: where an "and" or an "or" would join two, raise two, or the one that matters more. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
+Raise %d new questions this story in particular raises, each about another side of it. For each, name in from one fact of the file by its id, and in lacks, in a few words, what a reader of that fact still misses and no fact of the file and no line of the story says. The question asks for exactly that. Give the numbered research question it serves, your guess at the answer, which is not in the file, and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. A question asks for one thing, in at most 12 words: where an "and" or an "or" would join two, raise two, or the one that matters more. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
 
 // openSchema is a line for each open question, its answer, the facts that
 // state it and, for the plan, the links that may. With no least number of
@@ -730,7 +738,7 @@ func (st *state) openSchema(links bool) string {
 func (st *state) askSchema(room, fixed int) string {
 	own, need := "", ""
 	if room > 0 {
-		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer","minimum":1,"maximum":` + strconv.Itoa(max(1, fixed)) + `},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}`
+		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"from":{"type":"integer"},"lacks":{"type":"string","maxLength":100},"text":{"type":"string"},"serves":{"type":"integer","minimum":1,"maximum":` + strconv.Itoa(max(1, fixed)) + `},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["from","lacks","text","serves","guess","links"]}}`
 		need = `,"own"`
 	}
 	return `{"type":"object","properties":{` + st.openSchema(true) + own + `},"required":["open"` + need + `]}`
