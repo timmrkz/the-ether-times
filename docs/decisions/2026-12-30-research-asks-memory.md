@@ -93,8 +93,8 @@ page in exist until every Mac has the reading model, and they differ in one step
   one to the news, which is as strict as before.
 
 The language model is still asked whose work the news is, to split the user's note, for the
-sentence that ties the reason to the news and its check, for short answers and for the
-day of old news. Each of these goes one at a time, after this.
+sentence that ties the reason to the news and its check, and for the
+day of old news. The short answers are the words the reading model marks. Each of these goes one at a time, after this.
 
     internal/research  the turn, what is open, which page next
       internal/graph   a sentence and a question taken apart, and compared
