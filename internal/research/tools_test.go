@@ -355,6 +355,39 @@ func TestAToolIsAskedOfTheDayInTheQuestion(t *testing.T) {
 	}
 }
 
+// Why a number moved is asked of the days it is about, also where the story is
+// researched later. Of a number of yesterday a tool is asked as of any other.
+func TestWhyIsAskedOfTheDaysOfTheStorysNumber(t *testing.T) {
+	t.Parallel()
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
+	for name, c := range map[string]struct{ of, want time.Time }{
+		"three days before": {day(11), day(11)},
+		"yesterday":         {day(13), time.Time{}},
+		"no number":         {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			box, points, _ := lookups(t, data.Answer{})
+			var got []data.Question
+			box.Tools[0].Explains = true
+			box.Tools[0].Ask = func(_ context.Context, q data.Question) data.Answer {
+				got = append(got, q)
+				return said(metricVolume, metricPage)
+			}
+			item := store.Item{ID: "i", URL: "https://metric.example/pool", Title: "Metric opens a pool"}
+			if !c.of.IsZero() {
+				item.Numbers = []store.Number{{Of: "Metric", Much: "$4 million", To: c.of}}
+			}
+			st := newState(&store.Research{}, store.Story{ID: "s", Headline: item.Title, Items: []string{"i"}}, []store.Item{item}, nil, nil)
+			st.askReason()
+			Run{Embed: points, Tools: box, Now: func() time.Time { return day(14).Add(12 * time.Hour) }}.lookUpWhy(t.Context(), st)
+			if len(got) != 1 || !got[0].To.Equal(c.want) {
+				t.Errorf("asked %+v, want once, of %s", got, c.want)
+			}
+		})
+	}
+}
+
 // A line that lies near to every question is no better for one of them: what counts
 // is how much nearer this question is than those before. And what a tool said counts
 // beside what it says it can do, so the best of all of them comes first.

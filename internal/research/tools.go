@@ -648,17 +648,40 @@ func (r Run) whyAsks(ctx context.Context, st *state, question string) []toolAsk 
 	var picks []toolAsk
 	about := r.whom(st)
 	about = about[:min(len(about), asksOf)]
+	to := st.numbersDay(r.now())
 	if !r.nearAChange(ctx, st.headline, question) {
 		about = slices.DeleteFunc(slices.Clone(about), func(t data.Thing) bool { return t.Kind == data.Chain })
 	}
 	for _, of := range about {
 		for _, t := range r.Tools.Tools {
-			if t.Explains && t.For(of) && !st.tools.placed[data.AskedAs(t.Name, of)] {
-				picks = append(picks, toolAsk{tool: t, of: of})
+			ask := toolAsk{tool: t, of: of}
+			if _, had := st.tools.had[ask.name()]; !had {
+				ask.to = to // what was read behind that very number is of its days
+			}
+			if t.Explains && t.For(of) && !st.tools.placed[ask.name()] {
+				picks = append(picks, ask)
 			}
 		}
 	}
 	return picks
+}
+
+// numbersDay is the last day the story's own number is about, so that a story
+// researched later is told what moved that number and not today's. It is zero where
+// the story has none, and where that is the day before now, which a tool goes by anyway.
+func (st *state) numbersDay(now time.Time) time.Time {
+	var to time.Time
+	for _, it := range st.from {
+		for _, n := range itemKept(it).Numbers {
+			if n.To.After(to) {
+				to = n.To
+			}
+		}
+	}
+	if !store.DateOf(to).Before(store.DateOf(now).AddDate(0, 0, -1)) {
+		return time.Time{}
+	}
+	return to
 }
 
 // nearAChange says the news of headline is of what a chain is used for, so that who
