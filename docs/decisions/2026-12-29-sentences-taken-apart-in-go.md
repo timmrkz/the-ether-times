@@ -97,7 +97,7 @@ itself.
   questions come apart where each says by itself what it is about, and one over 12
   words loses words like "specific". The first means is the ask itself, which now
   says 12 words and one thing.
-- **The weights** are 5.4 MB in the program, a number for the hash of each hint.
+- **The weights** are 6.1 MB in the program, a number for the hash of each hint.
   No text of what they were learned from is in them.
 
 ```
@@ -126,8 +126,8 @@ page of licences.
 
 ## What follows
 
-- **It costs** 5.4 MB of the app, 13 MB of memory and 12 ms once a run first asks,
-  a quarter of a millisecond a question, half of one for an answer and about one for the things
+- **It costs** 6.1 MB of the app, 14 MB of memory and 11 ms once a run first asks,
+  a sixth of a millisecond a question, a third for an answer and a half to one and a half for the things
   of a sentence, on a cloud machine.
 - **It buys** finer things for the weights of the memory to learn from: which parts
   of a question a sentence shares, in place of how close the two texts are.
@@ -160,52 +160,87 @@ the concrete answer itself". The design above stands, a function of the text
 alone. It has two more, and nobody else moved:
 
 - **`grammar.Things`** gives each thing a sentence speaks of: its words and
-  where they stand, how likely each is part of a name, whether it does what is done or has it done to it, and the act
-  with its time and whether it is denied. So "the vote is open" and "the vote has
-  passed" are two.
+  where they stand, how likely each is part of a name, whether it does what is done
+  or has it done to it, and the act with its time and whether it is denied. So "the
+  vote is open" and "the vote has passed" are two, and "no funds were lost" is no
+  loss. What is said under another act is as that act has it: "denies it lost the
+  funds" is not lost, "asks whether" leaves it open.
 - **`grammar.AnswerIn`** gives the words of a sentence that answer a question and
   where they stand. Its weights are a file of their own, `answers.bin`, of 262 kB.
+- **`grammar.Learn`** moves those weights by answers somebody marked. It holds marks
+  back it has not seen yet, and gives the learned weights only where they did better
+  on those by more than chance, the gate of `internal/weigh`.
 
-Neither decides. A word like Ink or Base is a name or none by more than its
-sentence, so the names met before and the number space weigh with it. And
-whether a sentence answers a question at all is said by whoever chose the sentence.
+None of them decides more than that. A word like Ink or Base is a name or none by
+more than its sentence, so the number space weighs with it. And whether a sentence
+answers a question at all is said by whoever chose the sentence.
+
+Two lists of verbs are in it, those that deny what hangs under them and those that
+leave it open, 16 stems. That is grammar and closed, like "not" and "will". The past of
+a verb is learned from the treebank, 99 of 100 right on its own part for tuning,
+where the ending of the word gives 91.
 
 ### What was taught
 
 The parser learned its lessons once more in small letters, some with a capital on
-every word, and 5,374 headlines made of the treebank's sentences by leaving out "the"
-and "is". The cutting learned on 48,684 questions of SQuAD 2.0 whose answers
-people marked, CC BY-SA 4.0, and then on 81 of the user's reports marked by a
-Claude reader.
+every word. Then, all with the treebank's own sentences or words:
+
+| Lessons | How many | For |
+| --- | ---: | --- |
+| headlines, its sentences without "the" and "is" | 5,374 | "SEC delays decision" |
+| names of the field in place of its names | 3,660 | Tether at the start of a sentence, which was read as "the" |
+| other verbs in the same form | 4,700 | "froze", "tighten" |
+| made sentences in shapes news has and the web seldom | 5,200 | "Ink is a rollup built by Kraken" |
+
+The cutting learned on 48,684 questions of SQuAD 2.0 whose answers people marked,
+CC BY-SA 4.0, and then on 81 of the user's reports marked by a Claude reader.
 
 ### How right it is
 
-98 sentences of posts and pages of 29 December, read by two Claude readers, with the setup checked by an
-agent first. Counted by the words that belong to names, with the parser before it learned headlines, one run:
+**What is done, by whom, when and whether it is denied.** 150 sentences of 23 to 26
+December nobody had used, two Claude readers, the setup checked by an agent first,
+the code frozen before, one run. Before is the code before the review of it.
 
-| Way | As written: found, of 100 | As written: right, of 100 | In small letters: found, of 100 | In small letters: right, of 100 |
-| --- | ---: | ---: | ---: | ---: |
-| the rule of today, by capitals | 95 | 72 | 5 | 73 |
-| the grammar | 61 | 89 | 41 | 89 |
-| the grammar and the names met in 17 days | 65 | 91 | 62 | 93 |
+| Of the acts read, reader A | Before | After |
+| --- | ---: | ---: |
+| denied and seen, 50 sentences with a word that denies | 22 of 37 | 35 of 40 |
+| not denied and called denied, the same 50 | 0 of 42 | 0 of 42 |
+| the time right, 100 sentences by lot | 113 of 143 | 118 of 143 |
+| who does it, by lot | 82 of 141 | 91 of 141 |
+| what it is done to or reaches, by lot | 80 of 119 | 84 of 117 |
 
-As written, only the rule of today finds Curve, wstETH, Base and BLS, 51 words, and
-only it takes Register, Early and Followers for names, 52 words against 4. In small letters only the
-grammar and the names met before find 94 words, among them Starknet, Aave and Morpho. The names met before lift what is found there
-from 41 to 62 after 5 days, and to no more after 17.
+Only the denials had a line set beforehand, and it held: 9 sentences won and none
+lost, with either reader. A doer that two verbs share is found on one of them only,
+which is part of what is missing in the fourth row.
 
-On 105 more sentences nobody had scored, the graph's own trial counted the
-grammar beside the number space, found and right in one number. In small letters the app's rule has
-11 of 100, the grammar 68, the number space 74, and the two with the capital 80. As written no way beats
-the rule of today by enough to show, 84 against 83. So they are weighed together.
+**Names.** On 105 sentences the graph's own trial counted the grammar beside the
+number space, with weights of the day before, found and right in one number. In small letters the
+rule of today, by capitals, has 11 of 100, the grammar 68, the number space 74, and
+the two with the capital 80. As written the grammar alone has 74 against 83 of that
+rule, and all three together 84, which is not shown to be better. They miss
+different names, so they are weighed together. On the 100 by lot above, the merged
+weights alone find 76 of 100 words of names as written, 81 right, and 59 in small
+letters, 80 right. Before they found 67 there: they are more careful now, and the
+chance each word comes with still tells it, checked on 50,296 words.
 
-- **The act** of a plain sentence is right in 99 of 138, who does it in 80 of 115 and what it
-  is done to in 67 of 133.
-- **The answer.** A first try, which also had to say whether there is one, marked
-  5 of 114 sentences and failed. This one is asked only where there is one. Of 26
-  unseen ones it marked 12, 9 right, and of the second reader's 22 it marked 9, 7 right. That is too few to call it
-  shown. It was counted twice on them, 7 of 12 before it was taught again without the choice of "none".
-- **Questions** come apart as before: 30 of the last 47 with all five parts right,
-  91 of 96 parts it is sure of.
-- **It is wrong** most in headlines with a capital on every word: "Congress Bans War
-  and Death Contracts" has no act for it.
+An earlier count of 98 sentences told what each way finds alone. As written only
+today's rule finds Curve, wstETH, Base and BLS, and only it takes Register, Early
+and Followers for names, 52 words against 4. In small letters only the grammar and
+the names met before find Starknet, Aave and Morpho.
+
+**The answer.** Not shown, too few cases. Of 29 sentences with an answer the merged
+weights mark 15, 10 right, a third look at the same ones. It marks 42 of the 101
+without an answer too, since it cannot tell them apart. Of public questions it never
+learned from it marks 2,192 of 3,644, 1,500 right.
+
+**Learning from marks.** From the weights of SQuAD alone, 163 answers of the app
+marked by a Claude reader, in five parts, each cut by what the parts before taught:
+51 of 116 right against 37, 14 won and none lost. From the shipped weights 82 more
+marks changed 4 cuts, and the shipped ones stay. One run, and no agent checked that setup.
+
+**Questions** come apart as before: 30 of the last 47 with all five parts right,
+91 of 96 parts it is sure of.
+
+**It is wrong** where one word is a verb or a thing by the sense alone, "Circle stages
+settlement inventory", in headlines like "Clarity Act Collapses in Senate", and in an "if" that
+opens a sentence.

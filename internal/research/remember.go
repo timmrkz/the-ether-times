@@ -47,7 +47,7 @@ const everywhereWay = 2
 // AnswerHints is what was known of the option at of c, a choice of an answer, as
 // answersWay counts it, whatever way it was made, and nil where it is none. Nobody
 // knew yet how much of its question a sentence of an older way has, so that says
-// nothing for or against it.
+// nothing for or against it, nor who gave the same answer.
 func AnswerHints(c store.Choice, at int) []float64 {
 	if c.Kind != store.ChoiceAnswers || at < 0 || at >= len(c.Hints) {
 		return nil
@@ -57,7 +57,7 @@ func AnswerHints(c store.Choice, at int) []float64 {
 	case c.Way == answersWay && len(hints) == answerHints:
 		return hints
 	case (c.Way == 1 || c.Way == everywhereWay) && len(hints) == hintOwn+1:
-		return append(slices.Clone(hints), float64(2-c.Way), 0.5)
+		return append(slices.Clone(hints), float64(2-c.Way), 0.5, 0)
 	}
 	return nil
 }
@@ -161,7 +161,7 @@ func (st *state) ofStory(page Page, words string, q store.Question) bool {
 // side by side, and beside the pages of a turn.
 func (r Run) recalling(ctx context.Context, a remembering) remembering {
 	ctx, step := trace.Start(ctx, "ask memory", trace.Int("sentences", len(a.of)))
-	a.of = theNearest(ctx, a.news, a.q, a.of, func(ctx context.Context, texts []string) ([][]float32, error) {
+	a.of = theNearest(ctx, r.cutter(), a.news, a.q, a.of, func(ctx context.Context, texts []string) ([][]float32, error) {
 		return pointsOf(ctx, r.Embed, texts)
 	})
 	a.pick, a.sure, a.err = r.pickOf(ctx, a.news, a.q, a.of)

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -298,5 +299,24 @@ func TestWhatResearchFoundOnAnItemsPageIsFoundAgain(t *testing.T) {
 	}
 	if f := a.Knows().Find(graph.Ask("", "Who audited devnet 3 for Acme Labs?"), 5, nil); len(f) != 1 || f[0].Fact.Words != found || !f[0].Fact.Day.Equal(on) {
 		t.Errorf("the graph gives %+v", f)
+	}
+}
+
+// A second page that gives the same short answer in its own words speaks for a
+// sentence, each page once. A copy of it, its own page and one with another answer do not.
+func TestASecondPageWithTheSameAnswerSpeaksForIt(t *testing.T) {
+	t.Parallel()
+	of := func(page, words string) found { return foundOf(again{page: page, words: words}, 1) }
+	first := of("https://a.example", "Coinbase bought Deribit for $2.93 billion on Monday.")
+	all := []found{
+		first,
+		of("https://a.example", "The exchange got its options business when it paid $2.93 billion."),
+		of("https://copy.example", "Coinbase bought Deribit for $2.93 billion on Monday morning."),
+		of("https://b.example", "In the largest deal of the year $2.9 billion went to the owners of Deribit."),
+		of("https://c.example", "A rival had offered $1.5 billion in cash and stock a month before."),
+	}
+	got := agreeing(grammar.Shipped(), "How much did Coinbase pay for Deribit?", all, all)
+	if want := []float64{0.5, 0.5, 2. / 3, 0.5, 0}; !slices.Equal(got, want) {
+		t.Errorf("others agree with %v, want %v", got, want)
 	}
 }

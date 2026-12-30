@@ -92,7 +92,8 @@ export const saidOf = (g: Grade | typeof BAD): string => (g === BAD ? "Bad quest
 // comes close to one has.
 export function pressOf(card: MemoryCard, grade: Grade | typeof BAD, marked?: Letters): MemoryPress {
   if (grade === BAD) return { kind: "worth asking", about: card.about.split("?")[0], of: card.about, grade: -2 };
-  return { kind: card.kind, about: card.about, of: card.of, grade, ...(marked && grade > 0 ? { marked } : {}) };
+  const shown = card.other.answer;
+  return { kind: card.kind, about: card.about, of: card.of, grade, ...(marked && grade > 0 ? { marked } : {}), ...(shown && grade > 0 ? { shown } : {}) };
 }
 
 // What a press did, said beside the way to take it back: to the story, and to what

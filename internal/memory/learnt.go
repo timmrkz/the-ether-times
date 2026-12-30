@@ -39,8 +39,8 @@ type Judged struct {
 	Same  int    `json:"same"`
 }
 
-// Learnt is that of every kind, in their order, and last of the tools, which have
-// no card of their own: a press on a sentence one of them gave is of it too.
+// Learnt is that of every kind, in their order, and last of the tools and the
+// marks, which have no card of their own: a press on a sentence is of them too.
 func (m *Memory) Learnt() ([]Learnt, error) {
 	graded, err := m.graded()
 	if err != nil {
@@ -94,7 +94,11 @@ func (m *Memory) Learnt() ([]Learnt, error) {
 		out = append(out, l)
 	}
 	tools, err := m.learntOfTools(ids, chosen, graded)
-	return append(out, tools), err
+	if err != nil {
+		return nil, err
+	}
+	marks, err := m.learntOfMarks()
+	return append(out, tools, marks), err
 }
 
 // learntOfTools is what became of the presses on what the tools said. chosen is

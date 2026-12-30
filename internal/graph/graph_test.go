@@ -30,9 +30,12 @@ func TestTwoFactsAreHeldAgainstEachOther(t *testing.T) {
 		{"one says what the other tells", "Paribu says it covered the loss.", "Paribu covered the loss.", Same},
 		{"what was said to come is done", "Aave says it will raise the fee.", "Aave raised the fee.", NextStep},
 		{"a name written as one word, an amount cut shorter", "Hackers drained ButterNetwork for $13.58 million.", "Hackers drained Butter Network for $13.6 million.", Same},
-		{"a name without its accents", "Société Générale launched a euro stablecoin.", "Societe Generale launches a euro stablecoin.", Same},
+		{"a name without its accents", "In June Nestlé launched a stablecoin on Base.", "In June Nestle launched a stablecoin on Base.", Same},
 		{"the one who says it is not the one who does it", "Lido says Launchnodes left the market.", "Lido left the market.", Unknown},
+		{"denied by whom it is told of", "Paribu denies it lost the funds.", "Paribu lost the funds.", Unknown},
+		{"what was only asked is so", "Paribu asked whether it lost the funds.", "Paribu lost the funds.", NextStep},
 		{"other names", "Coinbase bought Deribit.", "Kraken bought NinjaTrader.", Other},
+		{"an old act after one to come", "Google will shut down its node engine.", "Google launched its node engine.", Unknown},
 		{"the vote is on something else", "The vote on Aave's fee switch is open.", "The vote on Aave's budget has passed.", Unknown},
 		{"on another chain", "Coinbase launched a tokenized Nvidia pool on Base.", "Coinbase launched a tokenized Nvidia pool on Arbitrum.", Unknown},
 		{"another amount", "Coinbase bought Deribit for $2.9 billion.", "Coinbase bought Deribit for $3.1 billion.", Unknown},
@@ -134,8 +137,13 @@ func TestFindGivesTheFactsOnTheRarestNamesFirst(t *testing.T) {
 	if !slices.Equal(ids, []string{"2", "3", "1"}) {
 		t.Errorf("the one on Deribit, then the newest on Coinbase, and none on Kraken: %v", ids)
 	}
-	if got := g.Find(Ask("q", "who bought deribit?"), 1, nil); len(got) != 1 || got[0].Is != Fills {
+	if got := g.Find(Ask("q", "what did coinbase open in paris?"), 1, nil); len(got) != 1 || got[0].Fact.ID != "3" || got[0].Is != Fills {
 		t.Errorf("asked in small letters: %+v", got)
+	}
+	// Nothing in "Echo has a new owner" tells a name, but the question does.
+	owned := New([]Fact{fact("5", "Echo has a new owner.", 23), fact("6", "An echo was heard in the call of Kraken.", 23)})
+	if got := owned.Find(Ask("q", "Which exchange now owns Echo?"), 9, nil); len(got) != 1 || got[0].Fact.ID != "5" {
+		t.Errorf("a name found in the question alone: %+v", got)
 	}
 	near := func(f Fact) float64 { return map[string]float64{"1": 2}[f.ID] }
 	if got := g.Find(Ask("q", "What did Coinbase do with Deribit?"), 1, near); got[0].Fact.ID != "1" {

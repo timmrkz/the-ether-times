@@ -97,6 +97,22 @@ first for 13, and with `Fit` added for 10 to 12. These cases were used before, s
 practice and no proof. It is kept with every choice, so the presses on Memory can teach
 what it is worth.
 
+## Can it confirm itself?
+
+"I don't want to be the single point of failure, and I can't be automated", the user said
+on 30 December 2026, and asked for another way of confirming facts. Four were looked at,
+on cases used before, so this is practice and drops none of them:
+
+| Way | What was seen |
+| --- | --- |
+| two sites tell one fact | 2 of 46 pairs had two origins, the rest went back to one announcement, filing or post |
+| two pages give one short answer to a question, copies left out | the nearest sentence was a whole answer for 5 of 27 where another page agreed, for 8 of 123 where none did |
+| a sentence has every part of the question | 3 sentences, 2 with a part of the answer |
+| the answer went out in a brief | told for 1 of 9 whole answers, 1 of 11 part ones, 4 of 25 wrong ones |
+
+None confirms by itself. The second is one more hint of the choice of an answer, for the
+presses to teach what it is worth, and orders nothing.
+
 Nobody goes by a sentence another story brought until the user says it is right, or
 until their presses taught the app when to, `internal/memory/trust.go`.
 
