@@ -292,9 +292,10 @@ not, merges `main` in at once, without asking, resolves the conflict,
 reads `CLAUDE.md` again and pushes. The merge is tested like a change of
 the session's own, the tests of what it touches first and CI after,
 and it ends any go to merge you gave before it. A
-pull request that still merges is left alone: merging `main` into it
-would only add a commit, a CI run and a build to take, and change
-nothing being tested.
+pull request that still merges may take `main` in too, without asking,
+when that helps: `main` has a fix it needs, or something you would miss
+while you try it. `main` moving alone is no reason, since the merge adds
+a commit, a CI run and a build to take.
 
 ## What stays on your Mac
 
