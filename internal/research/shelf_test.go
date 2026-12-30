@@ -22,7 +22,11 @@ type shelfBriefs struct {
 	briefs map[string]store.Brief
 	writes map[string]uint64
 	read   map[string]int
+	pages  map[string][]store.ResearchPage
 }
+
+// Pages is what was kept for a story of any brief.
+func (s *shelfBriefs) Pages(_, story string) []store.ResearchPage { return s.pages[story] }
 
 func (s *shelfBriefs) Briefs() ([]string, error) {
 	s.mu.Lock()

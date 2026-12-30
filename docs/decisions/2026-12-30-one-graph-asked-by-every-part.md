@@ -63,10 +63,20 @@ internal/store      the briefs, which hold the facts
 - **A name** is found by the grammar and by a capital inside a sentence where a text has
   any, and then looked up in the words of every other, "the inverse lookup", as the user
   asked. So one fact that tells a name makes it known in all. One name in several
-  spellings is one: Butter Network and ButterNetwork, with and without accents. The place
+  spellings is one: Butter Network and ButterNetwork, with and without accents. Find says
+  how who asks spells it, `Near.Named`, so the order made of shared words counts it too. The place
   of a word in the number space did best with both in a trial, 80 of 100 against 68 in
   small letters and 84 against 83 as written. It isn't built, see
   [LEARNING.md](../LEARNING.md).
+- **A fact knows its page's title and day,** `store.Read`, kept with the page as research
+  reads it. Of 4,386 facts in one report 3,611 had neither, since only the pages of posts
+  kept theirs, and 1,022 name nobody in their own words, "The network took in $395k last
+  week". For a page read before 30 December 2026 the pages the app kept say it, 1,545 of
+  2,900 in that report.
+- **No better way of finding names helps those facts.** Of 104 without one, 45 drawn by
+  lot and all 59 without a capital letter, one Claude read 2 with a name in them, a site
+  and an address. Practice, setup not checked. So the number space waits until text in
+  small letters is read in some number.
 - **What is said comes before the saying of it.** "Paribu says it covered the loss"
   tells that it covered the loss. The act under another is the event, with its own time.
 - **What two share is told by degree too,** `Says.Things`, `Act`, `Amounts` and `Days`,
@@ -104,6 +114,36 @@ What is still one after another, and why:
 first for 13, and with `Fit` added for 10 to 12. These cases were used before, so it is
 practice and no proof. It is kept with every choice, so the presses on Memory can teach
 what it is worth.
+
+## Does it find more?
+
+Not shown. 65 questions the app asked from 24 to 29 December 2026, each with only what the
+app knew by the day before, two readers who were not told the ways, setup and outcome each
+checked by an agent. Among the four sentences held against a question an answer or a part
+of one stood for 13 as before and for 15 now: 10 of them both, 3 only before, 5 only now.
+The line was 6 more. Whole answers alone were 7 before and 6 now. The 3 lost are one more
+than the line for harm: more sentences to choose from pushed them out of the four. All
+that was won came from asking every story by rare words, none from the graph alone.
+
+Of 40 facts another story had brought, asked for by a story that has nothing to do with
+them, 33 stand among the four, 32 of them without the graph. Before looked only at pages
+about the story, so it could hardly find any.
+
+The order looked like the weak place. Of 16 answers put in on purpose 7 came among the four, and
+the line was 12. None of the 6 put in for the graph to find did. One reason is mended: a
+name in another spelling was found and then counted as no word shared. That brought one
+more, 8 of 16, so most of it is open.
+
+Eight sentences in place of four were tried next, since for all 18 questions any way
+answered something stood among the first eight. Setup and outcome checked, 195 questions
+no trial had used, with the titles of pages: for 27 an answer or a part stood among the
+first four, and for none at place 5 to 8 alone, so at most 1.9 in 100 could gain and the
+language model was not asked. With the titles it was 27 and without them 26.
+
+So the order is not what holds memory back. For 168 of the 195 nothing among the first
+eight helps, and of the 47 of December that neither way answered an agent searching all
+the app held by hand found nothing for 40. What memory holds is still too little of what
+the app asks.
 
 ## Can it confirm itself?
 

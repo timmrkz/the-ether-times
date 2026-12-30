@@ -310,6 +310,59 @@ func TestWhatResearchFoundOnAnItemsPageIsFoundAgain(t *testing.T) {
 	if len(got) != 1 || got[0].words != apart {
 		t.Errorf("a name in another spelling gives %+v", got)
 	}
+	// It counts for as much as one spelled alike, or the order made of them drops it.
+	b.Stories[0].Research.Facts = append(b.Stories[0].Research.Facts,
+		store.Fact{ID: 2, Page: "https://b.example/", Quote: "Upshift holds $411 million."},
+		store.Fact{ID: 3, Page: "https://c.example/", Quote: "How much does Upshift look after?"})
+	a = ArchiveFrom(slices.Values([]store.Brief{b}), nil)
+	got = Run{Archive: a}.kept(newState(&store.Research{}, s, items, nil, nil), store.Question{ID: 1, Text: "How much is managed by Upshift?"})
+	if len(got) != 2 || got[0].hints[hintWords] != got[1].hints[hintWords] || got[0].hints[hintWords] == 0 {
+		t.Errorf("two spellings of a name, and a page that only asks, give %+v", got)
+	}
+}
+
+// Most sentences of a page name nobody. Whom they are about says its title, which
+// research keeps with the page and its day, so such a fact is found by that name too.
+// Of a page read before it did, the pages the app kept say it.
+func TestAFactIsFoundByWhomItsPageIsAbout(t *testing.T) {
+	t.Parallel()
+	const page = "https://client0.example/devnet"
+	s, items, read, m := clients(1)
+	of := read[page]
+	of.Title, of.At = "Upshift opens its books", day
+	read[page] = of
+	res, _, err := Run{Model: m.ask, Read: read.read}.Research(t.Context(), s, items)
+	at := slices.IndexFunc(res.Facts, func(f store.Fact) bool { return f.Page == page })
+	if err != nil || at < 0 || strings.Contains(res.Facts[at].Quote, "Upshift") {
+		t.Fatalf("the run found %+v, %v", res.Facts, err)
+	}
+	old := res
+	old.Trail = slices.Clone(res.Trail)
+	for i := range old.Trail {
+		old.Trail[i].Title, old.Trail[i].Day = "", time.Time{}
+	}
+	for name, was := range map[string]store.Research{"kept with the page": res, "read before": old} {
+		st := &shelfBriefs{ids: []string{"2026-12-20"}, read: map[string]int{}, writes: map[string]uint64{},
+			briefs: map[string]store.Brief{"2026-12-20": {ID: "2026-12-20", Stories: []store.Story{{ID: "s", Research: &was}}}},
+			pages:  map[string][]store.ResearchPage{"s": {{Link: page, Title: of.Title, Day: day}}}}
+		var shelf Shelf
+		_, a, _, err := shelf.For(st, "2026-12-21", day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := a.Knows().Find(graph.Ask("", "How many clients does Upshift have?"), 5)
+		if len(got) == 0 || got[0].Fact.Words != res.Facts[at].Quote || got[0].Fact.Title != of.Title || !got[0].Fact.Day.Equal(day) {
+			t.Errorf("%s: the graph gives %+v, want %q", name, got, res.Facts[at].Quote)
+		}
+		sentences := Run{Archive: a}.kept(newState(&store.Research{}, store.Story{ID: "new"}, nil, nil, nil), store.Question{ID: 1, Text: "How many clients does Upshift have?"})
+		if !slices.ContainsFunc(sentences, func(f found) bool { return f.words == res.Facts[at].Quote && f.title == of.Title }) {
+			t.Errorf("%s: memory gives %+v", name, sentences)
+		}
+	}
+	// The next run of the story knows it as well.
+	if got := newState(&res, s, items, nil, nil); got.titles[page] != of.Title || !got.published(page).Equal(day) {
+		t.Errorf("the next run has the title %q of %v", got.titles[page], got.published(page))
+	}
 }
 
 // A second page that gives the same short answer in its own words speaks for a

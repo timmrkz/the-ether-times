@@ -16,6 +16,13 @@ type Briefs interface {
 	Briefs() ([]string, error)
 }
 
+// Kept is the briefs with the pages kept beside them: the store.
+type Kept interface {
+	Briefs
+	// Pages is the pages research read for a story of brief.
+	Pages(brief, story string) []store.ResearchPage
+}
+
 // A Shelf keeps the parts of the archive of each brief between runs of
 // research, its items, the stories it ran and the facts found for every
 // story, so a run reads and indexes only its own brief, issue 400. Each run read every brief from disk
@@ -40,8 +47,9 @@ type shelved struct {
 	known func() []graph.Fact
 }
 
-// shelve makes what a Shelf keeps of b.
-func shelve(b store.Brief) shelved {
+// shelve makes what a Shelf keeps of b, a brief of st.
+func shelve(st Kept, b store.Brief) shelved {
+	b = withTitles(st, b)
 	ran := StoriesRan(b)
 	return shelved{ran: ran, stories: StoriesOf(ran), items: ItemsOf(b), facts: FactsOf(b), notes: NotesOf(b), teaches: lessonOf(b), known: KnownOf(b)}
 }
@@ -51,7 +59,7 @@ func shelve(b store.Brief) shelved {
 // as those made from every brief read again, with brief itself read
 // again and the others as kept. With them comes what the briefs before it
 // teach of where to look, as of now, see Learned.
-func (sh *Shelf) For(st Briefs, brief string, now time.Time) ([]Earlier, *Archive, *Learned, error) {
+func (sh *Shelf) For(st Kept, brief string, now time.Time) ([]Earlier, *Archive, *Learned, error) {
 	ids, err := st.Briefs()
 	if err != nil {
 		return nil, nil, nil, err
@@ -66,14 +74,14 @@ func (sh *Shelf) For(st Briefs, brief string, now time.Time) ([]Earlier, *Archiv
 		if err != nil {
 			return shelved{}, err
 		}
-		return shelve(b), nil
+		return shelve(st, b), nil
 	})
 	// part is the brief id as kept. The run's own brief is read every
 	// run, since it is written all the time, and not kept. A brief that
 	// cannot be read is left out, as it always was.
 	part := func(id string) (shelved, bool) {
 		if id != brief {
-			k, err := sh.kept.Of(st, id, shelve)
+			k, err := sh.kept.Of(st, id, func(b store.Brief) shelved { return shelve(st, b) })
 			return k, err == nil
 		}
 		k, err := own()

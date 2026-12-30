@@ -793,6 +793,7 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 		st.drop(p.lead.Link)
 		keep := func(read store.Read) {
 			read.Link, read.Print, read.Refused = p.lead.Link, got.kept.Print, got.kept.Refused
+			read.Title, read.Day = oneLine(got.page.Title, titleMost), got.page.At
 			read.Turn, read.Run, read.At = st.res.Turns+n, st.res.Runs, r.now()
 			found := p.lead
 			found.Link = ""
