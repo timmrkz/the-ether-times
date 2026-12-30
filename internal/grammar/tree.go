@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math"
 	"slices"
+	"strings"
 )
 
 // sentence is words with their kinds, what each hangs on and as what. A head of
@@ -292,25 +293,46 @@ func over(score []float32, i int) float32 {
 	return score[i] - best
 }
 
-// read parses a question. One that opens with "does" has a verb, and a short one
-// ends in a word that is a thing as often: "What does the merger change". Where
-// none was found, the word nearest to being one is it.
+// read parses a text. A question that opens with "does" has a verb, and a short one
+// ends in a word that is a thing as often: "What does the merger change". Where none
+// was found, the word nearest to being one is it. A sentence with no verb at all has
+// mostly lost it to a word that reads as several things too, "The attack exploits
+// human checks", so there it is the nearest such word, if one was near.
 func (m *Model) read(w []string, k *taker) *tree {
 	turned := k.turned
 	t := grow(m.parse(w, k))
 	does := slices.IndexFunc(w[:min(len(w), 4)], func(x string) bool { return is(x, "do", "does", "did") })
-	if does < 0 || does+2 >= len(w) || slices.Contains(t.tags[does+1:], "VERB") {
-		return t
-	}
-	verb := does + 2
-	for i := verb; i < len(w); i++ {
-		if k.lag[i] < k.lag[verb] {
-			verb = i
+	verb := none
+	switch {
+	case does >= 0 && does+2 < len(w):
+		if slices.Contains(t.tags[does+1:], "VERB") {
+			return t
 		}
+		verb = does + 2
+		for i := verb; i < len(w); i++ {
+			if k.lag[i] < k.lag[verb] {
+				verb = i
+			}
+		}
+	case !slices.Contains(t.tags, "VERB") && !slices.Contains(t.tags, "AUX"):
+		for i := 1; i+1 < len(w); i++ {
+			x := strings.ToLower(w[i])
+			if k.lag[i] < missedVerb && strings.HasSuffix(x, "s") && !strings.HasSuffix(x, "ss") && (verb < 0 || k.lag[i] < k.lag[verb]) {
+				verb = i
+			}
+		}
+	}
+	if verb < 0 {
+		return t
 	}
 	*k = taker{turned: turned, verb: verb + 1}
 	return grow(m.parse(w, k))
 }
+
+// missedVerb is how near a word has to be to a verb to be taken for the one a sentence
+// without any has lost. Of 511 sentences of posts and pages 4 had such a word, and it
+// was the verb in all 4.
+const missedVerb = 6
 
 // parse finds the kinds of the words and hangs each on its head. k says which
 // choice to turn, and hears of every one made.
