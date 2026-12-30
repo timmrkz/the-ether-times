@@ -543,8 +543,14 @@ const (
 // its text, so the same page under two links, or copied onto another
 // site, is read once.
 type Read struct {
-	Link  string `json:"link"`
-	Print string `json:"print,omitempty"`
+	Link string `json:"link"`
+	// Title is the page's own and Day when it was published, both empty where the
+	// page says neither and on one read before 30 December 2026. Most sentences of a
+	// page name nobody, "The network took in $395k last week", so without them nobody
+	// can tell later whom a fact is about, nor of which day it is.
+	Title string    `json:"title,omitempty"`
+	Day   time.Time `json:"day,omitzero"`
+	Print string    `json:"print,omitempty"`
 	// Note is why a page that opened was not read, and on one read before
 	// 25 December 2026 what it gave, in one line. Facts is how many facts.
 	Note  string `json:"note,omitempty"`

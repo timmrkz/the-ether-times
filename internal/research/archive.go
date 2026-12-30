@@ -236,13 +236,7 @@ func FactsOf(b store.Brief) *Part {
 			numbers[f.Page] = append(numbers[f.Page], f.Numbers...)
 		}
 	}
-	// The page of an item has its title and its day there, and is no other page.
-	of := map[string]Page{}
-	for _, it := range b.Items {
-		if p := itemKept(it); said[p.Link] != nil {
-			of[p.Link] = Page{Title: p.Title, At: published(it), Code: it.Code}
-		}
-	}
+	of := pagesOf(b)
 	out := partOf(func(yield func(Page) bool) {
 		for _, l := range links {
 			if !yield(Page{Link: l, Title: of[l].Title, At: of[l].At, Code: of[l].Code, Text: store.FactMark + strings.Join(said[l], "\n"+store.FactMark), Numbers: numbers[l]}) {
@@ -253,6 +247,55 @@ func FactsOf(b store.Brief) *Part {
 	out.facts = true
 	return out
 }
+
+// titleMost is how many letters of a page's title are kept with it.
+const titleMost = 300
+
+// pagesOf is what b says of the pages its facts are of, by their links: the title and
+// the day of each page research read, and of an item its own.
+func pagesOf(b store.Brief) map[string]Page {
+	of := map[string]Page{}
+	for _, s := range b.Stories {
+		if found := s.Found(); found != nil {
+			for _, r := range found.Trail {
+				if had := of[r.Link]; r.Title != "" || had.Title == "" {
+					of[r.Link] = Page{Title: r.Title, At: r.Day}
+				}
+			}
+		}
+	}
+	for _, it := range b.Items {
+		p := itemKept(it)
+		of[p.Link] = Page{Title: p.Title, At: published(it), Code: it.Code}
+	}
+	return of
+}
+
+// withTitles is b with the titles of the pages its facts are of filled in from the
+// pages the app kept, for those read before a brief kept them, see store.Read.Title.
+func withTitles(st Kept, b store.Brief) store.Brief {
+	b.Stories = slices.Clone(b.Stories)
+	for i := range b.Stories {
+		found := b.Stories[i].Found()
+		if found == nil || !slices.ContainsFunc(found.Trail, untitled) {
+			continue
+		}
+		res := *found
+		res.Trail = slices.Clone(res.Trail)
+		for _, p := range st.Pages(b.ID, b.Stories[i].ID) {
+			for j, r := range res.Trail {
+				if r.Link == p.Link && untitled(r) {
+					res.Trail[j].Title, res.Trail[j].Day = oneLine(p.Title, titleMost), p.Day
+				}
+			}
+		}
+		b.Stories[i].Research = &res
+	}
+	return b
+}
+
+// untitled says that r gave facts and its title was not kept with it.
+func untitled(r store.Read) bool { return r.Facts > 0 && r.Title == "" }
 
 // published is when it was published, zero for a finding, which is a number
 // a dashboard showed and no news.
@@ -368,10 +411,7 @@ func (a *Archive) Knows() *graph.Graph {
 // each taken apart once somebody first asks. Of b it holds nothing else.
 func KnownOf(b store.Brief) func() []graph.Fact {
 	var out []graph.Fact
-	had, of := map[string]bool{}, map[string]Page{}
-	for _, it := range b.Items {
-		of[itemKept(it).Link] = Page{Title: it.Title, At: published(it)}
-	}
+	had, of := map[string]bool{}, pagesOf(b)
 	for _, s := range b.Stories {
 		found := s.Found()
 		if found == nil {

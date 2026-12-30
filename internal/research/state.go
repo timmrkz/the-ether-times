@@ -229,6 +229,12 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		if r.Dead {
 			st.deadAt[host(r.Link)]++
 		}
+		if r.Title != "" {
+			st.titles[r.Link] = r.Title
+		}
+		if !r.Day.IsZero() {
+			st.days[r.Link] = r.Day
+		}
 	}
 	// Research kept before share buttons were left out may hold some.
 	res.Frontier = slices.DeleteFunc(res.Frontier, func(l store.Lead) bool { return shareLink(l.Link) })
