@@ -257,15 +257,15 @@ func TestAPostIsSettledBesideWhatWasTold(t *testing.T) {
 
 // What a brief told of the user's own story, or of a number of a dashboard, is held
 // against the next posts though no post of news told it, and what it did not run told
-// nobody anything. A post two briefs told is one pair, and how long ago it was told is
-// known of it.
+// nobody anything. A post two briefs told is one pair, what was told stands first in it,
+// though its post is the later one, and the days between are known of it.
 func TestAStoryWithoutAPostWasToldToo(t *testing.T) {
 	t.Parallel()
 	now := day
 	st := openClock(t, &now)
 	number := post("number", "Bets on war", day)
 	number.Kind = "finding"
-	first := tellBefore(t, st, day, map[string]string{"number": store.StateAccept, "passed": store.StateReject}, number, post("passed", "A bridge halts", day))
+	first := tellBefore(t, st, day, map[string]string{"number": store.StateAccept, "passed": store.StateReject}, number, post("passed", "A bridge halts", day.AddDate(0, 0, 4)))
 	if err := st.UpdateBrief(first, func(b *store.Brief) error {
 		for i := range b.Stories {
 			b.Stories[i].Drafts = []store.Draft{{Headline: "Congress bans bets on war"}}
@@ -297,6 +297,9 @@ func TestAStoryWithoutAPostWasToldToo(t *testing.T) {
 			t.Errorf("%s is asked of twice", p.A.ID)
 		}
 		got[p.A.ID] = true
+		if p.B.ID != "ban" {
+			t.Errorf("%s stands before what was told", p.B.ID)
+		}
 		if h := p.Hints; len(h) != len(PairHints) || h[hintTold] != 1 || h[hintTold-1] < 0.3 || h[hintTold-1] > 0.5 {
 			t.Errorf("what is known of it and %s is %v", p.A.ID, h)
 		}
