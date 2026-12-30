@@ -236,7 +236,7 @@ func beforeThing(w []string, x stretch) bool {
 
 // closes says that a word can't be a thing a time stands before.
 func closes(w string) bool {
-	return is(w, ".", ",", ";", "!", "?", ")", "to", "in", "on", "at", "by", "from", "after", "before", "for", "with", "through", "and", "but", "as", "when", "while", "that", "under", "over", "against")
+	return is(w, ".", ",", ";", "!", "?", ")", "to", "in", "on", "at", "by", "from", "after", "before", "for", "with", "through", "and", "or", "but", "as", "when", "while", "that", "under", "over", "against")
 }
 
 // alone says that a time stands by itself where a small word could stand before it, and
@@ -341,16 +341,19 @@ func (s stretch) words() []int {
 	return out
 }
 
-// dated puts each time of the text into the claim it tells the time of, on its act. A time
-// that is a thing's own, "the May 2 exploit", goes to an act too, which is known to
-// be wrong.
+// dated puts each time of the text into the claim it tells the time of, on its act, or on
+// the thing it stands before: "the May 2 exploit" says when the exploit was.
 func (t *tree) dated(all []claim) {
 	for _, x := range t.times {
 		if t.has(x.head, "not") {
 			continue // "on March 3, not on May 4"
 		}
-		if c := dates(all, x); c >= 0 {
-			all[c].places = append(all[c].places, filled{part: t.preposition(x.head), on: Whole, head: x.head, span: x.words(), when: true})
+		c, on := whose(all, x), Whole
+		if beforeThing(t.words, x) {
+			c, on = t.dates(all, x)
+		}
+		if c >= 0 {
+			all[c].places = append(all[c].places, filled{part: t.preposition(x.head), on: on, head: x.head, span: x.words(), when: true})
 		}
 	}
 }
@@ -362,10 +365,22 @@ func (t *tree) dateBehind(i int) bool {
 	return ok
 }
 
-// dates is the claim a time belongs to, -1 for none: that of the last act in front of it,
+// dates is the place a time that stands before a thing belongs to and its claim, -1 where
+// no fact holds that thing. The day of an exploit is no day of what was done after it.
+func (t *tree) dates(all []claim, x stretch) (c, on int) {
+	thing := t.heads[x.head]
+	for c := range all {
+		if on := slices.IndexFunc(all[c].places, func(p filled) bool { return slices.Contains(p.span, thing) }); on >= 0 {
+			return c, on
+		}
+	}
+	return none, Whole
+}
+
+// whose is the claim any other time belongs to, -1 for none: that of the last act in front of it,
 // else of the first behind. Rules that asked the tree instead brought too little on
 // sentences they had never seen, see the decision record.
-func dates(all []claim, x stretch) int {
+func whose(all []claim, x stretch) int {
 	front, behind := none, none
 	for c := range all {
 		v := all[c].verb

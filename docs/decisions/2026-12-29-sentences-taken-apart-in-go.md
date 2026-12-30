@@ -345,8 +345,17 @@ blind Claude readers: of 133 times 99 stand on the right word, 70 before, 31 won
 25 stand on a wrong one, 18 before, and 9 have no place, 45 before. Rules that asked the
 tree what a time belongs to had 104. The line written before asked for 12 more than the
 simple way, so they went. In the other facts the readers called the new reading truer in
-17 sentences and the old in 12. A time before a thing, "the May 2 exploit", goes to an act
-too, which is wrong and known.
+17 sentences and the old in 12.
+
+**A day before a thing.** "The May 2 exploit" says when the exploit was, not when what was
+done after it was, so there `On` is the place of the exploit. Where no fact holds the thing
+the day is left out. A first exam was thrown away: its readers said yes to nearly any thing.
+The second asked which of two answers is closer, with ten traps where neither is, setup
+checked by an agent, two blind Claude readers, 100 new sentences of posts: 80 on the right
+word against 6, 78 won and 4 lost, **held**. The old answer was true of the day too in 37,
+only less exact, the new one in 81. It puts 5 of 86 on a wrong word, "UTC" in "the end of
+March 3 UTC", and says nothing in 14, "the March 3 balance was $5 million" among them. Of
+the sentences research keeps about 2 in 100 have such a day.
 
 **What a "not" reaches.** "Hasn't named a buyer or set a date" denied the first act and told
 the second as done. Now it denies every act joined by "or" that has no subject or helping

@@ -32,7 +32,8 @@ type Place struct {
 	// object what it is.
 	Part string
 	// On is the place this one belongs to, by its index in Places, or Whole for the
-	// act: in "Aave's fees rose" Aave is "of" the place of the fees.
+	// act: in "Aave's fees rose" Aave is "of" the place of the fees, and in "after the
+	// May 2 exploit" the day is on the place of the exploit.
 	On int
 	// Words are the words of the thing without its amount, the ETH of "4,000 ETH", and
 	// Head the one the others belong to. None for a bare amount.

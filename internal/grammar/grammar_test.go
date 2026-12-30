@@ -594,6 +594,8 @@ func TestATimeStandsOnWhatWasThen(t *testing.T) {
 		{"Bond funds lost $20 million Friday.", "Friday > lost"},
 		{"Payments averaged $3 billion from Feb. 2 to Aug. 14, 2025, up from $1 billion in 2024.", "Feb. 2 > averaged, Aug. 14, 2025 > averaged, 2024 > averaged"},
 		{"As of March 3, 2025, volume on Curve totaled $40 million in the last 24 hours.", "March 3, 2025 > totaled, last 24 hours > totaled"},
+		{"Aave froze the pool after the May 2 exploit.", "May 2 > the exploit"},
+		{"Kraken's June report names three banks.", "June > the report"},
 		{"Aave froze the pool two weeks ago.", "two weeks ago > froze"},
 		{"Morpho shut down at 09:30 UTC on 4 June 2025.", "09:30 UTC on 4 June 2025 > shut"},
 		{"Banks may march on.", ""},
@@ -604,7 +606,11 @@ func TestATimeStandsOnWhatWasThen(t *testing.T) {
 				if !p.When {
 					continue
 				}
-				got = append(got, c.text[p.Words[0].From:p.Words[len(p.Words)-1].To]+" > "+c.text[f.From:f.To])
+				of := c.text[f.From:f.To]
+				if p.On != Whole {
+					of = "the " + f.Places[p.On].Words[0].Text
+				}
+				got = append(got, c.text[p.Words[0].From:p.Words[len(p.Words)-1].To]+" > "+of)
 			}
 		}
 		if s := strings.Join(got, ", "); s != c.want {
