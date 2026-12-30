@@ -864,9 +864,10 @@ messages, pull request text, code comments and chat replies.
   uses only once that chose better on pages it never saw. It leaves a site that refused it
   twice alone for five days, as they asked on 25 December 2026, but not for
   a paywall, which is one page's. It looks for the news in what the app kept
-  before its first turn, and before its last for its open questions there, the
-  facts found for other stories too, as the
-  user asked on 25 December 2026. Before that it looks through the whole of
+  before its first turn, and asks it every open question beside the pages of each
+  turn, the facts found for other stories too, as the
+  user asked on 25 and 30 December 2026. What a page or a tool says now comes before what was
+  kept. Before it reads the pages the app kept for a question it looks through the whole of
   the pages it read, and after it at the place that would know, a dashboard
   for a number or a maker's own release, as they asked that day: "there are
   better and worse places to ask". What a question asks of a chain, an app or an

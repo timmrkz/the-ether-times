@@ -49,7 +49,7 @@ everything that asks.
 2 with 5, in `internal/graph/`, under research, the review and the memory:
 
 ```
-internal/review, internal/memory, internal/research    ask, and say what they make of it
+internal/research   asks, and says what it makes of it, the other parts after it
 internal/graph      Take and Ask, a sentence or a question taken apart
                     Find, the facts most like one
                     Compare, what two say of each other
@@ -71,8 +71,13 @@ internal/store      the briefs, which hold the facts
   tells that it covered the loss. The act under another is the event, with its own time.
 - **What two share is told by degree too,** `Says.Things`, `Act`, `Amounts` and `Days`,
   for a choice to weigh and to learn from where Compare itself can only say unknown.
-- **Closeness is handed in** by who asks. It orders what Find gives, and never says that
-  something holds.
+- **Find goes by names, not by meaning.** Research puts what it gives beside the
+  sentences closest in meaning.
+- **Who asks today:** research alone, for the facts on whom a question names and for how
+  much of it a sentence has. Which questions are worth asking reads Same and Fills in the
+  next pull request of the chain, and news told before weighs the degrees in the one after.
+  A draft's sentence, two posts on one event and the next page to read still ask in ways of
+  their own, and follow one by one.
 
 ## Research asks it first
 
@@ -82,17 +87,18 @@ sequences or dependencies, then we do one step after another."
 
 | Before | Now |
 | --- | --- |
-| the first pages, then the tools, then memory by the story's own words, and all the app has kept only as the run ended | the first pages, memory and the tools at the same time |
+| the first pages, then the tools, then memory by the story's own words | memory beside the pages of every turn, and the tools beside the first |
+| what memory said closed a question, however old | it waits until those pages and the tools were heard, and answers only what none of them does. Its day is shown to the language model, and is a hint of the choice |
 | what research found on the page of an item was hidden behind the item, which holds the first lines alone | all of it is there: 907 of the 4,112 facts of the 20 briefs of December 2026 could not be found again |
-| what other stories brought was a choice apart that taught nothing | one choice of an answer, with two hints more: whether the sentence is about the story, and how much of the question it has, part by part, `Says.Fit` |
+| what other stories brought was a choice apart that taught nothing | one choice of an answer, with hints more: whether the sentence is about the story, how much of the question it has, part by part, `Says.Fit`, how many pages give one answer, and how old it is |
 
 What is still one after another, and why:
 
-- The pages of the second turn are picked after memory was asked the questions the first
-  raised. What it knows is not read again.
-- The web is paid for, so it is asked last.
-- An answer memory gave before the story's own pages were read is held against them once
-  more as the run ends.
+- A story's first research has no question of its own before its first pages are read,
+  but for its note's. Those they raise are asked of memory beside the second pages.
+- What memory and the tools said is taken up before the next pages are planned, so the
+  plan is for what nobody knows yet.
+- The web is paid for, so it is asked last, and memory before it.
 
 `Fit` orders nothing yet. On 26 questions with a known answer closeness and words put it
 first for 13, and with `Fit` added for 10 to 12. These cases were used before, so it is
@@ -115,8 +121,10 @@ on cases used before, so this is practice and drops none of them:
 None confirms by itself. The second is one more hint of the choice of an answer, for the
 presses to teach what it is worth, and orders nothing.
 
-Nobody goes by a sentence another story brought until the user says it is right, or
-until their presses taught the app when to, `internal/memory/trust.go`.
+Nobody goes by a sentence another story brought until the user moved it closer or said it
+is right, or until their presses taught the app when to, `internal/memory/trust.go`. Then
+Write is handed it, `store.Question.Goes`. Of the 15 sentences they had moved closer by 29
+December 2026, 13 held the answer or a part of it.
 
 ## What follows
 
