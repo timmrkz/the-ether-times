@@ -85,6 +85,8 @@ export type InHand = {
   // each story of the line has its drafts, see readyIn in researchline.ts.
   line: readonly InLine[];
   ready: ReadonlyMap<string, number>;
+  // The stories whose work was stopped, until Go says it ended.
+  stopping: readonly string[];
   // How long each kind of run usually takes, in ms by its name, and the
   // moment the time left is said for.
   usual: Readonly<Record<string, number>>;
@@ -175,7 +177,9 @@ export function inHand(h: InHand): Work[] {
   if (h.connecting) out.push(work("x", { page: "settings", says: "Connecting X", why: "Waits for your answer in the browser." }));
   if (h.updating) out.push(work("updates", { page: "updates", says: h.updating.head, why: h.updating.more }, { left: h.updating.left }));
 
-  const ofStory = new Set([...h.stories, ...h.line].map((s) => s.id));
+  // One taken out of the line is gone from the press on, and never shows as
+  // research at work until its run has ended.
+  const ofStory = new Set([...[...h.stories, ...h.line].map((s) => s.id), ...h.stopping]);
   for (const r of h.runs) {
     if (told.has(r.name) || (onStories.includes(r.name) && ofStory.has(r.story))) continue;
     out.push(work(`run ${r.id}`, runSaid(r), { story: r.story, began: Date.parse(r.began) || 0, left: left(r.name, Date.parse(r.began) || 0) }));

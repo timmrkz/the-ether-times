@@ -3742,8 +3742,10 @@ try {
   await waits.hover();
   await page.keyboard.press("Escape");
   await inPanel.waitFor({ state: "detached" });
-  await page.mouse.move(700, 300);
   await page.mouse.move(4, 120);
+  // A button of the sidebar that has the focus loses it to the press on the
+  // ring: the sidebar has to stay under the pointer for the click to land.
+  await page.evaluate(() => document.querySelector("aside .glyph").focus());
   await works.click();
   await inPanel.waitFor();
   expect((await squares()) === 0, "the square of the panel closed before stands in a ring with no pointer on it");

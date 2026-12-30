@@ -235,12 +235,16 @@
   // then D types into it instead of marking the story done, however much
   // else you did in between. A press in the field's own label stays with
   // the field: the label is the field to the hand, and the cross that
-  // clears a search stands in it, see SearchField.svelte.
+  // clears a search stands in it, see SearchField.svelte. The keyboard leaving
+  // the sidebar closes it, but not under a press in it: it closed between the
+  // press on a ring and its release, and the click was lost.
   function handOverFocus(event: PointerEvent) {
     const on = document.activeElement as HTMLElement | null;
     if (!on || on === document.body) return;
     if (event.target instanceof Node && (on.contains(event.target) || on.closest("label")?.contains(event.target))) return;
+    const stays = near && !!aside?.contains(event.target as Node);
     on.blur();
+    if (stays) reach(true);
   }
 
   // A button pressed with the pointer does not keep the keyboard, the way

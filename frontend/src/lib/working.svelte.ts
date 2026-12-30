@@ -43,6 +43,7 @@ class WorkingState {
       ],
       line: today.line.filter((s) => s.place > 0),
       ready: this.#ready,
+      stopping: today.stopping,
       usual: this.runs.usual,
       now: this.clock,
       models: models.state,

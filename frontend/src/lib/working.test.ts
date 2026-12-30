@@ -13,6 +13,7 @@ const rest: InHand = {
   stories: [],
   line: [],
   ready: new Map(),
+  stopping: [],
   usual: {},
   now: Date.parse("2026-12-29T17:01:00Z"),
   models: null,
@@ -74,6 +75,10 @@ describe("what the app works on", () => {
       ["", "d", 1, "line"],
       ["", "e", 2, "line"],
     ]);
+  });
+
+  it("shows a story taken out of the line nowhere from the press on, though its run has not ended", () => {
+    expect(hand({ runs: [run("research", "d")], stopping: ["d"] })).toEqual([]);
   });
 
   // Svelte draws no list with a key in it twice, and work nobody foresaw must
