@@ -845,7 +845,7 @@ messages, pull request text, code comments and chat replies.
   the app before they are over, nor when the app quits in them. Then it says
   Sending, its rule running until the email and every post are out, and then
   Sent, as they asked on 29 December 2026, but only once the rule is full and
-  ran off, as they asked the day after. Mark sent and Post the rest of a
+  its strokes ran off to the right, as they asked the days after. Mark sent and Post the rest of a
   thread never posted wait the same way. Nothing beside the button says
   what a check of the brief found, as they asked on 30 December 2026: a
   link that does not work is said in its story's pane. It goes to every

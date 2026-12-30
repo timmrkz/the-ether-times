@@ -1203,7 +1203,7 @@ try {
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".panel.thread"));
 
-  say("Post the rest, pressed while the field is dictated into, ends the dictation and waits for its last words, never posting half of what was said, and says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. The button stays one button that starts where it was pressed, with no icon half until the thread is out. Its line stands whole and then runs off before the word changes, as Tim asked on 30 December 2026 of one cut short at four fifths");
+  say("Post the rest, pressed while the field is dictated into, ends the dictation and waits for its last words, never posting half of what was said, and says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. The button stays one button that starts where it was pressed, with no icon half until the thread is out. Its line stands whole and its strokes run off before the word changes, as Tim asked on 30 December 2026 of one cut short at four fifths");
   await page.evaluate(() => localStorage.setItem("send-to", "test"));
   await page.reload();
   await page.locator(".today .rows .row").first().waitFor();
@@ -1255,7 +1255,7 @@ try {
   expect(order.at(-2) === "RewordPost A headline X takes at last. Every operator has to act on it." && order.at(-1) === "PostAgain ", `the Go side was asked ${order.join(", ")}`);
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() !== "Posting");
   const ends = await lineWent();
-  expect(ends === "whole, ran off, Send a test", `the line of Posting and the button went ${ends || "nowhere"}`);
+  expect(ends === "whole, gone, Send a test", `the line of Posting and the button went ${ends || "nowhere"}`);
   // The test sent before still says its time after the brief's.
   await until(() => /^Sent today at \d\d:\d\d( · Test of \d\d:\d\d on its way to editor@example\.org)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Send a test");

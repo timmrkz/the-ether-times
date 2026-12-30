@@ -19,18 +19,20 @@
   //            lands, so in uneven steps, with a hard edge, and a second
   //            set of strokes swings inside what is done, never ahead of
   //            it
-  //   full     fraction 1: what is done turns solid ink, reaches the end
-  //            and only then drains off to the right, and then the rule is gone, says so with
-  //            ondrained, and is back for the next work, see lib/rule.ts
+  //   full     fraction 1: what is done reaches the end, and then the
+  //            rule ends as it does everywhere: the strokes still on
+  //            their way run off to the right, quickly, and then the line
+  //            fades. It says so with ondrained, and is back for the next
+  //            work, see lib/rule.ts
   //
   // The strokes move on one frame loop for every rule on screen, and only
   // while they have something to do, see lib/frames.ts. Under Reduce
-  // Motion there are no strokes and nothing glides or drains: what is done
+  // Motion there are no strokes and nothing glides: what is done
   // stands where it is, and the words beside the rule carry the numbers.
   //
   // The rule comes and goes eased, found by Tim: its line fades in as its
   // strokes come in from the left, and when on turns false its strokes run
-  // out to the right and the line fades late, and only then is the rule
+  // out to the right and then the line fades, and only then is the rule
   // off the page. A button that keeps its place after the work, like
   // Dictate, holds its rule with on, so the rule can run out in it. A
   // button that gives way to another, Download to Cancel, takes its rule
@@ -47,7 +49,7 @@
     ondrained?: () => void;
   } = $props();
 
-  // Followed while the rule is up: switched on in the middle of a drain it
+  // Followed while the rule is up: switched on as the strokes run off it
   // stops every transition, and the end waited for would never come.
   const still = $derived(prefersReducedMotion.current);
   const see = follow();
@@ -65,8 +67,6 @@
   let armedLap = $state(-1);
   let settledLap = $state(-1);
   let drainedLap = $state(-1);
-  // The lap that came up full, so sliding in took it to the end already.
-  let wholeLap = $state(-1);
   const away = $derived(gone(shown, drainedLap));
   const going = $derived(leaving(shown, leftLap, still));
   const width = $derived(armedLap === shown.lap ? reach(shown.share) : "0%");
@@ -90,10 +90,7 @@
   // transition.
   function arm(node: HTMLElement) {
     void getComputedStyle(node).width;
-    untrack(() => {
-      armedLap = shown.lap;
-      if (shown.phase === "full") wholeLap = shown.lap;
-    });
+    untrack(() => (armedLap = shown.lap));
   }
 
   // What the handlers below need to know, kept apart from the rule's
@@ -106,7 +103,10 @@
   });
 
   function faded(e: TransitionEvent & { currentTarget: HTMLElement }) {
-    if (e.target === e.currentTarget && e.propertyName === "opacity" && !seen.on) shut = true;
+    if (e.target !== e.currentTarget || e.propertyName !== "opacity") return;
+    if (!seen.on) shut = true;
+    // Work done at once cuts the fade in short, which is not the end.
+    else if (seen.draining && e.type === "transitionend") drained();
   }
 
   function left(e: TransitionEvent & { currentTarget: HTMLElement }) {
@@ -114,9 +114,7 @@
   }
 
   function moved(e: TransitionEvent & { currentTarget: HTMLElement }) {
-    if (e.target !== e.currentTarget) return;
-    if (e.propertyName === "width" && seen.entering) settledLap = seen.lap;
-    if (e.propertyName === "transform" && seen.draining) drained();
+    if (e.target === e.currentTarget && e.propertyName === "width" && seen.entering) settledLap = seen.lap;
   }
 
   function drained() {
@@ -124,7 +122,7 @@
     ondrained?.();
   }
 
-  // Full under Reduce Motion: nothing drains, so it is gone at once.
+  // Full under Reduce Motion: nothing runs off, so it is gone at once.
   $effect(() => {
     if (still && shown.phase === "full" && drainedLap !== shown.lap) untrack(drained);
   });
@@ -143,7 +141,7 @@
   // state is then no longer to be read.
   let waitingNow = true;
   $effect.pre(() => {
-    waitingNow = shown.phase === "waiting" || going || ending;
+    waitingNow = shown.phase === "waiting" || going;
   });
   $effect(() => {
     if (!runs) return;
@@ -167,7 +165,7 @@
 
 {#if !away && (on || !shut)}
   <span
-    class={["rule-frame", { ending }]}
+    class={["rule-frame", { ending: ending || draining, full: draining }]}
     aria-hidden="true"
     ontransitionend={faded}
     ontransitioncancel={faded}
@@ -181,14 +179,16 @@
     {:else}
       {#key shown.lap}
         <span
-          class={["done", { entering, full: draining, filling: draining && wholeLap !== shown.lap }]}
+          class={["done", { entering }]}
           style="width: {width}"
           {@attach arm}
           ontransitionend={moved}
           ontransitioncancel={moved}
         >
           {#if !still}
-            {#each { length: 5 }, i (i)}<span class="stroke" bind:this={insideEls[i]}></span>{/each}
+            <span class={["inside", { going: ending || draining }]}>
+              {#each { length: 5 }, i (i)}<span class="stroke" bind:this={insideEls[i]}></span>{/each}
+            </span>
           {/if}
         </span>
       {/key}
@@ -203,7 +203,6 @@
     height: 2px;
     border-radius: 1px;
     background: var(--text);
-    transition: opacity 700ms ease;
   }
 
   .done {
@@ -213,14 +212,11 @@
     height: 2px;
     overflow: hidden;
     background: var(--done);
-    transition:
-      width 560ms cubic-bezier(0.2, 0, 0, 1),
-      transform 700ms cubic-bezier(0.6, 0, 0.4, 1),
-      background-color 300ms ease;
+    transition: width 560ms cubic-bezier(0.2, 0, 0, 1);
   }
 
   /* The line fades in as the rule comes, and when the work is over it
-     stays nearly whole while the strokes run out, and fades late. */
+     stays while the strokes run out, and fades once they are gone. */
   .rule-frame {
     transition: opacity 240ms cubic-bezier(0.2, 0, 0, 1);
   }
@@ -233,15 +229,19 @@
 
   .rule-frame.ending {
     opacity: 0;
-    transition: opacity 320ms cubic-bezier(0.7, 0, 0.85, 0);
+    transition: opacity 160ms ease 320ms;
   }
 
   /* The strokes that wait come in from the left, quick and then slowing,
      and run out to the right, slow and then quicker, as work comes out of
-     waiting or as it ends. */
-  .ahead {
+     waiting or as it ends, those inside what is done too. Only those on
+     show run out: the ones still to come are clipped, so none comes in
+     from the left as the rest leave. */
+  .ahead,
+  .inside {
     position: absolute;
     inset: 0;
+    overflow: hidden;
     transition: transform 360ms cubic-bezier(0.2, 0, 0, 1);
   }
 
@@ -251,7 +251,8 @@
     }
   }
 
-  .ahead.going {
+  .ahead.going,
+  .inside.going {
     transform: translateX(100%);
     transition: transform 320ms cubic-bezier(0.5, 0, 0.9, 0.5);
   }
@@ -271,25 +272,17 @@
      a bounce past it read as work going backwards, found by Tim. Then it
      follows the work as above. */
   .done.entering {
-    transition:
-      width 480ms cubic-bezier(0.2, 0, 0, 1),
-      transform 700ms cubic-bezier(0.6, 0, 0.4, 1),
-      background-color 300ms ease;
+    transition-duration: 480ms;
   }
 
-  .done.full {
-    background: var(--text);
-    transform: translateX(100%);
+  /* Work that is over is seen whole first: its strokes run off and its
+     line fades once the width above has reached the end, or its last step
+     never shows, as Tim found on 30 December 2026. */
+  .full .inside.going {
+    transition-delay: 560ms;
   }
 
-  /* Work that is over is seen whole first: it drains once the width
-     above has reached the end, or its last step never shows, as Tim found
-     on 30 December 2026. */
-  .done.filling {
-    transition-delay: 0ms, 560ms, 0ms;
-  }
-
-  .done.full .stroke {
-    opacity: 0;
+  .rule-frame.full {
+    transition-delay: 880ms;
   }
 </style>

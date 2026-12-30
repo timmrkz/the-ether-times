@@ -15,7 +15,7 @@ describe("the rule of work in hand", () => {
     expect(new Set([a.lap, b.lap, c.lap]).size).toBe(1);
   });
 
-  test("is gone once its lap drained, and back for the next work", () => {
+  test("is gone once its lap ran off, and back for the next work", () => {
     const see = follow();
     see(0.5);
     const full = see(1);
@@ -40,8 +40,9 @@ describe("the rule of work in hand", () => {
     expect(moving(see(-1), -1, false)).toBe(true);
     expect(moving(see(0.4), -1, false)).toBe(true);
     expect(moving(see(0.4), -1, true)).toBe(false);
+    // Full, those still on their way run off, and only then it is still.
     const full = see(1);
-    expect(moving(full, -1, false)).toBe(false);
+    expect(moving(full, -1, false)).toBe(true);
     expect(moving(full, full.lap, false)).toBe(false);
   });
 
@@ -110,7 +111,7 @@ describe("the rule of work in hand", () => {
 
   // Collect goes back to -1 the moment its run ends, as the rule is
   // turned off. What is done stays where it stood and fades with the
-  // line, and a full rule drains to its end, never gone in one frame.
+  // line, and a full rule runs off to its end, never gone in one frame.
   test("keeps what is done as it runs out", () => {
     const see = follow();
     see(-1, false);
@@ -156,10 +157,19 @@ describe("the rule of work in hand", () => {
   // Strokes sent off in the frame they came began where they were going,
   // so nothing moved, nothing ended and the rule showed strokes for good.
   test("strokes sent off in the frame they came still cross the rule", () => {
-    const [leave, start] = [/\n  \.ahead\.going \{/, /@starting-style \{\s*\.ahead\.going \{\s*transform: translateX\(-100%\)/].map((r) => ruleSource.search(r));
+    const [leave, start] = [/\n  \.ahead\.going,/, /@starting-style \{\s*\.ahead\.going \{\s*transform: translateX\(-100%\)/].map((r) => ruleSource.search(r));
     expect(leave).toBeGreaterThan(0);
     // The start only counts after the rule it starts, both being as strong.
     expect(start).toBeGreaterThan(leave);
+  });
+
+  // Full, it turned white and slid off whole, which looked wrong to Tim on
+  // 31 December 2026. A rule ends one way, full or not: its strokes run
+  // off to the right and the line fades.
+  test("ends one way, full or not", () => {
+    expect(ruleSource).toMatch(/\.ahead\.going,\s*\.inside\.going \{\s*transform: translateX\(100%\)/);
+    expect(ruleSource).toMatch(/ending: ending \|\| draining/);
+    expect(ruleSource.match(/background: var\(--text\)/g)).toHaveLength(1);
   });
 
   // What is done slid in past where the work stood and came back, which

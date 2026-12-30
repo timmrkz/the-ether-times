@@ -146,7 +146,7 @@ are not.
   user sees it at once. A place that shows work puts `Rule` in the
   button the work was started from, and `Count` on its numbers.
 - What is done on the rule is the artboard's 22 % of the ink, `--done`,
-  with a hard edge, and solid ink once it is full. It starts at the
+  with a hard edge, full or not. It starts at the
   rule's head, `--rule-head`, a tenth of the way along and never inside
   a corner, so begun work shows at once. A 20 GB model one percent in
   was under a pixel of a Cancel button.
@@ -176,15 +176,17 @@ are not.
   turned off in the step that fills it. Publish went from four fifths to
   Sent at once, found by the user. A button that says what it did once
   the work is over keeps its word and its rule, hands it 1, and goes on
-  when the rule says `ondrained`. What is done reaches the end first and
-  drains only then. See `finishing` in `lib/preview.svelte.ts`.
+  when the rule says `ondrained`. What is done reaches the end first, and
+  then the rule ends as everywhere: the strokes on their way run off to
+  the right, no new one comes in, and then the line fades. It turned solid ink and slid off
+  whole before, which looked wrong to the user. See `finishing` in `lib/preview.svelte.ts`.
 - An element taken off the page in the middle of a CSS transition gets
   `transitioncancel` after its component is gone. A handler that then reads the component's `$derived` state
   warns `derived_inert`. A handler reads plain copies of what it needs,
   kept up to date in an `$effect.pre`, see `Rule.svelte`.
 - The rule comes and goes eased, never in one frame: the waiting strokes
   come in from the left and run out to the right, and the line fades in,
-  and out late. A button that stays after its work holds its rule with
+  and out once they are gone. A button that stays after its work holds its rule with
   `on`, so the rule runs out inside it, and a button that gives way to
   another takes its rule with it at once. Global Svelte transitions did
   this first, and a transition going out kept its whole button on screen

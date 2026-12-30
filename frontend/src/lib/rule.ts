@@ -4,7 +4,7 @@
 // A lap is one run of work on the rule: a new lap begins when the share
 // falls, which is work starting over, and when work comes out of waiting.
 // Each lap has a part of its own that is done, so what is done never
-// slides back. A lap that fills drains off once, and then the rule is
+// slides back. A lap that fills runs off once, and then the rule is
 // gone, until the next lap or until it waits again.
 export type Phase = "waiting" | "working" | "full";
 
@@ -30,7 +30,7 @@ export interface Shown {
 //
 // The same button goes back to -1 the moment its run ends. So a rule
 // turned off keeps drawing the last share it was given while on, and
-// what is done fades out with the line, and a drain that began runs to
+// what is done fades out with the line, and a full rule that began to run off goes on to
 // its end, rather than blinking out in one frame.
 export function follow(): (fraction: number, on?: boolean) => Shown {
   let last: number | undefined;
@@ -54,16 +54,16 @@ export function follow(): (fraction: number, on?: boolean) => Shown {
   };
 }
 
-// Whether the rule is gone: the lap that drained, for as long as it is
+// Whether the rule is gone: the lap that ran off, for as long as it is
 // full.
 export function gone(shown: Shown, drained: number): boolean {
   return shown.phase === "full" && shown.lap === drained;
 }
 
-// Whether the strokes have anything to do: not while the rule is full,
-// gone or still.
+// Whether the strokes have anything to do: not while the rule is gone or
+// still. On a full one they run off.
 export function moving(shown: Shown, drained: number, still: boolean): boolean {
-  return !still && shown.phase !== "full" && !gone(shown, drained);
+  return !still && !gone(shown, drained);
 }
 
 // Whether the strokes that waited are on their way out to the right: work
