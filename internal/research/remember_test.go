@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -177,7 +176,7 @@ func TestTheArchiveGivesItsSentences(t *testing.T) {
 	}
 	a := ArchiveFrom(slices.Values([]store.Brief{{Items: pages}}), nil)
 	words := func(most int) (out []string) {
-		for _, l := range a.said(a.asks("Who audited the bridge of Acme?"), most, 0, func(p Page) bool { return p.Link == "https://x3.example" }) {
+		for _, l := range a.said(a.asks("Who audited the bridge of Acme?"), most, func(p Page) bool { return p.Link == "https://x3.example" }) {
 			out = append(out, l.words)
 		}
 		return out
@@ -191,7 +190,7 @@ func TestTheArchiveGivesItsSentences(t *testing.T) {
 	// One rare word says more than two that are everywhere.
 	lanes := append(slices.Clone(pages[4:]), store.Item{URL: "https://e.example", Title: "Markets", Text: "Acme rose."})
 	rare := ArchiveFrom(slices.Values([]store.Brief{{Items: lanes}}), nil)
-	if got := rare.said(rare.asks("Which lane of the bridge is of Acme?"), 1, 0, nil); len(got) != 1 || got[0].words != "Acme rose." {
+	if got := rare.said(rare.asks("Which lane of the bridge is of Acme?"), 1, nil); len(got) != 1 || got[0].words != "Acme rose." {
 		t.Errorf("the best sentence is %+v, want the one with the rare word", got)
 	}
 	// A link two briefs have is read as the newer has it, and a row of a table that
@@ -200,7 +199,7 @@ func TestTheArchiveGivesItsSentences(t *testing.T) {
 		{Items: []store.Item{{URL: "https://a.example", Text: "Acme audited the farm.\n\n" + store.RowMark + "Acme audited bridges for 3 years"}}},
 		{Items: []store.Item{{URL: "https://a.example", Text: "Acme audited the bank."}}},
 	}), nil)
-	if got := twice.said(twice.asks("Who audited it, Acme?"), 9, 0, nil); len(got) != 1 || got[0].words != "Acme audited the farm." {
+	if got := twice.said(twice.asks("Who audited it, Acme?"), 9, nil); len(got) != 1 || got[0].words != "Acme audited the farm." {
 		t.Errorf("of a link kept twice it gives %+v", got)
 	}
 	// All its words on one page say less than two of them in one sentence.
@@ -208,13 +207,13 @@ func TestTheArchiveGivesItsSentences(t *testing.T) {
 		{URL: "https://a.example", Title: "Markets", Text: "The bridge is open today. Prices of Acme rose. Somebody audited a bank."},
 		{URL: "https://b.example", Title: "Markets", Text: "Acme audited a farm."},
 	}}}), nil)
-	if got := spread.said(spread.asks("Who audited the bridge of Acme?"), 1, 0, nil); len(got) != 1 || got[0].words != "Acme audited a farm." {
+	if got := spread.said(spread.asks("Who audited the bridge of Acme?"), 1, nil); len(got) != 1 || got[0].words != "Acme audited a farm." {
 		t.Errorf("the best sentence is %+v", got)
 	}
-	if got := a.said(a.asks("Who pays?"), 4, 0, nil); len(got) != 0 {
+	if got := a.said(a.asks("Who pays?"), 4, nil); len(got) != 0 {
 		t.Errorf("a question that shares no word gives %+v", got)
 	}
-	if got := (*Archive)(nil).said(rarity{}, 4, 0, nil); len(got) != 0 {
+	if got := (*Archive)(nil).said(rarity{}, 4, nil); len(got) != 0 {
 		t.Errorf("no archive gives %+v", got)
 	}
 }
@@ -228,7 +227,7 @@ func BenchmarkSaid(b *testing.B) {
 	}
 	a := ArchiveFrom(slices.Values([]store.Brief{{Items: items}}), nil)
 	for b.Loop() {
-		if len(a.said(a.asks("Which team audited contract42 of client 42 for the network?"), rememberRead, 0, nil)) == 0 {
+		if len(a.said(a.asks("Which team audited contract42 of client 42 for the network?"), rememberRead, nil)) == 0 {
 			b.Fatal("nothing found")
 		}
 	}
@@ -362,25 +361,6 @@ func TestAFactIsFoundByWhomItsPageIsAbout(t *testing.T) {
 	// The next run of the story knows it as well.
 	if got := newState(&res, s, items, nil, nil); got.titles[page] != of.Title || !got.published(page).Equal(day) {
 		t.Errorf("the next run has the title %q of %v", got.titles[page], got.published(page))
-	}
-}
-
-// A second page that gives the same short answer in its own words speaks for a
-// sentence, each page once. A copy of it, its own page and one with another answer do not.
-func TestASecondPageWithTheSameAnswerSpeaksForIt(t *testing.T) {
-	t.Parallel()
-	of := func(page, words string) found { return foundOf(again{page: page, words: words}, 1) }
-	first := of("https://a.example", "Coinbase bought Deribit for $2.93 billion on Monday.")
-	all := []found{
-		first,
-		of("https://a.example", "The exchange got its options business when it paid $2.93 billion."),
-		of("https://copy.example", "Coinbase bought Deribit for $2.93 billion on Monday morning."),
-		of("https://b.example", "In the largest deal of the year $2.9 billion went to the owners of Deribit."),
-		of("https://c.example", "A rival had offered $1.5 billion in cash and stock a month before."),
-	}
-	got := agreeing(grammar.Shipped(), "How much did Coinbase pay for Deribit?", all, all)
-	if want := []float64{0.5, 0.5, 2. / 3, 0.5, 0}; !slices.Equal(got, want) {
-		t.Errorf("others agree with %v, want %v", got, want)
 	}
 }
 

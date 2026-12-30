@@ -2,89 +2,120 @@ package research
 
 import (
 	"cmp"
-	"context"
 	"net/url"
 	"slices"
 	"strings"
 	"unicode"
 
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
-// The weight of a fact is who else tells it, from what they know themselves. The app does
-// not settle for one page, nor for the language model's pick among sentences. The graph
-// says who tells it, and here is said which of them are one voice, since that takes
-// knowing the web.
+// The weight of a fact is who else tells it, from what they know themselves, so the app
+// does not settle for one page, nor for the language model's pick among sentences. The
+// question says which part of a fact counts: whoever gives the same answer to it tells the
+// same fact, in whatever words, and two that agree on all but that part do not.
 //
-// It is kept nowhere and worked out when asked for, over all the app has kept so far, so a
-// page put right or taken away takes its voice along.
+// It is kept nowhere and worked out when asked for, over what the run read and all the app
+// has kept so far, so a page put right or taken away takes its voice along.
 //
-// It says that a fact is likely true and never that it answers a question: three sites that
-// tell what a pool lost say nothing of its balance. So it is a hint of its own beside how
-// well a sentence fits, moves none of them up, and what the user presses on Memory teaches
-// what it is worth, see Trust in internal/memory.
+// It says that an answer is likely true and never that it is one to this question: three
+// sites that tell what a pool lost say nothing of its balance. So it is a hint of its own
+// beside how well a sentence fits, moves none of them up, and what the user presses on
+// Memory teaches what it is worth, see Trust in internal/memory.
 
-// voicesRead is how many sentences that share the rarest words of a small fact are asked
-// whether they tell it, and voicesShare the least share of its words, each counted by how
-// rare it is, that one has to have. To tell a fact is to say all of it.
-const (
-	voicesRead  = 40
-	voicesShare = 0.5
-)
-
-// voices is how many besides f tell its small fact at i, in memory and among near, what the
-// run has at hand: 0 for none, a half for one, and never quite 1. The user is one where they
-// said that a sentence telling it is right, but not for the story of the question about,
-// whose own answers the hint is held against. A verb is placed only where all else of the
-// fact is told, so it costs nothing for the many that tell something else.
-func (r Run) voices(ctx context.Context, points func(context.Context, []string) ([][]float32, error), f graph.Fact, i int, about string, near []graph.Fact) float64 {
-	asked, rare := r.Archive.asks(f.Says(i)), r.Archive.asks(f.Words+" "+f.Title)
-	var held []graph.Fact
-	for _, s := range r.Archive.said(asked, voicesRead, voicesShare, nil) {
-		held = append(held, graph.Fact{Words: s.words, Page: s.page.Link, Title: s.page.Title, Day: s.page.At, Given: store.GivenIn(s.words, s.page.Given)})
-	}
-	var tell []graph.Fact
-	for _, b := range slices.Concat(near, graph.TakeAll(held)) {
-		if b.Page == f.Page && b.Words == f.Words {
-			continue
-		}
-		told := f.ToldBy(b, i, r.Verbs, rare.of)
-		if told.ButAct() && r.Verbs.Place(ctx, points, f, b) == nil {
-			told = f.ToldBy(b, i, r.Verbs, rare.of)
-		}
-		if told.Known() {
-			tell = append(tell, b)
-		}
-	}
-	n := float64(len(others(f, i, tell)))
-	if r.Right != nil {
-		if right := r.Right(about); slices.ContainsFunc(append(tell, f), func(b graph.Fact) bool { return right[store.Sentence{Words: b.Words, Page: b.Page}.ID()] }) {
-			n++
-		}
-	}
-	return n / (1 + n)
+// voice is a sentence that answers a question.
+type voice struct {
+	graph.Fact
+	answer string
 }
 
-// others is those of tell that have the small fact at i of f from somebody else than f and
-// than each other. One that copies another or has it from the same is one voice with it,
-// and what the app wrote itself is none.
-func others(f graph.Fact, i int, tell []graph.Fact) []graph.Fact {
-	fact := stories.Terms(f.Says(i))
-	heard, out := []graph.Fact{f}, []graph.Fact(nil)
-	for _, b := range tell {
-		from := origins(b)
-		if len(from) == 0 {
+// voices is for each of out how many of all give the same short answer to q from somebody
+// else than it and than each other: 0 for none, up to a half for one, and never quite 1.
+// Each counts as much as its sentence fits the question, since one that hardly speaks of
+// it says the same words of something else. The user is one where they said that a
+// sentence giving it is right, but not for the story of the question about, whose own
+// answers the hint is held against. An answer the grammar is less sure of counts too,
+// since here a second page speaks for it.
+func (r Run) voices(q store.Question, asks graph.Fact, about string, out, all []found) []float64 {
+	cut := r.cutter()
+	hear := func(f graph.Fact) (voice, bool) {
+		a, ok := cut.AnswerIn(q.Text, f.Words)
+		return voice{f, a.Text}, ok && a.Chance >= grammar.Sure/2
+	}
+	var heard []voice
+	had := map[string]bool{}
+	add := func(f graph.Fact) {
+		if id := (store.Sentence{Words: f.Words, Page: f.Page}).ID(); !had[id] {
+			had[id] = true
+			if v, ok := hear(f); ok {
+				heard = append(heard, v)
+			}
+		}
+	}
+	for _, f := range all {
+		add(f.fact())
+	}
+	for _, s := range r.Archive.said(r.Archive.asks(q.Text), answersRead, func(p Page) bool { return p.Code }) {
+		add(graph.Fact{Words: s.words, Page: s.page.Link, Title: s.page.Title, Day: s.page.At})
+	}
+	var right map[string]bool
+	if r.Right != nil {
+		right = r.Right(about)
+	}
+	says := make([]float64, len(out))
+	for i, f := range out {
+		v, ok := hear(f.fact())
+		if !ok {
 			continue
 		}
-		if !slices.ContainsFunc(heard, func(o graph.Fact) bool {
-			return slices.ContainsFunc(origins(o), func(name string) bool { return slices.Contains(from, name) }) || copies(fact, o.Words, b.Words)
-		}) {
-			out = append(out, b)
+		var same []voice
+		for _, o := range heard {
+			if graph.OneAnswer(v.answer, o.answer) {
+				same = append(same, o)
+			}
 		}
-		heard = append(heard, b) // what repeats one of them is theirs too
+		n := 0.0
+		for _, o := range others(q.Text, v, same) {
+			n += graph.Compare(asks, o.Fact, r.Verbs).Fit
+		}
+		if slices.ContainsFunc(append(same, v), func(o voice) bool { return right[store.Sentence{Words: o.Words, Page: o.Page}.ID()] }) {
+			n++
+		}
+		says[i] = n / (1 + n)
+	}
+	return says
+}
+
+// others is those of same, who all answer question as v does, that have it from somebody
+// else than v and than each other. One that copies another or has it from the same is one
+// voice with it, and what the app wrote itself is none. Where v is the app's own, whoever
+// comes first is taken for whom the app has it from.
+func others(question string, v voice, same []voice) []voice {
+	shared := stories.Terms(question + " " + v.answer)
+	v.Fact = graph.Take(v.Fact)
+	heard, out := []graph.Fact{v.Fact}, []voice(nil)
+	from := [][]string{origins(v.Fact)}
+	for _, o := range same {
+		if o.Words == v.Words && o.Page == v.Page {
+			continue
+		}
+		o.Fact = graph.Take(o.Fact)
+		by := origins(o.Fact)
+		if len(by) == 0 {
+			continue
+		}
+		one := false
+		for i, h := range heard {
+			one = one || len(from[i]) == 0 && len(heard) == 1 || slices.ContainsFunc(from[i], func(name string) bool { return slices.Contains(by, name) }) || copies(shared, h.Words, o.Words)
+		}
+		if !one {
+			out = append(out, o)
+		}
+		heard, from = append(heard, o.Fact), append(from, by) // what repeats one of them is theirs too
 	}
 	return out
 }
@@ -122,11 +153,11 @@ func knownAs(name string) string {
 	}, name)
 }
 
-// copies says that one of two sentences that tell fact has it from the other: all its words
-// stand there in a row, or more than 7 in 10 of those that are not of the fact do in the
-// same order. Two that tell one fact share its names and amounts either way, so only what
-// they say around it tells.
-func copies(fact []string, a, b string) bool {
+// copies says that one of two sentences has it from the other: all its words stand there in
+// a row, or more than 7 in 10 of those that are not of shared do in the same order. Two
+// that answer one question share its names and the answer either way, so only what they
+// say around it tells, and a word or two there is chance.
+func copies(shared []string, a, b string) bool {
 	x, y := stories.Terms(a), stories.Terms(b)
 	if len(x) > len(y) {
 		x, y = y, x
@@ -137,10 +168,11 @@ func copies(fact []string, a, b string) bool {
 		}
 	}
 	around := func(words []string) []string {
-		return slices.DeleteFunc(words, func(w string) bool { return slices.Contains(fact, w) })
+		return slices.DeleteFunc(words, func(w string) bool { return slices.Contains(shared, w) })
 	}
 	x, y = around(x), around(y)
-	return 10*inOrder(x, y) > 7*min(len(x), len(y))
+	in := inOrder(x, y)
+	return in >= 3 && 10*in > 7*min(len(x), len(y))
 }
 
 // inOrder is how many words a and b have in the same order, whatever stands between them.

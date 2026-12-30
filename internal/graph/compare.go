@@ -38,12 +38,10 @@ type Says struct {
 	Is    Relation
 	Nodes []string
 	Act   bool
-	// Fit is how well the fact fills the gap of a question, from 0 to 1, Filled what
-	// fills it, and At the small fact that has it, see fill. 0, empty and -1 between two
-	// facts.
+	// Fit is how well the fact fills the gap of a question, from 0 to 1, and Filled what
+	// fills it, see fill. 0 and empty between two facts.
 	Fit    float64
 	Filled string
-	At     int
 }
 
 // Compare is what b says of a, part by part. b is the later one where the order
@@ -53,14 +51,14 @@ func Compare(a, b Fact, verbs *Verbs) Says {
 	if a.Asks == nil && a.Day.After(b.Day) && !b.Day.IsZero() {
 		a, b = b, a
 	}
-	out := Says{Nodes: both(a, b), At: none}
+	out := Says{Nodes: both(a, b)}
 	x, y := core(a), core(b)
 	out.Act = x.act.Word != "" && root(x.act.Word) == root(y.act.Word)
 	given := agree(a, b)
 	switch {
 	case a.Asks != nil:
 		in := fill(a, b, verbs)
-		if out.Fit, out.Filled, out.At = in.fit, in.words, in.at; in.whole {
+		if out.Fit, out.Filled = in.fit, in.words; in.whole {
 			out.Is = Fills
 		}
 	case given != Unknown:
@@ -326,9 +324,10 @@ func root(w string) string {
 }
 
 // OneAnswer says that a and b, the short answers of two sentences to one question, say
-// the same: one name in any spelling, or one amount, one maybe cut shorter.
+// the same: one name in any spelling, or one amount, one maybe cut shorter. A small count,
+// "20 validators", is no amount to stories.SameAmounts, so it is the same only word for word.
 func OneAnswer(a, b string) bool {
-	if stories.Counts(a) && stories.Counts(b) {
+	if stories.Counts(a) && stories.Counts(b) && !stories.SameAmounts(a, "") {
 		return stories.SameAmounts(a, b)
 	}
 	return key(a) != "" && key(a) == key(b)

@@ -270,7 +270,7 @@ func TestWhatOneStoryReadAnswersTheNext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := a.said(a.asks("Which investors can buy the tokenized funds?"), 1, 0, nil)
+	got := a.said(a.asks("Which investors can buy the tokenized funds?"), 1, nil)
 	if len(got) != 1 || got[0].words != passed || got[0].page.Title != "Japanese funds on Ethereum" {
 		t.Errorf("memory says %+v, want the sentence nobody noted, with its page's title", got)
 	}

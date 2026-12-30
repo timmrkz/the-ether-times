@@ -254,26 +254,28 @@ on cases used before, so this is practice and drops none of them:
 | a sentence has every part of the question | 3 sentences, 2 with a part of the answer |
 | the answer went out in a brief | told for 1 of 9 whole answers, 1 of 11 part ones, 4 of 25 wrong ones |
 
-None confirms by itself. The second is one more hint of the choice of an answer, for the
-presses to teach what it is worth, and orders nothing.
-
-The first came in the same day too, as the user asked: a fact is to gain weight as more
-pages say the same, so the app does not settle for a guess. It is asked of a small fact now
-and no longer of a whole sentence, over all the app has kept, and worked out each time
-rather than kept, `Run.voices` in `internal/research/voices.go`:
+None confirms by itself. The same day the user asked for it all the same: a fact is to gain
+weight as more pages say the same, so the app does not settle for a guess. The first two are
+one thing now, `Run.voices` in `internal/research/voices.go`. A question is a fact with a gap,
+so whoever gives the same answer to it tells the same fact, in whatever words:
 
 - *One voice for each origin.* A page has it from whose page it is and from whom its
   sentence names. Two that share one of these are one voice, so a company on its site, on
   its account and quoted by a paper is one, and so is a copy.
+- *All the app has kept is asked,* not only what the run read, and nothing is stored: a page
+  taken away takes its voice along.
+- *A voice counts as much as its sentence fits the question.* One that hardly speaks of it
+  says the same words of something else.
 - *The app is no voice.* What it wrote itself and what the language model picked count for
   nothing. A sentence the user said is right counts, but not for the story they said it of.
-- *In doubt nobody tells it.* A question, a report somebody calls false, a sentence that
-  lost a number as it was taken apart, and "the network" on pages about two chains tell
-  nothing.
-- *It says that a fact is likely true, never that it answers.* Three sites that tell what a
+- *It says that an answer is likely true, never that it is one.* Three sites that tell what a
   pool lost say nothing of its balance. So it stands beside how well a sentence fits, starts
   with no weight, orders, closes and hides nothing, and is used once it chose better on
   stories it never saw.
+
+A stricter shape was built first, that every part of the fact is told by the other. On the
+report of 29 December 2026 it spoke for 5 of 1,333 sentences that answer a question, too
+seldom to ever learn from, so it is not in the app. This one speaks for 108 of 1,972.
 
 Nobody goes by a sentence another story brought until the user moved it closer or said it
 is right, or until their presses taught the app when to, `internal/memory/trust.go`. Then

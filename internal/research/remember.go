@@ -48,7 +48,7 @@ const everywhereWay = 2
 // AnswerHints is what was known of the option at of c, a choice of an answer, as
 // answersWay counts it, whatever way it was made, and nil where it is none. Nobody
 // knew yet how much of its question a sentence of an older way has, so that says
-// nothing for or against it, nor who gave the same answer, how old it was or who else tells it.
+// nothing for or against it, nor who gave the same answer or how old it was.
 func AnswerHints(c store.Choice, at int) []float64 {
 	if c.Kind != store.ChoiceAnswers || at < 0 || at >= len(c.Hints) {
 		return nil
@@ -57,10 +57,8 @@ func AnswerHints(c store.Choice, at int) []float64 {
 	switch {
 	case c.Way == answersWay && len(hints) == answerHints:
 		return hints
-	case c.Way == 3 && len(hints) == hintVoices:
-		return append(slices.Clone(hints), 0)
 	case (c.Way == 1 || c.Way == everywhereWay) && len(hints) == hintOwn+1:
-		return append(slices.Clone(hints), float64(2-c.Way), 0.5, 0, 0, 0)
+		return append(slices.Clone(hints), float64(2-c.Way), 0.5, 0, 0)
 	}
 	return nil
 }
@@ -79,13 +77,12 @@ func FromEverywhere(c store.Choice) bool { return c.Doubted && OfAnother(c) }
 // recalling is through the sentences shown to the language model, the best first, and
 // which it picked. about names the question for what the user pressed.
 type remembering struct {
-	q     store.Question
-	news  string
-	about string
-	of    []found
-	pick  int
-	sure  float64
-	err   error
+	q           store.Question
+	news, about string
+	of          []found
+	pick        int
+	sure        float64
+	err         error
 }
 
 // toRemember is the next questions memory was not asked in this run, most at most,
@@ -136,7 +133,7 @@ func (r Run) kept(st *state, q store.Question) []found {
 	skip := func(p Page) bool {
 		return p.Code || st.own[p.Link] || st.read(p.Link) || strings.HasPrefix(p.Link, earlierScheme)
 	}
-	for _, s := range r.Archive.said(asked, rememberRead, 0, skip) {
+	for _, s := range r.Archive.said(asked, rememberRead, skip) {
 		add(s.page, s.words)
 	}
 	named := map[string][]string{}
@@ -252,18 +249,6 @@ func (a *Archive) asks(question string) rarity {
 	return out
 }
 
-// of is how much word tells one thing from another, as rare as any where nothing says how
-// rare it is, see grammar.Rare.
-func (q rarity) of(word string) float64 {
-	most := 1.0
-	for w, rare := range q.rare {
-		if most = max(most, rare); w == word || slices.Contains(stories.Terms(word), w) {
-			return rare
-		}
-	}
-	return most
-}
-
 // share is how much of the question's words texts have between them, each counted by
 // how rare it is.
 func (q rarity) share(texts ...string) float64 {
@@ -297,8 +282,7 @@ type heldLine struct {
 }
 
 // said is the most sentences of the archive that share the rarest words with the
-// question q, the best first, none with a share of them under least, none of a page skip
-// says and none twice. The title of
+// question q, the best first, none of a page skip says and none twice. The title of
 // its page counts as said by every sentence of it: most name whom they are about
 // there alone. What research found on a page that is an item too is among them, 907
 // of its 4,112 facts of December 2026: a search for pages takes each link once, as
@@ -306,7 +290,7 @@ type heldLine struct {
 //
 // It reads the pages in the order of what the words of the whole page would give,
 // and no page that could not give one better than those it has.
-func (a *Archive) said(q rarity, most int, least float64, skip func(Page) bool) []heldLine {
+func (a *Archive) said(q rarity, most int, skip func(Page) bool) []heldLine {
 	if a.Len() == 0 || most <= 0 {
 		return nil
 	}
@@ -325,7 +309,7 @@ func (a *Archive) said(q rarity, most int, least float64, skip func(Page) bool) 
 	had := map[once]bool{}
 	var out []heldLine
 	for _, k := range pages {
-		if could[k]/q.whole < least || len(out) == most && could[k]/q.whole <= out[most-1].share {
+		if len(out) == most && could[k]/q.whole <= out[most-1].share {
 			break
 		}
 		page := a.at(k)
@@ -339,7 +323,7 @@ func (a *Archive) said(q rarity, most int, least float64, skip func(Page) bool) 
 			}
 			had[once{page.Title, words}] = true
 			share := q.share(page.Title, words)
-			if share == 0 || share < least || len(out) == most && share <= out[most-1].share {
+			if share == 0 || len(out) == most && share <= out[most-1].share {
 				continue
 			}
 			at, _ := slices.BinarySearchFunc(out, share, func(s heldLine, share float64) int {

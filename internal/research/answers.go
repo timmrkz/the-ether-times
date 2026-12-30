@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"ethertimes/engine/trace"
@@ -35,14 +34,13 @@ import (
 // the question's words the two have, the rare ones above all, whether it stands on
 // the story's own pages, whether it is about the story at all, how much of what
 // the question says it has, part by part, see graph.Says.Fit, how many others give
-// the same short answer, see agreeing, how old it is, see oldOf, and how many others tell
-// the fact that has the answer, see voices. Way 1 had the first three, of the sentence
-// alone, and only of sentences about the story, and way 3 all but the last.
+// the same short answer, see voices, and how old it is, see oldOf. Way 1 had the
+// first three, of the sentence alone, and only of sentences about the story.
 //
 // Which of them comes first goes by the first two. Fit and agreement put no more answers
 // first on 26 questions with a known one, 13 of 26 without them and 11 to 13 with
 // either, so with the age they are there for what the user says to teach what they are worth.
-const answersWay = 4
+const answersWay = 3
 
 const (
 	hintClose = iota
@@ -50,9 +48,8 @@ const (
 	hintOwn
 	hintStory
 	hintFit
-	hintAgree
-	hintOld
 	hintVoices
+	hintOld
 	answerHints
 )
 
@@ -73,6 +70,11 @@ const (
 type found struct {
 	again
 	hints []float64
+}
+
+// fact is what f says, for the graph.
+func (f found) fact() graph.Fact {
+	return graph.Fact{Words: f.words, Page: f.page, Title: f.title, Day: f.day}
 }
 
 // foundOf is p, which has share of the question's words.
@@ -395,87 +397,24 @@ func (r Run) theNearest(ctx context.Context, news, about string, q store.Questio
 			break
 		}
 	}
-	asks, facts := graph.Ask("", q.Text, r.now()), taken(out)
+	facts := make([]graph.Fact, len(out))
+	for i, f := range out {
+		facts[i] = f.fact()
+	}
+	asks := graph.Ask("", q.Text, r.now())
+	facts = graph.TakeAll(facts)
 	// Without a point a verb is held against another by the dictionary alone.
 	_ = r.Verbs.Place(ctx, points, append(slices.Clone(facts), asks)...)
-	best = best[:min(len(best), answersRead)]
-	agree := agreeing(r.cutter(), q.Text, out, best)
-	near := sync.OnceValue(func() []graph.Fact { return taken(best) })
-	for i, f := range facts {
-		says := graph.Compare(asks, f, r.Verbs)
-		out[i].hints[hintAgree], out[i].hints[hintFit] = agree[i], says.Fit
-		if says.At >= 0 {
-			out[i].hints[hintVoices] = r.voices(ctx, points, f, says.At, about, near())
-		}
+	voices := r.voices(q, asks, about, out, best[:min(len(best), answersRead)])
+	for i := range out {
+		out[i].hints[hintVoices] = voices[i]
+		out[i].hints[hintFit] = graph.Compare(asks, facts[i], r.Verbs).Fit
 	}
 	return out
 }
 
-// taken is each of all taken apart, for the graph.
-func taken(all []found) []graph.Fact {
-	out := make([]graph.Fact, len(all))
-	for i, f := range all {
-		out[i] = graph.Fact{Words: f.words, Page: f.page, Title: f.title, Day: f.day}
-	}
-	return graph.TakeAll(out)
-}
-
 // cutter is what finds the short answer in a sentence.
 func (r Run) cutter() *grammar.Cutter { return cmp.Or(r.Cut, grammar.Shipped()) }
-
-// agreeing is for each of out how many of all give the same short answer to question
-// in words of their own: 0 for none, a half for one, and never quite 1. A copy is no
-// second voice, and of two pages with one source nobody can tell here, so it is a hint
-// and no proof. On 150 questions the nearest sentence was a whole answer for 5 of 27
-// where another agreed and for 8 of 123 where none did. An answer the grammar is less
-// sure of counts too, since here a second page speaks for it.
-func agreeing(cut *grammar.Cutter, question string, out, all []found) []float64 {
-	type voice struct {
-		of     found
-		answer string
-		terms  []string
-	}
-	hear := func(f found) (voice, bool) {
-		a, ok := cut.AnswerIn(question, f.words)
-		return voice{f, a.Text, stories.Terms(f.words)}, ok && a.Chance >= grammar.Sure/2
-	}
-	var voices []voice
-	for _, f := range all {
-		if v, ok := hear(f); ok && !slices.ContainsFunc(voices, func(o voice) bool { return copied(o.terms, v.terms) }) {
-			voices = append(voices, v)
-		}
-	}
-	says := make([]float64, len(out))
-	for i, f := range out {
-		v, ok := hear(f)
-		if !ok {
-			continue
-		}
-		pages := map[string]bool{}
-		for _, o := range voices {
-			if o.of.page != f.page && !copied(o.terms, v.terms) && graph.OneAnswer(v.answer, o.answer) {
-				pages[o.of.page] = true
-			}
-		}
-		says[i] = float64(len(pages)) / float64(1+len(pages))
-	}
-	return says
-}
-
-// copied says that two sentences, by their terms, are one in hardly other words, or
-// one of them a piece of the other.
-func copied(a, b []string) bool {
-	if len(b) < len(a) {
-		a, b = b, a
-	}
-	in := 0
-	for _, t := range a {
-		if slices.Contains(b, t) {
-			in++
-		}
-	}
-	return 10*in > 7*len(a)
-}
 
 // spreadOf is how far a hint of one of all lies over their mean, in how far they
 // lie apart, so two hints of different size can be added.

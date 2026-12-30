@@ -350,3 +350,23 @@ func TestManyFactsAreTakenApartInTheirOrder(t *testing.T) {
 		}
 	}
 }
+
+// Two small counts are one only where they are the same, and an amount may be rounded.
+func TestOneAnswerInOtherWords(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"$13.58 million", "$13.6 million", true},
+		{"20 validators", "25 validators", false},
+		{"20 validators", "20 validators", true},
+		{"six predictable bits", "the last two months", false},
+		{"Ethereum Foundation", "ethereum foundation", true},
+		{"Aave", "Lido", false},
+	} {
+		if got := OneAnswer(c.a, c.b); got != c.want {
+			t.Errorf("%q and %q are one: %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}

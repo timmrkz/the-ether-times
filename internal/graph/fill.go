@@ -21,12 +21,7 @@ type filled struct {
 	// all the question says.
 	fit   float64
 	whole bool
-	// at is the small fact it stands in, none where nothing fills it.
-	at int
 }
-
-// none is the place of a small fact there isn't.
-const none = -1
 
 // fill is what b says in the place the question a asks for. Who, what, when and how
 // much are places of one small fact and are held against it alike, so none has a way of
@@ -46,7 +41,7 @@ func fill(a, b Fact, verbs *Verbs) filled {
 	if len(a.Nodes) > 0 {
 		about = float64(count(a.Nodes, b.Names)) / float64(len(a.Nodes))
 	}
-	best := filled{fit: about / parts, at: none}
+	best := filled{fit: about / parts}
 	if a.Asks.Act.Asked != "" {
 		return happened(a, b, best)
 	}
@@ -86,7 +81,7 @@ func fill(a, b Fact, verbs *Verbs) filled {
 				top = max(top, (about+act+takes+held)/whole)
 			}
 			if order := cmp.Or(cmp.Compare(fit, best.fit), cmp.Compare(in, names)); order > 0 && takes > 0 {
-				best = filled{words, fit, clear && !p.Unsure && !against && about == 1 && act >= half && takes >= half, i}
+				best = filled{words, fit, clear && !p.Unsure && !against && about == 1 && act >= half && takes >= half}
 				names = in
 			}
 		}
@@ -125,7 +120,7 @@ func happened(a, b Fact, best filled) filled {
 		}
 		// The first of two that fit alike is what the sentence tells.
 		if fit := about + 2.0/parts; in && fit > best.fit {
-			best = filled{b.Words[from:to], fit, clear && about*parts == 1 && settled(f.Act.Time), i}
+			best = filled{b.Words[from:to], fit, clear && about*parts == 1 && settled(f.Act.Time)}
 		}
 	}
 	return best
