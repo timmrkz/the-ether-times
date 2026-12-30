@@ -127,24 +127,32 @@ type Embedding struct {
 // so the app stops it with the language model, see modelHost.embed.
 func (e *Engine) StartEmbedding(ctx context.Context, server string) (*Embedding, error) {
 	path := filepath.Join(EmbeddingDir(), EmbeddingModel().Name)
-	on := LocalModel{Server: server, Model: path, Embeddings: true}
-	ctx, step := trace.Start(ctx, "start the embedding model")
+	return e.holdSmall(ctx, "start the embedding model", LocalModel{Server: server, Model: path, Embeddings: true})
+}
+
+// holdSmall holds the server of on, the embedding model's or the reading model's, its start
+// told as step.
+func (e *Engine) holdSmall(ctx context.Context, step string, on LocalModel) (*Embedding, error) {
+	ctx, starting := trace.Start(ctx, step)
 	s, err := e.host.embed(e, ctx, on)
-	step.End(err)
+	starting.End(err)
 	if err != nil {
 		return nil, err
 	}
 	return &Embedding{e: e, on: on, server: s}, nil
 }
 
-// launchEmbedding starts the embedding model's server at m, once its
-// file is there and is the file its checksum says, see launchFor.
+// launchEmbedding starts the embedding model's server at m, or the reading model's, once
+// its file is there and is the file its checksum says, see launchFor.
 func (e *Engine) launchEmbedding(ctx context.Context, m LocalModel, size int) (llamaServer, error) {
-	model := EmbeddingModel()
-	if !model.Installed(EmbeddingDir()) {
-		return llamaServer{}, ErrNoEmbeddingModel
+	model, dir, none := EmbeddingModel(), EmbeddingDir(), ErrNoEmbeddingModel
+	if m.Reads {
+		model, dir, none = ReadingModel(), ReadingDir(), ErrNoReadingModel
 	}
-	if err := e.checkModel(m.Model, EmbeddingDir(), model); err != nil {
+	if !model.Installed(dir) {
+		return llamaServer{}, none
+	}
+	if err := e.checkModel(m.Model, dir, model); err != nil {
 		return llamaServer{}, err
 	}
 	return e.startServer(ctx, m, size)
@@ -341,11 +349,21 @@ func (e *Engine) embedAt(ctx context.Context, url string, texts []string) ([][]f
 		// like, would be read as one: the server parses them.
 		input[i] = strings.ReplaceAll(runes.Prefix(t, embedRunes), "<|", "< |")
 	}
-	body, err := json.Marshal(map[string]any{"input": input})
+	raw, err := e.askSmall(ctx, "the embedding model", url, "/v1/embeddings", map[string]any{"input": input})
 	if err != nil {
 		return nil, err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url+"/v1/embeddings", bytes.NewReader(body))
+	return readPoints(raw, len(texts))
+}
+
+// askSmall asks the server at url of a small model, who, on path about what, and gives its
+// answer as it came.
+func (e *Engine) askSmall(ctx context.Context, who, url, path string, what any) ([]byte, error) {
+	body, err := json.Marshal(what)
+	if err != nil {
+		return nil, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +374,7 @@ func (e *Engine) embedAt(ctx context.Context, url string, texts []string) ([][]f
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, renderErr("the embedding model did not answer: %s", runes.Scrub(err.Error(), 200))
+		return nil, renderErr("%s did not answer: %s", who, runes.Scrub(err.Error(), 200))
 	}
 	defer response.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, embedAnswerMost))
@@ -364,9 +382,9 @@ func (e *Engine) embedAt(ctx context.Context, url string, texts []string) ([][]f
 		return nil, err
 	}
 	if response.StatusCode != http.StatusOK {
-		return nil, renderErr("the embedding model reported an error: %s", runes.Scrub(refusal(response.StatusCode, raw), 400))
+		return nil, renderErr("%s reported an error: %s", who, runes.Scrub(refusal(response.StatusCode, raw), 400))
 	}
-	return readPoints(raw, len(texts))
+	return raw, nil
 }
 
 // embedAnswerMost is the most an answer may be: 16 points of a few

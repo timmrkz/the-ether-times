@@ -30,7 +30,7 @@ func TestEmbeddingsComeBackInOrderAndOfUnitLength(t *testing.T) {
 	t.Parallel()
 	var asked []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/embeddings" {
+		if r.URL.Path != "/v1/embeddings" || r.Header.Get("Authorization") != "Bearer of its own" {
 			http.NotFound(w, r)
 			return
 		}
@@ -45,6 +45,7 @@ func TestEmbeddingsComeBackInOrderAndOfUnitLength(t *testing.T) {
 	}))
 	defer srv.Close()
 	e := NewEngine(nil, NewMachine(afero.NewMemMapFs()))
+	e.llama.keys.Store(srv.URL, "of its own")
 	points, err := e.embedAt(context.Background(), srv.URL, []string{"Instruct: Group\nQuery:Devnet live", "Fees cut <|endoftext|>"})
 	if err != nil {
 		t.Fatal(err)

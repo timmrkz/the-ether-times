@@ -52,6 +52,9 @@ type LocalModel struct {
 	// Embeddings starts the server to give embeddings and nothing else,
 	// see Engine.Embed.
 	Embeddings bool
+	// Reads is, beside Embeddings, for the reading model, whose server gives a state for
+	// every piece of a text and not one for the whole, see read.go.
+	Reads bool
 }
 
 // serverToRun is the llama-server an ask runs: the one named on the command
@@ -301,6 +304,10 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 			"--spec-draft-n-max", itoa(helperGuesses), "--spec-draft-ngl", "999")
 	}
 	if m.Embeddings {
+		pooling := "last"
+		if m.Reads {
+			pooling = "none"
+		}
 		// Every text is read whole in one batch, its meaning taken off
 		// its last token, as the embedding model's maker runs it. A slot
 		// for each text of a request, see embedBatch, so the server reads
@@ -311,7 +318,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// and the server warns that it found no room for them yet.
 		args = []string{"-m", m.Model, "--host", "127.0.0.1", "--port", itoa(port),
 			"-c", itoa(contextSize), "-b", itoa(contextSize), "-ub", itoa(contextSize), "-ngl", "999",
-			"-np", itoa(embedSlots), "--kv-unified", "--embeddings", "--pooling", "last", "--no-slots"}
+			"-np", itoa(embedSlots), "--kv-unified", "--embeddings", "--pooling", pooling, "--no-slots"}
 	}
 	e.Log.Detail("%s %s", server, strings.Join(args, " "))
 	key, err := newServerKey()
