@@ -293,12 +293,22 @@ func over(score []float32, i int) float32 {
 	return score[i] - best
 }
 
-// read parses a text. A question that opens with "does" has a verb, and a short one
-// ends in a word that is a thing as often: "What does the merger change". Where none
-// was found, the word nearest to being one is it. A sentence with no verb at all has
+// read parses a text, each time in it as one word, see times.
+func (m *Model) read(w []string, k *taker) *tree {
+	all := times(w)
+	if len(all) == 0 {
+		return m.readPlain(w, k)
+	}
+	short, from := folded(w, all)
+	return unfolded(m.readPlain(short, k), w, all, from, k)
+}
+
+// readPlain parses words with no time among them. A question that opens with "does" has
+// a verb, and a short one ends in a word that is a thing as often: "What does the merger
+// change". Where none was found, the word nearest to being one is it. A sentence with no verb at all has
 // mostly lost it to a word that reads as several things too, "The attack exploits
 // human checks", so there it is the nearest such word, if one was near.
-func (m *Model) read(w []string, k *taker) *tree {
+func (m *Model) readPlain(w []string, k *taker) *tree {
 	turned := k.turned
 	t := grow(m.parse(w, k))
 	does := slices.IndexFunc(w[:min(len(w), 4)], func(x string) bool { return is(x, "do", "does", "did") })
@@ -342,6 +352,7 @@ func (m *Model) parse(w []string, k *taker) sentence {
 	for i, x := range w {
 		low[i], shapes[i] = same(x), shape(x)
 	}
+	says := capitals(w)
 	var f []uint64
 	before, last := "<s>", "<s>"
 	score := make([]float32, max(m.Tags.Classes, m.Labels.Classes))
@@ -350,6 +361,9 @@ func (m *Model) parse(w []string, k *taker) sentence {
 		m.Tags.score(f, score[:m.Tags.Classes])
 		k.lag = append(k.lag, slices.Max(score[:m.Tags.Classes])-score[verbTag])
 		k.named = append(k.named, over(score[:m.Tags.Classes], nameTag))
+		if says[i] == capital {
+			score[verbTag] -= capitalVerb
+		}
 		if k.verb == i+1 {
 			score[verbTag] += 2 * k.lag[i]
 		}
@@ -390,3 +404,8 @@ func (m *Model) parse(w []string, k *taker) sentence {
 	}
 	return s
 }
+
+// capitalVerb is how much a capital inside a sentence speaks against a verb, "SEC Rule
+// 40". Of 0 to 100 it is the one the kinds of 46,324 words of the treebank's held out
+// part come out best with, and 6 of its 4,839 such words are taken for verbs, 27 without.
+const capitalVerb = 6
