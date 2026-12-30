@@ -556,14 +556,16 @@ func (st *state) toLookFor() []store.Question {
 // the words of what is known now: a number one day moved is asked about
 // that day. Before 24 December 2026 one question of Settings asked "Why
 // is it this way", which named nothing: any fact of how a thing works
-// closed it, and 22 of 39 stories went out without a reason.
+// closed it, and 22 of 39 stories went out without a reason. It names whom and what it is
+// about where the news says so, see newsWhy: "Why did this happen?" shares no word with any
+// answer, so nothing kept could be found by it.
 func (st *state) askReason() {
-	text := "Why did this happen, and why now?"
+	text := cmp.Or(st.newsWhy(), "Why did this happen, and why now?")
 	switch {
 	case st.core != "" && !st.day.IsZero():
-		text = "What moved the number so much on " + st.day.Format("2 January 2006") + "?"
+		text = "What moved " + st.numberMoved() + " so much on " + st.day.Format("2 January 2006") + "?"
 	case st.core != "":
-		text = "What moved the number?"
+		text = "What moved " + st.numberMoved() + "?"
 	}
 	if q := st.reason(); q != nil {
 		// Asked by the user's note, it keeps the note's words, which name

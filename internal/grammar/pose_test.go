@@ -47,6 +47,41 @@ func TestAGapInAFactIsAskedFor(t *testing.T) {
 	}
 }
 
+// why is every question for the cause made of text.
+func why(text string) []string {
+	var out []string
+	for _, f := range Facts(text) {
+		if g, ok := f.Why(); ok {
+			if q := Pose(text, f, g); q != "" {
+				out = append(out, q)
+			}
+		}
+	}
+	return out
+}
+
+// A fact that doesn't say why gives the question for its cause, and names in it whom and
+// what it is about.
+func TestAFactIsAskedWhy(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		"Aave retired its old market.":                "Why did Aave retire its old market?",
+		"Kraken delists several tokens.":              "Why does Kraken delist several tokens?",
+		"US Senators back the bill.":                  "Why do US Senators back the bill?",
+		"The bridge was closed in December.":          "Why was the bridge closed?",
+		"Kraken will close the pool on 3 May.":        "Why will Kraken close the pool?",
+		"Lido's fees rose 70% as traders came back.":  "Why did Lido's fees rise 70%?",
+		"Aave has not paused any markets.":            "",
+		"The company said.":                           "",
+		"Battle-tested contracts guard it.":           "",
+		"Coinbase lost $2 billion, outpacing Kraken.": "Why did Coinbase lose $2 billion?",
+	} {
+		if got := why(text); len(got) == 0 && want != "" || len(got) > 0 && got[0] != want {
+			t.Errorf("%q asks %q, want %q", text, got, want)
+		}
+	}
+}
+
 // What only names a thing, "the fees paid on Ethereum", tells no act somebody did, and
 // what is meant to be, "exploits to drain wallets", is not to come.
 func TestWhatNoFactTellsIsNotAskedFor(t *testing.T) {
@@ -75,7 +110,7 @@ func FuzzPose(f *testing.F) {
 		if len(text) > 400 {
 			return
 		}
-		for _, q := range posed(text) {
+		for _, q := range append(posed(text), why(text)...) {
 			if !strings.HasSuffix(q, "?") || len(q) > 2*len(text)+40 {
 				t.Errorf("%q asks %q", text, q)
 			}

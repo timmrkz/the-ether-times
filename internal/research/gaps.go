@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"context"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -162,4 +164,48 @@ func (a *Archive) knowsName(name string) bool {
 		}
 	}
 	return plain && a.Knows().Told(name) >= knownFacts
+}
+
+// whyNear is how many words of the news a sentence of its posts has to share for its fact
+// to be taken for the news.
+const whyNear = 2
+
+// newsWhy asks why the news happened, in the words of its own fact, whose empty place is
+// the cause: "Why did Metis retire its sequencer?" The headline says it first, else the
+// first sentence of the story's posts that tells the same. Empty where none can be asked
+// about cleanly.
+func (st *state) newsWhy() string {
+	news := stories.Terms(st.news())
+	for i, line := range slices.Concat([]string{st.news(), st.headline}, firstOf(stories.Sentences(st.said), newsLines)) {
+		facts := grammar.Facts(line)
+		over := map[string]bool{}
+		for _, f := range facts {
+			over[f.Act.Under] = true
+		}
+		for _, f := range facts {
+			gap, open := f.Why()
+			// Of "the agency said that it moved" the news is what moved.
+			if !open || over[f.Act.Word] {
+				continue
+			}
+			asks := grammar.Pose(line, f, gap)
+			if asks == "" || i > 1 && len(slices.DeleteFunc(stories.Terms(asks), func(w string) bool { return !slices.Contains(news, w) })) < whyNear {
+				continue
+			}
+			return asks
+		}
+	}
+	return ""
+}
+
+// ownNumber is how the app itself begins the text of a finding: "Value secured by Unichain
+// was $122 million", "bopAMM: $6.57 million in the last 30 days".
+var ownNumber = regexp.MustCompile(`(?m)^(.{3,90}?)(?: was |: )\$?\d`)
+
+// numberMoved is whose number a data story tells, in the app's own words for it.
+func (st *state) numberMoved() string {
+	if m := ownNumber.FindStringSubmatch(st.said); m != nil {
+		return m[1]
+	}
+	return "the number"
 }

@@ -21,6 +21,28 @@ type Gap struct {
 	Which, Many bool
 }
 
+// Cause is the place of why something was done, as Ask names it: "because".
+const Cause = "because"
+
+// causeToo begins what may be the cause itself, "sanctions rose as regulators targeted
+// them", so a question for the cause leaves it out.
+const causeToo = "as"
+
+// Why is the gap of a fact that doesn't say why. ok is false where it does, and where it
+// names nothing beside who did it: "why did the company say?" asks for nothing.
+func (f Fact) Why() (gap Gap, ok bool) {
+	done := 0
+	for _, p := range f.Places {
+		if p.On == Whole && (p.Part == Cause || p.Part == Doer && len(p.Words) == 0) {
+			return Gap{}, false
+		}
+		if p.On == Whole && !p.When && p.Part != Doer {
+			done++
+		}
+	}
+	return Gap{Part: Cause}, done > 0 && !f.Act.Not && f.Act.Asked == ""
+}
+
 // vague are the words before a thing that say it is one or some, and not which.
 var vague = []string{"a", "an", "several", "some", "multiple", "various", "certain", "many", "more", "numerous"}
 
@@ -124,7 +146,7 @@ func asksFor(asks, f Fact, gap Gap) bool {
 		right = p.Part == gap.Part
 	}
 	return right && !slices.ContainsFunc(f.Places, func(was Place) bool {
-		if was.On != Whole || was.When || len(was.Words) == 0 || was.Part == gap.Part {
+		if was.On != Whole || was.When || len(was.Words) == 0 || was.Part == gap.Part || gap.Part == Cause && was.Part == causeToo {
 			return false
 		}
 		return !slices.ContainsFunc(asks.Places, func(o Place) bool {
@@ -142,8 +164,9 @@ type phrase struct {
 }
 
 // saidAt is the place at i with all that hangs on it, and false where a part of it only
-// points at what stands somewhere else, "its reserves": alone that says nothing.
-func (f Fact) saidAt(text string, i int) (phrase, bool) {
+// points at what stands somewhere else, "its reserves": alone that says nothing. behind
+// says that the whole fact stands before it, "Why did Metis retire its sequencer?".
+func (f Fact) saidAt(text string, i int, behind bool) (phrase, bool) {
 	from, to := len(text), 0
 	var take func(i int) bool
 	take = func(i int) bool {
@@ -155,7 +178,7 @@ func (f Fact) saidAt(text string, i int) (phrase, bool) {
 			from, to = min(from, w.From), max(to, w.To)
 		}
 		for j, o := range f.Places {
-			if o.On == i && !o.When && !take(j) {
+			if o.On == i && !o.When && (!behind || !o.Back) && !take(j) {
 				return false
 			}
 		}
@@ -169,7 +192,12 @@ func (f Fact) saidAt(text string, i int) (phrase, bool) {
 		switch strings.ToLower(last) {
 		case "the", "a", "an":
 			from = strings.LastIndex(text[:from], last)
-		case "its", "their", "his", "her", "our", "your", "my", "this", "that", "these", "those":
+		case "its", "their", "his", "her":
+			if !behind {
+				return phrase{}, false
+			}
+			from = strings.LastIndex(text[:from], last)
+		case "our", "your", "my", "this", "that", "these", "those":
 			return phrase{}, false
 		}
 	}
@@ -184,21 +212,21 @@ func (f Fact) saidAt(text string, i int) (phrase, bool) {
 func pose(text string, f Fact, gap Gap) string {
 	verb := strings.ToLower(f.Act.Word)
 	base := Lemma(verb)
-	if base == "" || base == "be" || base == "have" || base == "do" || strings.Contains(verb, "'") {
+	if base == "" || base == "be" || base == "have" || base == "do" || strings.Contains(verb, "'") || strings.Contains(text, "-"+f.Act.Word) {
 		return ""
 	}
 	// "Exploits to drain wallets" says what for, and only "will" that it is to come.
 	if f.Act.Time == Coming && !strings.Contains(strings.ToLower(text), "will "+verb) && !strings.Contains(strings.ToLower(text), "will be "+verb) ||
-		f.Act.Time != Coming && f.Act.Time != Done {
+		f.Act.Time != Coming && f.Act.Time != Done && (f.Act.Time != Now || gap.Part != Cause) {
 		return ""
 	}
 	parts := map[string]phrase{}
 	var order []string
 	for i, p := range f.Places {
-		if p.On != Whole || p.When {
+		if p.On != Whole || p.When || gap.Part == Cause && p.Part == causeToo {
 			continue
 		}
-		s, ok := f.saidAt(text, i)
+		s, ok := f.saidAt(text, i, gap.Part == Cause && p.Part != Doer)
 		if _, twice := parts[p.Part]; !ok || twice {
 			return ""
 		}
@@ -234,6 +262,12 @@ func pose(text string, f Fact, gap Gap) string {
 	switch {
 	case acted && f.Act.Time == Coming:
 		goes = " will " + doer.words + " " + base
+	case acted && f.Act.Time == Now && verb == base:
+		goes = " do " + doer.words + " " + base
+	case acted && f.Act.Time == Now && strings.HasSuffix(verb, "ing"):
+		return "" // "Outpacing Bitcoin" only hangs on what they did.
+	case acted && f.Act.Time == Now:
+		goes = " does " + doer.words + " " + base
 	case acted:
 		goes = " did " + doer.words + " " + base
 	case done && f.Act.Time == Done:
@@ -255,6 +289,8 @@ func pose(text string, f Fact, gap Gap) string {
 	switch {
 	case gap.When:
 		return "when" + goes
+	case gap.Part == Cause:
+		return "why" + goes
 	case gap.Part == Doer:
 		return "who " + verbs().past(verb) + " " + object.words + rest.String()
 	case gap.Many:

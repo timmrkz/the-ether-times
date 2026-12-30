@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -148,5 +149,28 @@ func TestANameIsAskedForWhereTheNewsHardlyKnowsIt(t *testing.T) {
 	}
 	if a := news(knownTexts); !a.knowsName("Lido") || a.knowsName("Gondi") {
 		t.Error("it knows Gondi or not Lido")
+	}
+}
+
+// Why the news happened is asked in the news' own words, and of a number by whose it is,
+// so that what is asked can be found. Another thing the posts tell is not the news.
+func TestWhyItHappenedNamesTheNews(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		headline, said, core string
+		day                  time.Time
+		want                 string
+	}{
+		"the headline":            {headline: "Aave retired its old market", want: "Why did Aave retire its old market?"},
+		"a sentence of the posts": {headline: "Aave: goodbye to the old market", said: "Aave: goodbye to the old market\nLido raised its fee. Aave retired its old market on Monday.", want: "Why did Aave retire its old market?"},
+		"not another thing":       {headline: "Goodbye to the old market", said: "Goodbye to the old market\nLido raised its fee.", want: "Why did this happen, and why now?"},
+		"a number":                {headline: "Fees on Ink up 24 % in a week", core: "Fees on Ink up 24 % in a week", said: "Fees on Ink up 24 % in a week\nFees on Ink was $12 million on 13 December 2026.", want: "What moved Fees on Ink?"},
+		"a number of one day":     {headline: "Ink enters the top 10", core: "Ink enters the top 10", day: day, said: "Ink: $294 million now, 9th of 54.", want: "What moved Ink so much on " + day.Format("2 January 2006") + "?"},
+	} {
+		st := &state{res: &store.Research{}, headline: c.headline, said: c.said, core: c.core, day: c.day}
+		st.askReason()
+		if q := st.reason(); q == nil || q.Text != c.want {
+			t.Errorf("%s: it asks %+v, want %q", name, q, c.want)
+		}
 	}
 }

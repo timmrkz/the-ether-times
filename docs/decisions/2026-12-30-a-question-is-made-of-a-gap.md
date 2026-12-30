@@ -83,6 +83,11 @@ round is how it is asked: beside the plan's, in the one choice there is.
 - **Who made it is kept,** `Question.Gap`, and is a sign of its own, one for a place and
   one for a name. Both begin at nothing, so neither kind is put first by hand, and what
   comes of the questions moves them, as every other sign.
+- **Why the news happened is the gap of its cause,** `grammar.Fact.Why`: the news' own
+  fact, asked why, "Why did Aave retire its old market?". It is the one question for the
+  reason every story has, `state.newsWhy`, with other words. "Why did this happen?" shares
+  no word with its answer: in a practice run of that day, on 13 reasons that stood on pages
+  research had read, it found none by itself. A number is named, "What moved Fees on Ink?".
 - **What fails costs only its own.** Without the embedding model the plan's stand alone,
   and where the plan did not fit, those made of gaps are asked all the same.
 
@@ -103,7 +108,11 @@ round is how it is asked: beside the plan's, in the one choice there is.
 - **What is not shown:** that they are better than the plan's, or as good. The trial with
   readers who are told nothing runs in the project's files, its setup checked by an agent
   twice. It is to say where the two signs begin, and until then they begin at nothing.
-- **It never asks why or how.** Why a story happened has a question of its own. How
-  something works is no place of a fact, and stays the plan's.
+- **Why names its news for 93 of 134** stories the code was not tuned on, 53 by a fact and
+  40 by whose number it is. The others keep "Why did this happen, and why now?", where the
+  headline has no act the grammar reads. That an answer is found more often by it is not
+  tried yet. Of the 21 made of a fact on the practice stories some four read oddly.
+- **It never asks how,** nor compared to what. How something works is no place of a fact,
+  and what an amount was before read oddly when tried on the practice stories.
 - **It is wrong** when the choices kept with the briefs show them paying off less than the
   plan's and the weights don't put them last by themselves.
