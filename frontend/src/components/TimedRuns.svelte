@@ -47,7 +47,7 @@
       <div class="title">
         <h2>{drawing.head}</h2>
         <span class="muted">{drawing.of}</span>
-        <span class="mark"><Info label="What Runs shows" side="left">Each bar is a run, and the dashed line is the time in the middle of all of them. An amber one took at least half as long again and more than they vary, or failed with none gone through since. A hollow one was not done to its end. Where work ran side by side its time is shared, and where every ask of a run waited, it was waiting. What a story stood in line behind others is not in its time.</Info></span>
+        <span class="mark"><Info label="What Runs shows" side="left">Each bar is a run, and the dashed line is the time in the middle of all of them, on Research of the first one of each story. An amber one took at least half as long again and more than they vary, or failed with none gone through since. A hollow one was not done to its end. Where work ran side by side its time is shared, and where every ask of a run waited, it was waiting. What a story stood in line behind others is not in its time.</Info></span>
       </div>
       <div class="bars" role="group" aria-label="Runs of {of.label}" style:--usual={drawing.usual}>
         {#each drawing.bars as b (b.key)}

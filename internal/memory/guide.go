@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 )
 
@@ -64,6 +65,10 @@ type Card struct {
 	// when to go by the next, see Trust.
 	Open    bool `json:"open"`
 	Teaches bool `json:"teaches"`
+	// Everywhere says it was found in all the app holds, where nobody goes by what is
+	// found yet, see research.FromEverywhere. A press on it is no lesson, and says
+	// what looking there is worth. There are few, so they come with those that teach.
+	Everywhere bool `json:"everywhere"`
 	// doubt is how little the app knew, from 0 to 0.5, and round how many of the
 	// few the user turned down before this one.
 	doubt float64
@@ -159,7 +164,7 @@ func (m *Memory) Deck() (Deck, error) {
 	}
 	for kind, cards := range d.Cards {
 		slices.SortStableFunc(cards, func(a, b Card) int {
-			return cmp.Or(cmp.Compare(a.round, b.round), cmp.Compare(one(b.Open), one(a.Open)), cmp.Compare(one(b.Teaches), one(a.Teaches)), cmp.Compare(b.doubt, a.doubt))
+			return cmp.Or(cmp.Compare(a.round, b.round), cmp.Compare(one(b.Open), one(a.Open)), cmp.Compare(one(b.Teaches || b.Everywhere), one(a.Teaches || a.Everywhere)), cmp.Compare(b.doubt, a.doubt))
 		})
 		mixIn(cards, d.Pressed[kind])
 		d.Cards[kind] = cards[:min(deckMost, len(cards))]
@@ -230,7 +235,7 @@ func cardsOf(w words, chosen []store.Choice, graded map[store.Press]int) ([]Card
 		if of < 0 {
 			continue
 		}
-		card := Card{Kind: c.Kind, About: c.About, Of: c.Of[of], Brief: w.id, Open: w.open, Teaches: len(c.Hints) > 0, round: round, doubt: 0.5 - math.Abs(c.Sure-0.5)}
+		card := Card{Kind: c.Kind, About: c.About, Of: c.Of[of], Brief: w.id, Open: w.open, Teaches: len(c.Hints) > 0 && !research.FromEverywhere(c), Everywhere: research.FromEverywhere(c), round: round, doubt: 0.5 - math.Abs(c.Sure-0.5)}
 		if c.Doubted {
 			card.doubt = 0.5
 		}

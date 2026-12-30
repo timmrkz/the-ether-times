@@ -257,35 +257,3 @@ It misses an old page with no deadline on it. It is wrong if a story of now
 is told with a day it could not have happened by, which the history of
 research shows as "by" that day, `past_due` in the log. An older build does not know the latest day from
 the day itself, and drafts such a story as if it had happened on it.
-
-## Later, 30 December 2026: what a brief told is held against too
-
-The user's note of 29 December on "Congress Bans War and Death Contracts": "We
-already reported on this yesterday." The app had put it in the brief by itself. The
-story of the day before had begun with posts on how much is bet in prediction
-markets, and its draft told that Congress had passed the act. Against those posts the
-new one lies at 0.70 in meaning and 0.13 in words, under the lines. Against the
-headline and blurb the brief ran it lies at 0.82 and 0.19, over the first of them.
-
-So what a brief told of a story, its draft chosen, is one more item of it,
-`toldThere` in `internal/stories/again.go`. The lines are the same, and so is the rule
-that more than half of a story's items have to tie. Only a story that was in the brief
-counts so, since no reader saw the draft of a rejected one. And one theft is written
-like the next: a post on something taken ties to a draft only where the draft names what
-was hit, `hitIn`, and never where the post names nobody.
-
-Replayed on the briefs of 24 to 29 December, with the embedding model of the app, it
-marks 39 stories in place of 35. One of the four is the case it came from. The app had
-put all four in the brief or in Queued by itself, and the user rejected all four by
-hand. An agent that did none of the work read them. The law is old news, Bitmine's 5 %
-after "nears 5 %" mostly, and the growth of stablecoin payments, counted by another, in
-doubt. Scroll's plan is a wrong mark: the brief had told that its vote was open, and the
-new story that it had passed. The user did not want it, so it did no harm there, but the
-same mark can put down the next step of a story they do want. Of the stories they kept
-none is marked, and the nearest came to 0.73 in meaning. On the briefs of 10 to 23 December
-one of 154 stories they or the app kept is marked by what a brief told alone: Panoptic's
-halt, told the day before, which the app had taken in by itself. `as_told` in the log says that
-a mark came from what the brief told.
-
-It costs one short text more for each story told, about 40 for a new brief, 44 ms each
-on the Mac, once.

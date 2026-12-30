@@ -75,12 +75,33 @@ func TestAReasonGivesNobodyWhatAPageTellsOfAnother(t *testing.T) {
 		st := newState(&res, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
 		m := &model{tied: tiedBy(reason, "downloaded infected repositories", "The Facehawk theft lasted a year because victims downloaded infected repositories.")}
 		c := new(Counts)
-		why, err := Run{Model: m.ask}.tie(t.Context(), st, nil, c)
+		why, err := Run{Model: m.ask}.tie(t.Context(), st, c)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if want := 1 - len(unnamed); len(why) != want || (c.Lent > 0) != (want == 0) {
 			t.Errorf("%s gave the reasons %+v, %d left out, want %d", name, why, c.Lent, want)
+		}
+	}
+}
+
+// A tool says what made the most of a change first, so of its sentences the model
+// is shown that one alone as a reason, and of a page every one.
+func TestTheReasonOfAToolIsItsFirstSentence(t *testing.T) {
+	t.Parallel()
+	const own, page = "https://news.example/fund", "https://news.example/coin"
+	const most, less = "One account made all of the rise of the coin of Kraken.", "Another account made 28 % of the rise of the coin of Kraken."
+	it := store.Item{ID: "a", URL: own, Title: "Kraken grows", At: day, Text: "Kraken grows."}
+	for given, want := range map[bool][]int{true: {1}, false: {1, 2}} {
+		res := store.Research{Facts: []store.Fact{{ID: 1, Quote: most, Page: page, Joins: store.JoinsReason}, {ID: 2, Quote: less, Page: page, Joins: store.JoinsReason}}}
+		st := newState(&res, store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it}, nil, nil)
+		st.given[page] = given
+		var got []int
+		for _, f := range st.reasonsKept() {
+			got = append(got, f.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("of a tool %v, the reasons are %v, want %v", given, got, want)
 		}
 	}
 }
@@ -139,9 +160,11 @@ func TestAnAnswerFoundLaterKeepsWhomItsPageNeverNames(t *testing.T) {
 	st := newState(&store.Research{}, store.Story{ID: "s"}, nil, nil, nil)
 	st.unnamed[page] = []string{"Facehawk"}
 	st.res.Questions = []store.Question{{ID: 1, State: store.QuestionOpen}}
-	st.answeredBy(1, again{page: page, words: "The operation used fake job interviews."})
-	if len(st.res.Facts) != 1 || !slices.Equal(st.res.Facts[0].Unnamed, []string{"Facehawk"}) {
-		t.Errorf("the answer is kept as %+v, want whom its page never names", st.res.Facts)
+	number := store.Number{Of: "The operation", Much: "$2 million"}
+	st.counted[page] = []store.Number{number}
+	st.answeredBy(1, again{page: page, words: "The operation used fake job interviews to take $2 million."})
+	if len(st.res.Facts) != 1 || !slices.Equal(st.res.Facts[0].Unnamed, []string{"Facehawk"}) || !slices.Equal(st.res.Facts[0].Numbers, []store.Number{number}) {
+		t.Errorf("the answer is kept as %+v, want whom its page never names and the number known whole", st.res.Facts)
 	}
 }
 
@@ -412,7 +435,7 @@ func TestAReasonExplainsOnlyWhatItsPageSaysItDoes(t *testing.T) {
 			m := &model{odds: c.odds, tied: func(user string) string {
 				return strings.TrimSuffix(tiedBy(c.reason, c.reason, c.says)(user), "}") + `,"short":"` + c.short + `"}`
 			}}
-			got, err := Run{Model: m.ask}.tie(context.Background(), st, nil, &Counts{})
+			got, err := Run{Model: m.ask}.tie(context.Background(), st, &Counts{})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math/big"
 	"net/http"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -493,9 +494,13 @@ func TestWhoMadeAFundLarger(t *testing.T) {
 		{at: inDecember(12, 10), tx: ledgerTx(4), by: desk, coin: 1, from: desk, to: other, much: 560e6},
 		{at: inDecember(13, 10), tx: ledgerTx(5), by: small, coin: 1, from: noAccount, to: small, much: 5e6},
 	}
-	lines := "Big Fund: The account " + num.CutAddresses(other) + " made about 53 % of the rise of USDC, the fund's coin, on Ethereum: on 12 December 2026 what this account held of the coin went from $42 million to $602 million.\n" +
-		"Big Fund: Grove Finance (" + num.CutAddresses(grove) + ") made about 47 % of the rise of USDC, the fund's coin, on Ethereum: between 4 and 26 December 2026 what this account held of the coin went from none to $500 million."
-	size := "Big Fund: DefiLlama counts a fund's size as its value locked, and its fees are a rate on that, so both rise and fall with it. On Ethereum its coin USDC went from $240 million to $1.3 billion in the 30 days to 28 December 2026, what was sold taken off. What the fund has on other chains is not counted."
+	lines := "Big Fund: " + num.CutAddresses(other) + " made about 53 % of the rise of the fund's coin USDC on Ethereum: on 12 December 2026 what it held of it went from $42 million to $602 million.\n" +
+		"Big Fund: Grove Finance (" + num.CutAddresses(grove) + ") made about 47 % of the rise of the fund's coin USDC on Ethereum: between 4 and 26 December 2026 what it held of it went from none to $500 million."
+	size := "Big Fund: The fees DefiLlama counts for a fund go with its size. On Ethereum its coin USDC went from $240 million to $1.3 billion in the 30 days to 28 December 2026, what was sold taken off. What the fund has on other chains is not counted."
+	sizes := []store.Number{
+		{Of: "Big Fund", What: "size of its coin USDC on Ethereum", Much: "$240 million", To: inDecember(28, 0).AddDate(0, 0, -30)},
+		{Of: "Big Fund", What: "size of its coin USDC on Ethereum", Much: "$1.3 billion", To: inDecember(28, 0)},
+	}
 	for _, tc := range []struct {
 		name, summary string
 		moves         []ledgerMove
@@ -522,6 +527,14 @@ func TestWhoMadeAFundLarger(t *testing.T) {
 			var told []string
 			for _, s := range says.Says {
 				told = append(told, s.Text)
+				if keptApart(t, s.Text, s.Numbers); s.Text == tc.size && !reflect.DeepEqual(s.Numbers, sizes) {
+					t.Errorf("the fund's size is kept as %+v, want %+v", s.Numbers, sizes)
+				}
+				// What an account holds is the account's, and never the size of the
+				// fund.
+				if s.Text != tc.size && slices.ContainsFunc(s.Numbers, func(n store.Number) bool { return n.Of == "Big Fund" }) {
+					t.Errorf("an account's money is kept as the fund's: %+v", s.Numbers)
+				}
 			}
 			want := map[bool]string{true: Said, false: Nothing}[tc.who != ""]
 			if tc.silent != "" {
@@ -529,18 +542,6 @@ func TestWhoMadeAFundLarger(t *testing.T) {
 			}
 			if says.Outcome != want || strings.Join(told, "\n") != strings.TrimSpace(tc.who+"\n"+tc.size) {
 				t.Errorf("asked, it said %+v, want %s", says, want)
-			}
-			for _, s := range says.Says {
-				// It grew, and so did its fees of the month.
-				if fees := (Change{Of: []string{"Big Fund"}, Counts: []string{CountsFees}, Way: 1, Days: 30}); !s.Change.Is(fees) {
-					t.Errorf("it explains %+v, which is not %+v", s.Change, fees)
-				}
-			}
-			// How large the fund was says why its fees moved, and nobody made that.
-			for i, s := range says.Says {
-				if s.Ties != (i == len(says.Says)-1) {
-					t.Errorf("sentence %d of %d ties the change to the news: %v", i+1, len(says.Says), s.Ties)
-				}
 			}
 		})
 	}
@@ -626,7 +627,7 @@ func FuzzNamedAnswers(f *testing.F) {
 				}
 			}
 		}
-		says, _ := r.fund(func(string, int64) ([]byte, error) { return []byte(llama), nil }, ledgerCoin(1), inDecember(28, 0))
+		says, _ := r.fund(func(string, int64) ([]byte, error) { return []byte(llama), nil }, "Big Fund", ledgerCoin(1), inDecember(28, 0))
 		if num.CutAddresses(says.who+says.size) != says.who+says.size {
 			t.Errorf("told %q", says.who)
 		}

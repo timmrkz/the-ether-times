@@ -7,7 +7,7 @@ import (
 )
 
 // Builds is how the parts of the app do over its builds: every run of them,
-// and where the time they take moved.
+// of Research the first of each story, see Run.Before, and where the time they take moved.
 type Builds struct {
 	// Build is the build of the last run there is, the one looked at now.
 	Build string `json:"build"`

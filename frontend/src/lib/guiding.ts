@@ -64,9 +64,9 @@ export const GUIDED: Guided[] = [
     asks: "Do these two posts tell the same news?",
     one: "One post",
     other: "Another post",
-    about: "A Collect puts the posts about the same news into one story. Here are the pairs it was in doubt of, and you say if the two tell the same news. It teaches the next Collect, and the stories on Today stay as they are: merge or split those there. New cards come with every Collect.",
-    right: "Kept as a lesson. The stories on Today stay as they are.",
-    wrong: "Kept as a lesson. The stories on Today stay as they are.",
+    about: "A Collect puts the posts about the same news into one story. Here are the pairs it was in doubt of, and you say if the two tell the same news. The next Collect groups the posts by what you say, and Closer and Farther change only a pair the app was unsure of. A story you worked on stays as it is: merge or split that one on Today. New cards come with every Collect.",
+    right: "Kept. The next Collect groups the posts by it. A story you worked on stays as it is.",
+    wrong: "Kept. The next Collect groups the posts by it. A story you worked on stays as it is.",
   },
   {
     kind: "known before",
@@ -100,7 +100,7 @@ export function did(card: MemoryCard, grade: Grade | typeof BAD): string {
   if (grade === BAD) return card.open ? "Research looks for no answer to it any more, and Write is handed none." : "Its brief went out and stays as it was.";
   if (grade === 0) return "Nothing changed.";
   const g = guidedOf(card.kind);
-  const lesson = card.teaches ? "One more lesson." : "No lesson, since the app had kept nothing to learn from.";
+  const lesson = card.everywhere ? "It counts for what the app finds in all it has kept." : card.teaches ? "One more lesson." : "No lesson, since the app had kept nothing to learn from.";
   // A storyline goes over the briefs, and the rest is over once its brief is out.
   if (!card.open && card.kind !== "goes on") return `Its brief went out and stays as it was. ${lesson}`;
   if (grade === 2) return `${g.right} ${lesson}`;

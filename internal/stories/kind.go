@@ -25,8 +25,9 @@ func KindOf(s *store.Story, items []*store.Item, marks func(source int64) bool) 
 	kind := KindNews
 	for _, it := range items {
 		// The source is asked too, for a bookmark taken in before items
-		// kept that they had one.
-		if it.Bookmarked || it.ByBookmark || marks(it.Source) {
+		// kept that they had one. The post a bookmark answers has the same
+		// source and is no bookmark.
+		if it.Bookmarked || it.ByBookmark || marks(it.Source) && !it.Answered {
 			return KindBookmark
 		}
 		// A number beside the event the story tells makes it no story

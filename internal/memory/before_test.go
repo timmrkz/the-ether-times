@@ -122,27 +122,6 @@ func TestAStoryIsHandedWhatWasKnownBefore(t *testing.T) {
 	}
 }
 
-// A dashboard lists many, so that it names both stories says of no number whose
-// it is: only a sentence that names the new one itself is handed on.
-func TestADashboardsNumberIsHandedOnlyToWhomItNames(t *testing.T) {
-	w := newWorld(t)
-	vote, end := told{id: "vote", words: "lender Acme asks holders vote"}, told{id: "end", words: "holders of Acme bridge vote closes early"}
-	first := w.day(vote)
-	second := w.day(end)
-	const board = "https://defillama.com/fees/chain/ethereum"
-	w.facts(first, "vote",
-		store.Fact{ID: 1, Quote: "In the 30 days before: $1.28 million, 11th.", Page: board},
-		store.Fact{ID: 2, Quote: "Fees paid on Ethereum: Acme took $1.39 million in November.", Page: board},
-	)
-	if err := w.Store.AddPages(first, "vote", []store.ResearchPage{{Link: board, Text: "Zeta $3.25 million. Acme $1.73 million."}}); err != nil {
-		t.Fatal(err)
-	}
-	k := &knower{reader: reader{on: map[string]string{end.words: vote.words}}, needs: "$1.28 million"}
-	if got := w.before(k, second, end); got.Known != nil || len(k.read) != 1 || !strings.Contains(k.read[0], "Acme took $1.39 million") {
-		t.Errorf("the model picked from %q and %+v is handed on, want the one that names Acme to pick from", k.read, got.Known)
-	}
-}
-
 // The links there are find a story further away: the third day of a storyline is
 // near its second alone, and is handed what was found on the first.
 func TestALinkMakesTheNextStoryEasierToPlace(t *testing.T) {

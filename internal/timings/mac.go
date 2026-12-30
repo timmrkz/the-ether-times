@@ -135,7 +135,8 @@ type ranAlone struct{ from, to int }
 // of those is it known what they did to the memory, and whether that
 // stayed. Opening the app and loading the language model then are none of
 // them: the model is in no reading, and what the app takes as it opens
-// stays by its nature.
+// stays by its nature. So does the speech model, which is in the app itself and
+// kept for as long as it is open.
 func (r *Reading) stretches(s *Start) []ranAlone {
 	type begun struct {
 		at    int
@@ -158,7 +159,7 @@ func (r *Reading) stretches(s *Start) []ranAlone {
 			open[t.Run] = &begun{at: i, alone: len(open) == 0}
 			continue
 		}
-		if b := open[t.Run]; b != nil && b.alone && t.Name != loading && t.Name != opening && last-t.At >= keepsAfter.Milliseconds() {
+		if b := open[t.Run]; b != nil && b.alone && !slices.Contains([]string{loading, loadingSpeech, opening}, t.Name) && last-t.At >= keepsAfter.Milliseconds() {
 			alone = append(alone, ranAlone{b.at, i})
 		}
 		delete(open, t.Run)

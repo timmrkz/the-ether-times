@@ -1476,7 +1476,8 @@ func TestAStoryWithNoItemsIsWrittenWithAnEmptyList(t *testing.T) {
 // finding and an event grow old DatedBehind days later, since a site lists
 // them days after the day they give, and an item of a story of Tim's own
 // counts too: nothing stays, as Tim asked on 21 December 2026, issue 368,
-// and for three days on the 27th. An item with no time says nothing.
+// and for three days on the 27th. An item with no time says nothing, and nor
+// does the old post a new reply answers.
 func TestAStoryIsAgedThreeDaysAfterItsNewsBegan(t *testing.T) {
 	t.Parallel()
 	// 20 December, 00:30 in Berlin.
@@ -1493,8 +1494,12 @@ func TestAStoryIsAgedThreeDaysAfterItsNewsBegan(t *testing.T) {
 			item("listed late", "finding", time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)),
 			item("hacked late", "event", time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)),
 			item("timeless", "post", time.Time{}),
+			{ID: "answered", Kind: "post", Answered: true, At: time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)},
 		},
 		Stories: []Story{
+			{ID: "a reply", Items: []string{"answered", "now"}},
+			{ID: "an old reply", Items: []string{"answered", "night"}},
+			{ID: "answered alone", Items: []string{"answered"}},
 			{ID: "two", Items: []string{"now", "late"}},
 			{ID: "three", Items: []string{"now", "night"}},
 			{ID: "numbers", Items: []string{"finding", "now"}},
@@ -1509,7 +1514,7 @@ func TestAStoryIsAgedThreeDaysAfterItsNewsBegan(t *testing.T) {
 		},
 	}
 	got := b.Aged()
-	if want := map[string]bool{"three": true, "numbers": true, "hack": true, OwnPrefix + "mine": true, "told late": true}; !maps.Equal(got, want) {
+	if want := map[string]bool{"an old reply": true, "answered alone": true, "three": true, "numbers": true, "hack": true, OwnPrefix + "mine": true, "told late": true}; !maps.Equal(got, want) {
 		t.Errorf("aged %v, want %v", got, want)
 	}
 	if got := (&Brief{Items: b.Items, Stories: b.Stories}).Aged(); len(got) != 0 {

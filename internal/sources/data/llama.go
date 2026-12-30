@@ -327,6 +327,11 @@ func llamaCounted(doc []byte) map[string]string {
 	return out
 }
 
+// llamaLag is how many days before the one it is read DefiLlama's sums end: its
+// last 7 and 30 days are whole days, and today is not among them. Its fees, DEX
+// and options volumes held against the days they add up, 30 December 2026.
+const llamaLag = 1
+
 // llamaFees is the boards of the fees on Ethereum: every protocol,
 // and the protocols of each category with at least categoryLeast of
 // them. No board sums a category: the overview DefiLlama's page of fees
@@ -343,11 +348,11 @@ func llamaFees(doc []byte) ([]board, error) {
 		rows[i].About = counted[rows[i].Name]
 	}
 	name := "fees on Ethereum"
-	out := []board{{Key: "llama-fees", Name: name, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: rows}}
+	out := []board{{Key: "llama-fees", Name: name, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Lag: llamaLag, Rows: rows}}
 	g := grouped(rows)
 	for _, c := range g.order {
 		if len(g.of[c]) >= categoryLeast {
-			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: g.of[c]})
+			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Lag: llamaLag, Rows: g.of[c]})
 		}
 	}
 	return out, nil
@@ -425,10 +430,10 @@ func llamaDexKinds(doc, tagged []byte) ([]board, error) {
 	for i, r := range g.sums {
 		g.sums[i].About = llamaKindWords[r.Name]
 	}
-	out := []board{{Key: "llama-dexs-kinds", Name: "DEX volume on Ethereum", Of: "kinds of DEX", Page: llamaDexsPage, Unit: USD, Flow: true, Note: llamaKindsNote, Rows: g.sums}}
+	out := []board{{Key: "llama-dexs-kinds", Name: "DEX volume on Ethereum", Of: "kinds of DEX", Page: llamaDexsPage, Unit: USD, Flow: true, Lag: llamaLag, Note: llamaKindsNote, Rows: g.sums}}
 	for _, t := range g.order {
 		if len(g.of[t]) >= categoryLeast {
-			out = append(out, board{Key: "llama-dexs:" + t, Name: t + " volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, Unit: USD, Flow: true, Note: llamaKindWords[t], Rows: g.of[t]})
+			out = append(out, board{Key: "llama-dexs:" + t, Name: t + " volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, Unit: USD, Flow: true, Lag: llamaLag, Note: llamaKindWords[t], Rows: g.of[t]})
 		}
 	}
 	return out, nil
@@ -617,7 +622,7 @@ func llamaDexs(doc []byte) ([]board, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []board{{Key: "llama-dexs", Name: "DEX volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, Unit: USD, Flow: true, Rows: rows}}, nil
+	return []board{{Key: "llama-dexs", Name: "DEX volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, Unit: USD, Flow: true, Lag: llamaLag, Rows: rows}}, nil
 }
 
 // llamaStablecoins is the board of DefiLlama's /stablecoins: each dollar
@@ -756,7 +761,7 @@ func llamaOptions(doc, chains []byte) ([]board, error) {
 		return nil, fmt.Errorf("it lists no options venue on Ethereum: %w", err)
 	}
 	return []board{{Key: "llama-options", Name: "options volume on Ethereum and its layer 2s", Of: "options venues",
-		Page: llamaOptionsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Jump: llamaOptionsJump, Note: llamaVenuesNote, Rows: out}}, nil
+		Page: llamaOptionsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Lag: llamaLag, Jump: llamaOptionsJump, Note: llamaVenuesNote, Rows: out}}, nil
 }
 
 // llamaChainsCut is what the reader keeps of DefiLlama's index of

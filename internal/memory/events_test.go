@@ -227,3 +227,90 @@ func TestAnswersAreKeptWhenTheModelGoes(t *testing.T) {
 		t.Errorf("the next time %+v, after %+v", again, did)
 	}
 }
+
+// A story that waited in Queued comes along with what was said of its posts in the
+// briefs before, the user's word over the model's, so it is not grouped otherwise
+// the day after. What the weights alone had settled is settled again.
+func TestWhatWasSaidOfAPairComesAlongWithItsStory(t *testing.T) {
+	w, j := newWorld(t), &judge{}
+	first, ps := w.day(), pairs("one", 6, false)
+	was, _ := w.same(j, first, ps)
+	p := ps[1]
+	if was[p.Key()] {
+		t.Fatal("the model took two events for one")
+	}
+	if err := w.Press(store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: store.GradeRight}); err != nil {
+		t.Fatal(err)
+	}
+	next := w.day()
+	if err := w.Store.UpdateBrief(next, func(b *store.Brief) error {
+		b.Stories = append(b.Stories, store.Story{ID: "waited", Items: []string{p.A.ID, p.B.ID}, WaitedIn: []string{first}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	said, did := w.same(j, next, ps)
+	if did.Known != len(ps) || did.Asked != 0 || !said[p.Key()] {
+		t.Errorf("%+v, the pair the user called right %t, want all known and that one the same news", did, said[p.Key()])
+	}
+}
+
+// Closer and Farther move a pair by a quarter, whoever settled it, so one the app was
+// in doubt of is grouped the other way by the next Collect, and one it was sure of is
+// not. What was said of the pair is kept as it was, for the day the press is taken back.
+func TestAPressBesideTheMiddleMovesAPair(t *testing.T) {
+	for name, c := range map[string]struct {
+		best  int
+		sure  float64
+		grade int
+		want  bool
+	}{
+		"in doubt, moved farther":             {1, 0.6, store.GradeFarther, false},
+		"sure, moved farther":                 {1, 0.9, store.GradeFarther, true},
+		"apart in doubt, moved closer":        {0, 0.6, store.GradeCloser, true},
+		"surely apart, moved closer":          {0, 0.9, store.GradeCloser, false},
+		"in doubt, moved closer":              {1, 0.6, store.GradeCloser, true},
+		"in doubt, left":                      {1, 0.6, store.GradeLeft, true},
+		"the user's Right, whatever was said": {0, 0.9, store.GradeRight, true},
+		"the user's Wrong, whatever was said": {1, 0.9, store.GradeWrong, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, p := newWorld(t), pairs("one", 1, false)[0]
+			id := w.day()
+			kept := store.Choice{Kind: store.ChoiceEvent, About: p.B.ID, Of: []string{p.A.ID}, Hints: [][]float64{p.Hints}, Way: eventWay, Best: c.best, Sure: c.sure, By: store.ChosenByModel, At: noon}
+			if err := w.Store.AddChoices(id, []store.Choice{kept}); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Press(store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: c.grade}); err != nil {
+				t.Fatal(err)
+			}
+			said, _, err := w.SameEvent(t.Context(), nil, 1, id, []stories.Pair{p}, func() time.Time { return noon })
+			if err != nil || said[p.Key()] != c.want {
+				t.Errorf("one event: %t, %v, want %t", said[p.Key()], err, c.want)
+			}
+			if all, err := w.Store.Choices(id); err != nil || len(all) != 1 || all[0].Best != c.best || all[0].Sure != c.sure {
+				t.Errorf("kept %+v, %v, want it as it was said", all, err)
+			}
+		})
+	}
+	// The weights have this pair at even odds or near them, and no answer is kept yet.
+	w, p := newWorld(t), pairs("one", 1, false)[0]
+	id := w.day()
+	settle := func() bool {
+		said, _, err := w.SameEvent(t.Context(), nil, 1, id, []stories.Pair{p}, func() time.Time { return noon })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return said[p.Key()]
+	}
+	was, grade := settle(), store.GradeCloser
+	if was {
+		grade = store.GradeFarther
+	}
+	if err := w.Press(store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: grade}); err != nil {
+		t.Fatal(err)
+	}
+	if settle() == was {
+		t.Errorf("a pair the weights alone settled stays %t, pressed %d", was, grade)
+	}
+}

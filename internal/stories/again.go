@@ -25,13 +25,6 @@ import (
 // the judge made them and was wrong every time he looked. See
 // docs/decisions/2026-12-22-news-of-a-recent-brief-comes-back.md.
 //
-// A story is held against what its brief told of it too, the headline and the
-// blurb it had there, since a brief tells more than its posts say: a story on how
-// much is bet in prediction markets told that Congress had passed the DEATH BETS
-// Act, and a post on the act came into the next brief by the app itself, report of
-// 29 December 2026. Its headline there was, word for word, the one the new story's
-// first draft got.
-//
 // The next post of a series is never old news. The notes on the
 // developers' call of 22 December 2026 stood under the day's news for
 // being written like those on the call of the 17th, one of 162 items of
@@ -85,48 +78,12 @@ func tellNewsOf(items, told []store.Item, points map[string][]float32) []bool {
 	return out
 }
 
-// earlier is a story an earlier brief ran, or that Tim rejected in it, its
-// items of news, and last, where it had a draft, what the brief told of it, as
-// an item, see toldThere.
+// earlier is a story an earlier brief ran, or that Tim rejected in it, and
+// its items of news.
 type earlier struct {
 	by    store.Again
 	items []store.Item
 }
-
-// toldThere is what the brief told of s as an item, its headline and its blurb,
-// none without a draft and none of a story the brief did not have, whose draft no
-// reader saw. It is an event where the story is of one, so another hack of a list
-// is no old news, see retold, and of a post on a hack see hitIn.
-func toldThere(brief string, s *store.Story, items []store.Item) (store.Item, bool) {
-	d, ok := s.Chosen()
-	if !ok || s.State != store.StateAccept && s.State != store.StateBrief || strings.TrimSpace(d.Headline+d.Blurb) == "" {
-		return store.Item{}, false
-	}
-	it := store.Item{ID: toldID + brief + "/" + s.ID, Title: d.Headline, Text: d.Blurb}
-	if slices.ContainsFunc(items, func(it store.Item) bool { return it.Kind == "event" }) {
-		it.Kind = "event"
-	}
-	return it, true
-}
-
-// hitIn says t, what a brief told, may tell of the incident h: one that took
-// something names in its headline what was hit, and t has to name it too. One theft
-// is written like the next, and a hack held back as old news is the worst that a mark
-// could do.
-func (h incident) hitIn(t store.Item) bool {
-	if h.kinds&taken == 0 {
-		return true
-	}
-	for w := range wordsOfHead(t.Title + " " + t.Text) {
-		if slices.Contains(h.names, strings.ToLower(w)) {
-			return true
-		}
-	}
-	return false
-}
-
-// toldID begins the ID of an item made of what a brief told, which no source gives.
-const toldID = "told:"
 
 // earlierNews is every story told in the briefs before b whose day is
 // not store.ToldDays past, see store.Brief.Used, the newest brief
@@ -164,13 +121,9 @@ func earlierNews(st *store.Store, b *store.Brief) ([]earlier, error) {
 					t.items = append(t.items, it)
 				}
 			}
-			if len(t.items) == 0 {
-				continue
+			if len(t.items) > 0 {
+				out = append(out, t)
 			}
-			if it, ok := toldThere(p.ID, &s, t.items); ok {
-				t.items = append(t.items, it)
-			}
-			out = append(out, t)
 		}
 	}
 	return out, nil
@@ -213,13 +166,11 @@ func newsItem(it store.Item) bool { return it.Kind != "finding" && !it.Code }
 
 // lookBack is what holding a brief's items of news against earlier news
 // found, by the items' IDs: by, the stories before one of whose items
-// ties it to them, by their place, next, that it is the next post of
-// a series they told, see seriesName, and told, those of by that only what
-// their brief told ties it to.
+// ties it to them, by their place, and next, that it is the next post of
+// a series they told, see seriesName.
 type lookBack struct {
 	by   map[string][]int
 	next map[string]bool
-	told map[string][]int
 }
 
 // retold holds each item of b against the stories of before. points is
@@ -262,12 +213,11 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32) lookB
 			ran[k] = append(ran[k], numbers)
 		}
 	}
-	hacks := incidentsOf(items)
-	out, next, told := map[string][]int{}, map[string]bool{}, map[string][]int{}
+	out, next := map[string][]int{}, map[string]bool{}
 	for i := n; i < len(items); i++ {
 		if name, numbers := seriesName(items[i]); name != "" {
-			posts := ran[series{items[i].Source, name}]
-			next[items[i].ID] = len(posts) > 0 && !slices.ContainsFunc(posts, func(was []string) bool { return !goesOn(was, numbers) })
+			told := ran[series{items[i].Source, name}]
+			next[items[i].ID] = len(told) > 0 && !slices.ContainsFunc(told, func(was []string) bool { return !goesOn(was, numbers) })
 		}
 		for j := range n {
 			// Two events are two things that happened, see ties. Two posts on a
@@ -276,18 +226,12 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32) lookB
 			if items[i].Kind == "event" && items[j].Kind == "event" || slices.Contains(out[items[i].ID], of[j]) {
 				continue
 			}
-			if strings.HasPrefix(items[j].ID, toldID) && !hacks[i].hitIn(items[j]) {
-				continue
-			}
 			if tellsAgain(cosine(vecs[i], vecs[j]), Dot(at[i], at[j])) {
 				out[items[i].ID] = append(out[items[i].ID], of[j])
-				if strings.HasPrefix(items[j].ID, toldID) {
-					told[items[i].ID] = append(told[items[i].ID], of[j])
-				}
 			}
 		}
 	}
-	return lookBack{by: out, next: next, told: told}
+	return lookBack{by: out, next: next}
 }
 
 // markAgain marks each story of b nobody touched that tells the news of
@@ -327,8 +271,7 @@ func markAgain(b *store.Brief, before []earlier, back lookBack, named map[string
 			if 2*n > len(s.Told()) {
 				a := before[k].by
 				s.Again = &a
-				byTold := slices.ContainsFunc(s.Told(), func(id string) bool { return slices.Contains(back.told[id], k) })
-				out = append(out, Retold{Story: s.ID, Again: a, Told: byTold})
+				out = append(out, Retold{Story: s.ID, Again: a})
 				break
 			}
 		}
@@ -337,10 +280,8 @@ func markAgain(b *store.Brief, before []earlier, back lookBack, named map[string
 }
 
 // Retold is a story that tells the news of a recent brief's again, for
-// the log, by its IDs, so a wrong one can be traced in a report. Told says one
-// of its items is tied to it by what that brief told alone, none of its posts.
+// the log, by its IDs, so a wrong one can be traced in a report.
 type Retold struct {
 	Story string      `json:"story"`
 	Again store.Again `json:"again"`
-	Told  bool        `json:"told,omitempty"`
 }

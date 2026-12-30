@@ -152,3 +152,10 @@ stays as decided above. What it works out of them changed:
 - Runs is a bar for each run of one kind of work, which the user picked over a day drawn
   and a day told.
 - The tab Memory came from the page Memory, where it was Progress.
+- What is usual for Research, its days and its builds go by the first research of each
+  story, `Run.Before`. The report of 22:14 showed why: Builds said a build had made it
+  72 % faster, when the user had researched five stories of that day again.
+- Overview and Runs say one usual time, that of the runs, `Kind.Usual`. A day's bar was
+  held against the middle of the days before, so the two tabs gave two numbers.
+- The speech model stays loaded on purpose, so Mac names no load of it as memory left
+  behind.

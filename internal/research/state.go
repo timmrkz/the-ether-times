@@ -64,8 +64,6 @@ type state struct {
 	// core is a data story's finding, see stories.Finding, empty for any
 	// other story.
 	core string
-	// finding is that finding, whole, zero for any other story.
-	finding store.Item
 	// from are the story's items and note its note, for whom the story is of
 	// where it names nobody, see aboutStory.
 	from []store.Item
@@ -89,8 +87,8 @@ type state struct {
 	day   time.Time
 	first map[string]bool
 	dayOf subject
-	// again says the last run was on the same news, so what it knew of the days
-	// of its number, and the reason a tool worked out, still hold.
+	// again says the last run was on the same finding, so what it knew of
+	// the days of its number still holds.
 	again bool
 	// written is how other news writes a word, from the app's archive.
 	written usage
@@ -103,6 +101,9 @@ type state struct {
 	// unnamed is who the story is about that each of them never names, see
 	// store.Fact.Unnamed.
 	unnamed map[string][]string
+	// counted are the numbers of each of them the app read off a dashboard
+	// itself, see store.Fact.Numbers.
+	counted map[string][]store.Number
 	// lists are the names of the dashboard's lists its findings stand on, see
 	// subject.beyond.
 	lists string
@@ -203,7 +204,7 @@ const maxFrontier = 100
 // or closed by pages that gave nothing open again, which nobody could ask
 // again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, counted: map[string][]store.Number{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
 	byID := make(map[string]store.Item, len(items))
 	for _, it := range items {
@@ -259,12 +260,11 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	// rise of 235 % the whole chain's fall of 48 %, issue 264, and what
 	// Securitize said of the market what Securitize moved.
 	if stories.DataStory(s, byID) {
-		st.core, st.finding = st.newsLine, stories.Finding(s, byID)
+		st.core = st.newsLine
 		st.again = res.Core == st.core
 		res.Core = st.core
 	} else {
 		st.story = storyOf(s, items)
-		st.again = res.Core == st.news()
 		res.Core = st.news()
 	}
 	if len(items) > 0 {
@@ -277,11 +277,11 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		if link == "" {
 			continue
 		}
-		p := Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
+		p := itemKept(it)
 		// Two findings of one page, a price two exchanges show, are both
 		// read.
 		if had, ok := st.items[link]; ok && it.Kind == "finding" {
-			p.Title, p.Text = had.Title, had.Text+"\n\n"+p.Text
+			p.Title, p.Text, p.Numbers = had.Title, had.Text+"\n\n"+p.Text, slices.Concat(had.Numbers, p.Numbers)
 		}
 		st.items[link] = p
 		st.own[link], st.near[link] = true, true
@@ -448,12 +448,21 @@ func (st *state) behind(l store.Linked) {
 		// what the protocol is, then the page.
 		p.Text = strings.TrimSpace(p.Text + "\n\n" + l.Title + ": " + l.Text)
 		p.Profiles = store.Profiles(append(p.Profiles, l.Profiles...))
+		p.Numbers = slices.Concat(p.Numbers, l.Numbers)
 		st.items[link] = p
 		return
 	}
-	st.items[link] = Page{Link: link, Title: l.Title, Text: l.Text, Profiles: l.Profiles}
+	st.items[link] = Page{Link: link, Title: l.Title, Text: l.Text, Profiles: l.Profiles, Numbers: l.Numbers}
 	st.given[link] = true
 	st.lead(store.Lead{Link: link, Why: whyNumbers, Step: 0})
+}
+
+// unsettled says q is of the story, somebody still asks it, and nobody answered it
+// nor said that nobody can. One of a note no model could split is the note itself,
+// which never leaves the Mac, and one Ethereum's share answers has its answer.
+func (st *state) unsettled(q store.Question) bool {
+	return q.OfStory() && q.State != store.QuestionAnswered && q.State != store.QuestionAside && !q.Unsaid && strings.TrimSpace(q.Text) != "" &&
+		(!q.Note || st.res.Note != "" && q.Share == nil)
 }
 
 // wanted is the questions the story raised whose answer is still wanted,
@@ -470,16 +479,11 @@ func (st *state) behind(l store.Linked) {
 func (st *state) wanted() []store.Question {
 	var asked, on, first, all, bare []store.Question
 	for _, q := range st.res.Questions {
-		if !q.OfStory() || q.State == store.QuestionAnswered || q.State == store.QuestionAside || q.Unsaid || strings.TrimSpace(q.Text) == "" {
+		if !st.unsettled(q) {
 			continue
 		}
 		if q.Note {
-			// One of a note no model could split is the note itself, which
-			// never leaves the Mac, and one Ethereum's share answers has
-			// its answer.
-			if st.res.Note != "" && q.Share == nil {
-				asked = append(asked, q)
-			}
+			asked = append(asked, q)
 			continue
 		}
 		if q.Reason {
@@ -1011,7 +1015,7 @@ func (st *state) named(lead store.Lead, page Page) bool {
 // factOf is the sentence quote of the page at link as a fact, with whom that
 // page never names, see store.Fact.Unnamed.
 func (st *state) factOf(link, quote string) store.Fact {
-	return store.Fact{Quote: quote, Page: link, Kind: KindOf(link), Unnamed: st.unnamed[link]}
+	return store.Fact{Quote: quote, Page: link, Kind: KindOf(link), Unnamed: st.unnamed[link], Numbers: store.NumbersIn(quote, st.counted[link])}
 }
 
 // neverNamed is who the story is about that page, the one at link, never names,
@@ -1325,7 +1329,7 @@ func (st *state) itemPage(ctx context.Context, read Read, item Page, finding boo
 		item.refused = errors.Is(err, sources.ErrRefused)
 		return item
 	}
-	web.Link = item.Link
+	web.Link, web.Numbers = item.Link, item.Numbers
 	if why := nothingOn(web); why != "" {
 		// A paywall or a login, whose links are the site's own.
 		item.refused = why == botCheck
@@ -1756,45 +1760,27 @@ func (st *state) settle(turn int) int {
 	return closed
 }
 
-// itemText is the text of it as research reads it: a finding with what
-// its series says, worked out in Go, so research notes the numbers of a
-// data story and the model works out none of its own, each sentence with
-// whose number it is, see whose. The brief keeps the item as it was.
-func itemText(it store.Item) string {
+// itemKept is the page of it as the app kept it: a finding with what its
+// series says, worked out in Go, so research notes the numbers of a data
+// story, each with its parts, and the model works out none of its own. The
+// brief keeps the item as it was.
+func itemKept(it store.Item) Page {
+	p := Page{Link: clean(it.URL), Title: it.Title, Text: it.Text, Links: it.Links, Numbers: it.Numbers}
 	if it.Kind != "finding" {
-		return it.Text
+		return p
 	}
-	if it.Series == nil {
-		return whose(it, it.Text)
+	if told, numbers := data.Told(it); told != "" {
+		p.Text, p.Numbers = strings.TrimSpace(it.Text+"\n\n"+told), slices.Concat(it.Numbers, numbers)
 	}
-	return strings.TrimSpace(whose(it, it.Text) + "\n\n" + whose(it, data.Told(it.Author, *it.Series)))
+	return p
 }
 
-// whose is text, what the app wrote of the finding it, a line for each
-// sentence, and in front of one that leaves it out whose number it tells of and
-// what is counted: "In the 30 days before: $1.28 million, 11th" was kept as a
-// fact of BlackRock BUIDL's story and told as Invesco USTB's in the next, report
-// of 29 December 2026. A list's finding starts with whom of the list it is
-// about, and it.Author is what the list counts. A chart's is both in one.
-func whose(it store.Item, text string) string {
-	of := []string{it.Author}
-	if name, _, ok := strings.Cut(it.Text, ": "); ok && strings.Contains(it.Title, name) && !strings.HasPrefix(it.Title, it.Author) {
-		of = []string{name, it.Author}
-	}
-	var lines []string
-	for l := range strings.Lines(text) {
-		for _, s := range stories.Sentences(l) {
-			if s = strings.TrimSpace(s); s == "" {
-				continue
-			}
-			left := slices.DeleteFunc(slices.Clone(of), func(n string) bool {
-				return n == "" || strings.Contains(strings.ToLower(s), strings.ToLower(n))
-			})
-			if len(left) > 0 {
-				s = strings.Join(left, ", ") + ": " + s
-			}
-			lines = append(lines, s)
+// count keeps the numbers of the page of link that the app read off a dashboard
+// itself, beside those it has: several sentences looked up may be of one page.
+func (st *state) count(link string, numbers []store.Number) {
+	for _, n := range numbers {
+		if !slices.Contains(st.counted[link], n) {
+			st.counted[link] = append(st.counted[link], n)
 		}
 	}
-	return strings.Join(lines, "\n")
 }

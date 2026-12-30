@@ -71,8 +71,11 @@ func near(_ context.Context, texts []string) ([][]float32, error) {
 }
 
 func said(text, url string) data.Answer {
-	return data.Answer{Outcome: data.Said, Says: []data.Sentence{{Text: text, URL: url, By: "DefiLlama", Day: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)}}}
+	return data.Answer{Outcome: data.Said, Says: []data.Sentence{{Text: text, URL: url, By: "DefiLlama", Day: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), Numbers: store.NumbersIn(text, []store.Number{metricTraded})}}}
 }
+
+// metricTraded is the number of metricVolume, taken apart.
+var metricTraded = store.Number{Of: "Metric", What: "volume on Metric", Much: "$2.1 billion", To: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), Days: 7}
 
 // News of a post, with no number of a dashboard in it, has a question left open
 // looked up: the tool that can answer it is asked, about the app the question
@@ -106,6 +109,9 @@ func TestAnyStorysOpenQuestionIsLookedUp(t *testing.T) {
 	}
 	if q := res.Questions[0]; q.State != store.QuestionAnswered || sought || len(res.Facts) != 1 || res.Facts[0].Quote != metricVolume || res.Facts[0].Page != clean(metricPage) {
 		t.Errorf("the question is %+v with the facts %+v, the web asked %v", q, res.Facts, sought)
+	}
+	if got := res.Facts[0].Numbers; len(got) != 1 || got[0] != metricTraded {
+		t.Errorf("the fact keeps the numbers %+v, want whose it is and its days", got)
 	}
 	chose = slices.DeleteFunc(chose, func(c store.Choice) bool { return c.Kind == store.ChoiceAnswers })
 	if len(chose) != 1 || chose[0].Kind != store.ChoiceAsks || chose[0].About != store.AskedOf(s.ID, res.Questions[0]) || chose[0].Best != 1 || !slices.Equal(chose[0].Of, []string{"trades"}) {
@@ -169,9 +175,7 @@ func TestAToolThatCannotHaveItIsNotAsked(t *testing.T) {
 	st.askReason()
 	box.Tools[0].Explains = true
 	run := Run{Embed: points, Tools: box}
-	told := run.askTools(t.Context(), st, "How much volume did it have?", 4)
-	run.lookUpWhy(t.Context(), st, &Counts{})
-	if len(told)+len(st.res.Facts) > 0 || !slices.Equal(asked(), []string{"fees of metric"}) {
+	if told := run.askTools(t.Context(), st, "How much volume did it have?", 4); len(told)+run.lookUpWhy(t.Context(), st) > 0 || !slices.Equal(asked(), []string{"fees of metric"}) {
 		t.Errorf("told %+v", told)
 	}
 }
@@ -206,9 +210,7 @@ func TestWithoutTheEmbeddingModelNoToolIsAsked(t *testing.T) {
 	st := newState(&store.Research{}, store.Story{ID: "s", Headline: "Arbitrum pays more fees than ever"}, nil, nil, nil)
 	st.askReason()
 	run := Run{Tools: box}
-	told := run.askTools(t.Context(), st, "How much volume did it have?", 4)
-	run.lookUpWhy(t.Context(), st, &Counts{})
-	if len(told)+len(st.res.Facts) > 0 || len(asked()) > 0 {
+	if told := run.askTools(t.Context(), st, "How much volume did it have?", 4); len(told)+run.lookUpWhy(t.Context(), st) > 0 || len(asked()) > 0 {
 		t.Error("a tool was asked")
 	}
 }
@@ -419,44 +421,21 @@ func TestTheQuestionsOfBriefsAreKeptAsUsual(t *testing.T) {
 // story's own number is not asked for again, and news that only names a chain asks
 // nobody who moved it. Who bought half a billion dollars of a fund was looked up
 // only for a finding until 29 December 2026.
-//
-// Research again after a run that lost the reason has it again, though its page was
-// read then and the file kept only who made a part of the rise: who made all of the
-// rise of Invesco USTB was looked up twice that day, and no draft told it.
 func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 	t.Parallel()
 	const reason = "Metric: one account made 51 % of the rise of its volume in the week to 14 December 2026."
-	const lesser, ties = "Metric: another account made 28 % of the rise of its volume in the week to 14 December 2026.", "Metric: what DefiLlama counts as volume goes with what its accounts trade."
 	const own, account = "https://news.example/metric", "https://etherscan.io/token/0x1"
-	lost := func() *store.Research {
-		return &store.Research{Runs: 1, Turns: 2,
-			Ran:       []store.Ran{{Start: day.Add(-time.Hour)}},
-			Facts:     []store.Fact{{ID: 9, Quote: lesser, Page: account, Kind: KindOf(account), Unnamed: []string{}}},
-			Questions: []store.Question{{ID: 1, Text: "Why did this happen, and why now?", Reason: true, State: store.QuestionUnfound}},
-			Trail:     []store.Read{{Link: account, Print: fingerprint(reason + "\n" + lesser + "\n" + ties), Facts: 2, Turn: 2, Run: 1}}}
-	}
-	rose := data.Change{Of: []string{"Metric"}, Counts: []string{data.CountsFees}, Way: 1, Days: 7}
-	const weekly = "protocol-fees/metric"
 	for _, c := range []struct {
-		name, place, title string
-		had                map[string]data.Answer
-		asked              []string
-		why                bool
-		before             *store.Research
-		other              bool
+		name, kind, title string
+		had               map[string]data.Answer
+		asked             []string
+		why               bool
 	}{
-		{"a post", "", "Metric rises to more volume than ever", nil, []string{"trades of metric, who"}, true, nil, false},
-		{"a post, once a run lost the reason", "", "Metric rises to more volume than ever", nil, []string{"trades of metric, who"}, true, lost(), false},
-		{"a post on another number", "", "Metric's holders up 40 % in a week", nil, []string{"trades of metric, who"}, false, nil, false},
-		{"a number, once a run lost the reason", weekly, "Metric up 51 % in a week", nil, []string{"trades of metric, who"}, true, lost(), false},
-		{"a number of a dashboard", weekly, "Metric up 51 % in a week", nil, []string{"trades of metric, who"}, true, nil, false},
-		{"a place on a board", "fees-list//Metric", "Metric climbs to 5th in fees", nil, []string{"trades of metric, who"}, true, nil, false},
-		{"a number over a month", weekly, "Metric up 51 % in 30 days", nil, []string{"trades of metric, who"}, false, nil, false},
-		{"what was read already", weekly, "Metric up 51 % in a week", map[string]data.Answer{"who traded | metric": explained(said(reason, account), rose)}, nil, true, nil, false},
-		{"a chain busier than usual", "", "Arbitrum pays more fees than ever", nil, []string{"chain fees of arbitrum, who"}, false, nil, false},
-		{"something on a chain", "", "A wallet opens on Arbitrum", nil, nil, false, nil, false},
-		{"a number that went the other way", weekly, "Metric down 12 % in a week", nil, []string{"trades of metric, who"}, false, nil, false},
-		{"other news of it", "", "Metric names a new auditor", nil, []string{"trades of metric, who"}, false, nil, true},
+		{"a post", "post", "Metric has more volume than ever", nil, []string{"trades of metric, who"}, true},
+		{"a number of a dashboard", "finding", "Metric up 51 % in weekly volume", nil, []string{"trades of metric, who"}, true},
+		{"what was read already", "finding", "Metric up 51 % in weekly volume", map[string]data.Answer{"who traded | metric": said(reason, account)}, nil, true},
+		{"a chain busier than usual", "post", "Arbitrum pays more fees than ever", nil, []string{"chain fees of arbitrum, who"}, false},
+		{"something on a chain", "post", "A wallet opens on Arbitrum", nil, nil, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -473,16 +452,11 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 				return like
 			}
 			gives := said(reason, account)
-			gives.Says = append(gives.Says, data.Sentence{Text: lesser, URL: account, By: "the chain"}, data.Sentence{Text: ties, URL: account, By: "the chain", Ties: true})
-			gives = explained(gives, rose)
 			if c.had != nil {
 				gives = data.Answer{Outcome: data.Nothing}
 			}
 			box.Tools = append(box.Tools, explains(trades, "who traded", gives), explains(fees, "who paid", data.Answer{Outcome: data.Nothing}))
-			it := store.Item{ID: "a", Kind: "post", URL: own, Title: c.title, Text: c.title + ".", At: day}
-			if c.place != "" {
-				it.Kind, it.Place, it.About, it.Text = "finding", c.place, "Metric", "Metric: $5.4 million in the last 7 days, 5th of 16 on the board."
-			}
+			it := store.Item{ID: "a", Kind: c.kind, URL: own, Title: c.title, Text: c.title + ".", At: day}
 			m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"a page"}` },
 				why: func(user string) string {
 					if !strings.Contains(user, reason) {
@@ -490,21 +464,10 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 					}
 					return `{"why":[{"quote":"` + reason + `","kind":"reason"}]}`
 				},
-				tied: tiedBy(reason, "one account made 51 % of the rise", "Metric's volume rose because one account made 51 % of the rise."),
-				// The check doubts the model's own sentence, as it did of every
-				// fund tried. No draft is handed that one.
-				odds: "[[0.19,0.61,0.2,0]]"}
-			if c.place == "" || !c.why {
-				// Of a post it is what decides, and of a wrong reason it was sure.
-				m.odds = ""
-			}
-			if c.other || c.place != "" && c.why {
-				// Of a number the values say it, whatever the model does.
-				m.tied = func(string) string { return `{"fact":0,"cause":"","says":"","short":""}` }
-			}
+				tied: tiedBy(reason, "one account made 51 % of the rise", "Metric's volume rose because one account made 51 % of the rise.")}
 			run := Run{Model: m.ask, Embed: points, Tools: box, Now: func() time.Time { return day }, Read: pages{own: {Text: it.Text}}.read,
 				Numbers: func(context.Context, store.Item) data.Behind { return data.Behind{Gave: c.had} }}
-			res, _, err := run.Research(t.Context(), store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title, Research: c.before}, []store.Item{it})
+			res, _, err := run.Research(t.Context(), store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -514,69 +477,32 @@ func TestTheToolsSayWhyAStoryHappened(t *testing.T) {
 			if why, ok := res.Why(); ok != c.why || ok && (why.Quote != reason || why.Page != account) {
 				t.Errorf("the reason is %+v of the facts %+v", why, res.Facts)
 			}
-			if slices.ContainsFunc(res.Facts, func(f store.Fact) bool { return f.Quote == lesser && f.Joins != "" }) {
-				t.Errorf("who made less of it is a reason too: %+v", res.Facts)
-			}
-			if c.had != nil || !c.why {
-				return
-			}
-			// What ties it to the news goes with it, and the page is in the history.
-			if why, _ := stories.ReasonToTell(&res); why.Before != ties {
-				t.Errorf("before the reason stands %q, want %q", why.Before, ties)
-			}
-			if !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == account && r.Run == res.Runs && r.Facts == 1 }) {
-				t.Errorf("the history has no page of the lookup in run %d: %+v", res.Runs, res.Trail)
-			}
-			if again := slices.DeleteFunc(slices.Clone(res.Facts), func(f store.Fact) bool { return f.Quote != reason }); len(again) != 1 {
-				t.Errorf("the reason stands %d times in the file", len(again))
-			}
 		})
 	}
 }
 
-// explained is a, what a tool said, of the change c.
-func explained(a data.Answer, c data.Change) data.Answer {
-	for i := range a.Says {
-		a.Says[i].Change = c
-	}
-	return a
-}
-
-// A reason a tool worked out stands in every later run on the same news: the run
-// that asked the tool knew which change it explains, and the next one, once any
-// page gave it a fact, held it to the check, which doubts it.
-func TestAToolsReasonStaysInALaterRun(t *testing.T) {
+// What a dashboard says behind a finding keeps the parts of its numbers, on a page
+// of its own and on the finding's own page alike.
+func TestThePagesBehindANumberKeepItsParts(t *testing.T) {
 	t.Parallel()
-	const reason, account = "Metric: one account made 51 % of the rise.", "https://etherscan.io/token/0x1"
-	it := store.Item{ID: "a", Kind: "finding", Place: "protocol-fees/metric", About: "Metric", URL: "https://news.example/metric", Title: "Metric up 51 % in a week", Text: "Metric: $5.4 million."}
-	for _, c := range []struct {
-		name, core string
-		lead       string
-		want       bool
-	}{
-		{"the same news", "", FromTool, true},
-		{"another number since", "Metric down 9 % in a week", FromTool, false},
-		{"a page's reason", "", whyLinked, false},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			res := store.Research{Runs: 2, Core: c.core,
-				Questions: []store.Question{{ID: 1, Text: "Why?", Reason: true, State: store.QuestionAnswered, Answer: []int{1}}},
-				Facts:     []store.Fact{{ID: 1, Quote: reason, Page: account, Joins: store.JoinsReason, Unnamed: []string{}}, {ID: 2, Quote: "Metric opened in Berlin.", Page: "https://news.example/2"}},
-				Bridges:   []store.Bridge{{Words: reason, Page: account, Reason: true, Fact: 1}},
-				Trail:     []store.Read{{Link: account, Run: 1, Facts: 1, Lead: &store.Lead{Why: c.lead}}}}
-			s := store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}
-			if res.Core == "" {
-				res.Core = newState(&store.Research{}, s, []store.Item{it}, nil, nil).core
+	it := store.Item{ID: "a", Kind: "finding", URL: metricPage, Title: "Metric up", Text: "Metric is up."}
+	for _, page := range []string{metricPage, "https://defillama.com/chain/other"} {
+		m := &model{plan: noPlan, narrow: keepAll, note: func(user string) string {
+			if strings.Contains(user, metricVolume) {
+				return `{"facts":[{"quote":"` + metricVolume + `"}],"links":[],"note":"a page"}`
 			}
-			m := &model{tied: tiedBy(reason, "one account made 51 % of the rise", "Metric rose because one account made 51 % of the rise."), odds: "[[0.19,0.61,0.2,0]]"}
-			counts := Counts{Facts: 1}
-			if err := (Run{Model: m.ask}).findReason(t.Context(), newState(&res, s, []store.Item{it}, nil, nil), &counts); err != nil {
-				t.Fatal(err)
-			}
-			if _, ok := stories.ReasonToTell(&res); ok != c.want || (counts.ReasonLost == "") != c.want {
-				t.Errorf("the reason stands: %v, lost %q, want %v. The file has %+v", ok, counts.ReasonLost, c.want, res.Bridges)
-			}
-		})
+			return `{"facts":[],"links":[],"note":"nothing"}`
+		}}
+		run := Run{Model: m.ask, Read: pages{}.read, Numbers: func(context.Context, store.Item) data.Behind {
+			return data.Behind{Pages: []store.Linked{{URL: page, Title: "Metric", Text: metricVolume, Numbers: []store.Number{metricTraded}}}}
+		}}
+		res, _, err := run.Research(t.Context(), store.Story{ID: "s", Items: []string{"a"}, Headline: it.Title}, []store.Item{it})
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(res.Facts, func(f store.Fact) bool { return strings.Contains(f.Quote, "$2.1 billion") })
+		if i < 0 || !slices.Equal(res.Facts[i].Numbers, []store.Number{metricTraded}) {
+			t.Errorf("%s: the facts are %+v, want the volume with its parts", page, res.Facts)
+		}
 	}
 }

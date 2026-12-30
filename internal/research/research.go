@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"ethertimes/engine/trace"
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -46,6 +47,8 @@ type Page struct {
 	// At is when the page was published, as the archive has it or the page
 	// says itself, zero where neither does and for a dashboard's number.
 	At time.Time
+	// Code says the page is a change to code, see store.Item.
+	Code bool
 	// Profiles is the accounts on X and Farcaster the page links to, or
 	// its source gives it, see store.Profiles, kept on the trail of a
 	// page that gave a fact.
@@ -53,6 +56,9 @@ type Page struct {
 	// Paywall says the page says itself that it is not free to read, see
 	// store.Linked.
 	Paywall bool
+	// Numbers are the numbers of Text the app read off a dashboard itself, see
+	// store.Number.
+	Numbers []store.Number
 }
 
 // saidOf is what p says around its link whose cleaned form is link, the
@@ -256,7 +262,10 @@ type Counts struct {
 	// yet, Doubted how many had an answer Doubts spoke against, AgainFailed that
 	// one of these went wrong, and Placed how many pages Place gave.
 	Again, Held, Unsaid, Doubted, Placed int
-	AgainFailed                          bool
+	// Everywhere is how many questions left open were asked of every sentence the
+	// app holds, and Offered for how many the model picked one, see askEverywhere.
+	Everywhere, Offered int
+	AgainFailed         bool
 	// Course is the shape of the course of a data story's number, see
 	// data.Course, and DayNews how many pages of news of the day it broke
 	// were found, see state.dayNews.
@@ -377,6 +386,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	cut := func(c Counts, err error) (store.Research, Counts, error) {
 		r.ended(&whole, c)
 		answerReason(&whole)
+		takeApart(&whole)
 		return whole, c, err
 	}
 	explore, zero := false, 0
@@ -392,8 +402,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			looked = true
 			r.lookAgain(ctx, st, &c, againQuestions, true)
 		}
-		kept := r.askArchive(ctx, st, &c)
-		r.lookUpWhy(ctx, st, &c)
+		kept := r.askArchive(ctx, st, &c) + r.lookUpWhy(ctx, st)
 		// What the app kept is read first. The tools answer in a second or two,
 		// from the numbers themselves.
 		if kept == 0 && r.lookUpOpen(ctx, st) {
@@ -589,12 +598,24 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	if err := r.near(ctx, st, &c); err != nil {
 		return cut(c, err)
 	}
+	r.askEverywhere(ctx, st, &c)
 	r.ended(&res, c)
 	ran := &res.Ran[len(res.Ran)-1]
 	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)
 	c.Answer = st.soughtAnswer()
 	c.Compared, c.CompareFailed = st.compared, st.compareFailed
+	takeApart(&res)
 	return res, c, nil
+}
+
+// takeApart puts beside every question its parts, all of them again, since the
+// words of some change from run to run. It asks no model and takes less
+// than a millisecond a question.
+func takeApart(res *store.Research) {
+	for i := range res.Questions {
+		p := grammar.Apart(res.Questions[i].Text)
+		res.Questions[i].Parts = &p
+	}
 }
 
 // compare is state.compare, counted. A failure costs the run nothing but the
@@ -1067,6 +1088,7 @@ func (r Run) open(ctx context.Context, st *state, p pick, read Read) reading {
 	}
 	st.titles[p.lead.Link] = page.Title
 	st.unnamed[p.lead.Link] = st.neverNamed(p.lead.Link, page)
+	st.count(p.lead.Link, page.Numbers)
 	// A page about other news gave facts the drafts then told as the
 	// story's, so the model never reads it. It takes none of the run's
 	// pages and is not dead: two dead pages close a question, and no

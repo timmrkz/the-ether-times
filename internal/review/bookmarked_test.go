@@ -167,10 +167,11 @@ func TestAStoryKeepsThatItCameFromABookmark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := r.Split(brief, "plain", plain.Items[len(plain.Items)-1])
+	split, err := r.Split(brief, "plain", plain.Items[len(plain.Items)-1], "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	out := split.Story
 	kinds(brief, "split", map[string]string{"plain": stories.KindNews, out: stories.KindBookmark})
 	if err := r.Queue(brief, out); err != nil {
 		t.Fatal(err)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"ethertimes/engine/num"
+	"ethertimes/internal/store"
 )
 
 // The fees DefiLlama counts for a fund of tokenized treasuries are a rate on
@@ -67,10 +68,10 @@ const (
 
 // fundSaid is what the chain says of who made the size of a fund move: size
 // says how far it did, who has a line for each, and coin is the contract of its
-// coin, whose page has them all. way is 1 where it grew and -1 where it shrank.
+// coin, whose page has them all. numbers are those of size and who.
 type fundSaid struct {
 	size, who, coin string
-	way             int
+	numbers         []store.Number
 }
 
 // fundOf is who made the fund of that slug larger or smaller in the month to
@@ -96,7 +97,7 @@ func fundOf(ctx context.Context, client *http.Client, fetch func(string) ([]byte
 	within, stop := context.WithTimeout(ctx, fundWait)
 	defer stop()
 	r := newNamedReader(within, client)
-	says, how = r.fund(most, token, at)
+	says, how = r.fund(most, clip(s.Name), token, at)
 	return says, how + r.heard.said()
 }
 
@@ -126,8 +127,8 @@ func fundCoin(doc []byte, project string) string {
 	return token
 }
 
-// fund is fundOf for the fund whose coin is token.
-func (r namedReader) fund(most func(string, int64) ([]byte, error), token string, at time.Time) (says fundSaid, how string) {
+// fund is fundOf for the fund of that name, whose coin is token.
+func (r namedReader) fund(most func(string, int64) ([]byte, error), name, token string, at time.Time) (says fundSaid, how string) {
 	ask := r.asks["ethereum"]
 	to := day(at).Add(24 * time.Hour)
 	from := to.AddDate(0, 0, -fundDays)
@@ -167,6 +168,7 @@ func (r namedReader) fund(most func(string, int64) ([]byte, error), token string
 		return fundSaid{}, sendersNobody
 	}
 	names := r.investorsOf(most, c, made, who, from, to)
+	var p parts
 	var said []string
 	for _, a := range who {
 		b := made[a]
@@ -181,27 +183,27 @@ func (r namedReader) fund(most func(string, int64) ([]byte, error), token string
 		if !ok {
 			return fundSaid{}, sendersNoAnswer
 		}
-		// Said to be an account, and twice: by "0x1fcc…03a7 made more than the
-		// whole rise of the fund's coin, what it held of it went from none to $95.1
-		// million" the model took it that the fund had held none.
-		line := "The account " + num.CutAddresses(a)
+		line := num.CutAddresses(a)
+		holds := p.of(cmp.Or(names[a], line), c.Symbol+" it held on Ethereum")
 		if names[a] != "" {
-			line = names[a] + " (" + num.CutAddresses(a) + ")"
+			line = names[a] + " (" + line + ")"
 		}
 		had := "none"
 		if was := held - much; was*c.Price >= toldLeast {
-			had = amount(was*c.Price, USD)
+			had = holds.on(amount(was*c.Price, USD), in[0].at, 0)
 		}
-		line += fmt.Sprintf(" made %s of %s, the fund's coin, on Ethereum: %s what this account held of the coin went from %s to %s",
-			madeOf(much/net, moved), c.Symbol, daysSaid(in[0].at, in[1].at), had, amount(max(held, 0)*c.Price, USD))
+		line += fmt.Sprintf(" made %s of the fund's coin %s on Ethereum: %s what it held of it went from %s to %s",
+			madeOf(much/net, moved), c.Symbol, daysSaid(in[0].at, in[1].at), had, holds.on(amount(max(held, 0)*c.Price, USD), in[1].at, 0))
 		said = append(said, line+".")
 	}
+	size := p.of(name, "size of its coin "+c.Symbol+" on Ethereum")
 	return fundSaid{
-		size: fmt.Sprintf("DefiLlama counts a fund's size as its value locked, and its fees are a rate on that, so both rise and fall with it. On Ethereum its coin %s went from %s to %s in the %d days to %s, what was sold taken off. What the fund has on other chains is not counted.",
-			c.Symbol, amount(before*c.Price, USD), amount(now*c.Price, USD), fundDays, longDay(at, 0)),
+		size: fmt.Sprintf("The fees DefiLlama counts for a fund go with its size. On Ethereum its coin %s went from %s to %s in the %d days to %s, what was sold taken off. What the fund has on other chains is not counted.",
+			c.Symbol, size.on(amount(before*c.Price, USD), day(at).AddDate(0, 0, -fundDays), 0), size.on(amount(now*c.Price, USD), day(at), 0), fundDays, longDay(at, 0)),
 		who:  strings.Join(said, "\n"),
 		coin: token,
-		way:  wayOf(net > 0),
+
+		numbers: p.numbers,
 	}, sendersRead
 }
 

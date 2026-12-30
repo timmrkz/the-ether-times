@@ -50,6 +50,11 @@ func TestWriteIsHandedWhatAnswersAnOpenQuestion(t *testing.T) {
 	if strings.Count(text, "opens again") != 1 {
 		t.Errorf("what the item says is said twice:\n%s", text)
 	}
+	// The user pressed Right on it, so it answers whoever its page names.
+	s.Research.Questions[4].Was = &store.Guided{}
+	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "Somebody else lost more.") {
+		t.Errorf("what the user said is right does not reach Write:\n%s", text)
+	}
 	if len(give) == 0 || !strings.Contains(give[0].text, "Acme runs it") {
 		t.Errorf("what gives way first is %+v", give)
 	}

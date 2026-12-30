@@ -58,6 +58,11 @@ describe("a run in words", () => {
     expect(said({ ...failed, stuck: true })).toEqual({ words: "It failed after 4.27 s. None has gone through since.", stuck: true });
     expect(said(failed, { kind: "learn", began: at(29, 12) })).toEqual({ words: "It failed after 4.27 s. The one of 29 Dec 12:00 went through.", stuck: false });
   });
+  it("says of a story researched again that the usual time is for a first one", () => {
+    const usual = { kinds: [{ key: "research", usual: 200_000, parts: [] }] };
+    expect(runSaid(aRun({ kind: "research", took: 60_000, before: true }), aPage(usual)).words).toBe("60.0 s, 70 % shorter than usual. The story was researched before, and usual is for a first time.");
+    expect(runSaid(aRun({ kind: "research", took: 60_000, before: true }), aPage({})).words).toBe("60.0 s.");
+  });
   it("never calls one failed that was stopped, that runs, or that the end of the app cut off", () => {
     expect(["stopped", "running", "cut"].map((end) => said({ kind: "learn", took: 2000, end: end as "cut" }))).toEqual([
       { words: "Stopped after 2.00 s.", stuck: false },

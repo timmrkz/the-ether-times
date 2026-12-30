@@ -48,8 +48,9 @@ type Choice struct {
 	Sure float64   `json:"sure"`
 	By   string    `json:"by"`
 	At   time.Time `json:"at"`
-	// Doubted says that what the user taught spoke against Best when it was
-	// chosen, so nobody went by it, see memory.Trust.
+	// Doubted says that nobody went by Best: what the user taught spoke against it
+	// when it was chosen, see memory.Trust, or it was found in all the app holds, see
+	// research.FromEverywhere.
 	Doubted bool `json:"doubted,omitempty"`
 }
 
@@ -89,10 +90,11 @@ type Sentence struct {
 	Page  string    `json:"page"`
 	Title string    `json:"title,omitempty"`
 	Day   time.Time `json:"day,omitzero"`
-	// Kind is the page's, and Unnamed whom it never names, for the fact it becomes,
-	// see Fact.
+	// Kind is the page's, Unnamed whom it never names, and Numbers those it writes
+	// that the app knows whole, for the fact it becomes, see Fact.
 	Kind    string   `json:"kind,omitempty"`
 	Unnamed []string `json:"unnamed,omitzero"`
+	Numbers []Number `json:"numbers,omitempty"`
 }
 
 // In says f holds the sentence whole.

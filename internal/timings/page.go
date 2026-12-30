@@ -76,6 +76,10 @@ type Run struct {
 	Behind string `json:"behind"`
 	// Updated says it is the first start of a build.
 	Updated bool `json:"updated"`
+	// Before says it is research done to its end, of a story that was researched
+	// to the end before. It often has fewer pages left to read, so what is usual, the
+	// days and the builds go by the first research of each story alone.
+	Before bool `json:"before"`
 	// Far says it took far longer than is usual for its kind, Why what it took
 	// longer for, and Parts what its time went into.
 	Far bool    `json:"far"`
@@ -127,6 +131,8 @@ type Reading struct {
 	quiet  map[string]*rests
 	// why is why a day of a kind was slow, by the kind and the day.
 	why map[string][]Cause
+	// researched are the stories researched to the end so far.
+	researched map[string]bool
 }
 
 // going is a run whose end was not read yet, with the steps that ended.
@@ -163,6 +169,7 @@ func New(app string, from time.Time) *Reading {
 		open: map[string]*going{}, names: map[string]string{}, asks: map[string]*Sum{}, work: map[string]*Sum{}, behind: map[string]*Sum{},
 		points: map[string][]Point{}, days: map[string]map[string]*day{}, speed: map[string]*spoken{},
 		starts: map[string]*Start{}, most: map[string]*Point{}, quiet: map[string]*rests{}, why: map[string][]Cause{},
+		researched: map[string]bool{},
 	}
 }
 
@@ -221,7 +228,7 @@ func (r *Reading) Page() Page {
 	}
 	slices.SortStableFunc(p.Runs, func(a, b Run) int { return cmp.Compare(b.Began, a.Began) })
 	p.Starts = r.mac()
-	p.Measures = r.measures()
+	p.Measures = r.measures(p.Kinds)
 	p.Builds = r.builds()
 	return p
 }
@@ -232,6 +239,10 @@ func (r *Reading) ended(key string, g *going) {
 	run := Run{Key: key, Name: b.Name, Kind: b.Name, Began: b.Began.UnixMilli(), MS: b.MS, End: b.End, Build: b.Build, Story: b.Story, at: b.Began, Updated: b.Updated, Why: []Cause{}}
 	if b.Name == findSources && b.After == true {
 		run.Kind = batch
+	}
+	if b.Name == researching && b.Story != "" && b.End == trace.Done {
+		run.Before = r.researched[b.Story]
+		r.researched[b.Story] = true
 	}
 	var inLine []span
 	rest, longest := int64(0), slotFrom.Milliseconds()

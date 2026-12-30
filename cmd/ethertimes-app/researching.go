@@ -20,6 +20,7 @@ import (
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/data"
 	"ethertimes/internal/sources/page"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -44,9 +45,11 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	if e.Model == nil {
 		return review.Today{}, errors.New("research needs the language model. Download it in Settings")
 	}
-	ctx, done := s.begin(brief, id, workAs{research: true})
+	w, done := s.begin(brief, id, workAs{research: true})
 	defer done()
-	return s.research(ctx, brief, id, e, workAs{research: true})
+	return s.redrafts.through(w, func(ctx context.Context, as workAs) (review.Today, error) {
+		return s.research(ctx, brief, id, e, as)
+	})
 }
 
 // research researches the story id of brief and drafts it from what it
@@ -165,7 +168,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// first, how it moved day by day, what moved a chain's number on
 		// growthepie and DefiLlama, what a protocol is, or the hours of a
 		// spike of the base fee.
-		Numbers:   s.lookups.Breakdown,
+		Numbers: func(ctx context.Context, finding istore.Item) data.Behind {
+			return s.lookups.Breakdown(ctx, finding, s.store.data.Now())
+		},
 		Listed:    s.whatIs,
 		Hacks:     s.oldHacks,
 		Questions: research.Questions(questions),
@@ -261,7 +266,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// What the whole turns before found is kept, so Research again
 		// goes on from there, after a stop by hand too.
 		if c.Turns > 0 {
-			if _, kept := s.worked(s.review.Researched(brief, id, res, pressed)); kept != nil {
+			if _, kept := s.worked(s.review.Researched(brief, id, res, pressed, story.Items)); kept != nil {
 				return review.Today{}, kept
 			}
 		}
@@ -292,12 +297,12 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("blank", c.Blank).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
-		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("why_another", c.ReasonAnother).Bool("maker_failed", c.MakerFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("near", c.Near).Bool("near_failed", c.NearFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Int("questions_held", c.Held).Int("questions_unsaid", c.Unsaid).Int("answers_doubted", c.Doubted).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
+		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("why_another", c.ReasonAnother).Bool("maker_failed", c.MakerFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("near", c.Near).Bool("near_failed", c.NearFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Int("questions_held", c.Held).Int("questions_unsaid", c.Unsaid).Int("answers_doubted", c.Doubted).Int("asked_everywhere", c.Everywhere).Int("offered_from_everywhere", c.Offered).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("why_lost", c.ReasonLost).Str("what_it_is", isFrom(res.Is)).
 		Str("stopped", c.Stopped).Float64("left_chance", c.Left).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).
 		Int("note_terms_given", c.NoteTermsGiven).Int("note_terms", c.NoteTerms).Msg("research ended")
-	if _, err := s.worked(s.review.Researched(brief, id, res, pressed)); err != nil {
+	if _, err := s.worked(s.review.Researched(brief, id, res, pressed, story.Items)); err != nil {
 		return review.Today{}, err
 	}
 	if c.Dates > 0 || c.PastDue {
@@ -829,7 +834,7 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 		}
 		// The work is begun before its goroutine, so an act right after
 		// this one finds it, see redrafts.left and gone.
-		ctx, done := s.begin(brief, id, w)
+		run, done := s.begin(brief, id, w)
 		s.researchRuns.Go(func() {
 			defer done()
 			defer s.storiesChanged()
@@ -843,7 +848,9 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 					failed(fmt.Sprintf("the research stopped unexpectedly: %v", v))
 				}
 			}()
-			if _, err := s.research(ctx, brief, id, e, w); err != nil {
+			if _, err := s.redrafts.through(run, func(ctx context.Context, as workAs) (review.Today, error) {
+				return s.research(ctx, brief, id, e, as)
+			}); err != nil {
 				failed(err.Error())
 			}
 		})

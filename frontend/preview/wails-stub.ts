@@ -584,12 +584,8 @@ const question = (key: string, words: string, from: string, days: number, r: Par
 // Whose the numbers in performance.json are.
 const stubTimedNames = ["Ethereum Research", "EIP-8141 on Magicians", "ethereum/EIPs", "go-ethereum releases", "Lighthouse releases", "The Block", "validatorqueue.com", "L2BEAT", "growthepie", "DefiLlama", "ETHBEAT", "flashbots forum", "Vitalik Buterin", "Ethereum Foundation blog", "Blobscan"];
 const stubTimedSources: Record<string, string> = Object.fromEntries(Array.from({ length: 48 }, (_, i) => [i + 1, stubTimedNames[i] ?? `Source ${i + 1}`]));
-const stubTimedStories: Record<string, string> = {
-  s0: "Fusaka's second blob fork is live",
-  s1: "Aave pauses rsETH after a price feed fails",
-  s2: "Base moves its sequencer to its own client",
-  s3: "Tokenized treasuries pass $9 billion",
-};
+const stubTimedHeadlines = ["Fusaka's second blob fork is live", "Aave pauses rsETH after a price feed fails", "Base moves its sequencer to its own client", "Tokenized treasuries pass $9 billion"];
+const stubTimedStories: Record<string, string> = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`s${i}`, stubTimedHeadlines[i % 4]]));
 
 // The cards of Memory, by the kind of each tab.
 const guidedPresses = new Set<string>();
@@ -607,7 +603,7 @@ function side(words: string, rest: Partial<MemorySide> = {}): MemorySide {
 }
 function guidedDeck() {
   const left = (k: string) =>
-    guidedCards[k].map(([one, other], i) => ({ kind: k, about: `${k}${i}`, of: "a", brief: "2026-12-14", story: k === "answers" ? "Acme restarts its bridge" : "", grew: k === "answers" ? "The bridge was stopped for two weeks after a thief took $4 million from it, and opens again on Monday." : "", one, other, open: true, teaches: i === 0 })).filter((c) => !guidedPresses.has(JSON.stringify([c.kind, c.about])));
+    guidedCards[k].map(([one, other], i) => ({ kind: k, about: `${k}${i}`, of: "a", brief: "2026-12-14", story: k === "answers" ? "Acme restarts its bridge" : "", grew: k === "answers" ? "The bridge was stopped for two weeks after a thief took $4 million from it, and opens again on Monday." : "", one, other, open: true, teaches: i === 0, everywhere: false })).filter((c) => !guidedPresses.has(JSON.stringify([c.kind, c.about])));
   const kinds = Object.keys(guidedCards);
   return { cards: Object.fromEntries(kinds.map((k) => [k, left(k)])), waiting: Object.fromEntries(kinds.map((k) => [k, left(k).length])), pressed: Object.fromEntries(kinds.map((k) => [k, guidedCards[k].length - left(k).length])) };
 }
@@ -1454,7 +1450,10 @@ const Answers = {
           if (st.sources < 2) throw new Error("a story of one source has nothing to split from");
           st.sources -= 1;
           if (st.main === at) st.main = 0;
-          stubStories.push({ id: `${st.id}-split${stubStories.length}`, headline: `${st.headline}, as another source tells it`, section: st.section, sources: 1, score: 0, state: "", note: "", drafts: [], picked: 0, own: null, mine: false });
+          const id = `${st.id}-split${stubStories.length}`;
+          const state = ({ brief: "brief", queued: "queued", "left out": "reject" } as Record<string, string>)[String(args[2])] ?? "";
+          if (state === "brief") stubOrder.unshift(id);
+          stubStories.push({ id, headline: `${st.headline}, as another source tells it`, section: st.section, sources: 1, score: 0, state, note: "", drafts: [], picked: 0, own: null, mine: false });
         });
       case "Merge":
         // The story that goes is kept out of every list rather than taken

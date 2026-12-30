@@ -78,7 +78,7 @@ func aWeek() *file {
 			before := found
 			for n := range 4 {
 				line := int64(n/2) * 160_000
-				r := research(line, vary(110_000, 60_000, i+n), n)
+				r := research(line, vary(110_000, 60_000, i+n), 4*i+n)
 				if i == 9 && n == 3 {
 					r.end = trace.Failed
 				}

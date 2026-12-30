@@ -55,8 +55,8 @@ func chainTools(client *http.Client, names Names, now func() time.Time) []Tool {
 }
 
 // ended is the answer for a reading of a chain that says lines on page, or none:
-// how is how it ended, one of the senders kinds.
-func ended(how string, lines []string, page, by string, at time.Time) Answer {
+// how is how it ended, one of the senders kinds. numbers are those of the lines.
+func ended(how string, lines []string, page, by string, at time.Time, numbers ...store.Number) Answer {
 	lines = slices.DeleteFunc(lines, func(l string) bool { return strings.TrimSpace(l) == "" })
 	if len(lines) == 0 {
 		ending, _, _ := strings.Cut(how, ", ")
@@ -69,7 +69,7 @@ func ended(how string, lines []string, page, by string, at time.Time) Answer {
 	_, trouble, _ := strings.Cut(how, ", ")
 	out := Answer{Outcome: Said, Why: trouble}
 	for _, l := range lines {
-		out.Says = append(out.Says, Sentence{Text: l, URL: page, By: by, Day: at})
+		out.Says = append(out.Says, Sentence{Text: l, URL: page, By: by, Day: at, Numbers: store.NumbersIn(l, numbers)})
 	}
 	return out
 }
@@ -141,11 +141,6 @@ func weekMoved(fetch func(string) ([]byte, error), q Question, now time.Time) (a
 	return m, courseOfDays(s, m), Answer{}, true
 }
 
-// transactions is m, how the transactions of a chain moved, as a Change.
-func (m asked) transactions() Change {
-	return Change{Counts: []string{CountsTransactions}, Way: wayOf(m.up), Days: m.days}
-}
-
 func whoMoved(ctx context.Context, client *http.Client, q Question, now time.Time) Answer {
 	get, _ := askers(ctx, client)
 	fetch := once(get)
@@ -157,7 +152,7 @@ func whoMoved(ctx context.Context, client *http.Client, q Question, now time.Tim
 	if how == sendersFewRead {
 		return notRead(errNoBlock)
 	}
-	return says.answer(how, m.at).explaining(q.About, m.transactions(), says.who != "")
+	return says.answer(how, m.at)
 }
 
 // answer is what the blocks say, a sentence each, of the change up to at.
@@ -175,7 +170,7 @@ func movedWith(ctx context.Context, client *http.Client, q Question, now time.Ti
 	if len(pages) == 0 && len(read.byDay) == 0 {
 		return notRead(errNoDays)
 	}
-	return pagesSaid(pages, growthepie.Name, m.at).explaining(q.About, m.transactions(), false)
+	return pagesSaid(pages, growthepie.Name, m.at)
 }
 
 func filledBlocks(ctx context.Context, client *http.Client, q Question, now time.Time) Answer {
@@ -191,18 +186,14 @@ func filledBlocks(ctx context.Context, client *http.Client, q Question, now time
 	if !ok {
 		return Answer{Outcome: Nothing}
 	}
-	return pagesSaid([]store.Linked{page}, "ultrasound.money", at).explaining(q.About, Change{Way: 1, Days: 1}, false)
+	return pagesSaid([]store.Linked{page}, "ultrasound.money", at)
 }
 
 func whoBought(ctx context.Context, client *http.Client, q Question, now time.Time) Answer {
 	get, _ := askers(ctx, client)
 	at := q.lastDay(now)
 	says, how := fundOf(ctx, client, once(get), anyMost(ctx, client), q.About.Key, at)
-	a := ended(how, append(strings.Split(says.who, "\n"), says.size), chainNodes["ethereum"].explorer+"/token/"+says.coin, "the chain", at)
-	for i := range a.Says {
-		a.Says[i].Ties = a.Says[i].Text == says.size
-	}
-	return a.explaining(q.About, Change{Counts: []string{CountsFees, CountsSize}, Way: says.way, Days: fundDays}, true)
+	return ended(how, append(strings.Split(says.who, "\n"), says.size), chainNodes["ethereum"].explorer+"/token/"+says.coin, "the chain", at, says.numbers...)
 }
 
 // pagesSaid is what pages say, a paragraph each.
@@ -211,7 +202,7 @@ func pagesSaid(pages []store.Linked, by string, at time.Time) Answer {
 	for _, p := range pages {
 		for line := range strings.SplitSeq(p.Text, "\n") {
 			if line != "" {
-				out.Outcome, out.Says = Said, append(out.Says, Sentence{Text: line, URL: p.URL, By: by, Day: at})
+				out.Outcome, out.Says = Said, append(out.Says, Sentence{Text: line, URL: p.URL, By: by, Day: at, Numbers: store.NumbersIn(line, p.Numbers)})
 			}
 		}
 	}

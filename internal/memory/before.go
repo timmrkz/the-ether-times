@@ -267,14 +267,9 @@ func (m *Memory) known(ctx context.Context, embed stories.Embed, model stories.M
 			names[p.Link] = research.NamesAll(p.Title+"\n"+p.Text, now.Headline, now.Blurb)
 		}
 		// Of a page the app has no more, the sentence has to name them itself.
-		// So it has to on a dashboard, a page of numbers of many things: one that
-		// lists both said "In the 30 days before: $1.28 million, 11th" of the one,
-		// and the drafts told it of the other, report of 29 December 2026.
 		named := func(f store.Fact) bool {
-			if on, kept := names[f.Page]; kept && research.KindOf(f.Page) != research.KindDashboard {
-				return on
-			}
-			return research.NamesAll(f.Before+" "+f.Quote, now.Headline, now.Blurb)
+			on, kept := names[f.Page]
+			return on || !kept && research.NamesAll(f.Before+" "+f.Quote, now.Headline, now.Blurb)
 		}
 		for _, f := range found.Facts {
 			if found.LeftOut(f) || !named(f) || len(f.Unnamed) > 0 || f.Beside != "" || !strings.HasPrefix(f.Page, "https://") || len(strings.Fields(f.Quote)) < knownWords ||

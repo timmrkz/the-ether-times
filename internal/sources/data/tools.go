@@ -31,8 +31,8 @@ type Tool struct {
 	// Of is the kind of Thing it can be asked about.
 	Of string
 	// Explains says it tells who or what made a change, and nothing where there
-	// was none, so it is asked why a story happened. What it says first made the
-	// most of it. The others tell a number, which is never why it moved.
+	// was none, so it is asked why a story happened. The others tell a number,
+	// which is never why it moved.
 	Explains bool
 	// Has says there may be something of that thing, by the lists its name is from,
 	// nil for of any. One asked in vain takes the place of one that could answer,
@@ -75,15 +75,11 @@ type Answer struct {
 }
 
 // A Sentence is one thing a tool says, true by itself: the page to check it on,
-// who counted it, and the last day it is about. Ties says it tells no change, but
-// how the change the others tell moves what the news is of: a fund's fees go with
-// its size, so who bought into it is why they rose. Change is the change it tells
-// who or what made, of a tool that Explains.
+// who counted it, the last day it is about, and its numbers taken apart, see parts.
 type Sentence struct {
 	Text, URL, By string
 	Day           time.Time
-	Ties          bool
-	Change        Change
+	Numbers       []store.Number
 }
 
 func notRead(err error) Answer { return Answer{Outcome: NotRead, Why: short(err.Error())} }
@@ -161,9 +157,9 @@ func (l *Lookups) client() *http.Client {
 	return l.spread
 }
 
-// Breakdown is what the number of finding is made of, see breakdownOf.
-func (l *Lookups) Breakdown(ctx context.Context, finding store.Item) Behind {
-	return breakdownOf(ctx, l.client(), finding)
+// Breakdown is what the number of finding is made of, asked now, see breakdownOf.
+func (l *Lookups) Breakdown(ctx context.Context, finding store.Item, now time.Time) Behind {
+	return breakdownOf(ctx, l.client(), finding, now)
 }
 
 // Tools is every tool, see toolsOf, each asked only for what is not held.
@@ -320,12 +316,14 @@ func numberSaid(k kind, q Question, s store.Series, by string, now time.Time) An
 		}
 		return total(v), true
 	}
-	when := func(at time.Time) string {
-		if k.flow == "" {
-			return "on " + longDay(at, 0)
-		}
-		return "in the 7 days to " + longDay(at, 0)
+	days, adds := 0, 0
+	if k.flow != "" {
+		days = week
 	}
+	if k.flow == Sum {
+		adds = week
+	}
+	when := func(at time.Time) string { return store.Number{To: at, Days: days}.When() }
 	is, ok := told(at)
 	if !ok {
 		return Answer{Outcome: Nothing}
@@ -334,37 +332,43 @@ func numberSaid(k kind, q Question, s store.Series, by string, now time.Time) An
 	if q.About.Kind == App {
 		name += " on every chain it runs on"
 	}
+	// Each sentence starts its own parts, and count keeps the number of the week
+	// or the day to a day.
+	var p parts
+	count := func(x float64, to time.Time) string { return p.of(q.About.Name, name).on(amount(x, s.Unit), to, adds) }
 	say := func(text string) Sentence {
-		return Sentence{Text: text, URL: k.page(q.About.Key), By: by, Day: at}
+		said := Sentence{Text: text, URL: k.page(q.About.Key), By: by, Day: at, Numbers: p.numbers}
+		p = parts{}
+		return said
 	}
-	text := name + ": " + amount(is, s.Unit) + " " + when(at)
+	daily := upper(strings.Replace(strings.TrimPrefix(name, "Weekly "), ", weekly average", "", 1))
+	text := name + ": " + count(is, at) + " " + when(at)
 	was, ok := told(at.AddDate(0, 0, -week))
 	change := 0.0
 	if ok && was > 0 {
 		change = is/was - 1
-		text += ", against " + amount(was, s.Unit) + " a week before, " + signed(change)
+		text += ", against " + count(was, at.AddDate(0, 0, -week)) + " a week before, " + signed(change)
 	}
 	text += "."
 	if math.Abs(change) >= courseLeast {
 		c := Course{}
 		if k.flow == "" {
-			c = levelCourse(s, at, week)
+			c = levelCourse(s, at, week, p.of(q.About.Name, name))
 		} else {
-			c = flowCourse(s, at, week)
+			c = flowCourse(s, at, week, p.of(q.About.Name, daily))
 		}
 		text = strings.TrimSpace(text + " " + c.Text)
 	}
 	out := Answer{Outcome: Said, Says: []Sentence{say(text)}}
 	if from := day(q.From); !q.From.IsZero() && at.Sub(from) > week*24*time.Hour {
 		if then, ok := told(from); ok && then > 0 {
-			out.Says = append(out.Says, say(fmt.Sprintf("%s went from %s %s to %s %s, %s.", name, amount(then, s.Unit), when(from), amount(is, s.Unit), when(at), signed(is/then-1))))
+			out.Says = append(out.Says, say(fmt.Sprintf("%s went from %s %s to %s %s, %s.", name, count(then, from), when(from), count(is, at), when(at), signed(is/then-1))))
 		}
 	}
 	if v, ok := lastDays(s, at, 1+usualDays); ok && k.flow != "" {
-		daily := strings.Replace(strings.TrimPrefix(name, "Weekly "), ", weekly average", "", 1)
-		daily = strings.ToUpper(daily[:1]) + daily[1:]
+		of := p.of(q.About.Name, daily)
 		out.Says = append(out.Says, say(fmt.Sprintf("%s: %s on %s alone, against %s on a usual day of the four weeks before.",
-			daily, amount(v[usualDays], s.Unit), longDay(at, 0), amount(usualOf(v[:usualDays]), s.Unit))))
+			daily, of.on(amount(v[usualDays], s.Unit), at, 0), longDay(at, 0), of.as(onAUsualDay).on(amount(usualOf(v[:usualDays]), s.Unit), at, 0))))
 	}
 	return out
 }
@@ -386,16 +390,12 @@ func appsOf(ctx context.Context, client *http.Client, q Question, now time.Time)
 	if !breakdownChain.MatchString(chain) {
 		return Answer{Outcome: Nothing}
 	}
-	page, _, ok := chainBreakdown(get, chain)
+	page, _, ok := chainBreakdown(get, chain, q.About.Name, day(now).AddDate(0, 0, -llamaLag))
 	if !ok {
 		// It answers 500 for a chain it does not know and when it is down.
 		return notRead(errors.New("DefiLlama gave no apps of it"))
 	}
-	out := Answer{Outcome: Said}
-	for line := range strings.SplitSeq(page.Text, "\n") {
-		out.Says = append(out.Says, Sentence{Text: line, URL: page.URL, By: llama.Name, Day: day(now)})
-	}
-	return out
+	return pagesSaid([]store.Linked{page}, llama.Name, day(now))
 }
 
 // aboutApp is what an app is.
@@ -428,12 +428,16 @@ func (n Names) lockedSaid(q Question, now time.Time) Answer {
 	if !q.newest(now) {
 		return notRead(errOnlyNow)
 	}
-	text := fmt.Sprintf("Value locked in %s on every chain it runs on: %s on %s", q.About.Name, amount(in.now, USD), longDay(now, 0))
+	var p parts
+	locked := func(x float64, back int) string {
+		return p.of(q.About.Name, "value locked on every chain it runs on").on(amount(x, USD), day(now).AddDate(0, 0, -back), 0)
+	}
+	text := fmt.Sprintf("Value locked in %s on every chain it runs on: %s on %s", q.About.Name, locked(in.now, 0), longDay(now, 0))
 	if in.week > 0 {
-		text += fmt.Sprintf(", against %s a week before, %s", amount(in.week, USD), signed(in.now/in.week-1))
+		text += fmt.Sprintf(", against %s a week before, %s", locked(in.week, week), signed(in.now/in.week-1))
 	}
 	if in.month > 0 {
-		text += fmt.Sprintf(", and %s a month before, %s", amount(in.month, USD), signed(in.now/in.month-1))
+		text += fmt.Sprintf(", and %s a month before, %s", locked(in.month, monthDays), signed(in.now/in.month-1))
 	}
-	return Answer{Outcome: Said, Says: []Sentence{{Text: text + ".", URL: llamaProtocolPage(q.About.Key), By: llama.Name, Day: day(now)}}}
+	return Answer{Outcome: Said, Says: []Sentence{{Text: text + ".", URL: llamaProtocolPage(q.About.Key), By: llama.Name, Day: day(now), Numbers: p.numbers}}}
 }

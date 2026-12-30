@@ -69,7 +69,8 @@ const (
 	ActAddStory    = "add_story"
 	ActRemoveStory = "remove_story"
 	// ActSplit takes one item out of a story into a story of its own,
-	// which the line names, see Story.Apart.
+	// which the line names, see Story.Apart, in the list it was let go of
+	// over, and with it the drafts told from it, see review.Split.
 	ActSplit = "split"
 	// ActMerge puts one story into the story the line names, see
 	// review.Merge.
@@ -394,6 +395,22 @@ func TakenByApp(all []Decision) map[string]bool {
 	for seq, story := range his {
 		if !undone[seq] {
 			delete(out, story)
+		}
+	}
+	return out
+}
+
+// WorkedOn is the stories the lines of a log say the user worked on, more than
+// which list each is in: split or merged, a post chosen or a link put right,
+// connected or taken out, a note, words, a draft or research. An act taken back
+// counts too, since Redo does it again on the posts the story had. A story keeps
+// its ID from one brief to the next, so the lines name it across briefs.
+func WorkedOn(all []Decision) map[string]bool {
+	out := map[string]bool{}
+	for _, d := range all {
+		switch d.Act {
+		case ActSplit, ActMerge, ActMain, ActFixLink, ActConnect, ActDisconnect, ActNote, ActHandEdit, ActRedraft, ActPolish, ActVariant, ActResearch:
+			out[d.Story] = true
 		}
 	}
 	return out

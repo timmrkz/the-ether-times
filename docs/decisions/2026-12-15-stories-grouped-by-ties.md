@@ -69,7 +69,15 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   1. the same page, post, forum thread, EIP or repository, linked or
      named. A pull request, an issue or a discussion ties by its own page
      only, never by its repository, since one repository like
-     ethereum/EIPs holds many of them about unrelated things
+     ethereum/EIPs holds many of them about unrelated things. Since 29
+     December 2026 an EIP counts where a title or a post without one names
+     it. A text under a title that names one EIP alone ties to those, and
+     never to another such text. Two texts naming two EIPs each had chained
+     a bookmarked post to an article on hardware wallets. On the 20 briefs
+     of that day's report, without closeness in meaning, the largest story
+     went from 43 items to 11 on the worst day. With no text counted at all
+     the articles on the pause of slashing came apart. ERC-20, 721 and 1155
+     are named of nearly every token and tie nothing
   2. one item links the other, or carries it on: an X post its author
      wrote as a reply to their own post, the way a thread is written,
      added on 16 December 2026 when a thread's reply with the link was
@@ -144,7 +152,7 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   new item and joins no story, and its ties lead nowhere: the new news
   starts a story of its own. Any item that old makes it so, a finding
   or an event by the day it gives too, and a story of the user's own
-  alike: after five days it does not matter who made it or what it is
+  alike, but for an old post that a reply the user bookmarked answers: after five days it does not matter who made it or what it is
   about, as the user said. The app takes no such story into the brief
   or Queued by itself, and one in Queued goes back to Rejected after a
   Collect, whoever queued it and however often Z brought it back, so the
@@ -176,7 +184,9 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
 - **The guard.** A key that more than 5 % of the day's items share, at
   least 4 items, makes no tie, so etherscan.io or one big repository does
   not tie the whole day together.
-- **Stories the user acted on stay.** A story keeps its ID and items.
+- **Stories the user acted on stay.** A story keeps its ID and items. Since 29
+  December 2026 one nobody worked on is grouped again with every new post, see
+  [A story is grouped again](2026-12-29-one-memory-that-learns.md#a-story-is-grouped-again).
   Two stories a tie reaches are joined only when the user touched at most
   one of them, by the rule `Join` and `keeper` in `join.go` already keep,
   see [the record of 13 December](2026-12-13-stories-that-tell-the-same-news.md).

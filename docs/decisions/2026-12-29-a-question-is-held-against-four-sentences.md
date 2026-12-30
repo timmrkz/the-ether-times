@@ -81,6 +81,11 @@ Design 2, with the gap of design 4 closed.
 - **Every choice is kept** with how close each sentence was, its words and whether
   it stands on the story's own pages, for the user to grade and the app to learn.
 
+Added later the same day: a question still open as the run ends is held against
+every sentence the app holds, whatever story brought it, `askEverywhere`. What the
+model picks there closes nothing and reaches no draft. It is a card on Memory, and
+only Right makes it the answer.
+
 ## What follows
 
 - **It costs** one short ask for each place a question is held against, up to four,

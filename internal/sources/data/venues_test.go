@@ -168,6 +168,7 @@ func TestAGapBetweenExchangesIsToldOnceItHolds(t *testing.T) {
 		t.Fatalf("%d findings: %+v", len(res.Items), res.Items)
 	}
 	it := res.Items[0]
+	keptApart(t, it.Text, it.Numbers)
 	want := store.Item{Author: "ETH", Kind: "finding", Place: "gap/ETH-USD", Section: "defi",
 		At: hour.Add(3 * time.Hour), URL: "https://www.coingecko.com/en/coins/ethereum",
 		Title: "ETH up to 3.0 % cheaper on Kraken than on Coinbase for 3 hours"}
@@ -386,6 +387,7 @@ func TestBinancesClosesAreComparedInDollars(t *testing.T) {
 		t.Fatalf("%d findings: %+v", len(res.Items), res.Items)
 	}
 	it := res.Items[0]
+	keptApart(t, it.Text, it.Numbers)
 	if it.Place != "gap/ETH-USD" || it.URL != "https://www.coingecko.com/en/coins/the-ethereum" || !strings.HasPrefix(it.Title, "ETH up to 3.0 % cheaper on Binance than on ") || !strings.HasSuffix(it.Title, " for 3 hours") ||
 		!slices.Equal(it.Links, []string{"https://www.coingecko.com/en/coins/the-tether"}) {
 		t.Errorf("the finding is %+v", it)

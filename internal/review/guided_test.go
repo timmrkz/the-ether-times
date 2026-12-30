@@ -12,7 +12,7 @@ const guidedOn = "https://news.example/said"
 
 var (
 	builtBy = store.Sentence{Words: "The bridge was built by Acme.", Page: guidedOn}
-	paidBy  = store.Sentence{Words: "Acme paid the users back.", Page: guidedOn, Kind: "news", Unnamed: []string{"The Bridge"}}
+	paidBy  = store.Sentence{Words: "Acme paid the users back.", Page: guidedOn, Kind: "news", Unnamed: []string{"The Bridge"}, Numbers: []store.Number{{Of: "Acme", Much: "$2 million"}}}
 )
 
 // asked is what research found, with a question held against two sentences, a fact
@@ -54,7 +54,7 @@ func TestAQuestionGoesByWhatTheUserSaid(t *testing.T) {
 					i := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return f.ID == got.Best })
 					if got.State != store.QuestionAnswered || got.Sure != 1 || got.Unsaid || i < 0 || !of.In(found.Facts[i]) || !slices.Contains(got.Answer, got.Best) {
 						t.Errorf("%s, Right of %q: %+v with %+v", name, of.Words, got, found.Facts)
-					} else if of.Words == paidBy.Words && (got.Best != 3 || found.Facts[i].Kind != "news" || !slices.Equal(found.Facts[i].Unnamed, paidBy.Unnamed)) {
+					} else if of.Words == paidBy.Words && (got.Best != 3 || found.Facts[i].Kind != "news" || !slices.Equal(found.Facts[i].Unnamed, paidBy.Unnamed) || !slices.Equal(found.Facts[i].Numbers, paidBy.Numbers)) {
 						t.Errorf("%s: the new fact is %+v, want whom its page never names", name, found.Facts[i])
 					}
 				case grade == store.GradeWrong && answers:
@@ -62,7 +62,7 @@ func TestAQuestionGoesByWhatTheUserSaid(t *testing.T) {
 						t.Errorf("%s, Wrong of %q: %+v, want it an answer no more", name, of.Words, got)
 					}
 				case picked && grade != store.GradeLeft:
-					if want := q.Sure + closerBy*float64(grade); got.State != q.State || got.Best != q.Best || got.Sure != want {
+					if want := q.Sure + store.CloserBy*float64(grade); got.State != q.State || got.Best != q.Best || got.Sure != want {
 						t.Errorf("%s, %d of %q: %+v, want it as sure as %v", name, grade, of.Words, got, want)
 					}
 				case !reflect.DeepEqual(found, was):
@@ -129,7 +129,7 @@ func TestAPressMadeWhileResearchRanStands(t *testing.T) {
 		}
 		return map[string]int{builtBy.ID(): store.GradeWrong}
 	}
-	if err := r.Researched(brief, id, found, false); err != nil {
+	if err := r.Researched(brief, id, found, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	now, err := r.Store.Brief(brief)

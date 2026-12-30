@@ -97,7 +97,7 @@ func TestEveryCallMarkedKeptLeavesTheLineOfItsDecision(t *testing.T) {
 		{"Reopen", func() error { return day(s.Reopen("s4")) }},
 		{"SetMain", func() error { return day(s.SetMain("s1", "p2")) }},
 		{"FixLink", func() error { return day(s.FixLink("s1", "https://example.org/SECRET")) }},
-		{"Split", func() error { return day(s.Split("s1", "p3")) }},
+		{"Split", func() error { return day(s.Split("s1", "p3", "")) }},
 		{"Merge", func() error { return day(s.Merge("s1", "s5")) }},
 		{"Connect", func() error { return day(s.Connect("s2", before.ID, "s0")) }},
 		{"Disconnect", func() error { return day(s.Disconnect("s2", before.ID, "s0")) }},

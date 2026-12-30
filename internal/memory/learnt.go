@@ -64,7 +64,9 @@ func (m *Memory) Learnt() ([]Learnt, error) {
 		if err != nil {
 			return nil, err
 		}
-		chosen[i] = slices.Concat(linked[id], of)
+		// Nobody went by a sentence found in all the app holds, so it says nothing
+		// of how often the app was right.
+		chosen[i] = slices.DeleteFunc(slices.Concat(linked[id], of), research.FromEverywhere)
 	}
 	out := make([]Learnt, 0, len(Kinds()))
 	for _, kind := range Kinds() {

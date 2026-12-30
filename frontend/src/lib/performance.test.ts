@@ -2,7 +2,7 @@
 // says is in timedruns.test.ts. The numbers are Go's, tested in internal/timings.
 import { describe, expect, it } from "vitest";
 import type { Measure } from "./api";
-import { beside, card, change, inSeconds, onOverview, partNamed, seconds, shares } from "./performance";
+import { beside, card, change, inSeconds, named, onOverview, partNamed, seconds, shares } from "./performance";
 
 const measure = (more: Partial<Measure>): Measure => ({ key: "judge", unit: "ms", usual: 1000, daily: false, more: true, points: [], ...more });
 
@@ -60,4 +60,8 @@ it("every tile of Overview is a measure with words", () => {
     ["Collect", "Research", "Dictate", "Language model", "Open the app"],
     ["Collect", "Research", "Dictate", "Open the app"],
   ]);
+});
+
+it("a run is called what the app calls it on the screen, on every page alike", () => {
+  expect(["check the user's words", "find sources", "open the app"].map(named)).toEqual(["Check your words", "Find", "Open the app"]);
 });

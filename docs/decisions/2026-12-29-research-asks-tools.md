@@ -137,11 +137,8 @@ Design 1, with the learning of 2.
   moved a chain, what moved with it, what filled the blocks, who bought into a fund.
   They say nothing where nothing changed. The others only tell the number again,
   and by nearness they came first: the fund tool was not asked why BlackRock BUIDL
-  climbed among the fees. What a tool says first, who made the most of the change, is
-  the reason as it stands, with the sentence that ties the change to the news before
-  it, `Sentence.Ties`. The model says whether that change is why the news happened,
-  and code that it is the very change, see [below](#later-30-december-2026-what-a-tool-worked-out-is-held-to-code).
-  About a chain they are asked only when the headline comes
+  climbed among the fees. What they say is read like a page and held to the same
+  checks as any reason. About a chain they are asked only when the headline comes
   near to them, which 9 of 9 headlines of transactions or users did, and 6 of 36 of news.
 
 ```
@@ -163,12 +160,8 @@ own.
 A question asks eleven tools on average, side by side. It costs a second or
 two, and who bought into a fund 3 to 23 s, from a cloud session. That one reads about 100 MB, 20 of them over the
 line, which is why it is held for an hour. The longest a run can wait for all tools
-is 60 s. A reason found in what a tool says costs the language model nothing where values
-say that it is the news, and else the one ask and the check of any reason. None of it was timed on the user's Mac.
-
-Until 30 December 2026 it was read as a page, and the model picked the line that says
-why. A story reads a page once. Research on Invesco USTB lost the reason in one run,
-asked the tool again in the next, and threw its answer away, since its page was read.
+is 60 s. A reason found in what a tool says costs one
+more page for the language model. None of it was timed on the user's Mac.
 
 The first shape of this change read every address a story named, asked or not, for
 up to 45 s. That is gone.
@@ -189,45 +182,3 @@ up to 45 s. That is gone.
 After ten briefs, the choices of the kind `asks` say how many questions were asked and
 how many answered. If fewer than one in twenty was, the tools answer what
 nobody asks, and the work belongs in the questions.
-
-## Later, 30 December 2026: what a tool worked out is held to code
-
-Invesco USTB climbed among the fees, the fund tool said which account had bought all of
-the rise, and no draft told it. The language model had picked that reason. Then its own
-sentence for it went through the fact check of a page's words, and was doubted: no
-source says in words that who bought a fund made its fees rise. On made up asks the
-check doubted three of four right reasons. It was 95 % sure of a wrong one, that fees
-fell because an account had bought, and 98 % of another, that the buyer of a month made
-the fees of one week.
-
-What a tool says is worked out by the app, and Write is handed the tool's own sentence,
-never the model's. So only one thing is left to ask, whether that change is the news.
-Values say it, not the model and not a headline read twice. `data.ChangeOf` gives what a
-finding is of: whose number, what it counts, which way it went and over how many days.
-Each sentence of a tool that names who made a change carries the same,
-`Sentence.Change`. Where all four are one, `Change.Is`, it is the reason, `workedOut`.
-The model is asked only where a page gives another reason beside it. Asked whether the
-buyer was why Invesco USTB climbed, it said yes in five tries and no in one.
-
-One the model picked is refused, with its name in the log, where it surely is another
-change, `Change.Other`:
-
-- `other_way`: the number fell and the tool tells of a rise.
-- `other_days`: who bought in a month does not explain one week.
-- `other_number`: a fund that was bought into has no more holders for it, no other
-  yield and no other price. The check was 98 % sure that it had, and only luck kept that
-  out of a draft.
-
-Everything else goes through the check as before: every post, a share, which shrinks as
-others grow, a move that one day made, and a number of which one of the four is not
-known. A post is held to one gate less than before, since the model no longer picks the
-line of the tool that tells why. The first one is taken, who made the most of it.
-
-Which apps moved with a chain names nobody who made the change, so it is asked about
-like any reason. A reason held stands in later runs for as long as the news is the same. Only the run
-that asked the tool knows its change, so the next one that found any fact held it to the
-check again and lost it.
-
-What it does not hold is the size: a fund's fees can rise by more than its coin did.
-The sentence told says how much of the coin's rise the account made, and nothing of
-the fees.

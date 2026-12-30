@@ -369,7 +369,7 @@ func TestAChartFindingTellsOneSpan(t *testing.T) {
 			"The value locked was $120 on 3 February 2025. It is 20 % under its record"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := tc.f.text("The value locked")
+			got := textOf(tc.f, "The value locked")
 			if !strings.HasPrefix(got, tc.want) {
 				t.Errorf("text %q, want it to start %q", got, tc.want)
 			}
@@ -476,8 +476,8 @@ func TestAMoveThatComesOftenIsNothingRare(t *testing.T) {
 		s := made(v)
 		i := len(v) - 1
 		f := Finding{Rule: RuleMove, At: i, Day: s.Day(i), Up: true, Change: 1, Days: 7, Series: s}
-		if got := strings.Contains(f.text("Fees"), " So it is nothing rare for this number."); got != want {
-			t.Errorf("a doubling every %d days: %v, want %v in %q", every, got, want, f.text("Fees"))
+		if got := strings.Contains(textOf(f, "Fees"), " So it is nothing rare for this number."); got != want {
+			t.Errorf("a doubling every %d days: %v, want %v in %q", every, got, want, textOf(f, "Fees"))
 		}
 	}
 }
@@ -513,5 +513,40 @@ func TestAFindingKeepsItsRecord(t *testing.T) {
 	got := f.Item(series{Address: llamaStableTotal}).Series
 	if got.Highest != 900 || got.Lowest != 5 || len(got.Values) > 400 || slices.Max(got.Values) != 100 {
 		t.Errorf("kept %d values, highest %v, lowest %v, want a year of them, 900 and 5", len(got.Values), got.Highest, got.Lowest)
+	}
+}
+
+// textOf is the words of f for a level called name.
+func textOf(f Finding, name string) string {
+	text, _ := f.text(series{Name: name})
+	return text
+}
+
+// A week's sum is told as of its 7 days and never of its last day, in the words
+// and in the parts beside them, and a level and a week's mean of the day itself.
+func TestAChartsNumbersKeepTheDaysTheyAreOf(t *testing.T) {
+	t.Parallel()
+	first := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	f := Finding{Rule: RuleMove, At: 7, Day: first.AddDate(0, 0, 7), Up: true, Change: 1, Days: 7,
+		Series: store.Series{Unit: Count, First: first, Values: []float64{100, 100, 100, 100, 100, 100, 100, 200}}}
+	for _, tc := range []struct {
+		flow, says string
+		days       int
+	}{
+		{Sum, "Transactions was 200 in the 7 days to 8 December 2026. A week before: 100, +100 %.", 7},
+		{Mean, "Transactions was 200 on 8 December 2026. A week before: 100, +100 %.", 0},
+		{"", "Transactions was 200 on 8 December 2026. A week before: 100, +100 %.", 0},
+	} {
+		text, numbers := f.text(series{Name: "Transactions", About: "Ink", Flow: tc.flow})
+		if !strings.HasPrefix(text, tc.says) {
+			t.Errorf("flow %q is told as %q, want %q", tc.flow, text, tc.says)
+		}
+		want := []store.Number{
+			{Of: "Ink", What: "Transactions", Much: "200", To: f.Day, Days: tc.days},
+			{Of: "Ink", What: "Transactions", Much: "100", To: first, Days: tc.days},
+		}
+		if len(numbers) < 2 || !slices.Equal(numbers[:2], want) {
+			t.Errorf("flow %q keeps %+v, want %+v first", tc.flow, numbers, want)
+		}
 	}
 }
