@@ -21,6 +21,11 @@
 //
 //	go run ./internal/grammar/teach -verbs -out internal/grammar/verbs.bin data.verb index.verb verb.exc
 //
+// With -degrees it makes the weights that say which words compare, "most" and "newer",
+// internal/grammar/degrees.bin, from trees that mark the degree of each word:
+//
+//	go run ./internal/grammar/teach -degrees -out internal/grammar/degrees.bin ewt-train.conllu
+//
 // Every file is made of public texts, since the repository is public and a word somebody
 // guesses can be checked against the weights. They are not in the repository. What is in each, who made it and under
 // which licence is in the decision record,
@@ -45,7 +50,15 @@ func main() {
 	least := flag.Float64("least", grammar.Least, "the smallest weight kept")
 	of := flag.Bool("kinds", false, "teach which kind of thing a question asks for")
 	same := flag.Bool("verbs", false, "make the dictionary of verbs")
+	compare := flag.Bool("degrees", false, "teach which words compare")
 	flag.Parse()
+	if *compare {
+		if err := teachDegrees(*out, flag.Args()); err != nil {
+			fmt.Fprintln(os.Stderr, "teach:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *same {
 		if err := writeVerbs(*out, flag.Args()); err != nil {
 			fmt.Fprintln(os.Stderr, "teach:", err)
@@ -125,6 +138,18 @@ func teachKinds(out string, names []string) error {
 		all = append(all, some...)
 	}
 	return os.WriteFile(out, grammar.TeachKinds(all), 0o644)
+}
+
+func teachDegrees(out string, names []string) error {
+	var trees []grammar.Tree
+	for _, name := range names {
+		got, err := read(name)
+		if err != nil {
+			return err
+		}
+		trees = append(trees, got...)
+	}
+	return os.WriteFile(out, grammar.TeachDegrees(trees), 0o644)
 }
 
 func writeVerbs(out string, names []string) error {

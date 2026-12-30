@@ -35,6 +35,9 @@ func TestAGapInAFactIsAskedFor(t *testing.T) {
 		"Coinbase bought Deribit for $2.9 billion on 3 May.":         nil,
 		"Aave will launch V4 on 3 March.":                            nil,
 		"Aave has not paused any markets.":                           nil,
+		"Most losses stemmed from a breach at Kestrel.":              nil,
+		"Newer attacks cut the strength of the curve.":               nil,
+		"Larger banks joined the network in May.":                    nil,
 		"The Trust and its reserves were moved by their custodians.": nil,
 		"Total Value Locked on Ethereum in dollars.":                 nil,
 	} {
@@ -65,20 +68,60 @@ func why(text string) []string {
 func TestAFactIsAskedWhy(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
-		"Aave retired its old market.":                "Why did Aave retire its old market?",
-		"Kraken delists several tokens.":              "Why does Kraken delist several tokens?",
-		"US Senators back the bill.":                  "Why do US Senators back the bill?",
-		"The bridge was closed in December.":          "Why was the bridge closed?",
-		"Kraken will close the pool on 3 May.":        "Why will Kraken close the pool?",
-		"Lido's fees rose 70% as traders came back.":  "Why did Lido's fees rise 70%?",
-		"Aave Retired Its Old Market in 2026":         "Why did Aave retire Its Old Market?",
-		"Aave has not paused any markets.":            "",
-		"The company said.":                           "",
-		"Battle-tested contracts guard it.":           "",
-		"Coinbase lost $2 billion, outpacing Kraken.": "Why did Coinbase lose $2 billion?",
+		"Aave retired its old market.":                 "Why did Aave retire its old market?",
+		"Kraken delists several tokens.":               "Why does Kraken delist several tokens?",
+		"US Senators back the bill.":                   "Why do US Senators back the bill?",
+		"The bridge was closed in December.":           "Why was the bridge closed?",
+		"Kraken will close the pool on 3 May.":         "Why will Kraken close the pool?",
+		"Lido's fees rose 70% as traders came back.":   "Why did Lido's fees rise 70%?",
+		"Aave Retired Its Old Market in 2026":          "Why did Aave retire Its Old Market?",
+		"Aave has not paused any markets.":             "",
+		"The company said.":                            "",
+		"Most losses stemmed from a breach at Kraken.": "Why did most losses stem from a breach at Kraken?",
+		"Several banks joined the network.":            "Why did several banks join the network?",
+		"Battle-tested contracts guard it.":            "",
+		"Coinbase lost $2 billion, outpacing Kraken.":  "Why did Coinbase lose $2 billion?",
 	} {
 		if got := why(text); len(got) == 0 && want != "" || len(got) > 0 && got[0] != want {
 			t.Errorf("%q asks %q, want %q", text, got, want)
+		}
+	}
+}
+
+// An act that only tells which thing is meant is not what a reader asks the cause of. One
+// set off by a comma tells something of its own.
+func TestAnActThatOnlySaysWhichIsNotAskedWhy(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string][]string{
+		"The wallets had a bad year, according to experts who spoke with Lido.":   nil,
+		"Kraken paid users who lost funds and left the app.":                      {"Why did Kraken pay users?"},
+		"The plan, which ends the reward, is scheduled to activate on 7 January.": {"Why does the plan end the reward?"},
+	} {
+		if got := why(text); !slices.Equal(got, want) {
+			t.Errorf("%q asks %q, want %q", text, got, want)
+		}
+	}
+}
+
+// Words that compare are told from those that only end like one by what a treebank taught.
+func TestAWordThatComparesIsKnown(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"Most banks joined the network.":       true,
+		"Newer wallets joined the network.":    true,
+		"The network took the lowest fees.":    true,
+		"The largest bank joined the network.": true,
+		"Several banks joined the network.":    false,
+		"Other banks joined the network.":      false,
+		"Former bankers joined the network.":   false,
+		"Super wallets joined the network.":    false,
+	} {
+		got := false
+		for _, f := range Facts(text) {
+			got = got || slices.ContainsFunc(f.Places, func(p Place) bool { return slices.ContainsFunc(p.Words, compares) })
+		}
+		if got != want {
+			t.Errorf("%q compares %t, want %t", text, got, want)
 		}
 	}
 }

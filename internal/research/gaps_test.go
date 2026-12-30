@@ -163,6 +163,9 @@ func TestWhyItHappenedNamesTheNews(t *testing.T) {
 	}{
 		"the headline":            {headline: "Aave retired its old market", want: "Why did Aave retire its old market?"},
 		"a sentence of the posts": {headline: "Aave: goodbye to the old market", said: "Aave: goodbye to the old market\nLido raised its fee. Aave retired its old market on Monday.", want: "Why did Aave retire its old market?"},
+		"no clause of who":        {headline: "The year of hardware wallets, by experts who spoke with Kraken", want: "Why did this happen, and why now?"},
+		"a sure one first":        {headline: "Lido Refunds $9,000 to 700 Addresses After a Bug in Its Chat", said: "Lido Refunds $9,000 to 700 Addresses After a Bug in Its Chat\nLido closed the chat with the bug.", want: "Why did Lido close the chat with the bug?"},
+		"a doubted one at last":   {headline: "Lido Refunds $9,000 to 700 Addresses After a Bug in Its Chat", want: "Why does Lido refund $9,000 after a Bug in Its Chat?"},
 		"not another thing":       {headline: "Goodbye to the old market", said: "Goodbye to the old market\nLido raised its fee.", want: "Why did this happen, and why now?"},
 		"a number":                {headline: "Fees on Ink up 24 % in a week", core: "Fees on Ink up 24 % in a week", said: "Fees on Ink up 24 % in a week\nFees on Ink was $12 million on 13 December 2026.", want: "What moved Fees on Ink?"},
 		"a number of one day":     {headline: "Ink enters the top 10", core: "Ink enters the top 10", day: day, said: "Ink: $294 million now, 9th of 54.", want: "What moved Ink so much on " + day.Format("2 January 2006") + "?"},

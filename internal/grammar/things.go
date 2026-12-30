@@ -35,6 +35,9 @@ type Act struct {
 	// Under is the act this one is what is said, wanted or planned of: "qualify"
 	// stands under "confirmed" in "the office confirmed that the notes qualify".
 	Under string
+	// Aside says that the act only tells which thing is meant, in a clause that hangs on
+	// it: "who lost funds" of "Kraken paid users who lost funds".
+	Aside bool
 	// Asked is how a question asks for the act itself, the "what" of "What happened to
 	// Aave?" and "What did Aave do?", whose Word is then empty.
 	Asked string
@@ -61,6 +64,8 @@ type Word struct {
 	Text     string
 	From, To int
 	Name     float64
+	// Compares says that the word holds a thing against others, "most", "newer".
+	Compares bool
 }
 
 // Doer and Object are the parts of a thing that does what the sentence tells and of
@@ -266,7 +271,7 @@ func (t *tree) head(i int) bool {
 	if !strings.ContainsFunc(t.words[i], unicode.IsLetter) {
 		return false
 	}
-	return t.heads[i] < 0 || !is(t.labels[i], "compound", "flat", "fixed", "goeswith", "amod", "nummod") || !slices.Contains(t.span(t.heads[i]), i)
+	return t.heads[i] < 0 || !t.joined(i) && !is(t.labels[i], "compound", "flat", "fixed", "goeswith", "amod", "nummod") || !slices.Contains(t.span(t.heads[i]), i)
 }
 
 // place is what the thing at i is and the word it hangs on.
@@ -313,6 +318,13 @@ func (t *tree) place(i int) (part string, on int) {
 	return "", none
 }
 
+// joined says that the word at i and the one it hangs on are one, "quantum-resistant".
+// Behind an act that is told stands who did it, "calls that were AI-generated".
+func (t *tree) joined(i int) bool {
+	h := t.heads[i]
+	return h == i+2 && t.words[i+1] == "-" && !t.deed(h)
+}
+
 // span is the words of the thing at i, one after the other: what stands before it
 // and belongs to it, and the end of a name.
 func (t *tree) span(i int) []int {
@@ -327,6 +339,10 @@ func (t *tree) span(i int) []int {
 					continue
 				}
 				take(c)
+			default:
+				if t.joined(c) {
+					take(c)
+				}
 			}
 		}
 	}

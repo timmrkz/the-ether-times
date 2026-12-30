@@ -86,7 +86,8 @@ func Facts(sentence string) []Fact { return weights().Facts(sentence) }
 // empty, the one whose Asked is set: "Who runs Ink?" is runs, with Ink as the object
 // and nobody as the doer. "What happened to Ink?" asks for the act, so its Act.Asked is
 // set, no place is empty, and Ink stands in a place without a Part, since it may be the
-// one who did it or the one it was done to. It is false for one that asks for no place of a fact, for
+// one who did it or the one it was done to. "What key was used to open the vault?" has a
+// place "to" with the verb open, and the vault on it. It is false for one that asks for no place of a fact, for
 // yes or no or how, and for one the parser can't take apart.
 func Ask(question string) (Fact, bool) { return weights().Ask(question) }
 
@@ -188,7 +189,7 @@ func (m *Model) facts(w []word, read func(*tree) []claim) []Fact {
 	text := func(at []int) []Word {
 		var out []Word
 		for _, j := range at {
-			out = append(out, Word{Text: w[j].text, From: w[j].from, To: w[j].to, Name: names[j]})
+			out = append(out, Word{Text: w[j].text, From: w[j].from, To: w[j].to, Name: names[j], Compares: t.compares(j)})
 		}
 		return out
 	}
@@ -271,6 +272,31 @@ func (t *tree) claims() []claim {
 	return out
 }
 
+// aside says that the verb at v stands in a clause that only tells which thing is meant, or
+// is joined to one that does: "users who lost funds and left". One set off by a comma tells
+// something of its own, "the plan, which ends the reward".
+func (t *tree) aside(v int) bool {
+	for range t.words {
+		if t.labels[v] != "conj" || t.heads[v] < 0 {
+			break
+		}
+		v = t.heads[v]
+	}
+	from := t.start(v)
+	return t.labels[v] == "acl" && (from == 0 || t.words[from-1] != ",")
+}
+
+// start is the first word of all that hangs on the one at i.
+func (t *tree) start(i int) int {
+	from := i
+	for _, k := range t.kids[i] {
+		if k < i {
+			from = min(from, t.start(k))
+		}
+	}
+	return from
+}
+
 // deed says that the word at i is a verb that tells something, and not one that only
 // describes a thing, the "missing" of "the missing items".
 func (t *tree) deed(i int) bool {
@@ -280,6 +306,7 @@ func (t *tree) deed(i int) bool {
 // doing is what the verb at v tells.
 func (t *tree) doing(v int) claim {
 	c := claim{act: t.told(v), verb: v}
+	c.act.Aside = t.aside(v)
 	if x := v + 1; x < len(t.words) && t.heads[x] == v && t.labels[x] == "compound" && !t.dateBehind(x) {
 		c.act.Word += " " + strings.ToLower(t.words[x]) // "took in"
 	}
@@ -703,14 +730,14 @@ func (t *tree) asked() []claim {
 		switch {
 		case by != "" && t.labels[want.head] == "obl":
 			want.part = by
-		case doer < 0:
-			want.part = Doer
+		case doer < 0 && (verb < 0 || !t.passive(verb) || slices.ContainsFunc(c.places, func(p filled) bool { return p.part == Object })):
+			want.part = Doer // "Who runs Ink?", and "Who was Ink built by?"
 		default:
 			want.part = Object
 		}
 	}
 	at := len(c.places)
-	if open := t.anyAct(verb); open != "" && !kind && r.Kind == "what" && want.part == open {
+	if open := t.anyAct(verb); open != "" && !kind && r.Kind == "what" && want.part == open && (open == Doer || doer >= 0) {
 		c.act = Act{Asked: r.Kind, Time: c.act.Time, Not: c.act.Not}
 		for i := range c.places {
 			if open == Doer && c.places[i].on == Whole && is(c.places[i].part, "to", "with") {
@@ -736,7 +763,27 @@ func (t *tree) asked() []claim {
 			t.fill(&c, t.preposition(i), Whole, i, 1)
 		}
 	}
+	t.aim(&c)
 	return []claim{c}
+}
+
+// aim adds what the act of a question is for, "What key was used to open the vault?":
+// that it is to open, and that the vault belongs there. A sentence tells that as an act
+// of its own, and a question is one fact.
+func (t *tree) aim(c *claim) {
+	if c.verb < 0 {
+		return
+	}
+	for _, v := range t.kids[c.verb] {
+		if v < c.verb || t.tags[v] != "VERB" || !is(t.labels[v], "advcl", "xcomp") || !t.has(v, "to") {
+			continue
+		}
+		at := len(c.places)
+		c.places = append(c.places, filled{part: "to", on: Whole, head: v, span: []int{v}})
+		if o := t.kid(v, "obj"); o >= 0 && o != t.question() {
+			t.fill(c, "", at, o, 1)
+		}
+	}
 }
 
 // top is the word from one to before another that the others there hang on.

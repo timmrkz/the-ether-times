@@ -17,6 +17,7 @@ import (
 
 	"ethertimes/engine"
 	"ethertimes/engine/reader"
+	"ethertimes/engine/runlog"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/memory"
 	"ethertimes/internal/research"
@@ -1268,6 +1269,43 @@ func TestResearchAloneNotesAsManyPagesAsTheModelAnswers(t *testing.T) {
 	}
 	if _, err := s.Research(before.LeftOut[0].ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Research with no reading model says so in the log, each of them, and whether the model
+// is on its way.
+//
+// On the real disk: the app's log is a file.
+func TestResearchWithNoReadingModelIsInTheLog(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	id := mustToday(t, s).LeftOut[0].ID
+	// The research of what the Collect took in is over.
+	s.researchRuns.Wait()
+	_, read := testLog(t)
+	arrives, over := make(chan struct{}), make(chan struct{})
+	if err := s.downloads.start(kindReading, "reading", 1, func(context.Context, *runlog.Log) error {
+		<-arrives
+		return errors.New("the line went dead")
+	}, func() { close(over) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	close(arrives)
+	<-over
+	if _, err := s.Research(id); err != nil {
+		t.Fatal(err)
+	}
+	var coming []any
+	for _, line := range read() {
+		if strings.HasPrefix(fmt.Sprint(line["msg"]), "research goes on without the reading model") {
+			coming = append(coming, line["downloading"])
+		}
+	}
+	if !slices.Equal(coming, []any{true, false}) {
+		t.Errorf("two researches say in the log that they go without it, downloading %v, want true, then false", coming)
 	}
 }
 

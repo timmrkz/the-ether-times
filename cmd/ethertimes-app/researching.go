@@ -255,6 +255,11 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	read, doneReading := e.Reading()
 	defer doneReading()
 	run.Mark = read
+	if read == nil {
+		// In Tim's report of 30 December 2026 the model had never been downloaded, eight
+		// researches ran without it, and the log said nothing of it.
+		theLog.line(zerolog.WarnLevel, "research").Bool("downloading", s.downloads.running(kindReading)).Msg("research goes on without the reading model, which is not on this Mac")
+	}
 	run.Tools = s.toolbox(at, s.toolPoints.Embed(embed, e.Embedder))
 	run.Known, run.Raising = s.knownPoints.Embed(embed, e.Embedder), s.raising()
 	run.Doubts, run.Verbs = s.trusted(istore.ChoiceAnswers).Doubts, &s.verbs

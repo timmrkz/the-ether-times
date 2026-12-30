@@ -68,7 +68,11 @@ const (
 // page about something wider, or far down its own. A sentence whose page never
 // names whom the story is about stands alone here and would count as the story's,
 // so it stays out, but for one the user said is right, see store.Question.Confirmed, and
-// one the app goes by all the same, see store.Question.Goes.
+// one the app goes by all the same, see store.Question.Goes. Each stands with the title
+// of its page, as the model saw it when it picked: "During 2027: adopt hash-based
+// proofs" was Linea's plan, and two drafts told it of everybody, brief of 30 December
+// 2026. One read off an earlier brief stands as the page it first came from says it,
+// see store.Fact.First.
 func answersText(s store.Story, told string) string {
 	found := s.Found()
 	if found == nil {
@@ -93,11 +97,15 @@ func answersText(s store.Story, told string) string {
 			continue
 		}
 		f := found.Facts[i]
+		title, day := found.ReadOf(f.Page).Title, q.Day
+		if f.First != nil {
+			f.Page, f.Quote, title, day = f.First.Page, f.First.Quote, f.First.Title, f.First.Day
+		}
 		if found.LeftOut(f) || f.Beside != "" || len(f.Unnamed) > 0 && !q.Confirmed() && !q.Goes || !strings.HasPrefix(f.Page, "https://") || strings.Contains(told+w.String(), strings.Join(strings.Fields(f.Quote), " ")) {
 			continue
 		}
 		n++
-		w.WriteString(saidBy(f.Page, q.Day, f.Quote))
+		w.WriteString(saidBy(f.Page, title, day, f.Quote))
 	}
 	if n == 0 {
 		return ""
@@ -105,12 +113,16 @@ func answersText(s store.Story, told string) string {
 	return "\n" + answersHead + "\n" + w.String()
 }
 
-// saidBy is a sentence of the page at link, published on day, as Write reads it.
-func saidBy(link string, day time.Time, quote string) string {
+// saidBy is a sentence of the page at link, titled title and published on day, as Write
+// reads it. Both may be empty.
+func saidBy(link, title string, day time.Time, quote string) string {
 	host, _, _ := strings.Cut(strings.TrimPrefix(link, "https://"), "/")
 	on := ""
 	if !day.IsZero() {
 		on = " on " + day.UTC().Format("2 January 2006")
+	}
+	if title != "" {
+		on += fmt.Sprintf(", under the title %q", cut(oneLine(title), 160))
 	}
 	return fmt.Sprintf("%s%s: %q\n", cut(host, 80), on, quote)
 }

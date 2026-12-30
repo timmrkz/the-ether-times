@@ -30,8 +30,13 @@ const Cause = "because"
 const causeToo = "as"
 
 // Why is the gap of a fact that doesn't say why. ok is false where it does, and where it
-// names nothing beside who did it: "why did the company say?" asks for nothing.
+// names nothing beside who did it: "why did the company say?" asks for nothing. So it is
+// where the act only tells which thing is meant: of "wallets had their worst year, said
+// experts who spoke with us" nobody asks why they spoke.
 func (f Fact) Why() (gap Gap, ok bool) {
+	if f.Act.Aside {
+		return Gap{}, false
+	}
 	done := 0
 	for _, p := range f.Places {
 		if p.On == Whole && (p.Part == Cause || p.Part == Doer && len(p.Words) == 0) {
@@ -44,8 +49,13 @@ func (f Fact) Why() (gap Gap, ok bool) {
 	return Gap{Part: Cause}, done > 0 && !f.Act.Not && f.Act.Asked == ""
 }
 
+// Unsure says that the parser nearly read a place of f otherwise.
+func (f Fact) Unsure() bool {
+	return slices.ContainsFunc(f.Places, func(p Place) bool { return p.Unsure })
+}
+
 // vague are the words before a thing that say it is one or some, and not which.
-var vague = []string{"a", "an", "several", "some", "multiple", "various", "certain", "many", "more", "numerous"}
+var vague = []string{"a", "an", "several", "some", "multiple", "various", "certain", "many", "numerous"}
 
 // meant are the words before a thing that say the reader knows which is meant, or that it
 // is about any there is.
@@ -58,7 +68,7 @@ var meant = []string{
 // each place where a thing stands and nobody says which one or how many. That the day of
 // what is done is missing is no gap, since the page's own day says about when.
 func (f Fact) Gaps(text string) []Gap {
-	if f.Act.Not || f.Act.Asked != "" || slices.ContainsFunc(f.Places, func(p Place) bool { return p.Unsure }) {
+	if f.Act.Not || f.Act.Asked != "" || f.Unsure() {
 		return nil
 	}
 	var out []Gap
@@ -69,7 +79,7 @@ func (f Fact) Gaps(text string) []Gap {
 		out = append(out, Gap{When: true})
 	}
 	for i, p := range f.Places {
-		if p.On != Whole || p.When || p.Back || p.Part == "" || !f.unnamed(i) {
+		if p.On != Whole || p.When || p.Back || p.Part == "" || !f.unnamed(i) || slices.ContainsFunc(p.Words, compares) {
 			continue
 		}
 		head := p.Words[p.Head]
@@ -88,6 +98,10 @@ func (f Fact) Gaps(text string) []Gap {
 	}
 	return out
 }
+
+// compares says that w only holds a thing against others. "Most losses" and "newer attacks"
+// are no kind of thing to ask one of.
+func compares(w Word) bool { return w.Compares }
 
 // unnamed says that the place at i holds a thing, and neither it nor what hangs on it
 // has a name or an amount that would tell which.
@@ -204,8 +218,10 @@ func (f Fact) saidAt(text string, i int, behind bool) (phrase, bool) {
 	}
 	p := f.Places[i]
 	words := text[from:to]
-	if first, rest, more := strings.Cut(words, " "); more && slices.Contains([]string{"The", "A", "An"}, first) {
-		words = strings.ToLower(first) + " " + rest // it began the sentence
+	// It began the sentence and is no name. Of any other word a capital says too little:
+	// "Russian" keeps its own.
+	if first, rest, more := strings.Cut(words, " "); more && (first == "The" || slices.Contains(vague, strings.ToLower(first)) || slices.ContainsFunc(p.Words, func(w Word) bool { return w.From == from && w.Compares })) {
+		words = strings.ToLower(first) + " " + rest
 	}
 	return phrase{words: words, from: from, to: to, several: len(p.Words) > 0 && plural(p.Words[p.Head])}, true
 }

@@ -361,6 +361,9 @@ type Fact struct {
 	// Refused says a page gave it as why the news happened and the check found nothing in
 	// it that ties to the news, so it is not looked at for that again.
 	Refused bool `json:"refused,omitempty"`
+	// First is, for a fact read off an earlier brief's story, the fact of that story it
+	// is, with the page that said it. Nil for one off any other page.
+	First *Known `json:"first,omitempty"`
 }
 
 // Known is a fact of an earlier story, as its page says it. Day is when the page
@@ -371,13 +374,25 @@ type Known struct {
 	Fact  int    `json:"fact"`
 	Quote string `json:"quote"`
 	// Before is the sentence before it on the page, as Fact.Before.
-	Before string    `json:"before,omitempty"`
-	Page   string    `json:"page"`
-	Day    time.Time `json:"day,omitzero"`
+	Before string `json:"before,omitempty"`
+	Page   string `json:"page"`
+	// Title is the page's own, where the run that read it kept one.
+	Title string    `json:"title,omitempty"`
+	Day   time.Time `json:"day,omitzero"`
 }
 
 // ID names the fact among all stories, in a Choice.
 func (k Known) ID() string { return fmt.Sprintf("%s/%d", k.Story, k.Fact) }
+
+// ReadOf is how the page of link was read, the zero Read for one the run never did.
+func (r *Research) ReadOf(link string) Read {
+	for _, on := range r.Trail {
+		if on.Link == link {
+			return on
+		}
+	}
+	return Read{}
+}
 
 // LeftOut says the drafts of the story do without f: its page is about
 // something else, and it is not why the story happened.
