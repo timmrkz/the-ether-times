@@ -161,11 +161,12 @@ func (st *state) keptAt(page Page, words string, q store.Question) again {
 	return again{page: page.Link, title: st.titles[page.Link], words: words, story: st.ofStory(page, words, q), day: page.At}
 }
 
-// withLinked is all with the sentences of linked, those it has already marked as such.
-// One the search missed is added.
+// withLinked is what a search found, all, behind linked, each sentence once.
 func withLinked(linked, all []found) []found {
-	for i := len(linked) - 1; i >= 0; i-- {
-		all = slices.DeleteFunc(all, func(f found) bool { return f.page == linked[i].page && f.words == linked[i].words })
+	for i, l := range linked {
+		had := len(all)
+		all = slices.DeleteFunc(all, func(f found) bool { return f.page == l.page && f.words == l.words })
+		linked[i].beside = len(all) == had
 	}
 	return append(linked, all...)
 }

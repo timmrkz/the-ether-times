@@ -90,9 +90,9 @@ has to be judged.
   made again when the brief changes.
 - **A new question is placed in the number space and the four nearest known ones are
   followed** to their sentences.
-- **At most two of the four sentences shown come from there, and they stand first.**
-  The rest is what the search of everything kept finds, so a wrong link costs a place
-  and never the answer.
+- **At most two of their sentences stand beside the four the search of everything kept
+  finds**, and take no place of theirs, since a link is only as good as the answer it
+  leads to. See [the trial](#what-the-trial-showed).
 - **How near the known question lay is one more hint** of the choice kept, so Right and
   Wrong on Memory teach how far to trust a link, as they do every other hint, used only
   once it does better on briefs it never saw.
@@ -100,6 +100,30 @@ has to be judged.
   question is judged as for every other sentence.
 - **It carries its day**, the day of its page, since an answer of November may be
   another one in January.
+
+## What the trial showed
+
+130 questions research had closed were asked again in other words. Two readers told
+nothing of the ways marked every sentence. The search is the one over everything kept,
+on the same sentences.
+
+First two of the link's sentences took the place of two of the search's four. An
+answer or a part of one was shown for 51 questions in place of 46: 37 by both, 14 only
+with the link, 9 only without. That is **not shown** to be better. The link led to an
+answer for 40 of the 58 the app had answered rightly before, and for 5 of the 72 it had
+not. There it took a place from a right one.
+
+So the two now stand beside the four. Held against the search with six places, on the
+same questions and so a hint and no proof:
+
+| An answer or a part of one | Questions | Search, six | Search, four, and two of the link | Both | Only six | Only the link |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| all | 130 | 55 | 60 | 50 | 5 | 10 |
+| answered rightly before | 58 | 37 | 44 | 36 | 1 | 8 |
+| not | 72 | 18 | 16 | 14 | 4 | 2 |
+
+Not tried: whether the language model picks as well from six as from four, and how
+often a question comes back once the app asks fewer that only fit one day.
 
 ## What it leaves open
 

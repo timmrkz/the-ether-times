@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // asked is a brief with one story that had question answered by words, which share no
@@ -75,16 +76,18 @@ func TestAKnownQuestionLeadsToItsAnswer(t *testing.T) {
 	}
 }
 
-// What the known question gives is shown first and never alone: the search of all the
-// app kept has the other places. The story's own questions and pages it read are left
+// What the known question gives stands beside the four of the search of all the app
+// kept and takes no place of theirs, since a link may be wrong. The story's own questions and pages it read are left
 // out, and with no embedding model the search does its work as before.
 func TestAKnownAnswerIsShownBesideWhatTheSearchFinds(t *testing.T) {
 	t.Parallel()
 	const asks = "Which firm is behind the L2?"
 	found := store.Brief{Items: []store.Item{
-		{URL: "https://a.example", Text: "The firm behind the L2 is not named."},
+		{URL: "https://a.example", Text: "The firm Offchain Labs is behind the L2 Arbitrum."},
 		{URL: "https://b.example", Text: "A firm said it is behind the L2 named Base."},
-		{URL: "https://c.example", Text: "Nobody knows which firm pays for the L2 or stands behind it."},
+		{URL: "https://c.example", Text: "Matter Labs is the firm behind another L2."},
+		{URL: "https://e.example", Text: "Behind the L2 Linea is the firm Consensys."},
+		{URL: "https://f.example", Text: "The firm Sony is behind the L2 Soneium."},
 	}}
 	before := briefWithAnswer(func(q *store.Question) { q.Best = 0 })
 	before.Stories[0].Research.Facts = append(before.Stories[0].Research.Facts, store.Fact{ID: 3, Page: "https://d.example", Quote: "Optimism built the stack below."})
@@ -117,17 +120,14 @@ func TestAKnownAnswerIsShownBesideWhatTheSearchFinds(t *testing.T) {
 				t.Fatalf("%d questions go to memory, want one", len(all))
 			}
 			var known, other []string
-			for i, f := range run.recalling(t.Context(), all[0]).of {
+			for _, f := range run.recalling(t.Context(), all[0]).of {
 				if f.linked {
 					known = append(known, f.words)
-					if i >= linkedShown {
-						t.Errorf("%q stands at place %d, behind what the search found", f.words, i+1)
-					}
 				} else {
 					other = append(other, f.words)
 				}
 			}
-			if !slices.Equal(known, c.known) || len(other) < 2 {
+			if !slices.Equal(known, c.known) || len(other) != stories.AnswerMost {
 				t.Errorf("known are %q, want %q, beside %q", known, c.known, other)
 			}
 			if strings.Contains(strings.Join(other, " "), "Kraken operates") {

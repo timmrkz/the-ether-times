@@ -13,7 +13,7 @@ import (
 
 // Every question research closed leads to the sentence that closed it. When a later
 // story asks the same in other words, that sentence is shown to the language model
-// first, beside what a search of everything kept finds. The number space finds the
+// beside what a search of everything kept finds. The number space finds the
 // question: of 60 asked again in other words, 59 were among the five nearest of 621.
 // Whether it is the same question no hint of its wording could say, so the sentence
 // is held against the new one as every other is. See
@@ -21,7 +21,7 @@ import (
 
 const (
 	// linkedAsks is how many of the nearest known questions are followed, and
-	// linkedShown how many of the sentences shown for a question come from them.
+	// linkedShown how many of their sentences are shown beside the search's own.
 	linkedAsks, linkedShown = 4, 2
 )
 

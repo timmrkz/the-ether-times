@@ -71,8 +71,9 @@ const (
 type found struct {
 	again
 	hints []float64
-	// linked says it answered a question like this one before, see Run.linked.
-	linked bool
+	// linked says it answered a question like this one before, see Run.linked, and
+	// beside that no search found it.
+	linked, beside bool
 }
 
 // foundOf is p, which has share of the question's words.
@@ -362,12 +363,13 @@ func (r Run) pressed(st *state, q store.Question, all []again) []again {
 }
 
 // theNearest is the stories.AnswerMost of best that lie closest to q, see closest,
-// each placed by itself behind its page's title. points gives the embedding model's
+// each placed by itself behind its page's title, and beside them linkedShown at most of
+// those that answered a question like it before, see Run.linked. points gives the embedding model's
 // point of each text. It reads nothing of the run's state.
 func theNearest(ctx context.Context, cut *grammar.Cutter, news string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
-	// What answered a question like it before comes first, but never alone.
-	first := slices.DeleteFunc(slices.Clone(best), func(f found) bool { return !f.linked })
-	first = first[:min(len(first), linkedShown)]
+	// What answered a question like it before stands beside those, the nearest question's
+	// first, and takes no place of theirs: a link may be wrong.
+	linked := slices.DeleteFunc(slices.Clone(best), func(f found) bool { return !f.linked })
 	texts := make([]string, 0, len(best)+1)
 	texts = append(texts, stories.PagesThatAnswer(oneLine(news, 120)+". "+oneLine(q.Text, 300)))
 	for _, f := range best {
@@ -389,14 +391,18 @@ func theNearest(ctx context.Context, cut *grammar.Cutter, news string, q store.Q
 		}
 	}
 	var out []found
-	for _, f := range append(first, best...) {
-		if !slices.ContainsFunc(out, func(o found) bool { return strings.Contains(o.words, f.words) || strings.Contains(f.words, o.words) }) {
-			out = append(out, f)
-		}
-		if len(out) == stories.AnswerMost {
-			break
+	add := func(all []found, most int) {
+		for _, f := range all {
+			if len(out) == most {
+				return
+			}
+			if !slices.ContainsFunc(out, func(o found) bool { return strings.Contains(o.words, f.words) || strings.Contains(f.words, o.words) }) {
+				out = append(out, f)
+			}
 		}
 	}
+	add(slices.DeleteFunc(slices.Clone(best), func(f found) bool { return f.beside }), stories.AnswerMost)
+	add(linked, len(out)+linkedShown)
 	asks := graph.Ask("", q.Text)
 	agree := agreeing(cut, q.Text, out, best[:min(len(best), answersRead)])
 	for i, f := range out {
