@@ -523,7 +523,7 @@ func (st *state) raisedOf(got asked, fixed int) []raisedOne {
 		// but not the halves of one against each other: two halves built alike are two
 		// questions.
 		before := out
-		for _, text := range grammar.Short(whole, askWords) {
+		for _, text := range grammar.Short(whole) {
 			if text == "" || st.asked(text) || slices.ContainsFunc(before, func(b raisedOne) bool { return alike(b.Text, text) }) {
 				continue
 			}

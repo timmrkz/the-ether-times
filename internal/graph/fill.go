@@ -73,6 +73,7 @@ func fill(a, b Fact, verbs *Verbs) filled {
 		})
 		for _, places := range bothWays(a.Asks.Act, f) {
 			held, against := held(says, places)
+			against = against || turned(a, places)
 			for _, p := range places {
 				words := phrase(b.Words, p)
 				if p.Back || words == "" || asks(a, words) {
@@ -115,6 +116,19 @@ func bothWays(asks grammar.Act, f grammar.Fact) [][]grammar.Place {
 		}
 	}
 	return append(out, turned)
+}
+
+// turned says that whom the question a has do it has it done to them in a fact, or the
+// other way round: "Ink runs on the OP Stack" says nothing of who runs Ink.
+func turned(a Fact, in []grammar.Place) bool {
+	core := func(p grammar.Place) bool {
+		return p.On == grammar.Whole && !p.Unsure && len(p.Words) > 0 && (p.Part == grammar.Doer || p.Part == grammar.Object)
+	}
+	return slices.ContainsFunc(a.Asks.Places, func(q grammar.Place) bool {
+		return core(q) && q.Asked == "" && !slices.ContainsFunc(in, func(p grammar.Place) bool {
+			return core(p) && p.Part == q.Part
+		}) && slices.ContainsFunc(in, func(p grammar.Place) bool { return core(p) && theSame(a, q, p) })
+	})
 }
 
 // happened is what b says came of whom the question a names, "What happened to X?", or
