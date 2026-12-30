@@ -362,6 +362,10 @@ func TestASentenceIsTakenApartIntoFacts(t *testing.T) {
 		"Kraken runs Ink, a rollup built on the OP Stack.":         {"runs | doer: Kraken | object: Ink", "is | doer: Ink | object: rollup", "built | object: rollup | on: OP Stack"},
 		"Aave raised $20 million from Paradigm on 12 December.":    {"raised | doer: Aave | object: $20 million | from: Paradigm | on: 12 December"},
 		"The attacker did not return the funds.":                   {"return not | doer: attacker | object: funds"},
+		// A word with a hyphen is one word.
+		"Ink uses hash-based proofs.":                         {"uses | doer: Ink | object: hash-based proofs"},
+		"Most of it is held by non-participating validators.": {"held | doer: non-participating validators"},
+		"A year-long outage hit Ink.":                         {"hit | doer: year-long outage | object: Ink"},
 		// The word that is the verb reads as several things too.
 		"The attack exploits human address verification.": {"exploits | doer: attack | object: human address verification"},
 		// Nothing is said here.
@@ -381,15 +385,24 @@ func TestASentenceIsTakenApartIntoFacts(t *testing.T) {
 // found by its places.
 func TestAQuestionIsAFactWithOnePlaceEmpty(t *testing.T) {
 	for text, want := range map[string]string{
-		"Who runs Ink?":                              "runs | object: Ink | doer: ? who",
-		"Who was Ink built by?":                      "built | object: Ink | doer: ? who",
-		"How much ETH did Aave buy?":                 "buy | doer: Aave | object: ? how much ETH",
-		"What amount of ETH did Aave buy?":           "buy | doer: Aave | object: ? what amount |. of: ETH",
-		"Which protocol raised $20 million?":         "raised | object: $20 million | doer: ? which protocol",
-		"What are Aave's fees?":                      "is | doer: fees |. of: Aave | object: ? what",
-		"When did Aave launch V4?":                   "launch | doer: Aave | object: V4 | : ? when",
-		"Why did the price of ETH fall?":             "fall | doer: price |. of: ETH | because: ? why",
-		"How many validators run on Ethereum?":       "run | on: Ethereum | doer: ? how much validators",
+		"Who runs Ink?":                        "runs | object: Ink | doer: ? who",
+		"Who was Ink built by?":                "built | object: Ink | doer: ? who",
+		"How much ETH did Aave buy?":           "buy | doer: Aave | object: ? how much ETH",
+		"What amount of ETH did Aave buy?":     "buy | doer: Aave | object: ? what amount |. of: ETH",
+		"Which protocol raised $20 million?":   "raised | object: $20 million | doer: ? which protocol",
+		"What are Aave's fees?":                "is | doer: fees |. of: Aave | object: ? what",
+		"When did Aave launch V4?":             "launch | doer: Aave | object: V4 | : ? when",
+		"Why did the price of ETH fall?":       "fall | doer: price |. of: ETH | because: ? why",
+		"How many validators run on Ethereum?": "run | on: Ethereum | doer: ? how much validators",
+		// The verb behind "must" is one that reads as a thing too.
+		"Which reports must exchanges publish?":  "publish | doer: exchanges | object: ? which reports",
+		"What fee will traders pay?":             "pay | doer: traders | object: ? what fee",
+		"How many tokens must a validator lock?": "lock | doer: validator | object: ? how much tokens",
+		// What is done to it is asked for, and what the act is for stays.
+		"Which bank was hacked?":                     "hacked | object: ? which bank",
+		"Which key was used to open the vault?":      "used | object: ? which key | to: open |. : vault",
+		"What did the thief use to open the vault?":  "use | doer: thief | object: ? what  | to: open |. : vault",
+		"Which quantum-resistant keys does Ink use?": "use | doer: Ink | object: ? which quantum-resistant keys",
 		"Did Aave launch V4?":                        "",
 		"How does Aave launch V4 without a council?": "",
 	} {

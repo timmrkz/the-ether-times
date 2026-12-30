@@ -86,7 +86,8 @@ func Facts(sentence string) []Fact { return weights().Facts(sentence) }
 // empty, the one whose Asked is set: "Who runs Ink?" is runs, with Ink as the object
 // and nobody as the doer. "What happened to Ink?" asks for the act, so its Act.Asked is
 // set, no place is empty, and Ink stands in a place without a Part, since it may be the
-// one who did it or the one it was done to. It is false for one that asks for no place of a fact, for
+// one who did it or the one it was done to. "What key was used to open the vault?" has a
+// place "to" with the verb open, and the vault on it. It is false for one that asks for no place of a fact, for
 // yes or no or how, and for one the parser can't take apart.
 func Ask(question string) (Fact, bool) { return weights().Ask(question) }
 
@@ -729,14 +730,14 @@ func (t *tree) asked() []claim {
 		switch {
 		case by != "" && t.labels[want.head] == "obl":
 			want.part = by
-		case doer < 0:
-			want.part = Doer
+		case doer < 0 && (verb < 0 || !t.passive(verb) || slices.ContainsFunc(c.places, func(p filled) bool { return p.part == Object })):
+			want.part = Doer // "Who runs Ink?", and "Who was Ink built by?"
 		default:
 			want.part = Object
 		}
 	}
 	at := len(c.places)
-	if open := t.anyAct(verb); open != "" && !kind && r.Kind == "what" && want.part == open {
+	if open := t.anyAct(verb); open != "" && !kind && r.Kind == "what" && want.part == open && (open == Doer || doer >= 0) {
 		c.act = Act{Asked: r.Kind, Time: c.act.Time, Not: c.act.Not}
 		for i := range c.places {
 			if open == Doer && c.places[i].on == Whole && is(c.places[i].part, "to", "with") {
@@ -762,7 +763,27 @@ func (t *tree) asked() []claim {
 			t.fill(&c, t.preposition(i), Whole, i, 1)
 		}
 	}
+	t.aim(&c)
 	return []claim{c}
+}
+
+// aim adds what the act of a question is for, "What key was used to open the vault?":
+// that it is to open, and that the vault belongs there. A sentence tells that as an act
+// of its own, and a question is one fact.
+func (t *tree) aim(c *claim) {
+	if c.verb < 0 {
+		return
+	}
+	for _, v := range t.kids[c.verb] {
+		if v < c.verb || t.tags[v] != "VERB" || !is(t.labels[v], "advcl", "xcomp") || !t.has(v, "to") {
+			continue
+		}
+		at := len(c.places)
+		c.places = append(c.places, filled{part: "to", on: Whole, head: v, span: []int{v}})
+		if o := t.kid(v, "obj"); o >= 0 && o != t.question() {
+			t.fill(c, "", at, o, 1)
+		}
+	}
 }
 
 // top is the word from one to before another that the others there hang on.
