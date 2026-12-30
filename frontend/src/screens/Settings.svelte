@@ -959,7 +959,7 @@
       {@render small(embedding, "Group with", "Stories are then grouped by their links, names and words alone.")}
     </div>
 
-    <div class="group asks" class:gone={!found.area("reading")}>
+    <div class={["group asks", { gone: !found.area("reading") }]}>
       {@render head("reading", "Reading model", "About the reading model", readingNote)}
       {@render small(reading, "Read with", "Research then goes on without it.")}
     </div>
