@@ -135,6 +135,33 @@ func TestACardMarksTheAnswerInItsSentence(t *testing.T) {
 	}
 }
 
+// What the reading model marked as research held the sentence is what the card marks, and
+// a mark that is not in the sentence marks nothing the app could show.
+func TestACardMarksWhatResearchRead(t *testing.T) {
+	for name, c := range map[string]struct {
+		at   store.Letters
+		want string
+	}{
+		"as it was read":    {store.Letters{From: 0, To: 4}, "Acme"},
+		"past the sentence": {store.Letters{From: 0, To: 400}, "$39.3 million"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			brief := w.day(told{id: "s", words: "A bridge was drained"})
+			q := store.Question{ID: 4, Text: "How much did the attacker take?", Own: true, State: store.QuestionAnswered}
+			q.Held = []store.Sentence{{Words: "Acme’s attacker took $39.3 million from the bridge on Monday.", Page: said, Answer: c.at}}
+			w.update(brief, func(s *store.Story) { s.Research.Questions = []store.Question{q} })
+			if err := w.Store.AddChoices(brief, []store.Choice{{Kind: store.ChoiceAnswers, About: store.AskedOf("s", q), Of: []string{q.Held[0].ID()}, Best: 1, Sure: 0.6, By: store.ChosenByModel}}); err != nil {
+				t.Fatal(err)
+			}
+			other := w.next(store.ChoiceAnswers).Other
+			if got := string([]rune(other.Words)[other.Answer.From:other.Answer.To]); got != c.want {
+				t.Errorf("marked is %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // A card says what its question was asked of, the sentence too, without what the page
 // of an earlier brief puts around it. A question the user said is a bad one has no
 // more cards, and one taken back has them again.

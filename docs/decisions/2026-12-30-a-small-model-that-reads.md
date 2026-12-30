@@ -66,6 +66,22 @@ was.
 are always bytes of the very sentence, whole letters only, and an answer of any other
 shape is refused.
 
+**What research does with it.** Of the sentences closest to a question it reads 20, and
+their order goes by how sure it is, how close they lie and how much of the question they
+have. The language model is still shown the first four and says which answers it, or none.
+The words it marked are kept with the sentence, and Memory shows those. Without the file
+the grammar cuts them out as before. The same 159 questions, asked of 4,094 facts of
+December 2026 the way research asks:
+
+| Of 159 questions | Before | Now | Change | Both |
+| --- | ---: | ---: | ---: | ---: |
+| the sentence with the answer comes first | 122 | 138 | 13 % more | 120 |
+| it is among the four shown | 149 | 154 | 3 % more | 149 |
+| the right words are marked in it | 94 | 123 | 31 % more | |
+
+One run, the script's own marks, and the setup of this second look was not checked. From
+where on its words count, 0.1, was chosen on these questions.
+
 ## What follows
 
 - It costs a download of 133 MB, of which 68 MB stay, and 0.2 to 0.7 GB of memory while a
