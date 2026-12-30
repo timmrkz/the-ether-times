@@ -93,7 +93,7 @@ func answersText(s store.Story, told string) string {
 		f := found.Facts[i]
 		title, day := found.ReadOf(f.Page).Title, q.Day
 		if f.First != nil {
-			f.Page, f.Quote, day = f.First.Page, f.First.Quote, f.First.Day
+			f.Page, f.Quote, title, day = f.First.Page, f.First.Quote, f.First.Title, f.First.Day
 		}
 		if found.LeftOut(f) || f.Beside != "" || len(f.Unnamed) > 0 && !q.Confirmed() && !q.Goes || !strings.HasPrefix(f.Page, "https://") || strings.Contains(told+w.String(), strings.Join(strings.Fields(f.Quote), " ")) {
 			continue

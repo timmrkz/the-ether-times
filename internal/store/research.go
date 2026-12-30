@@ -369,9 +369,11 @@ type Known struct {
 	Fact  int    `json:"fact"`
 	Quote string `json:"quote"`
 	// Before is the sentence before it on the page, as Fact.Before.
-	Before string    `json:"before,omitempty"`
-	Page   string    `json:"page"`
-	Day    time.Time `json:"day,omitzero"`
+	Before string `json:"before,omitempty"`
+	Page   string `json:"page"`
+	// Title is the page's own, where the run that read it kept one.
+	Title string    `json:"title,omitempty"`
+	Day   time.Time `json:"day,omitzero"`
 }
 
 // ID names the fact among all stories, in a Choice.

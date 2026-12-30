@@ -106,7 +106,8 @@ func StoriesRan(b store.Brief) []Earlier {
 			for _, f := range own.Facts {
 				e.Given = append(e.Given, f.Given...)
 				if len(f.Given) == 0 && f.Quote != "" && strings.HasPrefix(f.Page, "https://") {
-					e.Facts = append(e.Facts, store.Known{Brief: b.ID, Story: st.ID, Fact: f.ID, Quote: f.Quote, Before: f.Before, Page: f.Page, Day: found.ReadOf(f.Page).Day})
+					read := found.ReadOf(f.Page)
+					e.Facts = append(e.Facts, store.Known{Brief: b.ID, Story: st.ID, Fact: f.ID, Quote: f.Quote, Before: f.Before, Page: f.Page, Title: read.Title, Day: read.Day})
 				}
 			}
 		}
