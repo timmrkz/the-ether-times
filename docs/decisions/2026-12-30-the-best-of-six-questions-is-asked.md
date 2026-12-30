@@ -79,6 +79,10 @@ are dropped, for having one caller and for one ask a turn more.
 - **The plan raises twice as many** questions as there is room for, six for three,
   written in the same ask. It is asked for six outright. Told that it may raise up to
   six and that three of them are asked, Gemma stopped at two or three.
+- **Each question starts from what is missing.** The plan names a fact, then what a
+  reader of it still misses, then asks for that. A question is a fact with a part empty,
+  and asked for the question alone Gemma wrote those the story fills. See
+  [the try](#what-the-try-showed).
 - **Code orders them** by five signs, `internal/research/raising.go`:
   - how far the story answers it already: whole where the graph says that one of its
     facts holds the part asked for, else by how much of the plan's own guess at the
@@ -124,11 +128,10 @@ are dropped, for having one caller and for one ask a turn more.
 
 ## What follows
 
-- **It costs** about 230 tokens more that Gemma writes at each plan with room
-  for three, 719 in place of 483 and 826 in place of 599 on two stories of 29 December,
-  one run each. Worked out from how fast the user's Mac writes, that is some 4 seconds
-  a plan and at most 9 on a research of 6.6 minutes, 2 to 3 % slower, not measured
-  there.
+- **It costs** about 360 tokens more that Gemma writes at each plan with room for
+  three, 857 in place of 483 and 942 in place of 599 on two stories of 29 December, one
+  run each. By the 20 ms a token takes in the user's log that is some 7 seconds a plan
+  and at most 14 on a research of 6.6 minutes, 2 to 4 % slower, not measured on the Mac.
 - **It buys** a choice where there was none, so that every brief that goes out, and
   every press on Bad question, says something about the next questions.
 - **What is not shown:** that the three taken are better than the first three the
@@ -152,3 +155,30 @@ are dropped, for having one caller and for one ask a turn more.
   model's first three, by the rules for trials in the review skill. As good is good
   enough, since this one learns. The log's line "what was chosen for the story's questions
   is kept" says how often the two differ, `moved_up`.
+
+## What the try showed
+
+First plans of stories of 29 December, Gemma 26B in the cloud, one run each. It is a look
+at what Gemma does when asked so, on stories picked by their order in the brief, and no
+trial of which questions are better.
+
+Six stories, six questions each, the same stories both times. A question counts as
+answered by the story where four fifths of the words of the plan's own guess stand in it.
+
+| What the plan is asked for | Questions | Answered by the story |
+| --- | ---: | ---: |
+| six questions, each with a guess | 36 | 28 |
+| what is missing first, then the question | 36 | 3 |
+
+- Of 59 questions the app raised in use on that brief, three a story at most, it was 12.
+  So short questions alone, six of them, had made this worse.
+- **Another ground, not the same one better covered.** Four of the 36 are in both rows,
+  in other words. The first asked what the post says, the second for details nobody has
+  told yet.
+- **Many of those are details no reader would miss,** like the address of a contract or
+  the legal name of a made-up firm. None of the five signs sees that. What comes of the
+  questions is to teach it, and whether it does is open.
+- **The three the app takes beside the first three Gemma names:** 12 of 18 are the same.
+  They differ on 5 of 6 stories, by one question on four of them and by two on one. With
+  the first wording it was 21 of 24 on eight stories, since nearly all six were answered
+  already and there was nothing to choose.
