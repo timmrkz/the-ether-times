@@ -20,6 +20,7 @@ import (
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/data"
 	"ethertimes/internal/sources/page"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -167,7 +168,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// first, how it moved day by day, what moved a chain's number on
 		// growthepie and DefiLlama, what a protocol is, or the hours of a
 		// spike of the base fee.
-		Numbers:   s.lookups.Breakdown,
+		Numbers: func(ctx context.Context, finding istore.Item) data.Behind {
+			return s.lookups.Breakdown(ctx, finding, s.store.data.Now())
+		},
 		Listed:    s.whatIs,
 		Hacks:     s.oldHacks,
 		Questions: research.Questions(questions),

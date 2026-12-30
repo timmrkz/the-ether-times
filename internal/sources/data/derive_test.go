@@ -54,6 +54,7 @@ func TestDeriveTellsWhatItsOptionsDo(t *testing.T) {
 		it.URL != "https://defillama.com/protocol/derive" || it.Section != "defi" || it.Place != "notional/" {
 		t.Errorf("finding %+v", it)
 	}
+	keptApart(t, it.Text, it.Numbers)
 }
 
 // Derive's weekly volume often doubles in a week, so a move the rules

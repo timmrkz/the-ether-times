@@ -75,13 +75,15 @@ func TestASpikeIsReadWithItsHours(t *testing.T) {
 	t.Parallel()
 	a := spikeClient(t)
 	it := store.Item{Kind: "finding", Place: "base_fee/ethereum", URL: "https://ultrasound.money", At: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)}
-	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it).Pages)
+	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it, askedOn).Pages)
 	if !ok {
 		t.Fatal("no breakdown of the spike")
 	}
 	if page.URL != ultrasoundPage || page.Title != "The hours of the base fee's spike on 4 December 2026" {
 		t.Errorf("the breakdown links %s titled %q", page.URL, page.Title)
 	}
+	hours, _, _ := strings.Cut(page.Text, "\nTransaction by transaction")
+	keptApart(t, hours, page.Numbers)
 	for _, want := range []string{
 		"it was over 10 times its usual hour, the median of the last 30 days, 0.12 gwei, in 10 hours: 18:00 1.89 gwei,",
 		"23:00 192 gwei, 00:00 on 5 December 23.5 gwei, 01:00 on 5 December 27.2 gwei, 02:00 on 5 December 10.3 gwei, 03:00 on 5 December 3.44 gwei. Its highest, 192 gwei in the hour from 23:00, was 1,631 times its usual hour.",
@@ -142,7 +144,7 @@ func TestASpikeReadsItsReceiptsOnTheNextNodeWhenOneFails(t *testing.T) {
 		return recorded(address)
 	}
 	it := store.Item{Kind: "finding", Place: "base_fee/ethereum", URL: "https://ultrasound.money", At: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)}
-	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it).Pages)
+	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it, askedOn).Pages)
 	if !ok {
 		t.Fatal("no breakdown of the spike")
 	}
@@ -167,7 +169,7 @@ func TestASpikeWithNoBlockReadSaysTheRest(t *testing.T) {
 		return recorded(address)
 	}
 	it := store.Item{Kind: "finding", Place: "base_fee/ethereum", URL: "https://ultrasound.money", At: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)}
-	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it).Pages)
+	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it, askedOn).Pages)
 	if !ok {
 		t.Fatal("no breakdown of the spike")
 	}
@@ -193,7 +195,7 @@ func TestASpikeReadsETHOnKrakenWhenCoinbaseFails(t *testing.T) {
 		return hours(address)
 	}
 	it := store.Item{Kind: "finding", Place: "base_fee/ethereum", URL: "https://ultrasound.money", At: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)}
-	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it).Pages)
+	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it, askedOn).Pages)
 	if !ok {
 		t.Fatal("no breakdown of the spike")
 	}
@@ -208,7 +210,7 @@ func TestASpikeOfOneHour(t *testing.T) {
 	t.Parallel()
 	a := spikeClient(t)
 	it := store.Item{Kind: "finding", Place: "base_fee/ethereum", URL: "https://ultrasound.money", At: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)}
-	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it).Pages)
+	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it, askedOn).Pages)
 	if !ok {
 		t.Fatal("no breakdown of 13 December")
 	}
@@ -225,7 +227,7 @@ func TestASpikeOutOfTheHoursHasNoBreakdown(t *testing.T) {
 	t.Parallel()
 	a := spikeClient(t)
 	it := store.Item{Kind: "finding", Place: "base_fee/ethereum", URL: "https://ultrasound.money", At: time.Date(2026, 9, 27, 0, 0, 0, 0, time.UTC)}
-	if page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it).Pages); ok {
+	if page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it, askedOn).Pages); ok {
 		t.Errorf("a breakdown of a day out of the hours: %+v", page)
 	}
 }
@@ -250,14 +252,14 @@ func FuzzSpikeAnswers(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body []byte) {
 		hours, usual := spikeHours(body, day)
 		if len(hours) > 0 {
-			_ = feeHoursText(hours, usual, day)
+			_ = feeHoursText(&parts{}, hours, usual, day)
 		}
 		hours = []point{{At: day.Add(23 * time.Hour), Value: 192}}
 		closes, _ := ethHours(body, func(string) ([]byte, error) { return body, nil }, day)
-		_ = ethHoursText(closes, "Kraken", hours, day)
-		_ = dexDayText(body, day)
+		_ = ethHoursText(&parts{}, closes, "Kraken", hours, day)
+		_ = dexDayText(&parts{}, body, day)
 		blocks, board, span := spikeBlocks(body, day)
-		_ = burnersText(blocks, board, span, day)
+		_ = burnersText(&parts{}, blocks, board, span, day)
 		answer := func(string) ([]byte, error) { return body, nil }
 		_ = traceText(answer, func(string, []byte) ([]byte, error) { return body, nil }, spikeTopBlocks, burnerNames(board), day)
 	})

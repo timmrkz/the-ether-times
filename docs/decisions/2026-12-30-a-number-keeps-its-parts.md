@@ -20,28 +20,10 @@ the line does not say so, and the draft of another fund took it for its own. "We
 transactions on Ink was 7.82 million on 15 December" is the app's own line too, and
 drafts that gave the week to that day only repeated it.
 
-**How often** is not known, only that it happens. The code of this change was run over
-the drafts of 20 briefs in the user's report of 29 December 2026, with the numbers
-read back out of the old lines: 383 stories, 11,038 sentences. Another agent checked the
-setup and read what it found. Then the rules were changed to what stands here, and
-the table is of these, which nobody checked again. One run each, on the drafts the
-rules were made on:
-
-| What the script knew of | Sentences that tell a known number | Looked bent |
-| --- | ---: | ---: |
-| what the stories had, in the old lines | 506 | 6 |
-| the same, worded as the new lines are | 506 | 9 |
-| and by hand every number earlier briefs had of the same list | 510 | 12 |
-| and by hand every number of every brief | 643 | 10 |
-
-- The 12 are wrong by their sources, and they are 5 mistakes told several times: 9 give
-  7 or 30 days to one day, 3 give one fund the fees of another.
-- **That the app would have known the other fund's number is not shown.** The script put
-  it in by hand. No fact the report still holds with that story has it.
-- The last row is a stress and no case of the app's. One sentence of its 10 is of
-  something else that happens to be the same amount.
-- **It misses more than it finds.** In 90 others drawn at random the agent found 2 surely
-  wrong and 4 to argue about, which would be 10 to 25 of the 395 different ones.
+**How often** is not known, only that it happens. A script looked for such numbers in
+the drafts of 20 briefs, 383 stories, in the user's report of 29 December 2026, and
+found 5 mistakes. In 90 sentences it let through, drawn at random, another agent found 2
+surely wrong, so it missed more than it found.
 
 It is a small part of the issue. Of 19 false drafts read one by one, 6 bend a line
 the app wrote, 4 of these by calling a thing what it is not, which is no number and
@@ -91,7 +73,7 @@ Principle: change nothing before the draft, and be clever after it.
 Principle: what is known for certain is never thrown away.
 
 - Layers: one type in the store, filled where the number is read, carried by
-  everything that carries its words, read by the fact check.
+  everything that carries its words, read by whoever compares two facts.
 - What moves: nothing. An item and a fact each gain one field.
 - Next changes touch: whatever makes a finding, to give its numbers.
 - Cost: the same number in two forms, so both have to come out of one step.
@@ -108,72 +90,71 @@ model is asked, and neither works for a number a web page states.
 Design 5, with the lines of design 1.
 
 ```
-internal/stories         holds each sentence of a draft against the parts
 internal/research        a fact takes along the parts of its sentence
 internal/sources/data    makes the words and the parts in one step
-internal/store           Number, on Item, Fact and Sentence
+internal/store           Number, on Item, Linked, Fact and Sentence
 ```
 
 - **`store.Number`** is of whom, what, how much, up to which day and over how many. No
   model fills one in. What the app isn't sure of stays empty.
+- **One way to write a number,** `internal/sources/data/parts.go`. The words are written
+  with what `counter.on` gives back, and that keeps the parts. So it holds for
+  everything the app reads itself: every kind of finding, the pages behind one, the
+  sentences of a series, and every sentence a tool gives research. There is no list of
+  the readers that do it. A test of each of them fails on an amount told without parts.
 - **A fact keeps the numbers its quote has,** `Fact.Numbers`, so they come along when a
-  later story is told from it. That is how the app sees that $1.28 million is
-  BlackRock BUIDL's in the story of another fund.
-- **The fact check notices, in code,** `internal/stories/bent.go`: a number told with
-  all its digits where nothing says that it is another's, or 30 days told as their
-  last one. It is silent as soon as anything speaks for the sentence: a line of a page
-  that has the number and names somebody else, or the name or the days anywhere before
-  it in the draft.
-- **It only raises a doubt.** The model that puts sentences right is told whose the number
-  is and of which days, and writes the sentence again or leaves it. Code takes no
-  sentence out and marks none in red.
-- The user's own words are not held against it.
+  later story is told from it. $1.28 million is BlackRock BUIDL's in the story of
+  another fund too, and what an account holds is the account's, never its fund's.
 
-The first version was surer of itself. It took a bent sentence out, and red where that
-could not be. The review broke it: OP Mainnet told as Optimism was bent,
-so was an unrelated sum of the same size, and with a sentence about one fund gone, the
-"It" of the next one was another fund. A wrong sentence made by the check is the very
-mistake it was for. What code knows for certain is the number, never what a
-sentence means by it.
+**Told and not kept,** since none is a reading of anything: a round number that was
+passed, a share or a change worked out of two that are kept, what a sample of a
+chain's blocks says, and what one transaction moved, which is an event.
 
-A record of every bent sentence, for something to learn from, was built and taken out
-as well. It called right whatever the check was silent on. The numbers, the drafts and
-the sentences put right are kept in the brief, so the same can be read back from
-them any day.
+### A check of finished drafts, built and taken out
 
-It is one way for every story: a news story whose research came upon a dashboard's
-number is held to it just the same.
+The first version of this change also held each sentence of a draft against the numbers
+of its story, in code of its own with lists of words that speak for a sentence. The
+user asked on 30 December 2026 how it fits the memory model: "No workarounds, no
+tinkering, no weird exceptions." It was one. It looked facts up in a second way, for
+drafts alone, for numbers alone, and nothing it did made the app better at anything.
 
-## What grows with use, and what is a hope
+A draft's sentence is to be held against the known facts the way a question or a new
+fact is, with the same lookup and the same comparison. Whose number it is comes out of
+that by itself. It is built on those once they are in, as a change of its own, and
+the fact check stays as it is until then.
 
-**Grows, with nobody asked:** the numbers the app knows whole. Every Collect adds some, an
-earlier story hands its own on to the next one, and whoever ties facts to the things
-they are about has the names here, `Number.Of`.
+## Where it stands in the memory model
 
-**A hope:** that a fact checker learns from the mistakes found this way and then sees
-those no code can. [LEARNING.md](../LEARNING.md) says it takes about 100 false sentences.
-5 mistakes in 20 briefs would take over a year, and with the new lines there should be fewer.
+Questions, answers and research are to stand on one memory: facts, the things they are
+about, and how they hang together. This is a part of it, not a neighbour:
 
-So by the four kinds of change there, this is a fix, and a guard that only asks. It is
-not foundational, and nothing in it makes tomorrow's draft better because of today's.
+- **Things.** `Number.Of` is a name nobody has to find in a sentence, one of the ways a
+  thing comes into the memory.
+- **Facts.** A dashboard's or a tool's sentence is a fact with its parts given, where one
+  of a page has to be taken apart first.
+- **Links.** Two facts say the same, go on from each other or speak against each other.
+  For their numbers `stories.Agree` says it: the same reading, another one, or can't
+  be told. It answers only for one name, one measure and the same days, so it is
+  silent on two sites that call a measure by different names. The links after this
+  one ask it, nothing in this one does.
 
-**Not measured:** whether the writer gets fewer numbers wrong with the new lines, and how
-often the model puts a bent one right. The log says from now on how many looked bent,
-`bent` of the fact check.
+## What grows with use
+
+The numbers the app knows whole. Every Collect and every research adds some, and an
+earlier story hands its own on to the next one.
+
+**It learns nothing by itself.** By the four kinds of change in
+[LEARNING.md](../LEARNING.md) it is the ground others learn on, and alone it makes no
+draft better but by its lines, which name whose a number is and its days. **Not
+measured:** how many fewer numbers go wrong in drafts with the new lines.
 
 ## What follows
 
 - A finding read before this has no numbers, and nothing is made up for it.
-- Lists, rollups and charts give theirs. Pegs, hours, venues, ranks, a spike's
-  contracts and its senders do not yet, and each is a few lines where it is made.
 - DefiLlama's sums end the day before they are read, held against the days they add up
   for its fees, DEX and options volumes. The lines say that day now, where a draft used
   to give the day of reading. Ethproofs does not say when its 7 days end, so its line
-  has the day of reading, unchecked.
-- This is the second link of a chain on questions, research and memory, which the user
-  wants merged together. `stories.Agree` says for the links after it whether two
-  readings of one number are the same, another, or can't be told. It answers only for
-  one name, one measure and the same days, so it says nothing of two sites that call
-  a measure by different names. Nothing in this link asks it.
-- It was wrong if `bent` counts sentences that were right, seen in a draft's `Mended`,
-  or if it stays at 0 while the user still finds numbers of others in drafts.
+  has the day of reading, unchecked. What burned the most ETH in 30 days has no day,
+  since its site gives none.
+- It was wrong if the links after this one have to read a number back out of the words
+  of a dashboard.

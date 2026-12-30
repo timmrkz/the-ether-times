@@ -2,6 +2,7 @@ package stories
 
 import (
 	"strings"
+	"time"
 
 	"ethertimes/internal/store"
 )
@@ -25,7 +26,7 @@ const (
 // count one thing call it differently, and a site may end its day at another hour,
 // where a day's shift looks like a mistake and is none.
 func Agree(a, b store.Number) Agreement {
-	if a.Of == "" || a.What == "" || a.To.IsZero() || a.Of != b.Of || a.What != b.What || a.Days != b.Days || dayOf(a.To) != dayOf(b.To) || a.To.Year() != b.To.Year() {
+	if a.Of == "" || a.What == "" || a.To.IsZero() || a.Of != b.Of || a.What != b.What || a.Days != b.Days || a.To.Format(time.DateOnly) != b.To.Format(time.DateOnly) {
 		return AgreeUnknown
 	}
 	x, of, ok := amountOf(a.Much)

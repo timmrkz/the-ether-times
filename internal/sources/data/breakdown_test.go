@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -18,6 +19,9 @@ func breakdownClient(a *apis) *http.Client {
 	c.Transport = to{a.Server}
 	return c
 }
+
+// askedOn is when the tests ask what is behind a finding.
+var askedOn = time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
 
 // lastPage is the last page of a breakdown, DefiLlama's, and whether it
 // has one.
@@ -37,18 +41,19 @@ func TestAChainsFindingIsReadWithTheAppsBehindIt(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
 	it := store.Item{Kind: "finding", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count"}
-	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it).Pages)
+	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it, askedOn).Pages)
 	if !ok {
 		t.Fatal("no breakdown of Fraxtal")
 	}
 	if page.URL != "https://defillama.com/chain/Fraxtal" || !strings.Contains(page.Title, "Fraxtal") {
 		t.Errorf("the breakdown links %s titled %q, want Fraxtal's page on DefiLlama", page.URL, page.Title)
 	}
+	keptApart(t, page.Text, page.Numbers)
 	for _, want := range []string{
-		"Fees on Fraxtal in the last 7 days: $6,550, $2,393 the week before, +174 %.",
+		"Fees on Fraxtal in the 7 days to 19 December 2026: $6,550, $2,393 the week before, +174 %.",
 		"1. Frax Swap (Dexs, part of Frax Finance), $4,145, $1,723 the week before, +141 %.",
 		"2. Curve DEX (Dexs, part of Curve Finance), $1,690, $260 the week before, +550 %.",
-		"Trading volume of the DEXs on Fraxtal in the last 7 days: $18.1 million, $1.86 million the week before, +877 %.",
+		"Trading volume of the DEXs on Fraxtal in the 7 days to 19 December 2026: $18.1 million, $1.86 million the week before, +877 %.",
 	} {
 		if !strings.Contains(page.Text, want) {
 			t.Errorf("the breakdown does not say %q:\n%s", want, page.Text)
@@ -87,7 +92,7 @@ func TestDefiLlamaIsAskedForAChainByItsOwnName(t *testing.T) {
 		t.Run(c.place, func(t *testing.T) {
 			t.Parallel()
 			a := serve(t)
-			breakdownOf(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: c.place, URL: c.url})
+			breakdownOf(context.Background(), breakdownClient(a), store.Item{Kind: "finding", Place: c.place, URL: c.url}, askedOn)
 			for _, want := range []string{fmt.Sprintf(llamaChainFees, c.want), fmt.Sprintf(llamaChainDexs, c.want)} {
 				if !slices.Contains(a.asked, want) {
 					t.Errorf("DefiLlama was not asked for %s, but %q", want, a.asked)
@@ -105,7 +110,7 @@ func TestAProtocolsFindingIsReadWithWhatItIs(t *testing.T) {
 	t.Parallel()
 	a := serve(t)
 	it := store.Item{Kind: "finding", Place: "protocol-fees/compound-v3", URL: "https://defillama.com/protocol/compound-v3"}
-	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it).Pages)
+	page, ok := lastPage(breakdownOf(context.Background(), breakdownClient(a), it, askedOn).Pages)
 	if !ok {
 		t.Fatal("no breakdown of Compound V3")
 	}
@@ -137,7 +142,7 @@ func TestAFindingDefiLlamaDoesNotKnowHasNoBreakdown(t *testing.T) {
 		{Kind: "finding", Place: "txcount/a%2Fb?c", URL: "https://www.growthepie.com/fundamentals/transaction-count"},
 		{Kind: "post", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count"},
 	} {
-		if pages := breakdownOf(context.Background(), breakdownClient(a), it).Pages; len(pages) > 0 {
+		if pages := breakdownOf(context.Background(), breakdownClient(a), it, askedOn).Pages; len(pages) > 0 {
 			t.Errorf("%s has a breakdown: %+v", it.Place, pages)
 		}
 	}
@@ -163,7 +168,7 @@ func FuzzBreakdownAnswers(f *testing.F) {
 	f.Add([]byte(`{"protocols":[{"displayName":"x","total7d":1,"total14dto7d":0,"parentProtocol":"parent#--"}]}`))
 	f.Add([]byte(`{"displayName":"x","chains":[" ","y"],"parentProtocol":"parent#a-"}`))
 	f.Fuzz(func(t *testing.T, body []byte) {
-		_, _, _ = chainBreakdown(func(string) ([]byte, error) { return body, nil }, "x")
+		_, _, _ = chainBreakdown(func(string) ([]byte, error) { return body, nil }, "x", "x", time.Time{})
 		_, _, _ = protocolBreakdown(body, "x")
 	})
 }

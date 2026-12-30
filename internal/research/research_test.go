@@ -1589,11 +1589,15 @@ func TestAFindingIsReadWithWhatItsNumbersSay(t *testing.T) {
 	values[39] = 1
 	it := store.Item{ID: "f", Kind: "finding", Author: "Fees", Text: "Fees fell.",
 		Series: &store.Series{Unit: "count", First: day.AddDate(0, 0, -39), Values: values}}
-	if got := itemText(it); !strings.HasPrefix(got, "Fees fell.\n\n") || !strings.Contains(got, "67 % lower than a week before") {
+	if got := itemKept(it).Text; !strings.HasPrefix(got, "Fees fell.\n\n") || !strings.Contains(got, "67 % lower than a week before") {
 		t.Errorf("finding read as %q", got)
 	}
+	it.About = "Metric"
+	if got := itemKept(it).Numbers; len(got) == 0 || got[0] != (store.Number{Of: "Metric", What: "Fees", Much: "1", To: it.Series.Day(39)}) {
+		t.Errorf("the numbers its series says come as %+v, want each with whose it is and its day", got)
+	}
 	it.Kind = "post"
-	if itemText(it) != "Fees fell." {
+	if itemKept(it).Text != "Fees fell." {
 		t.Error("a post was read with numbers")
 	}
 }

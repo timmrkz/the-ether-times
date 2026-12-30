@@ -633,6 +633,7 @@ func TestALayerOfDataAvailabilityIsReadLikeAChain(t *testing.T) {
 			if it.Title != tc.title || it.URL != growthepiePages+tc.link || !strings.Contains(it.Text, tc.says) {
 				t.Errorf("%q, %s, %q", it.Title, it.URL, it.Text)
 			}
+			keptApart(t, it.Text, it.Numbers)
 		})
 	}
 }
@@ -707,6 +708,7 @@ func TestAChainsCostsAndThroughputAreRead(t *testing.T) {
 			if it.Title != tc.title || it.URL != growthepiePages+tc.link || !strings.Contains(it.Text, tc.says) {
 				t.Errorf("%q, %s, %q", it.Title, it.URL, it.Text)
 			}
+			keptApart(t, it.Text, it.Numbers)
 		})
 	}
 	if got := amount(2.5209, MGas); got != "2.52 Mgas/s" {

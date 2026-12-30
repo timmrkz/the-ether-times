@@ -241,7 +241,7 @@ func (st *state) archived(a *Archive, q store.Question) []again {
 	lead := store.Lead{For: []int{q.ID}}
 	for _, page := range st.fromArchive(a, st.query(q), answersKept, lead.For) {
 		st.titles[page.Link], st.unnamed[page.Link], st.days[page.Link] = page.Title, st.neverNamed(page.Link, page), page.At
-		st.counted[page.Link] = page.Numbers
+		st.count(page.Link, page.Numbers)
 		lead.Link = page.Link
 		for _, l := range linesOf(page.Title, page.Text) {
 			if words := factOf(cmp.Or(l.fact, l.text)); words != "" && !store.Tabled(l.text) && st.tells(lead, page, words) {
