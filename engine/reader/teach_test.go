@@ -20,10 +20,10 @@ func lessonOn(t *testing.T, i, at int) (Ask, [][]float64, Lesson, string) {
 	}
 	for j, p := range a.of {
 		if p.from == from {
-			states[a.start+j][against(&shipped.from)] = 30
+			states[a.start+j][against(&maker.from)] = 30
 		}
 		if p.to == from+len(words[at]) {
-			states[a.start+j][against(&shipped.to)] = 30
+			states[a.start+j][against(&maker.to)] = 30
 		}
 	}
 	l, ok, err := a.Lesson(states, from, from+len(words[at]))
@@ -44,45 +44,26 @@ func against(w *[wide]float64) int {
 	return at
 }
 
-// Marks that agree teach the last step what the maker's takes for a no, and from then on it
-// marks that in sentences it never saw. How sure it is stays the maker's to say. Lessons
-// that say nothing in common teach nothing, and too few aren't tried.
-func TestTheLastStepLearnsFromMarks(t *testing.T) {
+// Answers that agree teach the last layer what the maker's takes for a no, and from then on
+// it finds that in sentences it never saw.
+func TestTheLastLayerLearnsFromAnswers(t *testing.T) {
 	t.Parallel()
-	var alike, mixed []Lesson
-	for i := range 40 {
+	var lessons []Lesson
+	for i := range 320 {
 		_, _, l, _ := lessonOn(t, i, 3+i%5)
-		alike = append(alike, l)
-		m := l
-		m.from = i * 7 % len(l.states)
-		m.to = m.from
-		mixed = append(mixed, m)
+		lessons = append(lessons, l)
 	}
-	by, trial := Learn(alike)
-	if by == nil || trial.Tried != 32 || trial.Right <= trial.Start {
-		t.Fatalf("40 marks alike came to %+v", trial)
+	_, _, l, want := lessonOn(t, 999, 9)
+	if from, to := maker.best(l.states); from == l.from && to == l.to {
+		t.Fatalf("the maker's finds %q before anything was learned", want)
 	}
-	a, states, _, want := lessonOn(t, 99, 9)
-	got, err := a.Mark(states, by)
-	if err != nil {
-		t.Fatal(err)
+	raw := Teach(lessons)
+	if len(raw) != len(taughtBytes) {
+		t.Fatalf("it came to %d bytes, the one shipped has %d", len(raw), len(taughtBytes))
 	}
-	const sentence = "On day 99 the vault of Aave paid nine users back"
-	if words := got.Words(sentence); words != want {
-		t.Errorf("taught it marks %q, want %q", words, want)
-	}
-	before, err := a.Mark(states, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Sure > before.Sure {
-		t.Errorf("taught it is sure %v, the maker's step is of its own best words %v", got.Sure, before.Sure)
-	}
-	if by, trial := Learn(mixed); by != nil {
-		t.Errorf("marks with nothing in common came to %+v", trial)
-	}
-	if by, trial := Learn(alike[:Needed-1]); by != nil || trial.Won() {
-		t.Errorf("%d marks came to %+v", Needed-1, trial)
+	learned := headOf(raw)
+	if from, to := learned.best(l.states); from != l.from || to != l.to {
+		t.Errorf("taught it finds the pieces %d to %d, want %q, %d to %d", from, to, want, l.from, l.to)
 	}
 }
 
@@ -101,20 +82,5 @@ func TestWhatIsNoLesson(t *testing.T) {
 	}
 	if _, ok, err := a.Lesson(states[1:], 0, 4); ok || err == nil {
 		t.Error("states that miss a piece are a lesson")
-	}
-}
-
-func BenchmarkLearn(b *testing.B) {
-	var lessons []Lesson
-	for i := range 320 {
-		states := make([][]float64, 40)
-		for j := range states {
-			states[j] = make([]float64, wide)
-			states[j][(i+j)%wide] = 1
-		}
-		lessons = append(lessons, Lesson{states, i % 40, i % 40})
-	}
-	for b.Loop() {
-		Learn(lessons)
 	}
 }

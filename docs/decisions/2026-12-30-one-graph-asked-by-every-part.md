@@ -282,6 +282,7 @@ report of 29 December 2026 it spoke for 5 of 1,333 sentences that answer a quest
 seldom to ever learn from, so it is not in the app. This one speaks for 48 of 1,237, and
 counts something for 32 of them. The reading model says what a sentence answers. For this it
 reads the kept sentences that have the answer in them, 2,849 more beside some 13,300.
+Its last layer was taught anew after this count, so the numbers may have moved a little.
 
 Two readers told nothing of the idea read 33 of its voices, practice, setup checked. The
 grammar's cutter still marked where the model had not read then, and 34 of 45 pairs stayed. 26 told
