@@ -379,14 +379,19 @@ type Known struct {
 // ID names the fact among all stories, in a Choice.
 func (k Known) ID() string { return fmt.Sprintf("%s/%d", k.Story, k.Fact) }
 
-// ReadOf is how the page of link was read, the zero Read for one the run never did.
-func (r *Research) ReadOf(link string) Read {
-	for _, on := range r.Trail {
-		if on.Link == link {
-			return on
+// PageOf is the title and the day of the page at link, as the run that read it kept them,
+// or as they stood with a sentence of it a question was held against: one from memory or
+// off a tool comes of no page the run read. Both are empty where neither has them.
+func (r *Research) PageOf(link string) (title string, day time.Time) {
+	if i := slices.IndexFunc(r.Trail, func(on Read) bool { return on.Link == link }); i >= 0 {
+		title, day = r.Trail[i].Title, r.Trail[i].Day
+	}
+	for _, q := range r.Questions {
+		if i := slices.IndexFunc(q.Held, func(s Sentence) bool { return s.Page == link && s.Title != "" }); title == "" && i >= 0 {
+			title, day = q.Held[i].Title, q.Held[i].Day
 		}
 	}
-	return Read{}
+	return title, day
 }
 
 // LeftOut says the drafts of the story do without f: its page is about

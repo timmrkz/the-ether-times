@@ -60,6 +60,12 @@ func TestWriteIsHandedWhatAnswersAnOpenQuestion(t *testing.T) {
 	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "news.example on 19 December 2026, under the title \"The bridge's long year\": \"Acme runs it.\"\n") {
 		t.Errorf("an answer stands without its page's title:\n%s", text)
 	}
+	// One memory or a tool gave comes of no page this run read, so its title stands with it.
+	s.Research.Trail = nil
+	s.Research.Questions[0].Held = []store.Sentence{{Words: "Acme runs it.", Page: "https://news.example/vote", Title: "Acme's roadmap"}}
+	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "news.example on 19 December 2026, under the title \"Acme's roadmap\": \"Acme runs it.\"\n") {
+		t.Errorf("an answer from memory stands without its page's title:\n%s", text)
+	}
 	// What was read off an earlier brief stands as the page it came from said it, under that
 	// page's title and never under the headline the app gave it then.
 	s.Research.Trail = append(s.Research.Trail, store.Read{Link: "brief:2026-12-18/a", Title: "The Ether Times of 2026-12-18: Acme wins"})
