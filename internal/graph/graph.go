@@ -119,7 +119,7 @@ func TakeAll(facts []Fact) []Fact {
 func Ask(id, question string, day time.Time) Fact {
 	f := take(Fact{ID: id, Words: question, Day: day})
 	asks, _ := grammar.Ask(question)
-	f.Asks, f.about = &asks, stories.SpanOf(stories.TimesIn(question, day, asks.Act.Time))
+	f.Asks, f.about = &asks, whenIn(question, day, asks)
 	return f
 }
 

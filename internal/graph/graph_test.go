@@ -49,6 +49,19 @@ func TestAQuestionPicksTheFactOfItsTime(t *testing.T) {
 	}
 }
 
+// The day of a thing is not the day of the act.
+func TestADayOfAThingIsNotTheActs(t *testing.T) {
+	t.Parallel()
+	f := fact("a", "Aave froze the pool on 10 December after the 2 December exploit.", 22)
+	froze := slices.IndexFunc(f.Small, func(s grammar.Fact) bool { return s.Act.Word == "froze" })
+	if got := f.When(froze); !got.From.Equal(day(10)) || !got.To.Equal(day(10)) {
+		t.Errorf("frozen %v", got)
+	}
+	if got := Compare(Ask("q", "What did Aave freeze after the 2 December exploit?", day(22)), f, nil); got.Filled != "the pool" && got.Filled != "pool" {
+		t.Errorf("filled with %q", got.Filled)
+	}
+}
+
 // TestWhatHappenedIsAnAct: a question that asks for no place but for what was done.
 func TestWhatHappenedIsAnAct(t *testing.T) {
 	t.Parallel()
