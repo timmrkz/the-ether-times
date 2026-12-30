@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 func day(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
@@ -26,6 +27,11 @@ func TestTwoFactsAreHeldAgainstEachOther(t *testing.T) {
 		{"a headline tells it as now, and small", "aave paused its v2 markets.", "Aave pauses its V2 markets.", Same},
 		{"a vote that was open has passed", "The vote on Aave's fee switch is open.", "The vote on Aave's fee switch has passed.", NextStep},
 		{"what was planned is done", "Binance will list Plasma on Monday.", "Binance listed Plasma.", NextStep},
+		{"one says what the other tells", "Paribu says it covered the loss.", "Paribu covered the loss.", Same},
+		{"what was said to come is done", "Aave says it will raise the fee.", "Aave raised the fee.", NextStep},
+		{"a name written as one word, an amount cut shorter", "Hackers drained ButterNetwork for $13.58 million.", "Hackers drained Butter Network for $13.6 million.", Same},
+		{"a name without its accents", "Société Générale launched a euro stablecoin.", "Societe Generale launches a euro stablecoin.", Same},
+		{"the one who says it is not the one who does it", "Lido says Launchnodes left the market.", "Lido left the market.", Unknown},
 		{"other names", "Coinbase bought Deribit.", "Kraken bought NinjaTrader.", Other},
 		{"the vote is on something else", "The vote on Aave's fee switch is open.", "The vote on Aave's budget has passed.", Unknown},
 		{"on another chain", "Coinbase launched a tokenized Nvidia pool on Base.", "Coinbase launched a tokenized Nvidia pool on Arbitrum.", Unknown},
@@ -163,7 +169,7 @@ func TestANameKnownIsFoundInAnyText(t *testing.T) {
 	}
 	g := New(append(facts, fact("once", "Deribit was bought.", 9)))
 	for text, want := range map[string][]string{
-		"https://news.example/coinbase-and-uniswap-labs-open-pool": {"coinbase", "uniswap labs"},
+		"https://news.example/coinbase-and-uniswap-labs-open-pool": {"coinbase", "uniswaplabs"},
 		"UNISWAP RAISES ITS FEE, SAYS COINBASE":                    {"uniswap", "coinbase"},
 		"deribit was sold":                                         nil,
 	} {
@@ -207,6 +213,27 @@ func TestManyFactsAreTakenApartInTheirOrder(t *testing.T) {
 	for i, f := range TakeAll(in) {
 		if f.ID != in[i].ID || !slices.Equal(f.Nodes, []string{"coinbase"}) {
 			t.Fatalf("at %d stands %+v", i, f)
+		}
+	}
+}
+
+// What two facts share is told by degree too, for a choice to weigh where Compare
+// alone can't say what they are to each other.
+func TestWhatTwoFactsShareIsToldByDegree(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		a, b    string
+		things  float64
+		amounts stories.Agreement
+	}{
+		{"Congress approved the restriction.", "Congress passed the restriction.", 1, stories.AgreeUnknown},
+		{"Coinbase bought Deribit for $2.9 billion.", "Coinbase bought Echo for $375 million.", 0.5, stories.AgreeNot},
+		{"Thieves drained the bridge for $13.58 million.", "Thieves emptied the bridge for $13.6 million.", 1, stories.AgreeSame},
+		{"It rained.", "Coinbase bought Echo.", 0, stories.AgreeUnknown},
+	} {
+		got := Compare(fact("a", c.a, 20), fact("b", c.b, 21))
+		if math.Abs(got.Things-c.things) > 1e-9 || got.Amounts != c.amounts {
+			t.Errorf("%q and %q share %.2f of their things and amounts %v, want %.2f and %v", c.a, c.b, got.Things, got.Amounts, c.things, c.amounts)
 		}
 	}
 }
