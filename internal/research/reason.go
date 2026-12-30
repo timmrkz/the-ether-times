@@ -234,6 +234,9 @@ func (r Run) tie(ctx context.Context, st *state, reasons []store.Fact, c *Counts
 		return nil, err
 	}
 	i := saying(reasons, got.Cause, got.Fact)
+	if f, ok := st.saysCause(got.Cause); i < 0 && ok {
+		reasons, i = append(slices.Clone(reasons), f), len(reasons)
+	}
 	if i < 0 || strings.TrimSpace(got.Cause) == "" {
 		c.ReasonLost = LostNoCause
 		return nil, nil
@@ -417,6 +420,41 @@ func saying(reasons []store.Fact, cause string, said int) int {
 		}
 	}
 	return best
+}
+
+// causeShare is the share of the words of a cause a sentence has to have to be the one that
+// says it, where the model was shown it in the story's items and not as a reason.
+const causeShare = 0.8
+
+// saysCause is the page's sentence that says cause in nearly all its words, kept as a fact
+// that says why, in a run that takes pages in. The model is shown the story's items too, and
+// where they say why it takes the cause from there, whichever sentence it was asked about:
+// "researchers highlighted validator signatures may be more vulnerable".
+func (st *state) saysCause(cause string) (store.Fact, bool) {
+	of := slices.Compact(slices.Sorted(slices.Values(starts(cause))))
+	if !st.takes || len(of) < 3 {
+		return store.Fact{}, false
+	}
+	var best again
+	most := 0
+	for _, p := range st.passages() {
+		has, n := starts(p.words), 0
+		for _, w := range of {
+			if slices.Contains(has, w) {
+				n++
+			}
+		}
+		if n > most && !st.refused(p.words) {
+			best, most = p, n
+		}
+	}
+	if float64(most) < causeShare*float64(len(of)) {
+		return store.Fact{}, false
+	}
+	st.joinAs(best, store.JoinsReason)
+	id := st.factFor(best)
+	i := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id })
+	return st.res.Facts[i], st.res.Facts[i].Joins == store.JoinsReason
 }
 
 // starts is the words of s of four letters or more, by their first four, so

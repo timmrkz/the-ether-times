@@ -15,7 +15,7 @@ import (
 // each brief in its own order, and leaves out the others.
 func TestTheDraftsTestTakesStoriesResearchedBefore(t *testing.T) {
 	t.Parallel()
-	day := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	day := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return day })
 	if err != nil {
 		t.Fatal(err)

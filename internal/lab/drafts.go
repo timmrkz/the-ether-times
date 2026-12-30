@@ -55,9 +55,10 @@ func sidesOf(p Pair, id string) *Sides {
 const (
 	// pairsMost is how many stories the test takes, two briefs of eight.
 	pairsMost = 16
-	// pairsFrom is the first brief it takes one of. The stories before it were used to
+	// pairsFrom is the first brief it takes one of. The stories before it, the 8 the user
+	// compared on 30 December 2026 among them, were used to
 	// find what was wrong with the new research.
-	pairsFrom = "2026-12-30"
+	pairsFrom = "2026-12-31"
 )
 
 // before says s has drafts from research that found something the way there was, whose
@@ -101,7 +102,7 @@ func researched(st *store.Store) []Case {
 var pairs = Test{
 	Key: "drafts", Tab: "Drafts",
 	Name:    "Does the new research make better drafts?",
-	Does:    "Researches up to 16 stories of your briefs since 30 December again the new way, on a copy, and has drafts written from that and from the research you had. Your briefs stay as they are. The report carries both, for you to say which are better without knowing which is which.",
+	Does:    "Researches up to 16 stories of your briefs since 31 December again the new way, on a copy, and has drafts written from that and from the research you had. Your briefs stay as they are. The report carries both, for you to say which are better without knowing which is which.",
 	Costs:   "Costs nothing. Nothing is searched for with Exa.",
 	Seconds: 300,
 	Pick:    researched,
