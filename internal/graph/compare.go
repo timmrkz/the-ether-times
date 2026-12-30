@@ -423,3 +423,12 @@ func root(w string) string {
 	}
 	return w
 }
+
+// OneAnswer says that a and b, the short answers of two sentences to one question, say
+// the same: one name in any spelling, or one amount, one maybe cut shorter.
+func OneAnswer(a, b string) bool {
+	if stories.Counts(a) && stories.Counts(b) {
+		return stories.SameAmounts(a, b)
+	}
+	return key(a) != "" && key(a) == key(b)
+}
