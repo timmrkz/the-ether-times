@@ -90,5 +90,12 @@
   .need {
     display: block;
     margin-top: 4px;
+    color: var(--muted);
+  }
+
+  /* A link among words that say why, so it looks like one. */
+  .need .link {
+    color: var(--text);
+    text-decoration: underline;
   }
 </style>
