@@ -32,6 +32,15 @@ it("the tools have a card, though no tab of their own asks of them", () => {
   expect(card.about).toContain("on Answers, teach which tool to go by");
 });
 
+it("marked words have a card, and are counted in no tile of Overview", () => {
+  const marks = of({ kind: "marks", pressed: 3, lessons: 3, needs: 5, judged: [{ brief: "2026-12-29", of: 3, same: 1 }] });
+  const [card] = learntCards([marks], [], -1);
+  expect([card.label, card.value, card.corner]).toEqual(["Marked words", "1 of 3", "3 of 5 lessons"]);
+  expect(card.about).toContain("how many the app had marked by itself");
+  expect(rightTile([marks]).value).toBe("None yet");
+  expect(lessonsTile([marks]).rows).toEqual([]);
+});
+
 it("what was learned says whether it is used, and what it did beside the app without it", () => {
   const used = of({ lessons: 40, tried: 30, right: 27, start: 21, used: true });
   expect(lessonsSaid(used)).toBe("Lessons in use");

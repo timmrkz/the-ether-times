@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -314,7 +315,7 @@ func TestASecondPageWithTheSameAnswerSpeaksForIt(t *testing.T) {
 		of("https://b.example", "In the largest deal of the year $2.9 billion went to the owners of Deribit."),
 		of("https://c.example", "A rival had offered $1.5 billion in cash and stock a month before."),
 	}
-	got := agreeing("How much did Coinbase pay for Deribit?", all, all)
+	got := agreeing(grammar.Shipped(), "How much did Coinbase pay for Deribit?", all, all)
 	if want := []float64{0.5, 0.5, 2. / 3, 0.5, 0}; !slices.Equal(got, want) {
 		t.Errorf("others agree with %v, want %v", got, want)
 	}

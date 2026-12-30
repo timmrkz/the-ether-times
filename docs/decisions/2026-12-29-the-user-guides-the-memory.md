@@ -145,6 +145,11 @@ The user used the page for 13 presses on 29 December 2026 and sent a report.
   would be the whole sentence. Words selected are the answer instead, by the page's own
   selection, and choose Right. They are kept with the press, `Press.Marked`, and never
   with Farther or Wrong, since a sentence that is no answer holds none.
+- **A mark is a lesson of where answers stand,** `internal/memory/marks.go`. So is Right
+  with the app's own mark left as it is, and the press keeps what the app had marked: of
+  the corrections alone the app would have been wrong every time, and anything would have
+  beaten it. Closer without a mark teaches nothing here, since it says only that the
+  answer is in there. Used once it does better on marks it had not seen.
 - **One answer holds the cards of every tab,** and a brief is read only where a card
   needs its words. On the user's folder the page is ready in 35 ms where it took
   about 200, in a cloud session.

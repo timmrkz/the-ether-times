@@ -303,7 +303,7 @@ func (st *state) archived(a *Archive, q store.Question) []again {
 // wrong for q is out, and one they moved closer or farther counts that much more
 // or less.
 func (r Run) closest(ctx context.Context, st *state, q store.Question, all []again) []found {
-	return theNearest(ctx, st.news(), q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(ctx context.Context, texts []string) ([][]float32, error) {
+	return theNearest(ctx, r.cutter(), st.news(), q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(ctx context.Context, texts []string) ([][]float32, error) {
 		if err := st.point(ctx, r.Embed, texts); err != nil {
 			return nil, err
 		}
@@ -336,7 +336,7 @@ func (r Run) pressed(st *state, q store.Question, all []again) []again {
 // theNearest is the stories.AnswerMost of best that lie closest to q, see closest,
 // each placed by itself behind its page's title. points gives the embedding model's
 // point of each text. It reads nothing of the run's state.
-func theNearest(ctx context.Context, news string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
+func theNearest(ctx context.Context, cut *grammar.Cutter, news string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
 	texts := make([]string, 0, len(best)+1)
 	texts = append(texts, stories.PagesThatAnswer(oneLine(news, 120)+". "+oneLine(q.Text, 300)))
 	for _, f := range best {
@@ -367,7 +367,7 @@ func theNearest(ctx context.Context, news string, q store.Question, best []found
 		}
 	}
 	asks := graph.Ask("", q.Text)
-	agree := agreeing(q.Text, out, best[:min(len(best), answersRead)])
+	agree := agreeing(cut, q.Text, out, best[:min(len(best), answersRead)])
 	for i, f := range out {
 		out[i].hints[hintAgree] = agree[i]
 		out[i].hints[hintFit] = graph.Compare(asks, graph.Take(graph.Fact{Words: f.words, Title: f.title})).Fit
@@ -375,20 +375,23 @@ func theNearest(ctx context.Context, news string, q store.Question, best []found
 	return out
 }
 
+// cutter is what finds the short answer in a sentence.
+func (r Run) cutter() *grammar.Cutter { return cmp.Or(r.Cut, grammar.Shipped()) }
+
 // agreeing is for each of out how many of all give the same short answer to question
 // in words of their own: 0 for none, a half for one, and never quite 1. A copy is no
 // second voice, and of two pages with one source nobody can tell here, so it is a hint
 // and no proof. On 150 questions the nearest sentence was a whole answer for 5 of 27
 // where another agreed and for 8 of 123 where none did. An answer the grammar is less
 // sure of counts too, since here a second page speaks for it.
-func agreeing(question string, out, all []found) []float64 {
+func agreeing(cut *grammar.Cutter, question string, out, all []found) []float64 {
 	type voice struct {
 		of     found
 		answer string
 		terms  []string
 	}
 	hear := func(f found) (voice, bool) {
-		a, ok := grammar.AnswerIn(question, f.words)
+		a, ok := cut.AnswerIn(question, f.words)
 		return voice{f, a.Text, stories.Terms(f.words)}, ok && a.Chance >= grammar.Sure/2
 	}
 	var voices []voice
