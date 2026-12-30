@@ -1033,7 +1033,12 @@ func TestAFactOfAnEarlierBriefKeepsThePageItCameFrom(t *testing.T) {
 	t.Parallel()
 	vote := store.Fact{ID: 1, Quote: "Kleros voted.", Page: "https://news.example/vote", Kind: "news"}
 	s := store.Story{ID: "s", Drafts: []store.Draft{{Headline: "Kleros votes", Blurb: "It chose AI."}}, Research: &store.Research{
-		Facts: []store.Fact{vote, {ID: 2, Quote: "It holds $3 million.", Page: "https://data.example/kleros", Given: []store.Given{{}}}},
+		Facts: []store.Fact{
+			vote, {ID: 2, Quote: "It holds $3 million.", Page: "https://data.example/kleros", Given: []store.Given{{}}},
+			// Nobody looked whom this page names, and the next one never names Kleros.
+			{ID: 3, Quote: "The court opened in 2018.", Page: "https://news.example/court"},
+			{ID: 4, Quote: "The vault lost $4 million.", Page: "https://news.example/vault", Unnamed: []string{"Kleros"}},
+		},
 		Trail: []store.Read{{Link: vote.Page, Title: "The vote", Day: day}},
 	}}
 	ran := StoriesRan(store.Brief{ID: "2026-12-15", Order: []string{"s"}, Stories: []store.Story{s}})
@@ -1041,7 +1046,7 @@ func TestAFactOfAnEarlierBriefKeepsThePageItCameFrom(t *testing.T) {
 	st := newState(&store.Research{}, now, items, nil, nil)
 	st.earlier(ran)
 	want := store.Known{Brief: "2026-12-15", Story: "s", Fact: 1, Quote: vote.Quote, Page: vote.Page, Title: "The vote", Day: day}
-	for quote, first := range map[string]*store.Known{"(news) \"Kleros voted.\"": &want, "Kleros voted": &want, "It holds $3 million.": nil, "It chose AI.": nil} {
+	for quote, first := range map[string]*store.Known{"(news) \"Kleros voted.\"": &want, "Kleros voted": &want, "It holds $3 million.": nil, "It chose AI.": nil, "The court opened in 2018.": nil, "The vault lost $4 million.": nil} {
 		if f := st.factOf(ran[0].link(), quote); f.Quote != quote || !reflect.DeepEqual(f.First, first) {
 			t.Errorf("%q is kept as %+v, first said by %+v, want %+v", quote, f, f.First, first)
 		}
