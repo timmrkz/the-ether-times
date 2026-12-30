@@ -363,7 +363,7 @@ func FuzzThings(f *testing.F) {
 			}
 			end := 0
 			for _, w := range thing.Words {
-				if w.From < end || w.To > len(s) || strings.TrimSpace(oneForm(s[w.From:w.To])) != w.Text && !strings.Contains(oneForm(s[w.From:w.To]), "\uFFFD") {
+				if w.From < end || w.To > len(s) || strings.Trim(oneForm(s[w.From:w.To]), " $.") != strings.Trim(w.Text, " $.") && !strings.Contains(oneForm(s[w.From:w.To]), "\uFFFD") {
 					t.Fatalf("%q is not at %d to %d of %q", w.Text, w.From, w.To, s)
 				}
 				if w.Name < 0 || w.Name > 1 {
@@ -512,6 +512,64 @@ func TestAQuestionInOtherWordsAsksForTheSameKind(t *testing.T) {
 		places := Facts(text)[0].Places
 		if got := places[len(places)-1].Kinds; got.Same(want) != 1 {
 			t.Errorf("%s: the last place is %+v", text, got)
+		}
+	}
+}
+
+func TestAnAnswerIsWhole(t *testing.T) {
+	for _, c := range [][3]string{
+		{"When did ICE file the rule change?", "ICE filed a proposed rule change with the CFTC on Dec. 6.", "Dec. 6"},
+		{"On which networks has Lido paused deposits?", "Lido has paused deposits on Arbitrum, Optimism, Base and Linea.", "Arbitrum, Optimism, Base and Linea"},
+		{"How much storage does a node need?", "A full node takes 1.7 to 2.2 TB today depending on the client.", "1.7 to 2.2 TB"},
+		{"How much XRP did TRM Labs trace?", "TRM Labs traced 233.46 million XRP in four minutes, 18,270 BTC and about $3.79 billion in ETH.", "233.46 million XRP"},
+		{"What number of protocols does DefiLlama follow?", "DefiLlama tracks 670 yield protocols.", "670"},
+	} {
+		if a, _ := AnswerIn(c[0], c[1]); strings.TrimPrefix(a.Text, "on ") != c[2] {
+			t.Errorf("%s in %q: %q", c[0], c[1], a.Text)
+		}
+	}
+	w := words("It rose to $5 as of Dec. 6. Then $ETH fell, Inc. said.")
+	if got := strings.Join(plainWords(w), "|"); got != "It|rose|to|$|5|as|of|Dec|6|.|Then|ETH|fell|,|Inc|said|." {
+		t.Error(got)
+	}
+}
+
+func TestBracketsSayWhatAThingIs(t *testing.T) {
+	for text, want := range map[string]string{
+		"BOB (Build on Bitcoin) is a rollup.":                   "BOB is Build on Bitcoin",
+		"Binance recovered 74.56M $ARB ($7.9M) in December.":    "74.56M $ARB is $7.9M",
+		"The bank (which paid in May) fined Aave (December 6).": "",
+		"The US and EU issued a record 73 crypto designations.": "",
+	} {
+		got := ""
+		for _, f := range Facts(text) {
+			if f.Act.Word != "is" || f.To > 0 {
+				continue
+			}
+			say := func(part string) string {
+				for _, p := range f.Places {
+					if p.Part == part && p.On == Whole {
+						w := slices.Concat(p.Amount, p.Words)
+						return text[w[0].From:w[len(w)-1].To]
+					}
+				}
+				return ""
+			}
+			got = say(Doer) + " is " + say(Object)
+		}
+		if got != want {
+			t.Errorf("%s: %q", text, got)
+		}
+	}
+	for text, want := range map[string]string{"3 banks bought bonds.": "3 banks", "The EU issued a record 73 crypto designations.": "73 crypto designations"} {
+		found := false
+		for _, f := range Facts(text) {
+			for _, p := range f.Places {
+				found = found || strings.HasSuffix(p.Much(text), want)
+			}
+		}
+		if !found {
+			t.Errorf("%s: nothing counts %s", text, want)
 		}
 	}
 }

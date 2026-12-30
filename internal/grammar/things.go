@@ -331,6 +331,17 @@ func (t *tree) span(i int) []int {
 		}
 	}
 	take(i)
+	// What stands in brackets is said beside a thing and no word of it.
+	for j := i - 1; j >= from; j-- {
+		if is(t.words[j], "(", ")") {
+			from = j + 1
+		}
+	}
+	for j := i + 1; j <= to; j++ {
+		if is(t.words[j], "(", ")") {
+			to = j - 1
+		}
+	}
 	out := make([]int, 0, to-from+1)
 	for j := from; j <= to; j++ {
 		out = append(out, j)

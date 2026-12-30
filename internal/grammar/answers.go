@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -118,6 +119,12 @@ func (t *tree) pieces() []piece {
 	seen := map[[2]int]bool{}
 	var out []piece
 	add := func(from, to, head int) {
+		for from > 1 && t.words[from-1] == "-" {
+			from -= 2 // the "chain" of "off-chain" is no word
+		}
+		for to+1 < n && t.words[to] == "-" {
+			to += 2
+		}
 		for from < to && slices.Contains([]string{"DET", "PUNCT", "CCONJ"}, t.tags[from]) {
 			from++
 		}
@@ -157,6 +164,21 @@ func (t *tree) pieces() []piece {
 			}
 		}
 		add(from, to, i)
+		if last := t.last(i); last > i {
+			end := t.span(last)
+			add(from, end[len(end)-1]+1, i) // "Arbitrum, Optimism, Base and Linea"
+		}
+	}
+	for i, open := 0, none; i < n; i++ {
+		switch {
+		case is(t.words[i], "(", "\"") && open < 0:
+			open = i
+		case is(t.words[i], ")", "\"") && open >= 0:
+			if i > open+1 {
+				add(open+1, i, t.top(open+1, i)) // "BOB (Build on Bitcoin)"
+			}
+			open = none
+		}
 	}
 	name := func(i int) bool { return t.tags[i] == "PROPN" }
 	amount := func(i int) bool {
@@ -176,10 +198,45 @@ func (t *tree) pieces() []piece {
 		}
 		if to > i {
 			add(i, to, to-1)
+			if of := t.heads[to-1]; of >= to && of-to < 3 && t.head(of) {
+				add(i, of+1, of) // "6,109,405 ETH"
+			}
+			if to+1 < n && is(t.words[to], "to", "-") && amount(to+1) {
+				end := to + 1
+				for end < n && amount(end) {
+					end++
+				}
+				if end < n && t.head(end) {
+					end++
+				}
+				add(i, end, end-1) // "1.7 to 2.2 TB"
+			}
 			i = to - 1
 		}
 	}
 	return out
+}
+
+// last is the last of the things the one at i is joined to, "Aave, Morpho and Sky", and
+// i where there is none.
+func (t *tree) last(i int) int {
+	last := i
+	for _, k := range t.kids[i] {
+		if t.labels[k] == "conj" && (t.head(k) || t.amount(k)) && t.kid(k, "nsubj") < 0 {
+			last = max(last, t.last(k))
+		}
+	}
+	return last
+}
+
+// top is the word from one to before another that the others there hang on.
+func (t *tree) top(from, to int) int {
+	for i := from; i < to; i++ {
+		if h := t.heads[i]; h < from || h >= to {
+			return i
+		}
+	}
+	return from
 }
 
 // asking is a question as the pieces of a sentence are held to it.
@@ -189,6 +246,11 @@ type asking struct {
 	// what is done.
 	stems       map[string]bool
 	thing, verb string
+	// kind is the kind of thing asked for, as far as the question says, of what it is
+	// an amount of, and many says that it asks for more than one.
+	// Its place in the act is part, and the act itself is does.
+	kind, of, part, does string
+	many                 bool
 }
 
 // ask reads a question, nil for one without words or with too many.
@@ -197,7 +259,9 @@ func (m *Model) ask(question string) *asking {
 	if len(w) == 0 || len(w) > MostWords {
 		return nil
 	}
-	t := m.read(plainWords(w), &taker{})
+	k := &taker{}
+	t := m.read(plainWords(w), k)
+	t.names = nameChances(w, k)
 	r := t.apart()
 	q := &asking{Parts: r.Parts, stems: map[string]bool{}}
 	for i, x := range t.words {
@@ -207,6 +271,18 @@ func (m *Model) ask(question string) *asking {
 	}
 	if i := r.heads[0]; i >= 0 {
 		q.thing = stem(t.words[i])
+		q.many = strings.HasSuffix(t.words[i], "s") && !strings.HasSuffix(t.words[i], "ss")
+	}
+	for _, c := range t.asked() {
+		for _, p := range c.places {
+			if p.asked == "" {
+				continue
+			}
+			q.kind, q.part, q.does = p.kinds.most(), p.part, c.act.Word
+			if len(p.span) > 0 {
+				q.of = stem(t.words[p.head])
+			}
+		}
 	}
 	if i := r.heads[2]; i >= 0 {
 		q.verb = stem(t.words[i])
@@ -313,6 +389,11 @@ func (q *asking) cues(t *tree, named []float32, pieces []piece) [][]uint32 {
 			} else if q.stems[on] {
 				act = "word"
 			}
+			if q.does != "" && act != "verb" {
+				if SameAct(q.does, t.words[i], Unplaced) > 0.3 {
+					act = "alike"
+				}
+			}
 		}
 		beside, unit := "n", "n"
 		if q.thing != "" {
@@ -329,6 +410,24 @@ func (q *asking) cues(t *tree, named []float32, pieces []piece) [][]uint32 {
 		}
 		head, part := stems[p.head], places[p.head].part
 		before, after := at(low, p.from-1), at(low, p.to)
+		list := "one"
+		if last := t.last(p.head); last >= p.to {
+			list = "cut"
+		} else if last > p.head {
+			list = "whole"
+		} else if t.labels[p.head] == "conj" {
+			list = "of"
+		}
+		of := "-"
+		if q.of != "" {
+			of = "n"
+			if slices.Contains(stems[p.from:p.to], q.of) {
+				of = "y"
+			} else if slices.Contains(stems[p.to:min(n, p.to+2)], q.of) {
+				of = "cut"
+			}
+		}
+		many := strconv.FormatBool(q.many)
 		out = append(out, numbered([][]string{
 			{q.Kind},
 			{q.Kind, kind},
@@ -371,6 +470,16 @@ func (q *asking) cues(t *tree, named []float32, pieces []piece) [][]uint32 {
 			{q.Kind, shape(t.words[p.from])},
 			{share(float64(p.from)/float64(n), 5)},
 			{q.Kind, q.thing, head},
+			{many, list},
+			{many, list, q.kind},
+			{q.kind, kind},
+			{q.kind, kind, of},
+			{q.kind, tags.String()},
+			{q.kind, of, size},
+			{q.kind, part, act},
+			{q.part, part, act},
+			{q.part, part, act, kind},
+			{q.kind, kind, share(hangs, 5)},
 		}))
 	}
 	return out
