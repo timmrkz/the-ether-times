@@ -109,19 +109,23 @@ what it is worth.
 ## Does it find more?
 
 Not shown. 65 questions the app asked from 24 to 29 December 2026, each with only what the
-app knew by the day before, two readers who were not told the ways, setup checked. Among
-the four sentences held against a question an answer or a part of one stood for 13 as
-before and for 15 now: 10 of them both, 3 only before, 5 only now. The line was 6 more.
-All it gave came from asking every story by rare words, and none from the graph alone.
+app knew by the day before, two readers who were not told the ways, setup and outcome each
+checked by an agent. Among the four sentences held against a question an answer or a part
+of one stood for 13 as before and for 15 now: 10 of them both, 3 only before, 5 only now.
+The line was 6 more. Whole answers alone were 7 before and 6 now. The 3 lost are one more
+than the line for harm: more sentences to choose from pushed them out of the four. All
+that was won came from asking every story by rare words, none from the graph alone.
 
 Of 40 facts another story had brought, asked for by a story that has nothing to do with
-them, before found none and now 33 stand among the four.
+them, 33 stand among the four, 32 of them without the graph. Before looked only at pages
+about the story, so it could hardly find any.
 
-The order is the weak place. Of 16 answers put in on purpose all were looked at, 7 came
-among the four, and the line was 12. One reason is mended since: a name in another
-spelling was found and then counted as no word shared. The rest is open. In that trial
-all 18 answers any way showed stood among the first eight, seen afterwards, so eight in
-place of four is the next thing to try.
+The order is the weak place. Of 16 answers put in on purpose 7 came among the four, and
+the line was 12. None of the 6 put in for the graph to find did. One reason is mended: a
+name in another spelling was found and then counted as no word shared. That brought one
+more, 8 of 16, so most of it is open. For all 18 questions any way answered an answer or a
+part of one stood among the first eight, seen afterwards. So eight in place of four is the
+next thing to try, on new questions.
 
 ## Can it confirm itself?
 
