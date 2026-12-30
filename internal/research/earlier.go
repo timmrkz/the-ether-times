@@ -27,6 +27,10 @@ type Earlier struct {
 	// Given are the small facts of its own findings and of the file that the app was
 	// given whole.
 	Given []store.Given
+	// Facts are the facts of its research off pages of the web, which a sentence of the
+	// file is traced back to, see state.factOf. A dashboard's number is left out: it was
+	// news on its day alone.
+	Facts []store.Known
 	// Sent says the brief went out.
 	Sent bool
 }
@@ -101,6 +105,9 @@ func StoriesRan(b store.Brief) []Earlier {
 			e.File = stories.ResearchFile(&own)
 			for _, f := range own.Facts {
 				e.Given = append(e.Given, f.Given...)
+				if len(f.Given) == 0 && f.Quote != "" && strings.HasPrefix(f.Page, "https://") {
+					e.Facts = append(e.Facts, store.Known{Brief: b.ID, Story: st.ID, Fact: f.ID, Quote: f.Quote, Before: f.Before, Page: f.Page, Day: found.ReadOf(f.Page).Day})
+				}
 			}
 		}
 		out = append(out, e)

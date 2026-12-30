@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -1023,6 +1024,30 @@ func TestAnEarlierStoryIsReadWithoutTheOtherNewsBesideIt(t *testing.T) {
 	ran := StoriesRan(store.Brief{ID: "2026-12-15", Order: []string{"s"}, Stories: []store.Story{s}})
 	if len(ran) != 1 || !strings.Contains(ran[0].File, "Kleros voted.") || strings.Contains(ran[0].File, "fund") {
 		t.Errorf("the next story reads %+v, want the vote and not the fund", ran)
+	}
+}
+
+// What research reads off an earlier brief's story keeps the page that first said it, so
+// it can be told as that page has it. A dashboard's number was news on its day alone.
+func TestAFactOfAnEarlierBriefKeepsThePageItCameFrom(t *testing.T) {
+	t.Parallel()
+	vote := store.Fact{ID: 1, Quote: "Kleros voted.", Page: "https://news.example/vote", Kind: "news"}
+	s := store.Story{ID: "s", Drafts: []store.Draft{{Headline: "Kleros votes", Blurb: "It chose AI."}}, Research: &store.Research{
+		Facts: []store.Fact{vote, {ID: 2, Quote: "It holds $3 million.", Page: "https://data.example/kleros", Given: []store.Given{{}}}},
+		Trail: []store.Read{{Link: vote.Page, Day: day}},
+	}}
+	ran := StoriesRan(store.Brief{ID: "2026-12-15", Order: []string{"s"}, Stories: []store.Story{s}})
+	now, items := story()
+	st := newState(&store.Research{}, now, items, nil, nil)
+	st.earlier(ran)
+	want := store.Known{Brief: "2026-12-15", Story: "s", Fact: 1, Quote: vote.Quote, Page: vote.Page, Day: day}
+	for quote, first := range map[string]*store.Known{"(news) \"Kleros voted.\"": &want, "Kleros voted": &want, "It holds $3 million.": nil, "It chose AI.": nil} {
+		if f := st.factOf(ran[0].link(), quote); f.Quote != quote || !reflect.DeepEqual(f.First, first) {
+			t.Errorf("%q is kept as %+v, first said by %+v, want %+v", quote, f, f.First, first)
+		}
+	}
+	if f := st.factOf("https://news.example/other", vote.Quote); f.First != nil {
+		t.Errorf("a page of the web is traced to an earlier brief: %+v", f.First)
 	}
 }
 

@@ -55,6 +55,16 @@ func TestWriteIsHandedWhatAnswersAnOpenQuestion(t *testing.T) {
 	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "Somebody else lost more.") {
 		t.Errorf("what the user said is right does not reach Write:\n%s", text)
 	}
+	// "It opened in 2024" says of nobody what opened, and the title of its page does.
+	s.Research.Trail = []store.Read{{Link: "https://news.example/vote", Title: "The bridge's\nlong year"}}
+	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "news.example on 19 December 2026, under the title \"The bridge's long year\": \"Acme runs it.\"\n") {
+		t.Errorf("an answer stands without its page's title:\n%s", text)
+	}
+	// What was read off an earlier brief stands as the page it came from said it.
+	s.Research.Facts[1] = store.Fact{ID: 2, Quote: "(news) \"Acme runs it.\"", Page: "brief:2026-12-18/a", First: &store.Known{Quote: "Acme runs it.", Page: "https://first.example/acme", Day: day.AddDate(0, 0, -2)}}
+	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "\nfirst.example on 17 December 2026: \"Acme runs it.\"\n") {
+		t.Errorf("an answer an earlier brief kept does not reach Write:\n%s", text)
+	}
 	if len(give) == 0 || !strings.Contains(give[0].text, "Acme runs it") {
 		t.Errorf("what gives way first is %+v", give)
 	}

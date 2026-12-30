@@ -356,6 +356,9 @@ type Fact struct {
 	// list it read itself, for this story or an earlier one. Empty for what anybody
 	// else wrote.
 	Given []Given `json:"given,omitempty"`
+	// First is, for a fact read off an earlier brief's story, the fact of that story it
+	// is, with the page that said it. Nil for one off any other page.
+	First *Known `json:"first,omitempty"`
 }
 
 // Known is a fact of an earlier story, as its page says it. Day is when the page
@@ -373,6 +376,16 @@ type Known struct {
 
 // ID names the fact among all stories, in a Choice.
 func (k Known) ID() string { return fmt.Sprintf("%s/%d", k.Story, k.Fact) }
+
+// ReadOf is how the page of link was read, the zero Read for one the run never did.
+func (r *Research) ReadOf(link string) Read {
+	for _, on := range r.Trail {
+		if on.Link == link {
+			return on
+		}
+	}
+	return Read{}
+}
 
 // LeftOut says the drafts of the story do without f: its page is about
 // something else, and it is not why the story happened.
