@@ -103,13 +103,12 @@ func (w *words) part() { w.space = w.runes > 0 }
 
 func (w *words) put(text string) {
 	// The two bytes each of them starts with are found far quicker.
-	styled := strings.Contains(text, "\xf0\x9d") && strings.ContainsFunc(text, forFormulas)
+	if strings.Contains(text, "\xf0\x9d") && strings.ContainsFunc(text, forFormulas) {
+		text = strings.Map(unstyled, text)
+	}
 	for _, r := range text {
 		if w.full() {
 			return
-		}
-		if styled {
-			r = unstyled(r)
 		}
 		if r == utf8.RuneError || unicode.IsControl(r) && !unicode.IsSpace(r) {
 			continue
