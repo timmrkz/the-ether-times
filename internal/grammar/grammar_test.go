@@ -109,6 +109,14 @@ func TestAVoteThatIsOpenAndOneThatHasPassedAreTwoActs(t *testing.T) {
 		{"The fund denies the bank paid the fee.", Act{Word: "paid", Not: true, Time: Done, Under: "denies"}},
 		{"The fund did not say that the bank paid the fee.", Act{Word: "paid", Time: Maybe, Under: "say"}},
 		{"The court will decide whether the ban applies.", Act{Word: "applies", Time: Maybe, Under: "decide"}},
+		// Under a verb that doesn't tell it as so it may be so and no more, and no list has to name that verb.
+		{"The SEC ruled out that it approved the fund.", Act{Word: "approved", Time: Maybe, Under: "ruled"}},
+		{"The court ruled that the bank owed the fee.", Act{Word: "owed", Time: Done, Under: "ruled"}},
+		{"The bank claims it paid the fee.", Act{Word: "paid", Time: Maybe, Under: "claims"}},
+		{"The bank disclosed that it paid the fee.", Act{Word: "paid", Time: Done, Under: "disclosed"}},
+		{"The bank is considering buying the fund.", Act{Word: "buying", Time: Maybe, Under: "considering"}},
+		{"The bank dismissed reports that it lost funds.", Act{Word: "lost", Time: Maybe, Under: "reports"}},
+		{"The bank began selling the fund.", Act{Word: "selling", Time: Now, Under: "began"}},
 		{"The fund failed to pay the fee.", Act{Word: "pay", Not: true, Time: Done, Under: "failed"}},
 		{"The fund plans to pay the fee.", Act{Word: "pay", Time: Coming, Under: "plans"}},
 		// Drained it was, with no warning.
@@ -213,6 +221,24 @@ func TestAModelTaughtWrittenAndReadParsesWhatItLearned(t *testing.T) {
 	if !slices.Equal(got.tags, []string{"PRON", "VERB", "PRON", "PUNCT"}) || !slices.Equal(got.heads, []int{1, none, 1, 1}) || !slices.Equal(got.labels, []string{"nsubj", "root", "obj", "punct"}) {
 		t.Errorf("it read %+v", got.sentence)
 	}
+}
+
+// What was taught can be read in words.
+func TestWhatTheWeightsLearnedIsWrittenInWords(t *testing.T) {
+	trees, err := ReadTrees(strings.NewReader(strings.Repeat(taught, 3)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	if err := Explain(&b, Teach(trees, 8, 0.01), trees, 200); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"\nVERB\n", "word drained", "word-after it", "\nnsubj\n", "word who, over drained", "right: the top hangs", "top drained"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("it doesn't say %q", want)
+		}
+	}
+
 }
 
 const taught = `# text = Who drained it?
@@ -502,29 +528,6 @@ func TestATimeStandsOnWhatWasThen(t *testing.T) {
 	}
 }
 
-func TestWhatNoFactHoldsIsLeft(t *testing.T) {
-	for text, want := range map[string]string{
-		"Bond funds have lost a net $5.1 billion so far.":       "5.1",
-		"Aave froze two pools on May 2, 2025.":                  "",
-		"Aave paid $3 million to 40 banks.":                     "",
-		"12 of the 20 largest banks closed.":                    "12, 20",
-		"The March 3 balance was $5 million.":                   "",
-		"Kraken runs Ink.":                                      "",
-		"Raise the cap for ETH on the hub from ~300M to ~400M.": "",
-	} {
-		var got []string
-		for _, w := range Left(text, Facts(text)) {
-			got = append(got, w.Text)
-		}
-		if s := strings.Join(got, ", "); s != want {
-			t.Errorf("%s\n left %q, want %q", text, s, want)
-		}
-	}
-	if left := Left("Aave paid $3 million on May 2, 2025.", nil); len(left) != 2 || left[1].Text != "May 2, 2025" {
-		t.Errorf("no fact holds the amount or the day: %+v", left)
-	}
-}
-
 func TestBracketsSayWhatAThingIs(t *testing.T) {
 	if f := Facts("ACE (Aave Credit Engine) is a rollup."); len(f) != 2 {
 		t.Errorf("%d facts, want what it stands for once and that it is a rollup: %+v", len(f), f)
@@ -707,11 +710,7 @@ func FuzzFacts(f *testing.F) {
 			}
 			facts = append(facts, q)
 		}
-		for _, w := range Left(s, facts) {
-			if w.From >= w.To || w.To > len(s) {
-				t.Fatalf("%q: left %+v", s, w)
-			}
-		}
+
 		for _, x := range facts {
 			if x.From > x.To || x.To > len(s) {
 				t.Fatalf("the act of %q is at %d to %d", s, x.From, x.To)

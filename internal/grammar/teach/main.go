@@ -3,6 +3,9 @@
 //
 //	go run ./internal/grammar/teach -out internal/grammar/model.bin 1?:ewt-train.conllu 1?:questions.conllu 1:wikipedia.conllu 2:made.conllu
 //
+// Beside it, it writes model.txt, the strongest hints in words, so a person can read what
+// was learned.
+//
 // The number in front of a file is how often its trees are gone through, and
 // with a question mark its questions two times more. It is run by hand when the
 // parser is taught again, a few minutes, and never by make, CI or the app.
@@ -25,6 +28,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -85,9 +89,17 @@ func teach(out string, rounds int, least float32, lots []string) error {
 		}
 		fmt.Printf("%7d trees from %s\n", len(got), name)
 	}
-	b := grammar.Teach(trees, rounds, least).Write()
+	m := grammar.Teach(trees, rounds, least)
+	b := m.Write()
 	fmt.Printf("%7d bytes\n", len(b))
-	return os.WriteFile(out, b, 0o644)
+	if err := os.WriteFile(out, b, 0o644); err != nil {
+		return err
+	}
+	var words bytes.Buffer
+	if err := grammar.Explain(&words, m, trees, 25); err != nil {
+		return err
+	}
+	return os.WriteFile(strings.TrimSuffix(out, ".bin")+".txt", words.Bytes(), 0o644)
 }
 
 func read(name string) ([]grammar.Tree, error) {

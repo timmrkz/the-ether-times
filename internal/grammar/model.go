@@ -225,7 +225,43 @@ func hash(h uint64, s string) uint64 {
 	return (h ^ 0xff) * prime
 }
 
-func h1(k uint64, a string) uint64          { return hash((14695981039346656037^k)*prime, a) }
-func h2(k uint64, a, b string) uint64       { return hash(h1(k, a), b) }
-func h3(k uint64, a, b, c string) uint64    { return hash(h2(k, a, b), c) }
-func h4(k uint64, a, b, c, d string) uint64 { return hash(h3(k, a, b, c), d) }
+func h1(k uint64, a string) uint64 {
+	h := hash((14695981039346656037^k)*prime, a)
+	if heard != nil {
+		tell(h, k, a, "", "", "")
+	}
+	return h
+}
+
+func h2(k uint64, a, b string) uint64 {
+	h := hash(hash((14695981039346656037^k)*prime, a), b)
+	if heard != nil {
+		tell(h, k, a, b, "", "")
+	}
+	return h
+}
+
+func h3(k uint64, a, b, c string) uint64 {
+	h := hash(hash(hash((14695981039346656037^k)*prime, a), b), c)
+	if heard != nil {
+		tell(h, k, a, b, c, "")
+	}
+	return h
+}
+
+func h4(k uint64, a, b, c, d string) uint64 {
+	h := hash(hash(hash(hash((14695981039346656037^k)*prime, a), b), c), d)
+	if heard != nil {
+		tell(h, k, a, b, c, d)
+	}
+	return h
+}
+
+// heard is told each hint and the words it is made of while Explain runs, and is nil in
+// the app: the weights keep the hash alone.
+var heard func(hash, kind uint64, words [4]string)
+
+// It stands alone so the app's way through a hint stays short.
+//
+//go:noinline
+func tell(hash, kind uint64, a, b, c, d string) { heard(hash, kind, [4]string{a, b, c, d}) }
