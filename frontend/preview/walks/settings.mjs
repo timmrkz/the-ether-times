@@ -103,9 +103,9 @@ try {
   await until(() => document.querySelector(".today .empty h1")?.textContent === "No stories yet");
   await open();
 
-  say("Only the long texts are checked for spelling as they are typed, never a key, a shortcut, a link, a name or the search");
-  const checked = await page.evaluate(() => [...document.querySelectorAll("input, textarea")].filter((f) => f.spellcheck).map((f) => f.getAttribute("aria-label")).sort());
-  expect(checked.join() === "Editorial brief,Footer,House words,Reader knows,Research questions,Writing style", `checked for spelling are ${checked}`);
+  say("Only the texts are checked for spelling as they are typed, never a key, a shortcut, a link, a name or the search");
+  const checked = await page.evaluate(() => [...document.querySelectorAll("input:not([type=number], [type=password]), textarea")].filter((f) => f.spellcheck).map((f) => f.getAttribute("aria-label")).sort());
+  expect(checked.join() === "Editorial brief,Footer,Heading at the top,Line under the heading,Reader knows,Research questions,Subject,Writing style", `checked for spelling are ${checked}`);
 
   say("With a key missing that the app does no work without, the dot on Settings in the sidebar is red, and Collect takes no press and says what to set up, which leads to its row in Settings, as Tim asked on 30 December 2026, when the reading model was missing and only Settings knew");
   const settingsDot = page.locator('aside button[aria-label="Settings"] .dot');

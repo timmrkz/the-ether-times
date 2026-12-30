@@ -39,7 +39,8 @@ static struct spellingOut spellingRegister(void) {
 		struct spellingOut out;
 		out.spelling = [settings boolForKey:spelling];
 		out.grammar = [settings boolForKey:grammar];
-		out.corrects = [settings boolForKey:corrects];
+		// With no value WebKit takes the Mac's, so none is no no.
+		out.corrects = [settings objectForKey:corrects] == nil || [settings boolForKey:corrects];
 		return out;
 	}
 }

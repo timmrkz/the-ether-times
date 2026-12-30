@@ -276,12 +276,14 @@ however it leaves.
 WebKit puts no line under a misspelled word in an app that does not ask,
 whatever the page's `spellcheck` says, so "halfed" stood in a headline
 unmarked. The app asks in `spelling_darwin.go`, for spelling and for
-grammar, and asks it not to correct words by itself. `index.html` turns
-the check off for the whole page, and each field for words written to be
-read turns it on, `spellcheck="true"`: a new one says so too, and a link, a
-name, a key or a search says nothing. WebKit checks what is typed and the
-sentence the caret leaves, never a whole draft nobody touched. The line
-under grammar tells its reason in the system's tooltip, the one the app
+grammar, and asks it not to correct words by itself. Every field says
+whether it is checked, `spellcheck`, and `spelling.test.ts` fails on one
+that does not: yes for words written to be read, no for a link, a name, a
+key or a search. WebKit checks what is typed and the sentence the caret
+leaves, never a whole draft nobody touched. The lines stand on the words of
+the page, so they go once these are drawn anew, in the email as a field is
+left and on a card as its story is opened again. The line under grammar
+tells its reason in the system's tooltip, the one the app
 opens, since WebKit has no other place for it.
 
 New story under Today's list stayed in sight after the pointer had left

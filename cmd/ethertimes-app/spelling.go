@@ -18,7 +18,7 @@ type spellingRaw struct {
 // says no. It is called before the first window, since WebKit reads the
 // settings once.
 //
-// Which fields are checked is the page's to say, see index.html.
+// Which fields are checked is the page's to say, by the spellcheck of each.
 func checkSpelling() {
 	raw := spellingChecked()
 	if !raw.checks {

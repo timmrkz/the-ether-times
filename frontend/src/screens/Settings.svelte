@@ -736,6 +736,7 @@
                 <input
                   class="line"
                   type="text"
+                  spellcheck={s.key !== "links_profile"}
                   {@attach fromAction(holds, () => s)}
                   aria-label={nameOf(s)}
                   placeholder={s.key === "links_profile" ? "Paste the Profile Path from chrome://version" : undefined}
@@ -746,7 +747,7 @@
                   rows="5"
                   {@attach fromAction(holds, () => s)}
                   aria-label={nameOf(s)}
-                  spellcheck="true"
+                  spellcheck={s.key !== "house_words"}
                   oninput={(e) => change(s, e.currentTarget.value)}
                 ></textarea>
               {/if}
@@ -755,6 +756,7 @@
               <input
                 class="num"
                 type={s.kind === "number" ? "number" : "text"}
+                spellcheck="false"
                 min={s.min}
                 {@attach fromAction(holds, () => s)}
                 aria-label={nameOf(s)}
@@ -908,6 +910,7 @@
                 <input
                   class="line"
                   type="text"
+                  spellcheck="false"
                   {@attach fromAction(holds, () => f)}
                   aria-label={nameOf(f)}
                   placeholder={nameOf(f)}
