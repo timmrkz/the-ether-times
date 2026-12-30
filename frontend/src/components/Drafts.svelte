@@ -808,9 +808,9 @@
   }
   async function rewrite(c: DraftCard, to: Partial<Wording>) {
     today.seen(id, c);
-    if (saving) clearTimeout(saving);
-    saving = null;
-    unkept = null;
+    // Words typed on the card left are kept first, as a click on another
+    // card keeps them.
+    done();
     editing = null;
     if (!(await today.pick(id, c.n, c.at))) return;
     put(c.at, to.headline ?? c.headline, to.blurb ?? c.blurb);

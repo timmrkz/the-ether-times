@@ -73,8 +73,8 @@
      search in Settings on 18 December 2026. Ink on it in both themes. */
   --found: #ffe14d;
   --on-found: #111214;
-  /* A sentence of a draft held to be dragged onto the picked card, and
-     where it would go, in the blue macOS marks text with, as Tim asked
+  /* A sentence or the title of a draft held to be dragged onto a card,
+     and where it would go, in the blue macOS marks text with, as Tim asked
      on 20 December 2026: the greys of a row were too faint to see. */
   --hold: #007aff;
   --hold-wash: rgba(0, 122, 255, 0.16);
@@ -102,7 +102,7 @@
   --toast-track: rgba(160, 0, 21, 0.25);
   --toast-time: #a00015;
   /* How bright something is drawn while it is not in play, like the
-     sentence of a draft held in the hand, where it stands. */
+     words of a draft held in the hand, where they stand. */
   --dimmed: 0.45;
   /* How bright a button that cannot be pressed is drawn, flat and with
      its words in ink 3 under it, see button:disabled: lighter than
@@ -825,8 +825,8 @@ mark {
 }
 
 /* What the draft picked says already, in the drafts beside it, see
-   lib/facts.ts, and as faded, the sentence of a draft held in the hand,
-   where it stands, see Drafts.svelte. */
+   lib/facts.ts, and as faded, the sentence or title of a draft held in the
+   hand, where it stands, see Drafts.svelte. */
 ::highlight(repeated),
 ::highlight(held) {
   color: color-mix(in srgb, var(--text) calc(var(--dimmed) * 100%), transparent);

@@ -2875,6 +2875,57 @@ try {
   await settled();
   expect(JSON.stringify([await titles(), await blurbs()]) === JSON.stringify([titlesWas, blurbsWas]), "Z did not bring the titles back");
 
+  say("A title typed and dragged off at once stays as typed on its own card, a title emptied is washed as wide as its line and takes another, and between two titles alike nothing washes and nothing changes");
+  const twoAre = (a, b) => until(([a, b]) => [...document.querySelectorAll(".pane .card .headline")].map((h) => h.textContent).join("|") === `${a}|${b}`, [a, b]);
+  const pickedIs = (n) => until((n) => document.querySelectorAll(".pane .card")[n].classList.contains("on"), n);
+  await page.mouse.click(mineAt.x, mineAt.y);
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Headline");
+  await page.evaluate(() => {
+    const at = document.querySelector(".pane .card.on .headline");
+    getSelection().selectAllChildren(at);
+    getSelection().collapseToEnd();
+  });
+  await page.keyboard.type(" today");
+  const typedTitle = `${titlesWas[0]} today`;
+  await carry(mineAt, await inBlurbOf(1));
+  await drop();
+  await pickedIs(1);
+  await twoAre(typedTitle, typedTitle);
+  // Emptied, with the draft beside it picked.
+  await page.locator(".pane .card").nth(0).click({ position: { x: 60, y: 14 } });
+  await pickedIs(0);
+  await settled();
+  await page.locator(".pane .card .headline").nth(0).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  await settled();
+  await page.locator(".pane .card").nth(1).click({ position: { x: 60, y: 14 } });
+  await pickedIs(1);
+  await settled();
+  await twoAre("", typedTitle);
+  await carry(await titleAt(1), await inBlurbOf(0));
+  const titleEmpty = await titleHeld();
+  expect(titleEmpty.washed[0] === 1, `a title over a card with none shows ${JSON.stringify(titleEmpty)}`);
+  await drop();
+  await pickedIs(0);
+  await twoAre(typedTitle, typedTitle);
+  await settled();
+  const alikeEdits = await ownEdits();
+  await carry(await titleAt(1), await inBlurbOf(0));
+  const titleAlike = await titleHeld();
+  expect(titleAlike.copy === typedTitle && titleAlike.washed[0] === 0, `a title over one that reads the same shows ${JSON.stringify(titleAlike)}`);
+  await drop();
+  expect((await ownEdits()) === alikeEdits, "a title dropped on one that reads the same kept an edit");
+  // Eight acts: the title typed, three picks, three titles dropped and one
+  // emptied, each taken back by one press.
+  for (let act = 0; act < 8; act++) {
+    await press("z");
+    await settled();
+  }
+  await twoAre(...titlesWas);
+  await pickedIs(0);
+
   say("With your own card picked, Write's split button shows Polish first, as Tim chose on 20 December 2026: W polishes your card in its place, its headline and every other card stay as they were, what the polish changed is marked on the card, the button still shows Polish, as he asked on 21 December 2026, and Z brings your words back, then the story's place");
   const cardsNow = () => page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => `${c.getAttribute("aria-label")}: ${c.querySelector(".blurb").textContent}`));
   // The words marked as changed by a polish, as the page paints them.
