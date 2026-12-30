@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -251,6 +252,58 @@ func TestAPostIsSettledBesideWhatWasTold(t *testing.T) {
 	got := againIn(t, st, id)
 	if got["ban"] != first+" act" || got["fund"] != "" || got["kept"] != "" {
 		t.Errorf("the stories tell again %v, want the ban alone", got)
+	}
+}
+
+// What a brief told of the user's own story, or of a number of a dashboard, is held
+// against the next posts though no post of news told it, and what it did not run told
+// nobody anything. A post two briefs told is one pair, and how long ago it was told is
+// known of it.
+func TestAStoryWithoutAPostWasToldToo(t *testing.T) {
+	t.Parallel()
+	now := day
+	st := openClock(t, &now)
+	number := post("number", "Bets on war", day)
+	number.Kind = "finding"
+	first := tellBefore(t, st, day, map[string]string{"number": store.StateAccept, "passed": store.StateReject}, number, post("passed", "A bridge halts", day))
+	if err := st.UpdateBrief(first, func(b *store.Brief) error {
+		for i := range b.Stories {
+			b.Stories[i].Drafts = []store.Draft{{Headline: "Congress bans bets on war"}}
+		}
+		b.Stories = append(b.Stories, store.Story{ID: "own", State: store.StateAccept, Drafts: []store.Draft{{Headline: "The user's own words"}}})
+		b.Order = append(b.Order, "own")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now = day.AddDate(0, 0, 2)
+	b, err := st.Brief(withItems(t, st, now, post("ban", "Bets on war are now against the law", now)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := earlierNews(st, &b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	points := map[string][]float32{"ban": {1, 0}}
+	for _, e := range before {
+		for _, it := range e.items {
+			points[it.ID] = []float32{0.75, 0.66}
+		}
+	}
+	got := map[string]bool{}
+	for _, p := range toldPairs(&b, append(before, before...), points, func(string) bool { return true }) {
+		if got[p.A.ID] {
+			t.Errorf("%s is asked of twice", p.A.ID)
+		}
+		got[p.A.ID] = true
+		if h := p.Hints; len(h) != len(PairHints) || h[hintTold] != 1 || h[hintTold-1] < 0.3 || h[hintTold-1] > 0.5 {
+			t.Errorf("what is known of it and %s is %v", p.A.ID, h)
+		}
+	}
+	want := map[string]bool{first + "/number": true, first + "/own": true, "passed": true}
+	if !maps.Equal(got, want) {
+		t.Errorf("held against %v, want %v", got, want)
 	}
 }
 

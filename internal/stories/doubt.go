@@ -38,9 +38,19 @@ type Same func(ctx context.Context, brief string, pairs []Pair) (map[[2]string]b
 
 // PairHints names what is known of two posts in doubt, in the order of
 // Pair.Hints: how close their points lie, how alike their words are, each by how
-// rare it is that day, the share of the numbers they have in common, and the same
-// of the words of their headlines.
-var PairHints = []string{"near", "words", "numbers", "headline"}
+// rare it is that day, the share of the numbers they have in common, the same
+// of the words of their headlines, how much of store.ToldDays lies between them,
+// since what comes days later is more often the next step, and whether a brief told
+// the earlier one.
+var PairHints = []string{"near", "words", "numbers", "headline", "days", "told"}
+
+// hintTold is the place of the last of PairHints.
+const hintTold = 5
+
+// daysApart is how much of store.ToldDays lies between a and b, 1 at most.
+func daysApart(a, b store.Item) float64 {
+	return min(1, b.At.Sub(a.At).Abs().Hours()/24/store.ToldDays)
+}
 
 // doubted is the pairs of items in doubt, by their closeness, of those where
 // asked says one of the two is new. A change to code and a dashboard's number are
@@ -73,7 +83,7 @@ func doubted(items []store.Item, meant func(i, j int) float32, asked func(i, j i
 			if b.At.Before(a.At) {
 				a, b = b, a
 			}
-			out = append(out, Pair{A: a, B: b, Hints: []float64{float64(near), cosine(vecs[i], vecs[j]), shared(numbers[i], numbers[j]), cosine(heads[i], heads[j])}})
+			out = append(out, Pair{A: a, B: b, Hints: []float64{float64(near), cosine(vecs[i], vecs[j]), shared(numbers[i], numbers[j]), cosine(heads[i], heads[j]), daysApart(a, b), 0}})
 		}
 	}
 	return out

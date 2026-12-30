@@ -30,14 +30,16 @@ import (
 // teaches nothing, since nobody may have looked.
 
 // eventWay is the way stories.PairHints are worked out, counted up whenever one
-// changes.
+// changes. One added at their end is 0 in the lessons kept before, which were all of
+// one day and of no post told before.
 const eventWay = 1
 
 // eventStart is where the weights begin and what they are held to, fitted to
-// what the language model said of 61 pairs of 21 to 28 December 2026.
+// what the language model said of 61 pairs of 21 to 28 December 2026. What lies
+// between the posts and what a brief told weigh nothing until lessons say so.
 var eventStart = weigh.Start{
-	Weights:   weigh.Weights{Of: []float64{13.7, 1, 1.2, 3.1}, Usual: -11.9},
-	Spread:    []float64{0.04, 0.15, 0.2, 0.2},
+	Weights:   weigh.Weights{Of: []float64{13.7, 1, 1.2, 3.1, 0, 0}, Usual: -11.9},
+	Spread:    []float64{0.04, 0.15, 0.2, 0.2, 0.3, 0.5},
 	Pull:      8,
 	HoldUsual: true,
 }
@@ -59,7 +61,13 @@ const (
 	// third of 61 asked, the ones in most doubt, and the weights settling the rest,
 	// as many came out right as with all of them asked.
 	askedMost = 40
+	// toldMost is how many beside a post an earlier brief told it is asked about, on
+	// top, so they take no question from the grouping of the day.
+	toldMost = 10
 )
+
+// besideTold says a lesson's hints are of a pair with a post an earlier brief told.
+func besideTold(hints []float64) bool { return hints[len(hints)-1] > 0 }
 
 // Events is what the choices taught of which posts tell one event.
 type Events struct {
@@ -107,13 +115,15 @@ func eventLessons(in map[string]standing, chosen []store.Choice, graded map[stor
 	var out []weigh.Case
 	at := map[[2]string]int{}
 	for _, c := range chosen {
-		if c.Kind != store.ChoiceEvent || c.Way != eventWay || len(c.Of) != 1 || len(c.Hints) != 1 || len(c.Hints[0]) != len(eventStart.Spread) {
+		if c.Kind != store.ChoiceEvent || c.Way != eventWay || len(c.Of) != 1 || len(c.Hints) != 1 || len(c.Hints[0]) == 0 || len(c.Hints[0]) > len(eventStart.Spread) {
 			continue
 		}
+		hints := make([]float64, len(eventStart.Spread))
+		copy(hints, c.Hints[0])
 		one := c.Best == 1
 		s, there := in[c.About]
 		t, there2 := in[c.Of[0]]
-		lesson := weigh.Case{Hints: c.Hints[0], Right: one}
+		lesson := weigh.Case{Hints: hints, Right: one}
 		switch {
 		case there && there2 && s.story != t.story && (slices.Contains(s.apart, t.story) || slices.Contains(t.apart, s.story)):
 			lesson.Right, lesson.Counts = false, asMuchAs
@@ -140,11 +150,14 @@ func eventLessons(in map[string]standing, chosen []store.Choice, graded map[stor
 }
 
 // eventsFrom is what the lessons of each brief teach. Each brief is tried on what
-// the others taught, so nothing is tried on what it learned from.
+// the others taught, so nothing is tried on what it learned from. The posts of a day
+// and those beside what was told are one choice, and what was learned is used only
+// where it did worse on neither: one may not get better at the other's cost.
 func eventsFrom(cases [][]weigh.Case) Events {
 	all := slices.Concat(cases...)
 	e := Events{Weights: eventStart.Weights, Answers: len(all)}
 	var trial weigh.Trial
+	kinds := map[bool]*weigh.Trial{false: {}, true: {}}
 	for i, held := range cases {
 		others := slices.Concat(slices.Concat(cases[:i]...), slices.Concat(cases[i+1:]...))
 		if len(held) == 0 || len(others) < eventLeast {
@@ -152,11 +165,13 @@ func eventsFrom(cases [][]weigh.Case) Events {
 		}
 		w := eventStart.Learn(others)
 		for _, c := range held {
-			trial.Add((w.Chance(c.Hints) >= 0.5) == c.Right, (eventStart.Weights.Chance(c.Hints) >= 0.5) == c.Right, max(c.Counts, 1))
+			learned, start := (w.Chance(c.Hints) >= 0.5) == c.Right, (eventStart.Weights.Chance(c.Hints) >= 0.5) == c.Right
+			trial.Add(learned, start, max(c.Counts, 1))
+			kinds[besideTold(c.Hints)].Add(learned, start, max(c.Counts, 1))
 		}
 	}
 	e.Tried, e.Right, e.Start = trial.Tried, trial.Right, trial.Start
-	if trial.Won() {
+	if trial.Won() && kinds[false].Right >= kinds[false].Start && kinds[true].Right >= kinds[true].Start {
 		e.Weights, e.Learned = eventStart.Learn(all), true
 	}
 	return e
@@ -196,8 +211,9 @@ func (m *Memory) Events() (Events, error) {
 }
 
 // Paired is what became of the pairs of one Collect, for the log: how many there
-// were, Told of them with a post a brief before told, of how many the model or the user had said before, how many the weights
-// settled, how many of those they were in doubt of, and how many the model was
+// were, Told of them with a post a brief before told, ToldAsked and ToldOff what Asked
+// and Off are of those, of how many the model or the user had said before, how many
+// the weights settled, how many of those they were in doubt of, and how many the model was
 // asked about. Off is how many of those it said other than they did, Checked how
 // many of those asked they were sure of, and CheckedOff how many of them it said
 // otherwise. The rest is of Events: whether what was learned is used, and how it
@@ -205,6 +221,8 @@ func (m *Memory) Events() (Events, error) {
 type Paired struct {
 	Pairs      int     `json:"pairs"`
 	Told       int     `json:"told"`
+	ToldAsked  int     `json:"told_asked"`
+	ToldOff    int     `json:"told_off"`
 	Known      int     `json:"known"`
 	Settled    int     `json:"settled"`
 	InDoubt    int     `json:"in_doubt"`
@@ -282,7 +300,8 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 	slices.SortStableFunc(open, func(a, b inHand) int { return cmp.Compare(b.doubt, a.doubt) })
 	var ask []inHand
 	if model != nil {
-		ask = toAsk(open)
+		day, before := apartTold(open)
+		ask = slices.Concat(toAsk(day, askedMost), toAsk(before, toldMost))
 	}
 	began := now()
 	sures, failed := asked(ctx, model, slots, ask)
@@ -293,8 +312,14 @@ func (m *Memory) SameEvent(ctx context.Context, model stories.Model, slots int, 
 		if sure, there := sures[o.pair.Key()]; there {
 			one, doubt, by = sure >= 0.5, min(sure, 1-sure), store.ChosenByModel
 			did.Asked++
+			if o.pair.Told {
+				did.ToldAsked++
+			}
 			if one != o.one {
 				did.Off++
+				if o.pair.Told {
+					did.ToldOff++
+				}
 			}
 			if o.doubt < inDoubt {
 				did.Checked++
@@ -367,20 +392,33 @@ func (m *Memory) carried(brief string) (map[[2]string]store.Choice, error) {
 	return out, nil
 }
 
+// apartTold is the pairs of one day and those with a post an earlier brief told, each
+// in the order they had.
+func apartTold(open []inHand) (day, before []inHand) {
+	for _, o := range open {
+		if o.pair.Told {
+			before = append(before, o)
+		} else {
+			day = append(day, o)
+		}
+	}
+	return day, before
+}
+
 // toAsk is the pairs of open, those in most doubt first, the model is asked
-// about: askedMost at most, of which one in checkOne is one the weights are sure
-// of, where there are any.
-func toAsk(open []inHand) []inHand {
+// about: most of them, of which one in checkOne is one the weights are sure of,
+// where there are any.
+func toAsk(open []inHand, most int) []inHand {
 	n := slices.IndexFunc(open, func(o inHand) bool { return o.doubt < inDoubt })
 	if n < 0 {
-		return open[:min(askedMost, len(open))]
+		return open[:min(most, len(open))]
 	}
 	// The same ones at every Collect, by their names, so none is picked for what
 	// anybody hopes it says.
 	sure := slices.Clone(open[n:])
 	slices.SortStableFunc(sure, func(a, b inHand) int { return cmp.Compare(lot(a.pair), lot(b.pair)) })
-	checks := min(len(sure), max(1, min(n, askedMost)/checkOne))
-	return slices.Concat(open[:min(n, askedMost-checks)], sure[:checks])
+	checks := min(len(sure), max(1, min(n, most)/checkOne))
+	return slices.Concat(open[:min(n, most-checks)], sure[:checks])
 }
 
 // lot is a number drawn from the names of p alone.

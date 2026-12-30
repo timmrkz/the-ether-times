@@ -21,9 +21,9 @@ import (
 // tells what was told is the same choice as whether two posts of a day tell
 // one event, see toldPairs, so the app gets better at both at once. The app takes no such story into the brief or
 // Queued by itself, and it stands under the day's other news in
-// Rejected, where Tim still finds it. No model guesses and nothing on
-// Today says so: Tim had such marks taken out on 14 December 2026, when
-// the judge made them and was wrong every time he looked. See
+// Rejected, where Tim still finds it. Nothing on Today says so: Tim had
+// such marks taken out on 14 December 2026, when the judge made them and was
+// wrong every time he looked. See
 // docs/decisions/2026-12-22-news-of-a-recent-brief-comes-back.md.
 //
 // The next post of a series is never old news. The notes on the
@@ -133,13 +133,14 @@ func earlierNews(st *store.Store, b *store.Brief) ([]earlier, error) {
 					t.items = append(t.items, it)
 				}
 			}
-			if len(t.items) == 0 {
-				continue
-			}
+			// The user's own story and one of a dashboard's number have no post of
+			// news, and the reader was told them all the same.
 			if said, ok := saidIn(&p, &s); ok {
 				t.items = append(t.items, said)
 			}
-			out = append(out, t)
+			if len(t.items) > 0 {
+				out = append(out, t)
+			}
 		}
 	}
 	return out, nil
@@ -227,6 +228,7 @@ func toldPairs(b *store.Brief, before []earlier, points map[string][]float32, as
 	})
 	for i := range pairs {
 		pairs[i].Told = true
+		pairs[i].Hints[hintTold] = 1
 	}
 	// A post two briefs told is one post.
 	seen := map[[2]string]bool{}
@@ -278,7 +280,7 @@ func retold(b *store.Brief, before []earlier, points map[string][]float32, said 
 		for j := range n {
 			// Two events are two things that happened, see ties. Two posts on a
 			// whale that share no amount may be of one still at it, and a mark
-			// joins nothing, so they are asked by their words alone.
+			// joins nothing, so nobody is asked and their words and closeness say it.
 			if items[i].Kind == "event" && items[j].Kind == "event" || slices.Contains(out[items[i].ID], of[j]) {
 				continue
 			}
