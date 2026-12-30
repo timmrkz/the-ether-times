@@ -19,7 +19,7 @@ import (
 
 // Every question a story leaves open is answered one way. The app looks in what the
 // run read where the answer is likeliest first, the pages of the story itself, then
-// what a tool looked up for it and every other page, and it asks its memory, see
+// what a tool looked up for it, then every other page it read, and last what it has kept, see
 // remember. In each it holds the question against the four sentences closest to it,
 // and the language model says which of them answers it, or none, see
 // stories.AnswerOf. What it said is kept as a store.Choice, so the app can learn from
@@ -33,13 +33,13 @@ import (
 // how close the sentence behind its page's title lies to the question, how much of
 // the question's words the two have, the rare ones above all, whether it stands on
 // the story's own pages, whether it is about the story at all, how much of what
-// the question says it has, part by part, see graph.Says.Fit, and how many others
-// give the same short answer, see agreeing. Way 1 had the first three, of the
-// sentence alone, and only of sentences about the story.
+// the question says it has, part by part, see graph.Says.Fit, how many others give
+// the same short answer, see agreeing, and how old it is, see oldOf. Way 1 had the
+// first three, of the sentence alone, and only of sentences about the story.
 //
-// Which of them comes first goes by the first two. The last two put no more answers
+// Which of them comes first goes by the first two. Fit and agreement put no more answers
 // first on 26 questions with a known one, 13 of 26 without them and 11 to 13 with
-// either, so they are there for what the user says to teach what they are worth.
+// either, so with the age they are there for what the user says to teach what they are worth.
 const answersWay = 3
 
 const (
@@ -49,6 +49,7 @@ const (
 	hintStory
 	hintFit
 	hintAgree
+	hintOld
 	answerHints
 )
 
@@ -90,11 +91,15 @@ func foundOf(p again, share float64) found {
 // letters, so a question raised later never saw it. Each question is held against
 // everything once, and then only against the pages read since. A look that fails
 // costs the run nothing.
+//
+// What memory said of a question while the pages loaded is its answer only where none
+// of these has one: they say how a thing stands now, and memory how it stood. Every
+// question memory or a tool has something for is looked at, most of them beside those.
 func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	all := st.passages()
 	asked := 0
-	for _, q := range st.wanted() {
-		if q.Reason || asked == most || ctx.Err() != nil {
+	for _, q := range st.toLookFor() {
+		if q.Reason || asked >= most && !st.waits(q) || ctx.Err() != nil {
 			continue
 		}
 		may := st.mayAnswer(q)
@@ -109,15 +114,21 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 			return slices.ContainsFunc(tools, func(t again) bool { return strings.Contains(t.words, p.words) })
 		})
 		places := [][]again{slices.DeleteFunc(slices.Clone(fresh), func(p again) bool { return !own(p) }), tools, slices.DeleteFunc(fresh, own)}
-		looked := false
+		looked, answered := false, false
 		for _, place := range places {
 			of := r.closest(ctx, st, q, place)
 			if len(of) == 0 {
 				continue
 			}
 			looked = true
-			if r.answered(ctx, st, c, q, of) {
+			if answered = r.answered(ctx, st, c, q, of); answered {
 				break
+			}
+		}
+		if a, is := st.recalled[q.ID]; is && ctx.Err() == nil {
+			delete(st.recalled, q.ID)
+			if !answered {
+				r.remembered(st, c, a)
 			}
 		}
 		if looked {
@@ -130,13 +141,12 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 // closest to them, as every other is, confirmMost at most: the plan that named
 // their answer was right for 22 of 51. What the model picks is their Best. One it
 // finds none for stays closed, so nobody searches on for it, and Write is handed
-// nothing for it. One that memory answered beside the first pages is among them: the
-// story's own were not read yet, and may say it better.
+// nothing for it.
 func (r Run) confirm(ctx context.Context, st *state, c *Counts) {
 	all := st.passages()
 	asked := 0
 	for _, q := range slices.Clone(st.res.Questions) {
-		if q.State != store.QuestionAnswered || q.Best > 0 && !st.early[q.ID] || q.Reason || !q.Own && !q.Note || asked == confirmMost || ctx.Err() != nil {
+		if q.State != store.QuestionAnswered || q.Best > 0 || q.Reason || !q.Own && !q.Note || asked == confirmMost || ctx.Err() != nil {
 			continue
 		}
 		may := st.mayAnswer(q)
@@ -156,6 +166,7 @@ func (st *state) choiceOf(q store.Question, of []found, pick int, sure float64, 
 		if st.near[f.page] {
 			f.hints[hintOwn] = 1
 		}
+		f.hints[hintOld] = oldOf(st.published(f.page), now)
 		held = append(held, store.Sentence{Words: f.words, Page: f.page, Title: oneLine(f.title, 160), Day: st.published(f.page), Kind: KindOf(f.page), Unnamed: st.unnamed[f.page], Numbers: store.NumbersIn(f.words, st.counted[f.page])})
 		choice.Of, choice.Hints = append(choice.Of, held[len(held)-1].ID()), append(choice.Hints, f.hints)
 	}
@@ -191,7 +202,10 @@ func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Questio
 // take keeps choice, what the model said of which of what was found answers q, and
 // closes q by the sentence it picked. One that says nobody knows it yet
 // closes q too and is no answer, so nobody is asked for it again in this run and
-// no draft is told that somebody knew.
+// no draft is told that somebody knew. One that nobody should go by, see Run.Doubts,
+// answers nothing, unless the user moved it closer: of the 15 they did that to by 29
+// December 2026, 13 held the answer. One the app goes by is handed to Write wherever it
+// stood, see store.Question.Goes.
 func (r Run) take(st *state, c *Counts, q store.Question, of []found, choice store.Choice, held []store.Sentence, pick int) bool {
 	doubts := r.Doubts
 	if doubts == nil {
@@ -227,7 +241,18 @@ func (r Run) take(st *state, c *Counts, q store.Question, of []found, choice sto
 		c.Again++
 	}
 	now.Best, now.Sure, now.Day = st.answeredBy(q.ID, of[pick].again), choice.Sure, st.published(of[pick].page)
+	now.Goes = OfAnother(choice)
 	return true
+}
+
+// oldOf is how old a sentence of day is at now, 0 on its day or where nobody knows it, a
+// half after 30 days and never quite 1.
+func oldOf(day, now time.Time) float64 {
+	if day.IsZero() || !now.After(day) {
+		return 0
+	}
+	days := now.Sub(day).Hours() / 24
+	return days / (days + 30)
 }
 
 // published is when the page at link was, as it says itself or the archive has

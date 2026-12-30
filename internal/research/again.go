@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"ethertimes/internal/store"
@@ -38,6 +39,9 @@ type again struct {
 	looked bool
 	// story says it is about the story, as every passage of what the run read is.
 	story bool
+	// day is when the page was published, of one from memory alone: how a thing stood
+	// weeks ago may answer nothing today.
+	day time.Time
 }
 
 // mayAnswer says of a passage whether it is about what q asks, and of the same
@@ -118,14 +122,18 @@ func (st *state) answeredBy(id int, p again) int {
 	return p.fact
 }
 
-// titled is the title of p's page before what it says, so a passage that names
+// titled is the title of p's page, and its day where it has one, before what it says, so a passage that names
 // nobody is read as its page's: the swaps of one whale through CoW Protocol
-// answered which exchange another had used. Empty for a page with none.
+// answered which exchange another had used. Empty for a page with neither.
 func (p again) titled() string {
-	if t := oneLine(p.title, 80); t != "" {
-		return "[" + t + "] "
+	t := oneLine(p.title, 80)
+	if !p.day.IsZero() {
+		t = strings.TrimPrefix(t+", "+p.day.UTC().Format("2 January 2006"), ", ")
 	}
-	return ""
+	if t == "" {
+		return ""
+	}
+	return "[" + t + "] "
 }
 
 // passages is everything the run has that may answer a question: the facts

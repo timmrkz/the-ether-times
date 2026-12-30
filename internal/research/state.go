@@ -53,8 +53,9 @@ type state struct {
 	own      map[string]bool
 	searched map[int]bool
 	// remembered says of a question that memory was asked it, see Run.remember, and
-	// early that it answered beside the first pages.
-	remembered, early map[int]bool
+	// recalled what it said while the pages loaded, until lookAgain comes to it.
+	remembered map[int]bool
+	recalled   map[int]remembering
 	// stating is the facts the plan and the check of this run named as what
 	// answers each question, see answer.
 	stating map[int][]int
@@ -207,7 +208,7 @@ const maxFrontier = 100
 // or closed by pages that gave nothing open again, which nobody could ask
 // again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, remembered: map[int]bool{}, early: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, counted: map[string][]store.Number{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, remembered: map[int]bool{}, recalled: map[int]remembering{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, counted: map[string][]store.Number{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
 	byID := make(map[string]store.Item, len(items))
 	for _, it := range items {
@@ -519,6 +520,23 @@ func (st *state) wanted() []store.Question {
 		all = bare
 	}
 	return slices.Concat(asked, on, first, all)
+}
+
+// waits says memory or a tool has something for q that nobody held against it yet.
+func (st *state) waits(q store.Question) bool {
+	_, is := st.recalled[q.ID]
+	return is || len(st.untold(q.Text)) > 0
+}
+
+// toLookFor is the questions wanted, and those still open besides that something waits for.
+func (st *state) toLookFor() []store.Question {
+	out := st.wanted()
+	for _, q := range st.openOnes() {
+		if st.waits(q) && !slices.ContainsFunc(out, func(o store.Question) bool { return o.ID == q.ID }) {
+			out = append(out, q)
+		}
+	}
+	return out
 }
 
 // askReason gives the story its question for why it happened, once, in

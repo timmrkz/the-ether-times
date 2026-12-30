@@ -114,10 +114,10 @@ const MarksNeeded = markBlocks
 // more than chance, on marks it had not seen yet. Until then it is the shipped one. The
 // trial says how both did. A few marks move little: the cues they share are kinds of
 // questions and of words, and no words themselves.
-func Learn(marked []Answered) (*Cutter, weigh.Trial) {
+func Learn(marked []Marked) (*Cutter, weigh.Trial) {
 	var cases []held
 	for _, c := range marked {
-		if h := weights().hold(c); h.cues != nil {
+		if h := c.hold(); h.cues != nil {
 			cases = append(cases, h)
 		}
 	}
@@ -178,24 +178,79 @@ func holdAll(cases []Answered) []held {
 
 // hold is one of them, without cues where none of its pieces is near the answer.
 func (m *Model) hold(c Answered) held {
-	q, w := m.ask(c.Question), words(c.Sentence)
-	if q == nil || q.Kind == "yes" || c.From < 0 || c.To <= c.From || c.To > len(c.Sentence) || len(w) == 0 || len(w) > MostWords {
+	if c.From < 0 || c.To <= c.From || c.To > len(c.Sentence) {
 		return held{}
+	}
+	return Marked{m.options(c.Question, c.Sentence), c.From, c.To}.hold()
+}
+
+// options is every piece of sentence that could answer question, with its cues.
+func (m *Model) options(question, sentence string) []Option {
+	q, w := m.ask(question), words(sentence)
+	if q == nil || q.Kind == "yes" || len(w) == 0 || len(w) > MostWords {
+		return nil
 	}
 	k := &taker{}
 	t := m.read(plainWords(w), k)
 	pieces := t.pieces()
-	alike, best := make([]float64, len(pieces)), 0.0
-	for i, p := range pieces {
-		alike[i] = Overlap(w[p.from].from, w[p.to-1].to, c.From, c.To)
+	out := make([]Option, len(pieces))
+	for i, cues := range q.cues(t, k.named, pieces) {
+		out[i] = Option{w[pieces[i].from].from, w[pieces[i].to-1].to, cues}
+	}
+	return out
+}
+
+// Option is a piece of a sentence that could answer a question, From the first of its
+// bytes up to To, and what speaks for it, each cue as the place of its weight.
+type Option struct {
+	From, To int
+	Cues     []uint32
+}
+
+// CuesWay counts the ways cues were worked out: those of another way teach nothing.
+const CuesWay = 1
+
+// Options is what can be learned from a sentence whose answer somebody marks: its
+// pieces, without the cues all of them have, which tell none from another. It holds no
+// word of the question or the sentence, so it can be kept once both are forgotten.
+func Options(question, sentence string) []Option {
+	out := weights().options(question, sentence)
+	in := map[uint32]int{}
+	for _, o := range out {
+		slices.Sort(o.Cues)
+		for _, c := range slices.Compact(slices.Clone(o.Cues)) {
+			in[c]++
+		}
+	}
+	for i, o := range out {
+		out[i].Cues = slices.DeleteFunc(o.Cues, func(c uint32) bool { return len(out) > 1 && in[c] == len(out) })
+	}
+	return out
+}
+
+// Marked is the pieces of a sentence and where the answer stands in it, From and To
+// counted as theirs are.
+type Marked struct {
+	Options  []Option
+	From, To int
+}
+
+func (c Marked) hold() held {
+	alike, best := make([]float64, len(c.Options)), 0.0
+	for i, o := range c.Options {
+		alike[i] = Overlap(o.From, o.To, c.From, c.To)
 		best = max(best, alike[i])
 	}
 	if best < 0.6 {
 		return held{}
 	}
-	h := held{cues: q.cues(t, k.named, pieces), right: make([]bool, len(pieces))}
+	// They may come from a file.
+	if slices.ContainsFunc(c.Options, func(o Option) bool { return slices.ContainsFunc(o.Cues, func(x uint32) bool { return x >= cueSlots }) }) {
+		return held{}
+	}
+	h := held{cues: make([][]uint32, len(c.Options)), right: make([]bool, len(c.Options))}
 	for i, a := range alike {
-		h.right[i] = a > best-0.02
+		h.cues[i], h.right[i] = c.Options[i].Cues, a > best-0.02
 	}
 	return h
 }

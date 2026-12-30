@@ -107,46 +107,6 @@ func Compare(a, b Fact) Says {
 	return out
 }
 
-// CompareAll is what a story's own news says of facts known before. A story holds
-// several facts: it is Same only where every one of them was told, and a next step
-// where one was, or goes on from one, and another is new.
-func CompareAll(news, known []Fact) Relation {
-	same, on, other := 0, 0, 0
-	for _, n := range news {
-		is := Unknown
-		for _, k := range known {
-			switch r := Compare(k, n).Is; {
-			case r == Same:
-				is = Same
-			case r == NextStep && is != Same:
-				is = NextStep
-			case r == Other && is == Unknown:
-				is = Other
-			}
-		}
-		switch is {
-		case Same:
-			same++
-		case NextStep:
-			on++
-		case Other:
-			other++
-		}
-	}
-	switch {
-	case len(news) == 0 || len(known) == 0:
-		return Unknown
-	case same == len(news):
-		return Same
-	case on > 0:
-		return NextStep
-	case other == len(news):
-		return Other
-	}
-	// Some of it was told, and of the rest nobody can say.
-	return Unknown
-}
-
 // event is who does what to whom in a sentence, by the thing its act hangs on, and
 // beside those what else hangs on the act, by its small word: "on", "for".
 type event struct {

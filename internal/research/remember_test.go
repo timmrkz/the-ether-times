@@ -13,6 +13,7 @@ import (
 	"ethertimes/internal/graph"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // A question nobody answered is asked of all the app holds, on pages that never
@@ -139,6 +140,7 @@ func TestWhichQuestionsAreAskedOfMemory(t *testing.T) {
 		}}
 	var c Counts
 	run.remember(t.Context(), st, &c, st.openOnes())
+	run.lookAgain(t.Context(), st, &c, 0)
 	var asked []int
 	for _, q := range st.res.Questions {
 		if len(q.Held) == 0 {
@@ -297,7 +299,7 @@ func TestWhatResearchFoundOnAnItemsPageIsFoundAgain(t *testing.T) {
 	if len(got) != 1 || got[0].words != found || got[0].title != "The devnet 3 audit" {
 		t.Errorf("memory gives %+v", got)
 	}
-	if f := a.Knows().Find(graph.Ask("", "Who audited devnet 3 for Acme Labs?"), 5, nil); len(f) != 1 || f[0].Fact.Words != found || !f[0].Fact.Day.Equal(on) {
+	if f := a.Knows().Find(graph.Ask("", "Who audited devnet 3 for Acme Labs?"), 5); len(f) != 1 || f[0].Fact.Words != found || !f[0].Fact.Day.Equal(on) {
 		t.Errorf("the graph gives %+v", f)
 	}
 	// Not one word of the question is in it, the name is written as two.
@@ -326,5 +328,132 @@ func TestASecondPageWithTheSameAnswerSpeaksForIt(t *testing.T) {
 	got := agreeing(grammar.Shipped(), "How much did Coinbase pay for Deribit?", all, all)
 	if want := []float64{0.5, 0.5, 2. / 3, 0.5, 0}; !slices.Equal(got, want) {
 		t.Errorf("others agree with %v, want %v", got, want)
+	}
+}
+
+// How a thing stands today, as a tool says it, comes before how it stood when the app
+// kept it. Both are asked beside the first page, and memory's is the answer only where
+// nobody else has one.
+func TestWhatIsKeptIsNoAnswerWhereTodaysIsThere(t *testing.T) {
+	t.Parallel()
+	const old = "Weekly volume on Metric: $1.4 billion in the 7 days to 1 November 2026."
+	for name, c := range map[string]struct {
+		tool data.Answer
+		want string
+	}{
+		"a tool says it too": {said(metricVolume, metricPage), metricVolume},
+		"no tool knows":      {data.Answer{Outcome: data.Nothing}, old},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items := story()
+			s.Headline, items[0].Title, items[0].Text = "Metric opens a pool", "Metric opens a pool", "Metric opens a pool today."
+			s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: "How much volume does Metric have?", Own: true, State: store.QuestionOpen}}}
+			box, points, _ := lookups(t, c.tool)
+			var shown []string
+			m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` },
+				again: func(user string) string {
+					shown = append(shown, user)
+					for _, words := range []string{old, metricVolume} {
+						if strings.Contains(user, words) {
+							return words
+						}
+					}
+					return ""
+				}}
+			kept := store.Item{ID: "k", URL: "https://kept.example", Title: "Metric in numbers", Text: old, At: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)}
+			run := Run{Model: m.ask, Read: pages{}.read, Embed: points, Tools: box, Archive: ArchiveFrom(slices.Values(briefs(nil, []store.Item{kept})), nil)}
+			res, _, err := run.Research(t.Context(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := res.Questions[0]
+			at := slices.IndexFunc(res.Facts, func(f store.Fact) bool { return f.ID == q.Best })
+			if q.State != store.QuestionAnswered || at < 0 || res.Facts[at].Quote != c.want {
+				t.Errorf("the question is %+v with the facts %+v, want %q", q, res.Facts, c.want)
+			}
+			if !slices.ContainsFunc(shown, func(s string) bool { return strings.Contains(s, "[Metric in numbers, 1 November 2026] "+old) }) {
+				t.Errorf("nobody was shown how old it is: %q", shown)
+			}
+		})
+	}
+}
+
+// A question the first pages raise is asked of memory while the second pages load.
+func TestMemoryIsAskedBesideEveryTurn(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	const kept = "The deposit contract is audited by Acme."
+	const next = "https://news.example/second"
+	remembered := make(chan struct{})
+	var once sync.Once
+	m := &model{narrow: keepAll, note: func(string) string {
+		return `{"facts":[{"quote":"started devnet 3 on Monday","answers":[]}],"links":[{"n":1,"for":[]}],"note":"a post"}`
+	},
+		plan: func(string) string {
+			return `{"open":[],"own":[{"text":"Who audits the deposit contract?","serves":1,"from":1,"guess":"a team","links":[]}]}`
+		},
+		again: func(user string) string {
+			if strings.Contains(user, kept) {
+				once.Do(func() { close(remembered) })
+				return kept
+			}
+			return ""
+		}}
+	run := Run{Model: m.ask, Slots: 2, Questions: []string{"What exactly happened?", "What comes next?"}, Archive: ArchiveFrom(slices.Values(briefs(nil, []store.Item{{ID: "k", URL: "https://kept.example", Title: "The deposit contract", Text: kept}})), nil),
+		Read: func(ctx context.Context, link string) (Page, error) {
+			if link == next {
+				<-remembered
+			}
+			return Page{Link: link, Title: "Devnet 3", Text: "Client teams started devnet 3 on Monday.", Links: []string{next}}, nil
+		}}
+	res, c, err := run.Research(t.Context(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Text == "Who audits the deposit contract?" })
+	if at < 0 || len(res.Questions[at].Held) == 0 || c.Turns < 2 || c.Remembered != 1 {
+		t.Errorf("after %+v the questions are %+v", c, res.Questions)
+	}
+}
+
+// One rule says when the app goes by an answer another story brought, and then Write is
+// handed it: once the user moved it closer, or what they said of others speaks for it.
+// Else the question stays open and Write gets nothing.
+func TestAnAnswerTheAppGoesByReachesWrite(t *testing.T) {
+	t.Parallel()
+	const page, answer = "https://labs.example/audit", "Acme Labs audited the deposit contract for $2 million."
+	of := store.Sentence{Page: page, Words: answer}.ID()
+	for name, c := range map[string]struct {
+		graded int
+		doubts func(store.Choice) bool
+		goes   bool
+	}{
+		"nobody said anything":     {},
+		"the user moved it closer": {graded: store.GradeCloser, goes: true},
+		"their presses speak for":  {doubts: func(store.Choice) bool { return false }, goes: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, items := story()
+			s.Headline, items[0].Title, items[0].Text = "The client Lodestar passes a test", "The client Lodestar passes a test", "The client Lodestar passes a test of the foundation."
+			s.Research = &store.Research{Runs: 1, Questions: []store.Question{{ID: 1, Text: "Who audited the deposit contract?", Own: true, State: store.QuestionOpen}}}
+			m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` },
+				again: func(string) string { return answer }}
+			run := Run{Model: m.ask, Read: pages{}.read, Doubts: c.doubts, Archive: ArchiveFrom(slices.Values([]store.Brief{{Items: []store.Item{{URL: page, Title: "Acme Labs in 2026", Text: answer}}}}), nil),
+				Graded: func(string) map[string]int { return map[string]int{of: c.graded} }}
+			res, _, err := run.Research(t.Context(), s, items)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if q := res.Questions[0]; (q.State == store.QuestionAnswered) != c.goes || q.Goes != c.goes {
+				t.Errorf("the question is %+v, want it answered: %v", q, c.goes)
+			}
+			s.Research = &res
+			given := stories.DraftAsk(s, "", "", "", stories.Angles[:1], 60, time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), map[string]store.Item{items[0].ID: items[0]}, nil, "", nil)
+			if strings.Contains(given.User, answer) != c.goes {
+				t.Errorf("Write was given it: %v, want %v\n%s", !c.goes, c.goes, given.User)
+			}
+		})
 	}
 }

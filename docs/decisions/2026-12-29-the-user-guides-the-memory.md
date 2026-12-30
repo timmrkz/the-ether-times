@@ -149,7 +149,10 @@ The user used the page for 13 presses on 29 December 2026 and sent a report.
   with the app's own mark left as it is, and the press keeps what the app had marked: of
   the corrections alone the app would have been wrong every time, and anything would have
   beaten it. Closer without a mark teaches nothing here, since it says only that the
-  answer is in there. Used once it does better on marks it had not seen.
+  answer is in there. Used once it does better on marks it had not seen. A mark is kept
+  as a choice, where each piece stands and what spoke for it, with no word of the
+  sentence, so its lesson stays when the sentence goes after 60 days.
+- **A mark comes off as easily as it went on:** Escape, Z or Undo beside it.
 - **One answer holds the cards of every tab,** and a brief is read only where a card
   needs its words. On the user's folder the page is ready in 35 ms where it took
   about 200, in a cloud session.

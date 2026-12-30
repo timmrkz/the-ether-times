@@ -86,6 +86,17 @@ describe("the cards of Memory", () => {
     expect(go.asked).toEqual(["press q1 a 2 marked 3 to 9", "undo q1 a", "press q1 a 1 marked 3 to 9", "press q2 a -2"]);
   });
 
+  test("words marked by mistake come off again before the last card comes back", async () => {
+    guiding.take(1);
+    guiding.move(-1);
+    guiding.mark({ from: 3, to: 9 });
+    guiding.mark({ from: 3, to: 12 });
+    guiding.undo();
+    expect([guiding.card?.about, guiding.grade, guiding.marked]).toEqual(["q2", -1, undefined]);
+    guiding.undo();
+    expect([guiding.card?.about, guiding.grade]).toEqual(["q1", 1]);
+  });
+
   test("a bad question ends its card and Undo brings it back in the middle, and no other kind of card has one", async () => {
     guiding.take("bad");
     expect([guiding.card?.about, guiding.last?.grade]).toEqual(["q2", "bad"]);

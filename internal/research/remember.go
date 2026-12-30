@@ -15,10 +15,11 @@ import (
 )
 
 // Memory is what the app has kept: every item, what earlier briefs ran, and each
-// fact research found for any story. Every question is asked of it once in a run,
-// those there are as it starts beside the first pages, while those load, and each
-// one that comes up later as soon as the pages read for it are looked through. So
-// the pages still to come are chosen for what the app does not know.
+// fact research found for any story. Every question is asked of it once in a run, beside
+// the pages of the next turn, while those load, so it costs no turn. The questions of a
+// story's first research come up as its first pages are read, and are asked beside the
+// second. What memory has for one waits until those pages and the tools were heard, see
+// lookAgain, and before the next pages are chosen or the web is paid, it is taken up.
 //
 // What it finds about the story itself is an answer, as a sentence of the story's
 // pages is. An answer another story brought mostly stands on a page that never names
@@ -47,7 +48,7 @@ const everywhereWay = 2
 // AnswerHints is what was known of the option at of c, a choice of an answer, as
 // answersWay counts it, whatever way it was made, and nil where it is none. Nobody
 // knew yet how much of its question a sentence of an older way has, so that says
-// nothing for or against it, nor who gave the same answer.
+// nothing for or against it, nor who gave the same answer or how old it was.
 func AnswerHints(c store.Choice, at int) []float64 {
 	if c.Kind != store.ChoiceAnswers || at < 0 || at >= len(c.Hints) {
 		return nil
@@ -57,7 +58,7 @@ func AnswerHints(c store.Choice, at int) []float64 {
 	case c.Way == answersWay && len(hints) == answerHints:
 		return hints
 	case (c.Way == 1 || c.Way == everywhereWay) && len(hints) == hintOwn+1:
-		return append(slices.Clone(hints), float64(2-c.Way), 0.5, 0)
+		return append(slices.Clone(hints), float64(2-c.Way), 0.5, 0, 0)
 	}
 	return nil
 }
@@ -121,11 +122,12 @@ func (r Run) kept(st *state, q store.Question) []found {
 				st.titles[page.Link], st.unnamed[page.Link], st.days[page.Link] = page.Title, st.neverNamed(page.Link, page), page.At
 			}
 			st.count(page.Link, page.Numbers)
-			all = append(all, again{page: page.Link, title: st.titles[page.Link], words: words, story: st.ofStory(page, words, q)})
+			all = append(all, again{page: page.Link, title: st.titles[page.Link], words: words, story: st.ofStory(page, words, q), day: page.At})
 		}
 	}
 	for _, p := range st.archived(r.Archive, q) {
 		had[store.Sentence{Words: p.words, Page: p.page}.ID()] = true
+		p.day = st.days[p.page]
 		all = append(all, p)
 	}
 	skip := func(p Page) bool {
@@ -135,7 +137,7 @@ func (r Run) kept(st *state, q store.Question) []found {
 		add(s.page, s.words)
 	}
 	named := map[string]bool{}
-	for _, n := range r.Archive.Knows().Find(graph.Ask("", q.Text), rememberNamed, nil) {
+	for _, n := range r.Archive.Knows().Find(graph.Ask("", q.Text), rememberNamed) {
 		if page := r.Archive.page(n.Fact.Page); !skip(page) {
 			page.Numbers = n.Fact.Numbers
 			named[n.Fact.ID] = true
@@ -172,7 +174,8 @@ func (r Run) recalling(ctx context.Context, a remembering) remembering {
 	return a
 }
 
-// remember asks memory the next of questions, as many at a time as there are slots.
+// remember asks memory the next of questions, as many at a time as there are slots,
+// where no page loads beside it: before the web is paid, and as a run ends.
 func (r Run) remember(ctx context.Context, st *state, c *Counts, questions []store.Question) {
 	asks := r.toRemember(st, questions, rememberMost)
 	if len(asks) == 0 {
@@ -186,28 +189,33 @@ func (r Run) remember(ctx context.Context, st *state, c *Counts, questions []sto
 		}
 		return func(ctx context.Context) remembering { return r.recalling(ctx, asks[i]) }, true
 	}, func(_ int, a remembering) error {
-		r.remembered(st, c, a)
+		st.memorySaid(c, a)
 		return nil
 	})
 }
 
-// remembered keeps what memory said to a question. A pick about the story answers it,
-// and one another story brought is for the user. It says whether it answered.
-func (r Run) remembered(st *state, c *Counts, a remembering) bool {
+// memorySaid keeps what memory said to a question until lookAgain comes to it.
+func (st *state) memorySaid(c *Counts, a remembering) {
 	c.Remembered++
 	if a.err != nil {
 		c.AgainFailed = c.AgainFailed || !errors.Is(a.err, context.Canceled)
-		return false
+		return
 	}
+	st.recalled[a.q.ID] = a
+}
+
+// remembered keeps what memory said to a question. A pick about the story answers it,
+// and one another story brought is for the user, until what they said speaks for it.
+func (r Run) remembered(st *state, c *Counts, a remembering) {
 	// None of what other stories brought is no news to the user.
 	if a.pick < 0 && !slices.ContainsFunc(a.of, func(f found) bool { return f.story }) {
-		return false
+		return
 	}
 	choice, held := st.choiceOf(a.q, a.of, a.pick, a.sure, r.now())
 	if a.pick >= 0 && !a.of[a.pick].story {
 		c.Offered++
 	}
-	return r.take(st, c, a.q, a.of, choice, held, a.pick)
+	r.take(st, c, a.q, a.of, choice, held, a.pick)
 }
 
 // rarity is the words of a question and how rare each is in the archive.

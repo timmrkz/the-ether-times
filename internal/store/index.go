@@ -91,6 +91,9 @@ type briefIndex struct {
 	// Words says an item holds words Forget would take out once the
 	// brief is old, see forget.go.
 	Words bool `json:"words,omitempty"`
+	// Held is the day of the oldest sentence that is no more than held against a
+	// question, zero for none, see Research.only.
+	Held time.Time `json:"held,omitzero"`
 }
 
 // sent are the items of each story in a brief that went out.
@@ -123,7 +126,7 @@ type itemRef struct {
 
 // indexed works out what the counts read of b.
 func indexed(b *Brief) *briefIndex {
-	x := &briefIndex{ID: b.ID, Out: b.Out(), Step: b.Step, To: b.Window.To, Items: make([]itemRef, 0, len(b.Items)), Words: b.unforgotten()}
+	x := &briefIndex{ID: b.ID, Out: b.Out(), Step: b.Step, To: b.Window.To, Items: make([]itemRef, 0, len(b.Items)), Words: b.unforgotten(), Held: b.oldestHeld()}
 	if b.Out() && b.Sent != nil {
 		x.Tagged, x.SendAt = slices.Clone(b.Sent.Tags), b.SendAt
 	}

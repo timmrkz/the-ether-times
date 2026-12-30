@@ -101,27 +101,6 @@ func TestNumbersAgreeOrSpeakAgainstEachOther(t *testing.T) {
 	}
 }
 
-func TestAStoryIsOldOnlyWhereAllOfItWasTold(t *testing.T) {
-	t.Parallel()
-	told := []Fact{fact("a", "Panoptic paused its V2 markets.", 20), fact("b", "The vote on Aave's fee switch is open.", 20)}
-	paused, passed, bought := fact("c", "Panoptic has paused its V2 markets.", 22), fact("d", "The vote on Aave's fee switch has passed.", 22), fact("e", "Kraken bought NinjaTrader.", 22)
-	for _, c := range []struct {
-		news []Fact
-		is   Relation
-	}{
-		{[]Fact{paused}, Same},
-		{[]Fact{passed}, NextStep},
-		{[]Fact{paused, passed}, NextStep},
-		{[]Fact{bought}, Other},
-		{[]Fact{paused, bought}, Unknown},
-		{nil, Unknown},
-	} {
-		if got := CompareAll(c.news, told); got != c.is {
-			t.Errorf("%d facts of news: %v, not %v", len(c.news), got, c.is)
-		}
-	}
-}
-
 func TestFindGivesTheFactsOnTheRarestNamesFirst(t *testing.T) {
 	t.Parallel()
 	g := New([]Fact{
@@ -131,31 +110,27 @@ func TestFindGivesTheFactsOnTheRarestNamesFirst(t *testing.T) {
 		fact("4", "Kraken bought NinjaTrader.", 22),
 	})
 	var ids []string
-	for _, n := range g.Find(Ask("q", "Who does Coinbase and Deribit belong to?"), 9, nil) {
+	for _, n := range g.Find(Ask("q", "Who does Coinbase and Deribit belong to?"), 9) {
 		ids = append(ids, n.Fact.ID)
 	}
 	if !slices.Equal(ids, []string{"2", "3", "1"}) {
 		t.Errorf("the one on Deribit, then the newest on Coinbase, and none on Kraken: %v", ids)
 	}
-	if got := g.Find(Ask("q", "what did coinbase open in paris?"), 1, nil); len(got) != 1 || got[0].Fact.ID != "3" || got[0].Is != Fills {
+	if got := g.Find(Ask("q", "what did coinbase open in paris?"), 1); len(got) != 1 || got[0].Fact.ID != "3" || got[0].Is != Fills {
 		t.Errorf("asked in small letters: %+v", got)
 	}
 	// Nothing in "Echo has a new owner" tells a name, but the question does.
 	owned := New([]Fact{fact("5", "Echo has a new owner.", 23), fact("6", "An echo was heard in the call of Kraken.", 23)})
-	if got := owned.Find(Ask("q", "Which exchange now owns Echo?"), 9, nil); len(got) != 1 || got[0].Fact.ID != "5" {
+	if got := owned.Find(Ask("q", "Which exchange now owns Echo?"), 9); len(got) != 1 || got[0].Fact.ID != "5" {
 		t.Errorf("a name found in the question alone: %+v", got)
 	}
 	// One name in two spellings, whichever of them is asked for.
 	for _, c := range [][2]string{{"Up Shift looks after $412 million.", "How much does Upshift manage?"}, {"By then Aave and Upshift held $412 million.", "How much does Up Shift manage?"}} {
-		if got := New([]Fact{fact("7", c[0], 23), fact("8", c[0], 23), fact("9", c[0], 23)}).Find(Ask("q", c[1]), 9, nil); len(got) != 3 {
+		if got := New([]Fact{fact("7", c[0], 23), fact("8", c[0], 23), fact("9", c[0], 23)}).Find(Ask("q", c[1]), 9); len(got) != 3 {
 			t.Errorf("%q is not found by %q", c[0], c[1])
 		}
 	}
-	near := func(f Fact) float64 { return map[string]float64{"1": 2}[f.ID] }
-	if got := g.Find(Ask("q", "What did Coinbase do with Deribit?"), 1, near); got[0].Fact.ID != "1" {
-		t.Errorf("one much nearer in meaning goes first: %v", got[0].Fact.ID)
-	}
-	if got := g.Find(g.facts[3], 9, nil); len(got) != 0 {
+	if got := g.Find(g.facts[3], 9); len(got) != 0 {
 		t.Errorf("a fact is not near itself: %v", got)
 	}
 }
@@ -187,7 +162,7 @@ func TestANameKnownIsFoundInAnyText(t *testing.T) {
 		"UNISWAP RAISES ITS FEE, SAYS COINBASE":                    {"uniswap", "coinbase"},
 		"deribit was sold":                                         nil,
 	} {
-		if got := g.Named(text); !slices.Equal(got, want) {
+		if got := g.named(spell(text)); !slices.Equal(got, want) {
 			t.Errorf("%q names %q, not %q", text, got, want)
 		}
 	}
