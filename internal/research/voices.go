@@ -174,7 +174,8 @@ func others(question string, v voice, same []voice) []voice {
 // origins is by what names f's teller is known: whose page it is and whom its sentence says
 // it has it from. Two that share one are no two who know: two papers that quote one
 // company, one paper twice, or a company on its own site and account. None for what stands
-// on no page of the web, like a brief of the app's own.
+// on no page of the web, like a brief of the app's own, and for one who has it from
+// somebody it doesn't name.
 func origins(f graph.Fact) []string {
 	site := sources.NameOf(f.Page)
 	if kind := KindOf(f.Page); kind == KindPost || kind == KindCode { // many write there, each under their name
@@ -186,22 +187,27 @@ func origins(f graph.Fact) []string {
 	if site == "" {
 		return nil
 	}
+	names, unnamed := f.Sources()
+	if unnamed {
+		return nil // whoever that is may be the other one
+	}
 	out := []string{knownAs(site)}
-	if from := f.Source(); from != "" {
+	for _, from := range names {
 		out = append(out, knownAs(from))
 	}
 	return out
 }
 
-// knownAs is the letters and digits of a name, so "The Block" is theblock.co and
-// x.com/blockaid_ is Blockaid.
+// knownAs is the letters and digits of a name without its "the", so what The Block says is
+// theblock.co's and x.com/blockaid_ is Blockaid.
 func knownAs(name string) string {
-	return strings.Map(func(r rune) rune {
+	name = strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			return unicode.ToLower(r)
 		}
 		return -1
 	}, name)
+	return cmp.Or(strings.TrimPrefix(name, "the"), name)
 }
 
 // copies says that one of two sentences has it from the other: all its words stand there in
