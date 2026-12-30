@@ -24,9 +24,11 @@ const (
 // again is one passage of what the run has: a fact of the file, by its ID,
 // or words of a page it read that no note kept, the how manieth from 1.
 type again struct {
-	fact  int
-	at    int
-	page  string
+	fact int
+	at   int
+	page string
+	// title is its page's.
+	title string
 	words string
 	// pressed is how near the user said it comes to the question, 0 for nothing
 	// said, see store.Press.
@@ -34,6 +36,8 @@ type again struct {
 	// looked says a tool gave it for this very question, so it is shown whatever
 	// words the two share: how many users Arbitrum has is told as its addresses.
 	looked bool
+	// story says it is about the story, as every passage of what the run read is.
+	story bool
 }
 
 // mayAnswer says of a passage whether it is about what q asks, and of the same
@@ -114,11 +118,11 @@ func (st *state) answeredBy(id int, p again) int {
 	return p.fact
 }
 
-// titled is the title of page before what it says, so a passage that names
+// titled is the title of p's page before what it says, so a passage that names
 // nobody is read as its page's: the swaps of one whale through CoW Protocol
 // answered which exchange another had used. Empty for a page with none.
-func (st *state) titled(page string) string {
-	if t := oneLine(st.titles[page], 80); t != "" {
+func (p again) titled() string {
+	if t := oneLine(p.title, 80); t != "" {
 		return "[" + t + "] "
 	}
 	return ""
@@ -132,7 +136,7 @@ func (st *state) passages() []again {
 	var out []again
 	for _, f := range st.res.Facts {
 		if f.Beside == "" {
-			out = append(out, again{fact: f.ID, page: f.Page, words: f.Words()})
+			out = append(out, again{fact: f.ID, page: f.Page, title: st.titles[f.Page], words: f.Words(), story: true})
 		}
 	}
 	for i, page := range st.had {
@@ -146,7 +150,7 @@ func (st *state) passages() []again {
 			}
 			for _, words := range told {
 				if words = factOf(words); words != "" && st.tells(lead, page, words) {
-					out = append(out, again{at: i + 1, page: page.Link, words: words})
+					out = append(out, again{at: i + 1, page: page.Link, title: st.titles[page.Link], words: words, story: true})
 				}
 			}
 		}

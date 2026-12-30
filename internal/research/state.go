@@ -52,6 +52,9 @@ type state struct {
 	share    *store.Share
 	own      map[string]bool
 	searched map[int]bool
+	// remembered says of a question that memory was asked it, see Run.remember, and
+	// early that it answered beside the first pages.
+	remembered, early map[int]bool
 	// stating is the facts the plan and the check of this run named as what
 	// answers each question, see answer.
 	stating map[int][]int
@@ -204,7 +207,7 @@ const maxFrontier = 100
 // or closed by pages that gave nothing open again, which nobody could ask
 // again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, counted: map[string][]store.Number{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, remembered: map[int]bool{}, early: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, counted: map[string][]store.Number{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
 	byID := make(map[string]store.Item, len(items))
 	for _, it := range items {
@@ -463,6 +466,17 @@ func (st *state) behind(l store.Linked) {
 func (st *state) unsettled(q store.Question) bool {
 	return q.OfStory() && q.State != store.QuestionAnswered && q.State != store.QuestionAside && !q.Unsaid && strings.TrimSpace(q.Text) != "" &&
 		(!q.Note || st.res.Note != "" && q.Share == nil)
+}
+
+// openOnes is every question still open of the story, those a lead is left for too.
+func (st *state) openOnes() []store.Question {
+	var out []store.Question
+	for _, q := range st.res.Questions {
+		if st.unsettled(q) {
+			out = append(out, q)
+		}
+	}
+	return out
 }
 
 // wanted is the questions the story raised whose answer is still wanted,

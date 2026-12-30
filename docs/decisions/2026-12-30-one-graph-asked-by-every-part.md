@@ -66,6 +66,34 @@ internal/store      the briefs, which hold the facts
 - **Closeness is handed in** by who asks. It orders what Find gives, and never says that
   something holds.
 
+## Research asks it first
+
+"Why do it sequentially anyway?", the user asked on 30 December 2026. "The app can look
+into pages, look into the graph all at the same time, and only if there are logical
+sequences or dependencies, then we do one step after another."
+
+| Before | Now |
+| --- | --- |
+| the first pages, then the tools, then memory by the story's own words, and all the app has kept only as the run ended | the first pages, memory and the tools at the same time |
+| what research found on the page of an item was hidden behind the item, which holds the first lines alone | all of it is there: 907 of the 4,112 facts of the 20 briefs of December 2026 could not be found again |
+| what other stories brought was a choice apart that taught nothing | one choice of an answer, with two hints more: whether the sentence is about the story, and how much of the question it has, part by part, `Says.Fit` |
+
+What is still one after another, and why:
+
+- The pages of the second turn are picked after memory was asked the questions the first
+  raised. What it knows is not read again.
+- The web is paid for, so it is asked last.
+- An answer memory gave before the story's own pages were read is held against them once
+  more as the run ends.
+
+`Fit` orders nothing yet. On 26 questions with a known answer closeness and words put it
+first for 13, and with `Fit` added for 10 to 12. These cases were used before, so it is
+practice and no proof. It is kept with every choice, so the presses on Memory can teach
+what it is worth.
+
+Nobody goes by a sentence another story brought until the user says it is right, or
+until their presses taught the app when to, `internal/memory/trust.go`.
+
 ## What follows
 
 - A new use is a caller with a row of its own on what it does with the six answers. A

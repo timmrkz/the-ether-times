@@ -270,10 +270,10 @@ func TestWhatAToolGaveIsShownForItsQuestion(t *testing.T) {
 			st.had = []Page{{Link: "https://metric.example", Title: "Metric", Text: elsewhere}}
 			st.near["https://metric.example"] = c.own
 			run := Run{Model: ask, Embed: points, Tools: box}
-			if !run.lookUpOpen(t.Context(), st) {
+			if run.lookUpOpen(t.Context(), st); len(st.had) != 2 {
 				t.Fatal("no tool gave anything")
 			}
-			run.lookAgain(t.Context(), st, &Counts{}, againQuestions, false)
+			run.lookAgain(t.Context(), st, &Counts{}, againQuestions)
 			if open := st.res.Questions[0].State == store.QuestionOpen; open != c.open {
 				t.Errorf("the question is %+v", st.res.Questions[0])
 			}
