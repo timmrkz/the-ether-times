@@ -456,6 +456,32 @@ func TestAKeptAnswerIsLeftWhereTheRunKnowsBetter(t *testing.T) {
 	}
 }
 
+// An answer that is the very sentence its question was made of tells nobody else anything,
+// unless the user called it right.
+func TestAnAnswerThatOnlySaysItsQuestionIsNoKnownOne(t *testing.T) {
+	t.Parallel()
+	const made = "The 17 accounts sent the transactions."
+	for name, c := range map[string]struct {
+		answer string
+		sure   float64
+		known  bool
+	}{
+		"the sentence again": {answer: "17 accounts sent the transactions."},
+		"called right":       {answer: "17 accounts sent the transactions.", sure: 1, known: true},
+		"one that says more": {answer: "17 accounts of Acme Labs sent the transactions.", known: true},
+	} {
+		q := store.Question{ID: 1, Text: "Which 17 accounts sent the transactions?", Own: true, State: store.QuestionAnswered, Best: 1, Sure: 0.9, Grew: store.Sentence{Words: made}}
+		if c.sure == 1 {
+			q.Was = &store.Guided{}
+		}
+		got := AnsweredOf(store.Brief{ID: "2026-12-29", Stories: []store.Story{{ID: "s", Research: &store.Research{Questions: []store.Question{q},
+			Facts: []store.Fact{{ID: 1, Page: knownPage, Quote: c.answer}}}}}})
+		if (len(got) == 1) != c.known {
+			t.Errorf("%s: known are %+v, want one: %v", name, got, c.known)
+		}
+	}
+}
+
 // Two stories that took their answer from one whose brief is gone stand as one, so
 // Wrong on either is Wrong for both.
 func TestCopiesOfALostQuestionStandTogether(t *testing.T) {

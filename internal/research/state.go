@@ -565,15 +565,12 @@ func (st *state) toLookFor() []store.Question {
 // page that says why the news happened is heard all the same, see asksWhy.
 func (st *state) askReason() {
 	text := st.newsWhy()
-	if st.core != "" {
-		text = ""
-		if of := st.numberMoved(); of != "" {
-			text = "What moved " + of
-			if !st.day.IsZero() {
-				text += " so much on " + st.day.Format("2 January 2006")
-			}
-			text += "?"
+	if of := st.numberMoved(); st.core != "" && of != "" {
+		text = "What moved " + of
+		if !st.day.IsZero() {
+			text += " so much on " + st.day.Format("2 January 2006")
 		}
+		text += "?"
 	}
 	q := st.reason()
 	switch {

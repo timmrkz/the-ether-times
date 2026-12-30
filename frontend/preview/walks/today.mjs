@@ -2957,6 +2957,9 @@ try {
     ofNote.includes("Who runs the devnet? | The foundation, with six client teams | Who pays for the devnet? | Not found") && told.every(([, high]) => high === 24),
     `the list says of the note ${JSON.stringify(told)}`,
   );
+  // The headline names something, so why it happened was asked in its words, and
+  // the walk's model finds no reason.
+  expect(ofNote.includes("Why do Execution clients ship their fork-ready releases? | Not found"), `the list says of the reason ${JSON.stringify(told)}`);
   // Nothing the model writes of its own over the facts is made any more, as the
   // user chose on 28 December 2026, so the list has no row of it.
   expect(!ofNote.includes("Background for a newcomer") && !ofNote.includes("How do the facts connect?"), `the list says what is no longer made: ${JSON.stringify(told)}`);
@@ -3777,7 +3780,7 @@ try {
   // nothing says that it was not found, as the user asked on 30 December 2026.
   // What joins its facts is no row any more.
   const reason = await page.evaluate(() => ({
-    asked: document.body.textContent.includes("Why did it happen?"),
+    asked: document.body.textContent.includes("Why did") || document.body.textContent.includes("Why do"),
     joins: [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')].some((r) => r.textContent.includes("How do the facts connect?")),
   }));
   expect(!reason.asked && !reason.joins, `a story whose news names nothing to ask why of showed ${JSON.stringify(reason)}`);

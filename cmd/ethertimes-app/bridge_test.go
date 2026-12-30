@@ -281,7 +281,7 @@ type walkItems struct{}
 
 var walkTitles = []string{
 	"Devnet for the next fork live",
-	"Execution clients ship fork-ready releases",
+	"Execution clients ship their fork-ready releases",
 	"Rollup cuts fees after blob change",
 	"Close call: DAO votes on its treasury",
 	"Close call: wallet adds passkeys",

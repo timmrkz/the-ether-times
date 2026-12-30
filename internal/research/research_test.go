@@ -2001,7 +2001,7 @@ func TestTheCoreIsTheNewsAsItsSourceSaysIt(t *testing.T) {
 	}
 	// Its facts are numbers, and what lies between two of them the model
 	// made up. Nor is one the reason of another, as no page says.
-	if m.asks["tied"] != 0 || !slices.Equal(res.Ran[0].Steps, []store.Step{noReason(res.At)}) {
+	if m.asks["tied"] != 0 || !slices.Equal(res.Ran[0].Steps, []store.Step{noReason("What moved Weighted Pool AMM?", res.At)}) {
 		t.Errorf("a story no page gives a reason of was asked for it %d times and says %+v", m.asks["tied"], res.Ran[0].Steps)
 	}
 	if res.Core != told || len(cores) == 0 || cores[0] != told {

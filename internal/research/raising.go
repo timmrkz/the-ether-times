@@ -380,8 +380,10 @@ type raisedOne struct {
 // pointed says that q names whom or what it asks about: a name, or beside what it asks
 // for a thing the story tells of, its posts, its facts or the sentence q was made of. "Why
 // did this happen?" and "How much was stolen?" could be asked of any story, so no page is
-// found by their words and no answer can be held to them. No question the app makes is
-// asked without it, whoever made it.
+// found by their words and no answer can be held to them. It holds for all that is raised,
+// by the language model and by a gap. The app's own questions for the day the news
+// happened and the chain a hack was on are asked in fixed words beside the news itself, see
+// stories.WhenQuestion and stories.HackQuestion.
 func (st *state) pointed(q store.Question) bool {
 	if len(graph.Ask("", q.Text, time.Time{}).Nodes) > 0 {
 		return true
@@ -406,7 +408,8 @@ func (st *state) pointed(q store.Question) bool {
 }
 
 // raise takes of what the plan raises, own, the best there is room for, and keeps
-// the others and the choice itself, but for those that name nothing, see pointed. link gives the link the plan numbered so.
+// the others and the choice itself, but for those that name nothing, see pointed. link
+// gives the link the plan numbered so.
 func (r Run) raise(st *state, own []raisedOne, link func(n int) (string, bool)) {
 	free := ownOpen - st.ownOpen()
 	if own = slices.DeleteFunc(slices.Clone(own), func(o raisedOne) bool { return !st.pointed(o.Question) }); len(own) == 0 {

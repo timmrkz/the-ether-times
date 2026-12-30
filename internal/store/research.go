@@ -471,9 +471,10 @@ type Question struct {
 	// Gap says it was made of what the story leaves open, with no language model, see
 	// research.Run.gaps: GapPlace or GapName. Empty for one the model raised.
 	Gap string `json:"gap,omitempty"`
-	// Reason says it is the one every story has for why it happened, made
+	// Reason says it is the story's one question for why it happened, made
 	// by the app, asked of every page and answered only by a fact that
-	// joins the news as its reason, see Fact.Joins. It is Note too while the
+	// joins the news as its reason, see Fact.Joins. A story whose news names
+	// nothing to ask why of has none, and its pages are asked all the same. It is Note too while the
 	// user's note asks just that, so it is never asked twice.
 	Reason bool `json:"reason,omitempty"`
 	// Subject is what a question of the note is about, a name or a term
