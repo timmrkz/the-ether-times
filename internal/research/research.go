@@ -25,6 +25,7 @@ import (
 
 	"ethertimes/engine/trace"
 	"ethertimes/internal/grammar"
+	"ethertimes/internal/graph"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -185,6 +186,9 @@ type Run struct {
 	// Cut finds the short answer in a sentence, as the user's marks taught it, see
 	// memory.Marks. nil goes by the shipped one.
 	Cut *grammar.Cutter
+	// Verbs is how near two acts lie, kept by the app over every run, so a question
+	// after who operates it is answered by who runs it. nil knows the dictionary alone.
+	Verbs *graph.Verbs
 	// Pages is what KeepPages was given in the story's earlier runs, see
 	// state.recall.
 	Pages func() []store.ResearchPage

@@ -30,7 +30,7 @@ type filled struct {
 // them, for an act that means the same, and for a place that takes what is asked for.
 // A question that names nobody has that third of no fact, and one that only asks what
 // something is or has none for the act: a fact about anything says that much.
-func fill(a, b Fact) filled {
+func fill(a, b Fact, verbs *Verbs) filled {
 	const parts = 3
 	about := 0.0
 	if len(a.Nodes) > 0 {
@@ -47,7 +47,7 @@ func fill(a, b Fact) filled {
 	for _, f := range b.Small {
 		act := 0.0
 		if !bare[verb] {
-			act = grammar.SameAct(verb, f.Act.Word, grammar.Unplaced)
+			act = grammar.SameAct(verb, f.Act.Word, verbs.near(verb, f.Act.Word))
 		}
 		in := count(a.Nodes, func(node string) bool {
 			return slices.ContainsFunc(f.Places, func(p grammar.Place) bool { return spelledOf(p.Words).has(node) })

@@ -409,7 +409,7 @@ func (g *Graph) Find(about Fact, most int) []Near {
 	})
 	out := make([]Near, 0, min(most, len(all)))
 	for _, s := range all[:min(most, len(all))] {
-		out = append(out, Near{Fact: g.facts[s.at], Says: Compare(about, g.facts[s.at]), Named: named[s.at]})
+		out = append(out, Near{Fact: g.facts[s.at], Says: Compare(about, g.facts[s.at], nil), Named: named[s.at]})
 	}
 	return out
 }

@@ -179,6 +179,18 @@ script's own marks. So both speak, and which to go by is a choice to learn.
 else, 116 led to a right answer without a search or a model and 15 to a wrong one, most
 because the answer was cut out of its sentence again rather than given as it was kept.
 
+**Verbs that mean one act** are placed once each in the number space by `graph.Verbs`,
+about 11 ms a verb in the cloud, and kept as long as the app runs. "Halted" then stands
+closer to "paused". On the 194 practice questions, ranked by the fit alone, the right
+sentence stood among the first five of 2942 for 113 with them and 116 without, and the gap was
+filled rightly for 112 and 111. Which fit moved by more than 0.05, it was up for 10 and
+down for 4. So here it is as good, not better, and it is in for the acts only it tells.
+
+**Questions made ahead from every small fact by the grammar**, 12338 of them, brought the
+right answer to the top for 34 and 35 of 97, and added nothing beside the search of
+sentences, 74 and 57 with them against 76 and 62. Many read badly, "Mainnet is what?".
+Not shown, and open for better made ones.
+
 ## Can it confirm itself?
 
 "I don't want to be the single point of failure, and I can't be automated", the user said

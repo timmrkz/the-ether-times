@@ -26,6 +26,7 @@ import (
 	"ethertimes/engine/runlog"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
+	"ethertimes/internal/graph"
 	"ethertimes/internal/lab"
 	"ethertimes/internal/memory"
 	"ethertimes/internal/publish"
@@ -445,6 +446,8 @@ type EtherTimes struct {
 	// lookups is what research looks numbers and the chain up with, one for the
 	// whole life of the app, see data.Lookups.
 	lookups data.Lookups
+	// verbs is how near the verbs research met lie, each placed once.
+	verbs graph.Verbs
 	// shelf keeps the parts of research's archive of every brief but the
 	// one researched, so a run reads only its own, see research.Shelf.
 	shelf research.Shelf

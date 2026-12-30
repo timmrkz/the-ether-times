@@ -328,7 +328,7 @@ func (st *state) archived(a *Archive, q store.Question) []again {
 // wrong for q is out, and one they moved closer or farther counts that much more
 // or less.
 func (r Run) closest(ctx context.Context, st *state, q store.Question, all []again) []found {
-	return theNearest(ctx, r.cutter(), st.news(), q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(ctx context.Context, texts []string) ([][]float32, error) {
+	return r.theNearest(ctx, st.news(), q, byWords(r.pressed(st, q, all), q.Text, answersRead), func(ctx context.Context, texts []string) ([][]float32, error) {
 		if err := st.point(ctx, r.Embed, texts); err != nil {
 			return nil, err
 		}
@@ -361,7 +361,7 @@ func (r Run) pressed(st *state, q store.Question, all []again) []again {
 // theNearest is the stories.AnswerMost of best that lie closest to q, see closest,
 // each placed by itself behind its page's title. points gives the embedding model's
 // point of each text. It reads nothing of the run's state.
-func theNearest(ctx context.Context, cut *grammar.Cutter, news string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
+func (r Run) theNearest(ctx context.Context, news string, q store.Question, best []found, points func(context.Context, []string) ([][]float32, error)) []found {
 	texts := make([]string, 0, len(best)+1)
 	texts = append(texts, stories.PagesThatAnswer(oneLine(news, 120)+". "+oneLine(q.Text, 300)))
 	for _, f := range best {
@@ -391,11 +391,18 @@ func theNearest(ctx context.Context, cut *grammar.Cutter, news string, q store.Q
 			break
 		}
 	}
-	asks := graph.Ask("", q.Text)
-	agree := agreeing(cut, q.Text, out, best[:min(len(best), answersRead)])
+	facts := make([]graph.Fact, len(out))
 	for i, f := range out {
+		facts[i] = graph.Fact{Words: f.words, Title: f.title}
+	}
+	asks := graph.Ask("", q.Text)
+	facts = graph.TakeAll(facts)
+	// Without a point a verb is held against another by the dictionary alone.
+	_ = r.Verbs.Place(ctx, points, append(slices.Clone(facts), asks)...)
+	agree := agreeing(r.cutter(), q.Text, out, best[:min(len(best), answersRead)])
+	for i := range out {
 		out[i].hints[hintAgree] = agree[i]
-		out[i].hints[hintFit] = graph.Compare(asks, graph.Take(graph.Fact{Words: f.words, Title: f.title})).Fit
+		out[i].hints[hintFit] = graph.Compare(asks, facts[i], r.Verbs).Fit
 	}
 	return out
 }
