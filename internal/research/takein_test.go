@@ -393,35 +393,6 @@ func TestTheReasonIsFoundBehindTheNewsToldAgain(t *testing.T) {
 	}
 }
 
-// Where the story's own page says why and the sentence picked does not, the sentence that
-// has the cause is the reason.
-func TestAReasonTheItemsSayIsTheirsWhateverWasPicked(t *testing.T) {
-	t.Parallel()
-	s, items, read := drained()
-	const why = "Truebit's contract let anybody in because a check for overflow was missing."
-	items[0].Text += " " + why
-	read["https://first.example/p"] = Page{Title: "Truebit", Text: truebitMaker}
-	var asked []string
-	run := takingIn(read.read, &asked)
-	model := run.Model
-	run.Model = func(ctx context.Context, a stories.Ask) (string, error) {
-		switch a.Schema {
-		case sortSchema:
-			return fmt.Sprintf(`{"why":[%d],"add":[]}`, lineWith(a.User, truebitMaker)), nil
-		case tiedSchema:
-			return fmt.Sprintf(`{"fact":1,"cause":"a check for overflow was missing","says":%q,"short":%[1]q}`, truebitWhy), nil
-		}
-		return model(ctx, a)
-	}
-	res, _, err := run.Research(t.Context(), s, items)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := res.Why(); got.Quote != why {
-		t.Errorf("the reason is %q, want %q", got.Quote, why)
-	}
-}
-
 // What the pages say beyond the news is picked for Write beside it, and a sentence the
 // story's own items have is none of it.
 func TestWhatAddsToTheNewsIsPickedForWrite(t *testing.T) {

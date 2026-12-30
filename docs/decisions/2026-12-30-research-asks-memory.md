@@ -105,8 +105,9 @@ dozen places, all by `Run.takesIn`. The old one goes once every Mac has it.
   the 16 the reading model surest finds a reason in and the 12 closest to the news that say
   more than the items. It gives the numbers of up to three that say why the news happened,
   and of up to two that say something new about this very news, `store.JoinsAdds`.
-- **A reason** is one of those three. They go on to the check that ties one to the news,
-  which is as strict as before. One the check refuses is not taken again, `Fact.Refused`.
+- **A reason** is one of those three. Each goes on alone, the best first, to the ask that
+  ties it to the news and to its check, which is as strict as before. The ask no longer
+  shows the story's items: beside them a small model took the cause from there. One the check refuses is not taken again, `Fact.Refused`.
 - **Write is handed the two that add to the news**, word for word with their page and day,
   after the answers two sources give. The questions still find what memory keeps, but an
   answer to a question the app made of a sentence is mostly that sentence again.

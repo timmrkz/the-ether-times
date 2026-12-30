@@ -288,7 +288,21 @@ func (st *state) joinAs(p again, how string) bool {
 		return false
 	}
 	st.res.Facts[i].Joins = how
+	if how == store.JoinsReason {
+		st.res.Facts[i].Before = st.saidBefore(p)
+	}
 	return true
+}
+
+// saidBefore is what the page of p says right before it, see before, which may name whom p
+// calls it or they.
+func (st *state) saidBefore(p again) string {
+	at := slices.IndexFunc(st.had, func(on Page) bool { return on.Link == p.page })
+	if at < 0 {
+		return ""
+	}
+	lines := linesOf(st.had[at].Title, cmp.Or(st.had[at].Whole, st.had[at].Text))
+	return before(lines, 1+slices.IndexFunc(lines, func(l line) bool { return strings.Contains(cmp.Or(l.fact, l.text), p.words) }))
 }
 
 // addsMost is how many sentences of the pages Write is handed beside the news.
