@@ -106,6 +106,13 @@ fact says something else by now.
   answer for five days. And no later fact seems to say otherwise, for either of the two
   wordings, nor one the story found itself. Doubt is enough there, since it costs only the
   look the app took before.
+- **And only where the kept answer is no guess,** `Run.stands`. It is a pick of the
+  language model, and of 130 questions research had closed two readers called 72 not
+  answered rightly. That the two questions are one says nothing of that. So the user has
+  called it right, on either question, or somebody else gives the same answer, in a
+  sentence that fits the question as well as a later one has to that speaks against it.
+  A copy, or another page of the same site, is nobody else, see `voices.go`. Two who are
+  wrong alike still pass. The answer taken is no surer than it was the first time.
 - **Otherwise it is one more candidate.** The sentences of the two likest stand beside
   the four of the search and take no place of theirs, and the language model says which
   answers. What the day's pages say comes first there, as with everything from memory.
@@ -153,7 +160,9 @@ knowing at least half again with none of another's answer, and in beating closen
 
 **What is built** was taught on those too, 4,276 pairs, three signs fewer that brought
 nothing, and answers by itself only from nine in ten on. On pairs held out while teaching
-it then knows 96 of 322 again and takes 3 of 361 lookalikes. With the 447 rewordings of
+it then knows 96 of 322 again and takes 3 of 361 lookalikes. The parser taught on public
+text alone moves that hardly: with it 128 of 549 rewordings it was taught on are known in
+place of 133, and 3 of 178 lookalikes taken as before. With the 447 rewordings of
 older rounds it is 175 of 769, not quite one in four. That bar was chosen after seeing the
 numbers, on the same pairs, so it is a count and no trial. The rest are not lost: their
 answers stand beside the search's.
@@ -170,7 +179,8 @@ are Wrong.
 nobody, 33 only a name that says nothing, and 78 ask for what moves. 151 are left that may
 be answered this way. Read through, a few still slip by, "the VC rankings".
 
-**In use it will answer rarely at first.** Of 621 questions the app raised in December at
+**In use it will answer rarely at first,** the more so since the kept answer has to be more
+than a guess, which the review of all five pull requests found missing. Of 621 questions the app raised in December at
 least 4 ask what an earlier one had asked, and 3 of those 4 hold a number the other one
 lacks. Those questions were long. Those raised now are shorter, and each answer makes the
 next hit likelier.

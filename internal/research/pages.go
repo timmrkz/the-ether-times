@@ -790,10 +790,6 @@ func before(lines []line, n int) string {
 // before.
 const beforeMost = 2
 
-// alike says two questions share most of their words: their words in
-// common are at least 60 % of the words of either, the shorter one.
-func alike(a, b string) bool { return sharedWords(a, b) >= 0.6 }
-
 // sharedWords is the words two questions have in common, as a share of those of the
 // shorter one.
 func sharedWords(a, b string) float64 {

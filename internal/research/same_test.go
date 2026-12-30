@@ -98,3 +98,26 @@ func TestAnotherDayIsAnotherQuestion(t *testing.T) {
 		}
 	}
 }
+
+// A question about a name is no other question about it, and one asked in other words is
+// the same.
+func TestQuestionsOfOneStoryThatAskTheSame(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"What is Upshift?", "What did Upshift lose?", false},
+		{"What is World Liberty Financial?", "How much did World Liberty Financial lose in the hack?", false},
+		{"What is Upshift?", "What is the total value held in the vaults of Upshift?", false},
+		{"Who launched Upshift?", "When did Upshift launch?", false},
+		{"How much did Upshift lose?", "Who made Upshift lose its deposits?", false},
+		{"What is Upshift?", "What exactly is Upshift?", true},
+		{"Who hacked the Upshift vault?", "Which attackers hacked the vault of Upshift in December?", true},
+		{"How much did Upshift lose?", "How much money did Upshift lose in the hack?", true},
+	} {
+		if alike(c.a, c.b) != c.want || alike(c.b, c.a) != c.want {
+			t.Errorf("%q and %q ask the same: %v, want %v", c.a, c.b, !c.want, c.want)
+		}
+	}
+}

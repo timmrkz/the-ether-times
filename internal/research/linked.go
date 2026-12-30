@@ -3,6 +3,7 @@ package research
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,8 +18,9 @@ import (
 // A question research answered leads to its answer. When a later story asks it again,
 // in the same words or in others, the answer kept is taken as it is: nothing kept is
 // searched and no language model asked. The number space finds the known questions
-// nearest to it, same.go says how sure it is that one of them is the same, and
-// Run.settles whether its answer still is one. Where any of that is not sure, the
+// nearest to it, same.go says how sure it is that one of them is the same, Run.settles
+// whether its answer still is one, and Run.stands that it ever was more than a guess of
+// the language model. Where any of that is not sure, the
 // sentences of the nearest are shown to the language model beside what a search of
 // everything kept finds. See
 // docs/decisions/2026-12-30-a-question-leads-to-its-answer.md.
@@ -45,6 +47,9 @@ type Answered struct {
 	// away since, and Short what answers it in a few words, empty where nobody cut it.
 	Page, Words, Short string
 	Given              []store.Given
+	// Sure is how sure whoever picked it was, and Right that the user said it is right.
+	Sure  float64
+	Right bool
 	// On is until when the news of its brief runs.
 	On time.Time
 	// Same names the question this one took its answer from, see store.Question.Same,
@@ -105,7 +110,7 @@ func AnsweredOf(b store.Brief) []Answered {
 			at := slices.IndexFunc(found.Facts, func(f store.Fact) bool { return f.ID == q.Best })
 			if q.State == store.QuestionAnswered && q.Best > 0 && !q.Unsaid && at >= 0 {
 				if f := found.Facts[at]; f.Page != "" && !strings.HasPrefix(f.Page, earlierScheme) {
-					a.Page, a.Words, a.Given = f.Page, f.Quote, f.Given
+					a.Page, a.Words, a.Given, a.Sure, a.Right = f.Page, f.Quote, f.Given, q.Sure, q.Confirmed()
 					if q.Short.Fact == q.Best {
 						a.Short = q.Short.Answer
 					}
@@ -180,6 +185,14 @@ func (r Run) wrong(a Answered) bool {
 	})
 }
 
+// right says that the user called the answer of a right, where it came from or where it
+// was taken over.
+func (r Run) right(a Answered) bool {
+	return a.Right || r.Graded != nil && slices.ContainsFunc(append([]string{a.About, a.Same}, a.copies...), func(about string) bool {
+		return about != "" && r.Graded(about)[a.id()] == store.GradeRight
+	})
+}
+
 // placed is a known question with its point.
 type placed struct {
 	Answered
@@ -189,9 +202,9 @@ type placed struct {
 
 // placeKnown has the known questions placed while the run does other work, all of them at
 // once, so the app asks the embedding model about each once while it is open. known waits
-// for them and gives none where that failed. stop ends it, and the run waits for that.
-func (r Run) placeKnown(ctx context.Context, story string) (known func() []placed, stop func()) {
-	none := func() []placed { return nil }
+// for them and says why where that failed. stop ends it, and the run waits for that.
+func (r Run) placeKnown(ctx context.Context, story string) (known func() ([]placed, error), stop func()) {
+	none := func() ([]placed, error) { return nil, nil }
 	if r.Known == nil || r.Embed == nil {
 		return none, func() {}
 	}
@@ -205,19 +218,25 @@ func (r Run) placeKnown(ctx context.Context, story string) (known func() []place
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	var out []placed
+	var failed error
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		defer func() { _ = recover() }() // Research goes on without them.
+		defer func() { // Research goes on without them.
+			if p := recover(); p != nil {
+				out, failed = nil, fmt.Errorf("panic: %v", p)
+			}
+		}()
 		points, err := pointsOf(ctx, r.Known, texts)
 		if err != nil {
+			failed = err
 			return
 		}
 		for i, a := range all {
 			out = append(out, placed{a, points[i]})
 		}
 	}()
-	return func() []placed { <-done; return out }, func() { cancel(); <-done }
+	return func() ([]placed, error) { <-done; return out, failed }, func() { cancel(); <-done }
 }
 
 // led is a known question and its answer as something that may answer another, how sure
@@ -231,9 +250,9 @@ type led struct {
 // same one first. Not among them is one of a page the run has read, which was asked
 // already, nor one whose answer the user said is wrong, for q or for itself.
 func (r Run) nearest(ctx context.Context, st *state, q store.Question) ([]led, error) {
-	known := st.answered()
-	if len(known) == 0 {
-		return nil, nil
+	known, err := st.answered()
+	if err != nil || len(known) == 0 {
+		return nil, err
 	}
 	asked := poseOf(q.Text)
 	its, err := pointsOf(ctx, r.Embed, []string{asked.text})
@@ -290,7 +309,11 @@ func (r Run) nearest(ctx context.Context, st *state, q store.Question) ([]led, e
 // was stolen?" is another question in every story. What it asks for has to be a place of a
 // fact, since whether something is so may be otherwise tomorrow, and one that stays as it
 // was, see moves. What was stolen stays stolen. And nothing kept since says otherwise.
-func (r Run) settles(l led, q store.Question) bool {
+//
+// The answer kept is a pick of the language model, wrong about as often as right, so
+// that the question is the same says nothing of it. It has to be known otherwise that it
+// is one, see stands. Else the language model sees it beside the others.
+func (r Run) settles(ctx context.Context, st *state, l led, q store.Question) bool {
 	if l.hints[hintLinked] < sameSure {
 		return false
 	}
@@ -325,7 +348,29 @@ func (r Run) settles(l led, q store.Question) bool {
 			return false
 		}
 	}
-	return true
+	return r.stands(ctx, st, l, q)
+}
+
+// stands says that the answer of l is no guess: the user called it right, or somebody else
+// than its page gives the same one in a sentence that fits q as well as one that would
+// speak against it has to, see voices and doubtFit. What the user called right for some
+// other question does not count here, since it may be true and no answer to this one.
+func (r Run) stands(ctx context.Context, st *state, l led, q store.Question) bool {
+	if r.right(l.Answered) {
+		return true
+	}
+	r.Right = nil
+	says := r.voices(ctx, q, graph.Ask("", q.Text, r.now()), store.AskedOf(st.id, q), []found{l.found}, nil)
+	return says[0] >= doubtFit/(1+doubtFit)
+}
+
+// sureOf is how sure it is that the answer of l is one to the question it was found for: no
+// surer than that the two are one question, nor than the answer itself was.
+func (r Run) sureOf(l led) float64 {
+	if r.right(l.Answered) {
+		return l.hints[hintLinked]
+	}
+	return min(l.hints[hintLinked], l.Sure)
 }
 
 // otherwise says that one of facts seems to fill the place asks asks for with something

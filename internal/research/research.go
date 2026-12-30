@@ -282,8 +282,10 @@ type Counts struct {
 	Again, Held, Unsaid, Doubted, Placed int
 	// Remembered is how many questions were asked of memory, and Offered for how many
 	// the model picked a sentence another story brought, see remember. Before is how many
-	// had an answer from before and took it with no model asked, see linked.go.
+	// had an answer from before and took it with no model asked, see linked.go, and
+	// KnownFailed that the questions answered before could not be looked at.
 	Remembered, Offered, Before int
+	KnownFailed                 bool
 	AgainFailed                 bool
 	// Course is the shape of the course of a data story's number, see
 	// data.Course, and DayNews how many pages of news of the day it broke
@@ -770,7 +772,7 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 	picks = append(slices.Clone(picks), st.spares(picks, places)...)
 	// Memory and the tools need no page, so they are asked while the pages load, memory
 	// in every turn, the tools in the first.
-	asks := r.toRemember(ctx, st, st.wanted(), rememberMost)
+	asks := r.toRemember(ctx, st, c, st.wanted(), rememberMost)
 	heard := func() {}
 	if n == 1 {
 		h, stop := r.askToolsAhead(ctx, st)

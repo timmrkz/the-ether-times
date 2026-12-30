@@ -36,6 +36,7 @@ func TestAGapInAFactIsAskedFor(t *testing.T) {
 		"Aave will launch V4 on 3 March.":                            nil,
 		"Aave has not paused any markets.":                           nil,
 		"The Trust and its reserves were moved by their custodians.": nil,
+		"Total Value Locked on Ethereum in dollars.":                 nil,
 	} {
 		got := posed(text)
 		slices.Sort(got)
@@ -70,6 +71,7 @@ func TestAFactIsAskedWhy(t *testing.T) {
 		"The bridge was closed in December.":          "Why was the bridge closed?",
 		"Kraken will close the pool on 3 May.":        "Why will Kraken close the pool?",
 		"Lido's fees rose 70% as traders came back.":  "Why did Lido's fees rise 70%?",
+		"Aave Retired Its Old Market in 2026":         "Why did Aave retire Its Old Market?",
 		"Aave has not paused any markets.":            "",
 		"The company said.":                           "",
 		"Battle-tested contracts guard it.":           "",

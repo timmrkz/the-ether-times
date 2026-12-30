@@ -3,6 +3,7 @@ package grammar
 import (
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // A question is a fact with one place empty, and Ask reads it as that. Pose goes the
@@ -213,6 +214,11 @@ func pose(text string, f Fact, gap Gap) string {
 	verb := strings.ToLower(f.Act.Word)
 	base := Lemma(verb)
 	if base == "" || base == "be" || base == "have" || base == "do" || strings.Contains(verb, "'") || strings.Contains(text, "-"+f.Act.Word) {
+		return ""
+	}
+	// The Locked of "Total Value Locked" is a word of a name and nothing somebody did, but
+	// for a headline that gives every word a capital.
+	if from := f.From; from > 0 && unicode.IsUpper(rune(text[from])) && len(Uncapped(text)) > 0 {
 		return ""
 	}
 	// "Exploits to drain wallets" says what for, and only "will" that it is to come.
