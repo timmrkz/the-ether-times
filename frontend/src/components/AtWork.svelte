@@ -22,7 +22,7 @@
   import { before, cameOf, long, ringOf, type Work, type WorkPage } from "../lib/working";
   import { working } from "../lib/working.svelte";
 
-  let { page, label, holds }: { page: WorkPage; label: string; holds: (open: boolean) => void } = $props();
+  let { page, label, holds }: { page: WorkPage; label: string; holds: (open: boolean, escaped?: boolean) => void } = $props();
 
   const works = $derived(working.works.filter((w) => w.page === page));
   const running = $derived(works.filter((w) => w.waits === 0));
@@ -31,15 +31,18 @@
   const ring = $derived(ringOf(works));
 
   let open = $state(false);
+  // Whether Escape closed the panel, which closes the sidebar with it.
+  let escaped = false;
   $effect(() => {
     if (!open) return;
+    escaped = false;
     untrack(() => holds(true));
     const still = working.tick();
     shows("at work", page);
     return () => {
       still();
       shows("at work", "closed");
-      untrack(() => holds(false));
+      untrack(() => holds(false, escaped));
     };
   });
 
@@ -84,7 +87,7 @@
       {/snippet}
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content side="right" align="start" sideOffset={10} collisionPadding={8} onCloseAutoFocus={(e) => e.preventDefault()}>
+      <Popover.Content side="right" align="start" sideOffset={10} collisionPadding={8} onEscapeKeydown={() => (escaped = true)} onCloseAutoFocus={(e) => e.preventDefault()}>
         {#snippet child({ props, wrapperProps, open: shownNow })}
           {#if shownNow}
             <div {...wrapperProps}>

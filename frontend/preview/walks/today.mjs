@@ -235,10 +235,22 @@ try {
   // Over the panel the pointer has left the sidebar, which stays for it.
   await page.mouse.move(400, 300);
   expect(await ring.isVisible(), "the sidebar closed under its panel");
+  // Escape closes the panel and the sidebar at once, with no move of the
+  // pointer, as the user asked on 30 December 2026.
+  const barOpen = () => page.locator("aside").evaluate((a) => a.classList.contains("open"));
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "detached" });
-  // A row of the panel goes to its page, and closes it.
+  await ring.waitFor({ state: "hidden" });
+  expect(!(await barOpen()), "the sidebar stayed open after Escape closed its panel");
+  // A second click on the ring closes the panel alone, since the pointer is
+  // on the sidebar.
   await page.mouse.move(4, 120);
+  await ring.click();
+  await panel.waitFor();
+  await ring.click();
+  await panel.waitFor({ state: "detached" });
+  expect(await barOpen(), "the sidebar closed under the pointer as its panel did");
+  // A row of the panel goes to its page, and closes it.
   await page.getByRole("button", { name: "Sources", exact: true }).click();
   await page.mouse.move(700, 300);
   await page.mouse.move(4, 120);

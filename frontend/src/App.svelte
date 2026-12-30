@@ -71,21 +71,18 @@
     near = to;
   }
 
-  // What the sidebar knew of the pointer is out of date once its list
-  // closes: while the list was open the pointer was on the list, not on
-  // the sidebar. Falling back on that closed the sidebar the moment Escape
-  // or a click shut the list. So it stays open and asks the next move of
-  // the pointer where it really is, and only a move outside closes it.
-  let asking = false;
-
-  function hold(isOpen: boolean) {
+  // Once what it opened closes, the sidebar stays only for a pointer that is
+  // on it, by its last move, as after a second click on the ring. Escape
+  // closes both at once, wherever the pointer is, as the user asked on 30
+  // December 2026: the sidebar stood there until the pointer moved.
+  function hold(isOpen: boolean, escaped = false) {
     holds = Math.max(0, holds + (isOpen ? 1 : -1));
     holding = holds > 0;
-    if (!holding) {
-      reach(true);
-      asking = true;
-    }
+    if (!holding) reach(inside && !escaped);
   }
+
+  // Whether the next move of the pointer says where it is, wherever it was.
+  let asking = false;
 
   // Another window taking the focus takes the pointer with it, the report
   // window above all, which Bugs opens. The app's window hears nothing of
@@ -151,10 +148,9 @@
     reach(false);
   }
 
-  // Escape closes one thing at a time, the way a menu on the Mac does: the
-  // list first, and the sidebar that hovering opened only on the next press.
-  // Read before the list hears it, so the press that closes the list is not
-  // also the press that closes the sidebar. A field being typed in is a
+  // Escape closes one thing at a time, the way a menu on the Mac does. A panel
+  // the sidebar opened and the sidebar under it are one thing, which the panel
+  // closes, see hold. A field being typed in is a
   // layer too: the press lets go of it, see escapeLetsGo. A box is one too.
   // Nor does the page hear it, which would close the story or clear the
   // search with the same press. The question of Cmd+Q lies over all of it, so
