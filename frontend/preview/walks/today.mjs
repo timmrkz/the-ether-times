@@ -2766,6 +2766,115 @@ try {
   await until((t) => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours" && document.querySelector(".pane .card.on .blurb")?.textContent.endsWith(` first. ${t}`), taken);
   expect((await page.locator(".pane .card:not(.on) .blurb").textContent()) === otherWas, "Z did not bring back the draft's sentence");
 
+  say("A title is dragged from one draft onto another with Shift held, as Tim asked on 30 December 2026: washed under the pointer, let go of anywhere on another card it takes the place of its title, which is washed on the way with no caret, the draft it came from keeps its own, let go of out of every card or on its own nothing changes and no bin shows, a press that does not move marks its words, onto a draft not picked it goes as well, and Z takes each back");
+  const titles = () => page.evaluate(() => [...document.querySelectorAll(".pane .card .headline")].map((h) => h.textContent));
+  const blurbs = () => page.evaluate(() => [...document.querySelectorAll(".pane .card .blurb")].map((b) => b.textContent));
+  const titleIs = (n, words) => until(([n, w]) => document.querySelectorAll(".pane .card .headline")[n]?.textContent === w, [n, words]);
+  const titleAt = (n) =>
+    page.locator(".pane .card .headline").nth(n).evaluate((el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      const box = r.getClientRects()[0];
+      return { x: box.left + 12, y: (box.top + box.bottom) / 2 };
+    });
+  const inBlurbOf = async (n) => {
+    const box = await page.locator(".pane .card .blurb").nth(n).boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  // What shows with a title in the hand: the copy, and on each card how
+  // many of its washes lie over its title.
+  const titleHeld = () =>
+    page.evaluate(() => ({
+      copy: document.querySelector(".pane .cards ~ .lifted")?.textContent.trim() ?? "",
+      bin: !!document.querySelector(".pane .cards ~ .lifted .bin"),
+      caret: !!document.querySelector(".pane .cards ~ .caret"),
+      faded: [...(CSS.highlights.get("held") ?? [])].map((r) => r.toString()).join(),
+      washed: [...document.querySelectorAll(".pane .card")].map((c) => {
+        const h = c.querySelector(".headline").getBoundingClientRect();
+        return [...c.querySelectorAll(".wash")].filter((w) => {
+          const b = w.getBoundingClientRect();
+          return b.width > 20 && b.top >= h.top - 4 && b.bottom <= h.bottom + 4;
+        }).length;
+      }),
+    }));
+  const carry = async (from, to) => {
+    await page.mouse.move(from.x, from.y);
+    await page.keyboard.down("Shift");
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 6 });
+  };
+  const drop = async () => {
+    await page.mouse.up();
+    await page.keyboard.up("Shift");
+    await settled();
+  };
+  // The copy of the sentence removed before has faded.
+  await until(() => !document.querySelector(".pane .cards ~ .lifted"));
+  const [titlesWas, blurbsWas] = [await titles(), await blurbs()];
+  expect(titlesWas.length === 2 && titlesWas[0] !== titlesWas[1], `the drafts' titles do not differ: ${JSON.stringify(titlesWas)}`);
+  const titleEdits = await ownEdits();
+  // Without Shift it does not drag, though it is washed.
+  const otherTitle = await titleAt(1);
+  await page.mouse.move(otherTitle.x, otherTitle.y);
+  expect((await titleHeld()).washed[1] >= 1, "the title under the pointer is not washed");
+  const titleCursor = () => page.locator(".pane .card .headline").nth(1).evaluate((h) => getComputedStyle(h).cursor);
+  expect((await titleCursor()) !== "grab", "a title shows the hand that grabs without Shift");
+  await page.mouse.down();
+  await page.mouse.move(otherTitle.x, otherTitle.y + 60, { steps: 4 });
+  expect((await titleHeld()).copy === "", "a title dragged without Shift showed its copy");
+  await page.mouse.up();
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+  // Out of every card, and back on its own, nothing would change.
+  await carry(otherTitle, { x: under.x + under.width / 2, y: under.y + under.height + 6 });
+  const titleOut = await titleHeld();
+  expect(titleOut.copy === titlesWas[1] && titleOut.faded === titlesWas[1] && !titleOut.bin && !titleOut.caret && titleOut.washed[0] === 0, `a title out of every card shows ${JSON.stringify(titleOut)}`);
+  await drop();
+  await carry(otherTitle, await inBlurbOf(1));
+  const titleHome = await titleHeld();
+  expect(titleHome.copy === titlesWas[1] && !titleHome.caret && titleHome.washed[0] === 0, `a title over its own card shows ${JSON.stringify(titleHome)}`);
+  await drop();
+  expect((await ownEdits()) === titleEdits && JSON.stringify(await titles()) === JSON.stringify(titlesWas), "a title let go of where it changes nothing changed something");
+  // Onto the card picked, let go of on its blurb.
+  await carry(otherTitle, await inBlurbOf(0));
+  const titleOn = await titleHeld();
+  expect(titleOn.copy === titlesWas[1] && !titleOn.bin && !titleOn.caret && titleOn.washed[0] >= 1, `a title over another card shows ${JSON.stringify(titleOn)}`);
+  await drop();
+  await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, titleEdits);
+  await settled();
+  expect(JSON.stringify(await titles()) === JSON.stringify([titlesWas[1], titlesWas[1]]), `after the drop the titles are ${JSON.stringify(await titles())}`);
+  expect(JSON.stringify(await blurbs()) === JSON.stringify(blurbsWas), "a title dropped changed a blurb");
+  expect(await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join() === "Yours,Draft 2" && !document.querySelector(".pane .cards ~ .lifted")), "the drop of a title picked another card or left its copy");
+  await press("z");
+  await titleIs(0, titlesWas[0]);
+  await settled();
+  // The title of the card picked: a press marks its words from the caret,
+  // and it goes onto the draft beside it, which is then picked.
+  const mineAt = await titleAt(0);
+  await page.mouse.click(mineAt.x - 14, mineAt.y);
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Headline");
+  await page.mouse.move(mineAt.x + 40, mineAt.y);
+  await page.keyboard.down("Shift");
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  const titleMarked = await marked();
+  expect(titleMarked.length > 2 && titlesWas[0].startsWith(titleMarked), `Shift and a press on a title marked "${titleMarked}"`);
+  const ontoOther = await ownEdits();
+  await carry(mineAt, await inBlurbOf(1));
+  const titleOnto = await titleHeld();
+  expect(titleOnto.copy === titlesWas[0] && titleOnto.washed[1] >= 1, `the picked card's title over the draft beside it shows ${JSON.stringify(titleOnto)}`);
+  await drop();
+  await until((n) => window.__calls.filter((c) => c.name === "EditDone").length > n, ontoOther);
+  await settled();
+  await until(() => document.querySelectorAll(".pane .card")[1].classList.contains("on"));
+  expect(JSON.stringify([await titles(), await blurbs()]) === JSON.stringify([[titlesWas[0], titlesWas[0]], blurbsWas]), `on the draft beside it the titles are ${JSON.stringify(await titles())}`);
+  await press("z");
+  await titleIs(1, titlesWas[1]);
+  await press("z");
+  await until(() => document.querySelectorAll(".pane .card")[0].classList.contains("on"));
+  await settled();
+  expect(JSON.stringify([await titles(), await blurbs()]) === JSON.stringify([titlesWas, blurbsWas]), "Z did not bring the titles back");
+
   say("With your own card picked, Write's split button shows Polish first, as Tim chose on 20 December 2026: W polishes your card in its place, its headline and every other card stay as they were, what the polish changed is marked on the card, the button still shows Polish, as he asked on 21 December 2026, and Z brings your words back, then the story's place");
   const cardsNow = () => page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => `${c.getAttribute("aria-label")}: ${c.querySelector(".blurb").textContent}`));
   // The words marked as changed by a polish, as the page paints them.

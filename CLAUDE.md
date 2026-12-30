@@ -921,7 +921,10 @@ messages, pull request text, code comments and chat replies.
   the pointer and dragged with Shift held, the one way, as the user
   chose on 21 December 2026, on every card alike, whichever is picked:
   into any card, where it is let go of, or out of every card to remove
-  it. Every card the user typed or dropped into keeps their words until
+  it. A title is dragged the same way onto another card, whose title it
+  takes the place of, as they asked on 30 December 2026. The card it came
+  from keeps its own, and let go of anywhere else it changes nothing, since
+  a draft always has a title. Every card the user typed or dropped into keeps their words until
   they change them, and picking another never puts one back. What
   the card picked says already is grey on the others, and words selected
   on any card are marked on every other in the yellow of a search, as
