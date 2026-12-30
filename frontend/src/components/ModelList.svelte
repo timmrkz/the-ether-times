@@ -123,11 +123,11 @@
 </script>
 
 {#if problem}<p class="error selectable">{problem}</p>{/if}
-<ul class="models" class:card={!bare} class:bare>
+<ul class={["models", { card: !bare, bare }]}>
   {#each models as model (model.name)}
-    {@const mine = running?.name === model.name ? running : undefined}
-    {@const failed = !mine && download?.name === model.name && download.state === "failed"}
-    <li class="item" class:helper={model.helper}>
+    {const mine = $derived(running?.name === model.name ? running : undefined)}
+    {const failed = $derived(!mine && download?.name === model.name && download.state === "failed")}
+    <li class={["item", { helper: model.helper }]}>
       <!-- The tick is the one in use, as in the list of the choice, and
            stands in the column of the marks of the card's other rows. -->
       <span class="name">
@@ -139,11 +139,11 @@
       <span class="facts">
         <span class="small muted cell">{model.maker}</span>
         {#if mine}
-          {@const far = said(mine)}
+          {const far = $derived(said(mine))}
           <span class="small muted num cell"><Count text={far} /></span>
           <span class="small muted num size cell"><Count text={left(mine)} /></span>
         {:else}
-          <span class="small cell" class:muted={!model.warn} class:warn={model.warn}>{model.memory}</span>
+          <span class={["small cell", { muted: !model.warn, warn: model.warn }]}>{model.memory}</span>
           <span class="small muted num size cell">{model.size}</span>
         {/if}
       </span>
@@ -194,7 +194,7 @@
 </ul>
 
 {#if removing}
-  {@const gone = removing}
+  {const gone = $derived(removing)}
   <Confirm title="Remove {gone.label}?" oncancel={() => (removing = null)}>
     <p>
       It leaves this machine and gives back {gone.room}. Using it again means fetching it

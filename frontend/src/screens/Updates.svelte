@@ -258,7 +258,7 @@
             fraction={update.phase === "ready" ? -1 : share}
           >
             {#if update.phase === "ready"}
-              <button class:primary={ways.length === 0} onclick={install} disabled={restarting || !!working}
+              <button class={{ primary: ways.length === 0 }} onclick={install} disabled={restarting || !!working}
                 >{restarting ? "Relaunching" : "Relaunch"}</button
               >
             {:else}
@@ -277,7 +277,7 @@
           </Split>
         {/if}
       {/snippet}
-      <div class="item" class:told={!!detail}>
+      <div class={["item", { told: !!detail }]}>
         <!-- Work running pulses, the same dot as Updates in the sidebar,
              read from the same updatesDot, so the page never looks idle
              while the sidebar says work runs. Tim saw a newer commit being
@@ -297,7 +297,7 @@
           {/if}
         </span>
         <div class="words">
-          <span class="head" class:warned={standing.warned}>{standing.head}</span>
+          <span class={["head", { warned: standing.warned }]}>{standing.head}</span>
           <span class="muted small selectable"
             >{standing.more}</span
           >
@@ -317,8 +317,7 @@
             <div class="detail">
               <code class="selectable">{detail}</code>
               <button
-                class="quiet copy"
-                class:copied
+                class={["quiet copy", { copied }]}
                 aria-label={copied ? "Copied" : "Copy what the system said"}
                 onclick={() => copyDetail(detail)}><Icon name={copied ? "check" : "copy"} size={14} /></button
               >
