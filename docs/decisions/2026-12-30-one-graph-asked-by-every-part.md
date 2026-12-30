@@ -61,10 +61,12 @@ internal/store      the briefs, which hold the facts
 - **Compare gives one of six answers:** same, next step, fills, against, other, and
   unknown, which is what it says of nearly every pair. Unknown is never a no.
 - **A name** is found by the grammar and by a capital inside a sentence where a text has
-  any. The place of a word in the number space did best with both in a trial, and comes
-  in there as one more hint.
-  One name in two spellings is one, Butter Network and ButterNetwork, with and without
-  accents.
+  any, and then looked up in the words of every other, "the inverse lookup", as the user
+  asked. So one fact that tells a name makes it known in all. One name in several
+  spellings is one: Butter Network and ButterNetwork, with and without accents. The place
+  of a word in the number space did best with both in a trial, 80 of 100 against 68 in
+  small letters and 84 against 83 as written. It isn't built, see
+  [LEARNING.md](../LEARNING.md).
 - **What is said comes before the saying of it.** "Paribu says it covered the loss"
   tells that it covered the loss. The act under another is the event, with its own time.
 - **What two share is told by degree too,** `Says.Things`, `Act`, `Amounts` and `Days`,
