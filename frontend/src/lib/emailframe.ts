@@ -42,7 +42,7 @@ export type FromFrame =
 // into. lost is what stories read whose words could not be saved, shown
 // in place of what the email has of them, see lib/saves.svelte.ts.
 export type ToFrame =
-  | { kind: "ethertimes-show"; brief: string; html: string; fields: PreviewField[]; most: number; keys: string[]; lost: ({ story: string } & EmailWords)[] }
+  | { kind: "ethertimes-show"; brief: string; html: string; fields: PreviewField[]; most: number; spelling: boolean; keys: string[]; lost: ({ story: string } & EmailWords)[] }
   | { kind: "ethertimes-marks"; story: string; letters: EmailWords; marks: { headline: Mark[]; blurb: Mark[] } }
   | { kind: "ethertimes-line"; html: string }
   | { kind: "ethertimes-cmd"; on: boolean }
@@ -102,6 +102,9 @@ export function emailFrame() {
   let touched = false;
   // The keys that with Cmd are Today's from a field too, as told.
   let keys: string[] = [];
+  // Whether the words typed are checked for spelling, see
+  // lib/spelling.svelte.ts.
+  let checked = true;
   // An email told while the caret was already on its way into a field,
   // shown once the field is left, unless what is typed there makes it old.
   let later: Extract<ToFrame, { kind: "ethertimes-show" }> | null = null;
@@ -113,7 +116,7 @@ export function emailFrame() {
       return;
     }
     typing = "";
-    const now = JSON.stringify([d.html, d.fields, d.most, d.lost]);
+    const now = JSON.stringify([d.html, d.fields, d.most, d.spelling, d.lost]);
     if (now === shown && !touched) return;
     // A page made with no email in it yet starts where it was left once
     // the first comes, see BriefPreview.svelte.
@@ -123,6 +126,7 @@ export function emailFrame() {
     brief = d.brief;
     touched = false;
     document.body.innerHTML = d.html;
+    checked = d.spelling;
     dress(d.fields, d.most);
     for (const was of d.lost) {
       // The mark over them is the page's stylesheet's, so it is no letter
@@ -242,7 +246,7 @@ export function emailFrame() {
     el.setAttribute("role", "textbox");
     el.setAttribute("aria-label", label);
     if (name === "blurb") el.setAttribute("aria-multiline", "true");
-    el.spellcheck = true;
+    el.spellcheck = checked;
   }
 
   addEventListener("message", (e: MessageEvent<ToFrame>) => {

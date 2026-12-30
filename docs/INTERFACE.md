@@ -278,8 +278,11 @@ whatever the page's `spellcheck` says, so "halfed" stood in a headline
 unmarked. The app asks in `spelling_darwin.go`, for spelling and for
 grammar, and asks it not to correct words by itself. Every field says
 whether it is checked, `spellcheck`, and `spelling.test.ts` fails on one
-that does not: yes for words written to be read, no for a link, a name, a
-key or a search. WebKit checks what is typed and the sentence the caret
+that does not: `spelling.on` for words written to be read, no for a link, a
+name, a key or a search. `lib/spelling.svelte.ts` holds Check spelling and
+grammar of Settings, so turning that over needs no restart. The same choice in
+the menu of a right click holds until the app closes, so Settings never says
+on where nothing is checked. WebKit checks what is typed and the sentence the caret
 leaves, never a whole draft nobody touched. The lines stand on the words of
 the page, so they go once these are drawn anew, in the email as a field is
 left and on a card as its story is opened again. The line under grammar

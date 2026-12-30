@@ -20,6 +20,7 @@
   import { said as log } from "../lib/said";
   import { Dictate, sentence } from "../lib/dictate.svelte";
   import DictateButton from "../components/Dictate.svelte";
+  import { spelling } from "../lib/spelling.svelte";
   import { Undo } from "../lib/undo";
   import { afterRest } from "../lib/rest";
   import { onePress } from "../lib/press";
@@ -412,7 +413,7 @@
           readonly={making}
           aria-label="What happened"
           placeholder={d.listening ? "" : "What happened, and what were you doing when it did?"}
-          spellcheck="true"
+          spellcheck={spelling.on}
           oninput={() => {
             unclear();
             d.typed(what);

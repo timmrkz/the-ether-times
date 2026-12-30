@@ -21,6 +21,7 @@
   import { shows } from "../lib/shows";
   import { oneLine } from "../lib/today";
   import { preview } from "../lib/preview.svelte";
+  import { spelling } from "../lib/spelling.svelte";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import { unstated } from "../lib/unstated";
@@ -955,7 +956,7 @@
           tabindex="0"
           aria-label="Headline"
           contenteditable="plaintext-only"
-          spellcheck="true"
+          spellcheck={spelling.on}
           bind:this={headline}
           {@attach fromAction(text, () => c.headline)}
           {@attach fromAction(tagged, () => inHeadline(c.headline))}
@@ -971,7 +972,7 @@
           aria-label="Blurb"
           aria-multiline="true"
           contenteditable="plaintext-only"
-          spellcheck="true"
+          spellcheck={spelling.on}
           bind:this={blurb}
           {@attach fromAction(text, () => c.blurb)}
           {@attach fromAction(tagged, () => inBlurb(c.blurb, c.headline))}

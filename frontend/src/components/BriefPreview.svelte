@@ -38,6 +38,7 @@
   import { findTags, marksIn, taggingOf, tagOf, withoutTag } from "../lib/tags";
   import { caretLeaves } from "../lib/keys";
   import { emailFrame, type FromFrame, type ToFrame } from "../lib/emailframe";
+  import { spelling } from "../lib/spelling.svelte";
   import { tags } from "../lib/tags.svelte";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -176,7 +177,7 @@
   $effect(() => {
     if (!made || !p || old) return;
     if (mailTyping.holds) return tell({ kind: "ethertimes-line", html: p.html });
-    tell({ kind: "ethertimes-show", brief: p.brief, html: p.html, fields: today.readOnly ? [] : $state.snapshot(p.fields ?? []), most: p.cashtags_a_post, keys: ["f", ...cmdKeys(keymap.now)], lost: lostIn(p.brief) });
+    tell({ kind: "ethertimes-show", brief: p.brief, html: p.html, fields: today.readOnly ? [] : $state.snapshot(p.fields ?? []), most: p.cashtags_a_post, spelling: spelling.on, keys: ["f", ...cmdKeys(keymap.now)], lost: lostIn(p.brief) });
   });
   // A press in the frame reaches no listener of the window, so it is said
   // to the log here, before what it does, or that would be read as done by
@@ -613,7 +614,7 @@
         bind:this={title}
         aria-label="Subject"
         readonly={today.readOnly}
-        spellcheck="true"
+        spellcheck={spelling.on}
         oninput={(e) => subject.typed(p?.brief ?? "", e.currentTarget.value)}
         onblur={() => subject.left()}
         onkeydown={key}

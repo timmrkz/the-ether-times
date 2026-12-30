@@ -460,8 +460,9 @@ the line that ends the work, or its fault is only found by reading the file.
   start also says that the app went out of sight and came back.
 - **The words typed**, `window`: once at each start on a Mac, whether the
   system checks their `spelling` and `grammar`, and whether it `corrects`
-  them by itself. Another answer than yes, yes and no is what the user
-  picked in the menu of a right click.
+  them by itself. No grammar, or correcting, is what the user picked in the
+  menu of a right click. Check spelling and grammar of Settings turns the
+  check off in the page, and is said as its press.
 - **The store**, `store`: a brief that is damaged, by
   its id, and how many lines of the decision log are passed over and the
   number of the first. Never what the file holds.
