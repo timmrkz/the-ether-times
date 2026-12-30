@@ -513,7 +513,7 @@
           {#snippet child({ props })}
             <button {...props} class="quiet told" data-log="Where the brief went out"
               ><span class="words"
-                >{#if halted}<span class="stopped">{halted}</span>{said || thread ? " · " : ""}{/if}{said}{#if thread}{said ? " · " : ""}<span class:stopped={thread.stopped}>{thread.words}</span>{/if}</span
+                >{#if halted}<span class="stopped">{halted}</span>{said || thread ? " · " : ""}{/if}{said}{#if thread}{said ? " · " : ""}<span class={{ stopped: thread.stopped }}>{thread.words}</span>{/if}</span
               ><Icon
                 name={open ? "ascending" : "descending"}
                 size={14}
@@ -537,7 +537,7 @@
                     {#if pages.length > 0}
                       <!-- Where the brief is out, a row each, from edge to
                            edge as a menu's rows run, opening in the browser. -->
-                      <ul class="pages" class:over={groups.length > 0}>
+                      <ul class={["pages", { over: groups.length > 0 }]}>
                         {#each pages as place (place.network)}
                           <li>
                             <button class="quiet page" data-log="Open the brief on {place.network}" onclick={() => visit(place)}
@@ -557,7 +557,7 @@
                         {/each}
                         {#if g.stop}
                           <li class="row">
-                            <span class="sign" class:failed={!!g.why}>{#if g.why}<Icon name="close" size={14} />{:else}·{/if}</span><span class="line"
+                            <span class={["sign", { failed: !!g.why }]}>{#if g.why}<Icon name="close" size={14} />{:else}·{/if}</span><span class="line"
                               >{g.stop.line}{g.first ? ", the first post" : ""}</span
                             >
                           </li>
@@ -622,9 +622,7 @@
     {#if lost !== null}<span class="lost">Not saved</span>{/if}
     {#if p}
       <button
-        class="quiet copy"
-        class:shown={pointed === "subject"}
-        class:copied={copied === "subject"}
+        class={["quiet copy", { shown: pointed === "subject", copied: copied === "subject" }]}
         aria-label={copied === "subject" ? "Copied" : "Copy the subject"}
         onclick={() => copy("subject")}
         >{#if copied === "subject"}<Icon name="check" size={14} />{:else}<Icon name="copy" size={14} />{/if}</button
@@ -637,7 +635,7 @@
       <!-- svelte-ignore a11y_missing_attribute -->
       <iframe bind:this={frame} class="email" aria-label="The email" sandbox="allow-scripts" srcdoc={page}></iframe>
       {#if tagMenu}
-        {@const m = tagMenu}
+        {const m = $derived(tagMenu)}
         <TagPop
           tag={m.tag}
           narrow
@@ -656,9 +654,7 @@
       <!-- The same button as the subject's, a copy icon that turns
            into a check, with no words, as Tim asked on 18 December 2026. -->
       <button
-        class="quiet copy corner"
-        class:shown={pointed === "email"}
-        class:copied={copied === "email"}
+        class={["quiet copy corner", { shown: pointed === "email", copied: copied === "email" }]}
         aria-label={copied === "email" ? "Copied" : "Copy the email"}
         onclick={() => copy("email")}
         >{#if copied === "email"}<Icon name="check" size={14} />{:else}<Icon name="copy" size={14} />{/if}</button

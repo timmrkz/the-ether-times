@@ -84,7 +84,7 @@
   {:else}
     <div class="list" id="connectable" role="listbox" aria-label="Stories of other days" bind:this={list}>
       {#each hits as h, i (`${h.of.brief}/${h.of.story}`)}
-        <button id={`connectable-${i}`} class="hit" class:lit={i === lit} role="option" aria-selected={i === lit} tabindex="-1" data-log="A story to connect" onpointermove={() => (lit = i)} onclick={() => pick(h.of)}>
+        <button id={`connectable-${i}`} class={["hit", { lit: i === lit }]} role="option" aria-selected={i === lit} tabindex="-1" data-log="A story to connect" onpointermove={() => (lit = i)} onclick={() => pick(h.of)}>
           <span class="top"><span class="headline">{@render words(h.of.headline, h.headline)}</span><span class="day num">{dayOfBrief(h.of.brief)}</span></span>
           <span class="blurb">{@render words(h.of.blurb, h.blurb)}</span>
         </button>

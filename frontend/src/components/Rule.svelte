@@ -158,24 +158,21 @@
 
 {#if !away && (on || !shut)}
   <span
-    class="rule-frame"
-    class:ending
+    class={["rule-frame", { ending }]}
     aria-hidden="true"
     ontransitionend={faded}
     ontransitioncancel={faded}
     ><span class="rule-line">
     {#if shown.phase === "waiting" || going}
       {#if !still}
-        <span class="ahead" class:going={going || ending} ontransitionend={left} ontransitioncancel={left}>
+        <span class={["ahead", { going: going || ending }]} ontransitionend={left} ontransitioncancel={left}>
           {#each { length: 5 }, i (i)}<span class="stroke" bind:this={aheadEls[i]}></span>{/each}
         </span>
       {/if}
     {:else}
       {#key shown.lap}
         <span
-          class="done"
-          class:entering
-          class:full={draining}
+          class={["done", { entering, full: draining }]}
           style="width: {width}"
           {@attach arm}
           ontransitionend={moved}

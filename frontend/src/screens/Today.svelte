@@ -538,7 +538,7 @@
 <svelte:window onkeydown={key} onpointermove={pointerMoved} onblur={toTheBack} />
 <svelte:body onpointerleave={() => (onMark = null)} />
 
-<div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
+<div class={["today", { sizing, open: !!today.open || today.previewing }]} style:--share={share} bind:this={page}>
   <!-- The icons the rows point at, see Kind.svelte. -->
   <Kind />
   <section class="list" aria-label="Stories">
@@ -570,8 +570,7 @@
           <div class="acts" bind:offsetWidth={actsWidth}>
             <Collect />
             <button
-              class="preview"
-              class:on={today.previewing}
+              class={["preview", { on: today.previewing }]}
               aria-pressed={today.previewing}
               disabled={!t?.brief}
               onclick={() => today.preview(!today.previewing)}>Preview</button
@@ -581,7 +580,7 @@
       </div>
     </div>
     {#if t?.brief}
-      <div class="tabs" class:under>
+      <div class={["tabs", { under }]}>
         <div class="lane">
           <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? today.taking} of={t.brief} share />
         </div>
@@ -609,19 +608,23 @@
         />
       {/if}
     {:else}
-      <div class="rows" bind:this={today.list} class:one-kind={!!kind} class:sorting={!!drag?.moved} data-private onscroll={(e) => {
+      <div class={["rows", { "one-kind": !!kind, sorting: !!drag?.moved }]} bind:this={today.list} data-private onscroll={(e) => {
         under = e.currentTarget.scrollTop > 0;
         onMark = null;
       }}>
         <div class="lane">
           {#snippet story(row: StoryRow)}
-            {@const doing = working(row)}
-            {@const place = doing === "Researching" ? today.placeOf(row.id) : 0}
+            {const doing = $derived(working(row))}
+            {const place = $derived(doing === "Researching" ? today.placeOf(row.id) : 0)}
             <button
               id="story-{row.id}"
-              class="item row"
-              class:open={(today.open ?? today.last) === row.id}
-              class:held={drag?.moved && drag.id === row.id}
+              class={[
+                "item row",
+                {
+                  open: (today.open ?? today.last) === row.id,
+                  held: drag?.moved && drag.id === row.id,
+                },
+              ]}
               data-id={row.id}
               data-log="Row"
               data-of="story {row.id}"
@@ -663,13 +666,13 @@
             {#if "at" in e}
               <!-- A break in the brief at the least or the most stories
                    Settings asks for, the number in the middle of its line. -->
-              <div class="break" class:end={e.end} role="separator" aria-label="{e.at} stories"><span class="num">{e.at}</span></div>
+              <div class={["break", { end: e.end }]} role="separator" aria-label="{e.at} stories"><span class="num">{e.at}</span></div>
             {:else}
               <!-- On Brief each row stands on a piece of the app's one
                    card, the pieces joined into one card between two
                    breaks, so a row a drag moves past a break stays the
                    same element. The other lists, long, are one card. -->
-              <div class="card piece" class:top={e.top} class:foot={e.foot}>{@render story(e.row)}</div>
+              <div class={["card piece", { top: e.top, foot: e.foot }]}>{@render story(e.row)}</div>
             {/if}
           {/each}{:else}<div class="card">
             {#each shown as row (`${t?.brief}/${row.id}`)}{@render story(row)}{/each}
@@ -680,7 +683,7 @@
             <div class="card float" style:translate="0 {Math.round(drag?.top ?? 0)}px" aria-hidden="true">
               <div class="item row" data-kind={dragging.kind}>
                 <Mark done={dragging.accepted} busy={!!working(dragging)} label="" />
-                <span class="words"><span class="headline" class:untitled={!dragging.headline}>{dragging.headline || "New story"}</span></span>
+                <span class="words"><span class={["headline", { untitled: !dragging.headline }]}>{dragging.headline || "New story"}</span></span>
                 <Kind kind={dragging.kind} />
               </div>
             </div>
@@ -691,10 +694,8 @@
                  the keyboard is, and always on a list with nothing in
                  it, as Tim asked on 13 December 2026. -->
             <button
-              class="quiet slot"
+              class={["quiet slot", { alone: shown.length === 0, on: onSlot }]}
               data-log="New story"
-              class:alone={shown.length === 0}
-              class:on={onSlot}
               disabled={adding}
               onpointerleave={() => (onSlot = false)}
               onclick={add}
@@ -722,8 +723,7 @@
          .drop. On a brief that went
          out, a story it did not send still takes one, see unsent. -->
     <section
-      class="pane"
-      class:taking={!!drag?.into}
+      class={["pane", { taking: !!drag?.into }]}
       aria-label={today.previewing ? "Preview" : "Story"}
       data-private
       data-of={today.previewing ? `brief ${t?.brief}` : `story ${today.shown ?? today.open}`}

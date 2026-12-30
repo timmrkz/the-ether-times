@@ -35,7 +35,7 @@
         <p>It stops at once. The drafts being written are thrown away, and the story keeps what it had.</p>
       {/if}
       {#snippet actions()}
-        {@const work = asking.work === "research" ? "researching" : "writing"}
+        {const work = $derived(asking.work === "research" ? "researching" : "writing")}
         <button data-log="Keep {work}" onclick={keep}>Keep {work}</button>
         <button class="danger" data-log={asking.work === "research" ? "Stop the research" : "Stop the writing"} onclick={stop}>Stop</button>
       {/snippet}

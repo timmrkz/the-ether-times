@@ -325,7 +325,7 @@
           <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
         {/snippet}
         {#snippet cells(r, wrong)}
-          {@const stands = standing(r)}
+          {const stands = $derived(standing(r))}
           <td class="name">
             <Typed value={r.name} field="Name" label="Name of {r.name}" save={(words) => rename(r, words)} open={r.page ? () => openSource(r) : undefined} {wrong} />
             {#if suggesting}<span class="line muted">{foundSaid(r)}</span>{/if}
@@ -360,15 +360,14 @@
             <td class="muted num">{lastCollected(r.checked, now)}</td>
             <td class="n num">{r.items}</td>
             <td class="n num">{r.in_briefs}</td>
-            <td class="n num" class:faint={r.cost < 0}>{dollars(r.cost)}</td>
+            <td class={["n num", { faint: r.cost < 0 }]}>{dollars(r.cost)}</td>
           {/if}
         {/snippet}
         {#snippet acts(r)}
-          {@const life = lifeAct(r, suggesting)}
+          {const life = $derived(lifeAct(r, suggesting))}
           {#if r.places}
             <button
-              class="word"
-              class:on={mapped === r.id}
+              class={["word", { on: mapped === r.id }]}
               aria-expanded={mapped === r.id}
               onclick={() => (mapped = mapped === r.id ? null : r.id)}>Places</button
             >

@@ -1816,6 +1816,29 @@ try {
   await press("z");
   await briefIs(first);
 
+  say("Words typed on after a pause stay as the field is left, while the story that comes back still holds the words of before the pause");
+  const callsNow = () => page.evaluate(() => window.__calls.length);
+  const calledSince = (name, n) => until(([name, n]) => window.__calls.slice(n).some((c) => c.name === name), [name, n]);
+  await press("e");
+  await page.keyboard.press("End");
+  const atPause = await callsNow();
+  await page.keyboard.type(" one");
+  await calledSince("Story", atPause);
+  await settled();
+  await page.evaluate(() => window.__hold("Story"));
+  const atLeaving = await callsNow();
+  await page.keyboard.type(" two");
+  await page.keyboard.press("Escape");
+  await calledSince("EditDone", atLeaving);
+  await calledSince("Story", atLeaving);
+  const leftWith = await page.evaluate(() => document.querySelector(".pane .card.on .headline").textContent);
+  await page.evaluate(() => window.__release("Story"));
+  expect(leftWith === `${second} one two`, `the headline left after a pause reads ${leftWith}`);
+  await settled();
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+
   say("Words typed on a card and into a note that cannot be saved, as on a full disk, stay there and say Not saved, gone from the story and back too, no other draft takes their place, and the next key pressed saves them first, issue 571");
   let full = true;
   await page.route("**/call", (route) => (full && /\.(EditDraft|Note)$/.test(route.request().postDataJSON().name) ? route.fulfill({ status: 500, body: "no space left on device" }) : route.fallback()));

@@ -77,7 +77,7 @@
   }
 </script>
 
-<span class="field" class:wrong={!!problem}>
+<span class={["field", { wrong: !!problem }]}>
   <SearchField
     framed
     bind:value={typed}
