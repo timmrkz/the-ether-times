@@ -10,6 +10,7 @@ import (
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+	"golang.org/x/text/unicode/norm"
 )
 
 // MaxText is the most of an item's text that is kept, in runes. A blurb
@@ -23,8 +24,8 @@ const MaxTitle = 300
 
 // Plain is a piece of plain text, a post or a cast, as one line of words:
 // its entities read, every run of space made one space, invalid UTF-8 and
-// control characters dropped, and cut to most runes. A < in it is a <,
-// never the start of a tag.
+// control characters dropped, bold letters made plain, see unstyled, and
+// cut to most runes. A < in it is a <, never the start of a tag.
 //
 // What it gives is text, not markup: it is escaped wherever it becomes
 // HTML, by Svelte on a screen and by the brief's template in an email.
@@ -101,9 +102,14 @@ func (w *words) full() bool { return w.runes > w.most }
 func (w *words) part() { w.space = w.runes > 0 }
 
 func (w *words) put(text string) {
+	// The two bytes each of them starts with are found far quicker.
+	styled := strings.Contains(text, "\xf0\x9d") && strings.ContainsFunc(text, forFormulas)
 	for _, r := range text {
 		if w.full() {
 			return
+		}
+		if styled {
+			r = unstyled(r)
 		}
 		if r == utf8.RuneError || unicode.IsControl(r) && !unicode.IsSpace(r) {
 			continue
@@ -120,6 +126,25 @@ func (w *words) put(text string) {
 		w.out.WriteRune(r)
 		w.runes++
 	}
+}
+
+// forFormulas says that r is one of the letters and digits Unicode has for
+// formulas, bold, italic and more. X has no bold, so people write posts
+// with them, "𝟲𝟴", and no rule, search or model reads those as 68.
+func forFormulas(r rune) bool { return r >= 0x1D400 && r <= 0x1D7FF }
+
+// lettersBefore are the letters of those alphabets that Unicode had
+// already and left where they were, the h of "𝑤ℎ𝑦". Alone each is a sign
+// of its own, so they are only read as letters among the others.
+const lettersBefore = "ℎℬℰℱℋℐℒℳℛℯℊℴℭℌℑℜℨℂℍℕℙℚℝℤ"
+
+// unstyled is r of a text with such letters as the plain one it shows.
+func unstyled(r rune) rune {
+	if !forFormulas(r) && !strings.ContainsRune(lettersBefore, r) {
+		return r
+	}
+	plain, _ := utf8.DecodeRuneInString(norm.NFKC.String(string(r)))
+	return plain
 }
 
 // text is what was gathered, cut to most runes with an ellipsis where it

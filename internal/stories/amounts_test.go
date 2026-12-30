@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -110,6 +111,21 @@ func TestADraftIsNotHeldToTimsBlurbs(t *testing.T) {
 	}
 	if a.unstated(store.Draft{Blurb: "Lido holds 9 million ETH"}) == "" {
 		t.Error("a number of Tim's blurbs of another story counts as stated")
+	}
+}
+
+// A post that writes its numbers in bold states them as any other does, seen in a report
+// of 30 December 2026, where every draft of such a post wore its right numbers in red.
+func TestANumberAPostWritesInBoldIsStated(t *testing.T) {
+	t.Parallel()
+	s := store.Story{ID: "s", Items: []string{"i"}}
+	items := map[string]store.Item{"i": {ID: "i", URL: "https://aztec.example/stats", Kind: "post", Text: sources.Plain("Aztec cut its proofs to 𝟲𝟴 seconds and saved $𝟮𝟬𝟬 𝗺𝗶𝗹𝗹𝗶𝗼𝗻.", sources.MaxText)}}
+	a := DraftAsk(s, "Brief.", "Style.", "", Angles[:2], 40, time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC), items, nil, "", nil)
+	if marked := a.unstated(store.Draft{Blurb: "Proofs take 68 seconds, which saves $200 million"}); marked != "" {
+		t.Errorf("the draft has %q marked, which the post states", marked)
+	}
+	if a.unstated(store.Draft{Blurb: "Proofs take 90 seconds"}) == "" {
+		t.Error("a number the post doesn't state is not marked")
 	}
 }
 
