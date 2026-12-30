@@ -519,10 +519,10 @@ func TestAQuestionInOtherWordsAsksForTheSameKind(t *testing.T) {
 // "Who operates Ink?" has its answer in "Kraken runs Ink", and "sold" never answers
 // "bought", however near the two words lie.
 func TestTwoVerbsThatMeanOneActAreTold(t *testing.T) {
-	near, far := Nearness{Use: 0.6, Verb: 0.7}, Nearness{Use: 0.1, Verb: 0}
+	const near, far = 0.8, 0.0
 	for _, c := range []struct {
 		a, b string
-		near Nearness
+		near float64
 		same bool
 	}{
 		{"operates", "ran", near, true},
@@ -538,14 +538,54 @@ func TestTwoVerbsThatMeanOneActAreTold(t *testing.T) {
 			t.Errorf("%s and %s, %+v: %.2f", c.a, c.b, c.near, p)
 		}
 	}
-	useOnly, verbOnly := Nearness{Use: 0.7, Verb: Unplaced.Verb}, Nearness{Use: Unplaced.Use, Verb: 0.7}
-	for _, n := range []Nearness{useOnly, verbOnly} {
-		if SameAct("operates", "runs", n) <= SameAct("operates", "runs", Unplaced) {
-			t.Errorf("%+v says nothing", n)
-		}
-	}
 	if p := SameAct("halted", "paused", near); Weigh(p, 2) <= p || Weigh(p, 0) != p {
 		t.Error("what the graph knows of two verbs is not weighed in")
+	}
+}
+
+// The same sentence stands around every verb, so all their points lie close together,
+// and only what is left without it tells two of them apart.
+func TestVerbsLieWhereTheirSentencesDo(t *testing.T) {
+	var s VerbSpace
+	put := func(verb string, x, y float32) { s.Put(verb, []float32{x, y, 10}) }
+	put("run", 1, 0.1)
+	put("operate", 1, -0.1)
+	if n := s.Near("ran", "operated"); !math.IsNaN(n) {
+		t.Errorf("two verbs alone have no middle yet: %v", n)
+	}
+	for i, v := range strings.Fields("buy sell pay sue vote mint burn halt build launch hold send take give raise cut join move plan say") {
+		put(v, float32(i%2)-0.5, float32(i%3)-1)
+	}
+	put("runs", -5, -5) // of another model
+	s.Put("own", []float32{1})
+	if n := s.Near("ran", "operated"); n < 0.8 {
+		t.Errorf("run and operate lie %v near", n)
+	}
+	if n := s.Near("ran", "bought"); n > 0.5 {
+		t.Errorf("run and buy lie %v near", n)
+	}
+	if s.Has("own") || !s.Has("running") || !math.IsNaN(s.Near("own", "run")) {
+		t.Error("a verb with a point of another length was placed")
+	}
+	if got := VerbText("operated"); got != "It will operate them soon." {
+		t.Errorf("got %q", got)
+	}
+}
+
+// "The bug drained the pool, affecting 179 wallets" says who affected them.
+func TestWhoDoesWhatFollowsAComma(t *testing.T) {
+	doer := ""
+	for _, f := range Facts("Ripple USD supply rises to $1.5 billion, overtaking PYUSD.") {
+		for _, p := range f.Places {
+			if f.Act.Word == "overtaking" && p.Part == Doer {
+				for _, w := range p.Words {
+					doer += w.Text + " "
+				}
+			}
+		}
+	}
+	if !strings.Contains(doer, "supply") {
+		t.Errorf("%q overtakes", doer)
 	}
 }
 
