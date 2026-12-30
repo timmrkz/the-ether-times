@@ -82,6 +82,13 @@ func TestAWordFewTextsHaveTellsMoreOfWhatTwoThingsShare(t *testing.T) {
 
 func TestHowMuchAndWhichDayAreNewsAndALongerNameIsNot(t *testing.T) {
 	t.Parallel()
+	// Many things are called a protocol, and few Hylo.
+	rare := Rare(func(word string) float64 {
+		if word == "protocol" {
+			return 0.2
+		}
+		return 1
+	})
 	for _, c := range []struct {
 		a, inA, b, y string
 		told, back   bool
@@ -92,13 +99,14 @@ func TestHowMuchAndWhichDayAreNewsAndALongerNameIsNot(t *testing.T) {
 		{"Hylo Protocol raised $5 million.", "Hylo", "Hylo raised $5 million.", "Hylo", true, true},
 		{"Tron Inc. shares fell.", "shares", "The shares fell.", "shares", false, true},
 		{"Thieves emptied the Harmony bridge.", "bridge", "Thieves emptied the bridge.", "bridge", false, true},
+		{"Quantum exposure rose.", "exposure", "The exposure rose.", "exposure", false, true},
 		{"It raised $20 million.", "20", "It raised $30 million.", "30", false, false},
 	} {
 		a, b := placeOf(t, c.a, c.inA), placeOf(t, c.b, c.y)
-		if got := SamePlace(a, b, nil); got.Told >= maybe != c.told {
+		if got := SamePlace(a, b, rare); got.Told >= maybe != c.told {
 			t.Errorf("%q told by %q is %+v, want told %v", c.a, c.b, got, c.told)
 		}
-		if got := SamePlace(b, a, nil); got.Told >= maybe != c.back {
+		if got := SamePlace(b, a, rare); got.Told >= maybe != c.back {
 			t.Errorf("%q told by %q is %+v, want told %v", c.b, c.a, got, c.back)
 		}
 	}
