@@ -283,7 +283,7 @@ in words, no longer say it.
 - How many days lie between the two posts, and that a brief told the earlier one, are
   hints beside the four of closeness. Both weigh nothing until lessons say so.
 - The language model is asked about 10 of them in a Collect, on top of the 40 of the
-  day, so the grouping of the day loses no question. With one share for both it would
+  day, so the grouping of the day loses no question. It costs about 5 s of a Collect, reckoned. With one share for both it would
   have kept 27, 20 or 14 of its 40, reckoned on made-up pairs.
 - What was learned is used only where it did worse on neither kind of pair.
 - From 0.85 on two posts tell one event, and below 0.70 their words still say
@@ -340,5 +340,12 @@ practice and shows nothing for certain.
 
 So the days went in and the degrees of `graph.Compare` did not. They say about the same
 of a told pair and a next step: the act is one in 14 of 100 and 13 of 100. They are read
-from single sentences, and a post tells its event over several. The idea stays open,
-see [LEARNING.md](../LEARNING.md).
+from single sentences, and a post tells its event over several.
+
+Another question was tried on the same stories, setup checked first: with the day of each
+post, whether the second reports anything that happened since. It is strict. Of the 43
+next steps it called 3 one event, and of 22 told pairs it kept 9 where the old question
+kept 16. By stories it finds 31 of the 43 told ones and calls 21 new ones told, where the
+old question has 35 and 33. It is right on 9 matters the old one had wrong and wrong on 4.
+The line written before asked for a lead of 6, so it is not shown and not in the app. Both
+ideas stay open, see [LEARNING.md](../LEARNING.md).

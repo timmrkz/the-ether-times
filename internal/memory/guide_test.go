@@ -326,6 +326,10 @@ func TestAPostOfAnEarlierBriefHasItsWords(t *testing.T) {
 		}
 		w.press(c, store.GradeRight)
 	}
+	// A press of a brief that is not there opens nothing.
+	if page, err := w.Page("2020-01-01", store.Press{Kind: store.ChoiceEvent, About: "p", Of: said}); page != "" || err != nil {
+		t.Errorf("a brief nobody wrote opens %q, %v", page, err)
+	}
 }
 
 func TestAPressOfNoCardIsRefused(t *testing.T) {
