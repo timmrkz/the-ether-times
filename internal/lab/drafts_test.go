@@ -11,8 +11,8 @@ import (
 	"ethertimes/internal/store"
 )
 
-// The test takes the stories since its first brief that were researched the way there was,
-// each brief in its own order, and leaves out the others.
+// The test takes the stories of its first brief that were researched the way there was, in
+// the brief's own order, and leaves out the others and every brief after it.
 func TestTheDraftsTestTakesStoriesResearchedBefore(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
@@ -21,8 +21,10 @@ func TestTheDraftsTestTakesStoriesResearchedBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	found := func(taken bool) *store.Research {
-		return &store.Research{Facts: []store.Fact{{ID: 1, Quote: "It is live."}}, Trail: []store.Read{{Link: "https://a.example/", Taken: taken}}}
+		return &store.Research{Ran: []store.Ran{{Start: since}}, Facts: []store.Fact{{ID: 1, Quote: "It is live."}}, Trail: []store.Read{{Link: "https://a.example/", Taken: taken}}}
 	}
+	waited := found(false)
+	waited.Ran = []store.Ran{{Start: since.AddDate(0, 0, -1)}, {Start: since}}
 	drafts := []store.Draft{{Headline: "It is live"}}
 	var ids []string
 	for i := range 3 {
@@ -39,16 +41,17 @@ func TestTheDraftsTestTakesStoriesResearchedBefore(t *testing.T) {
 				{ID: "undrafted", Research: found(false)},
 				{ID: "unread", Drafts: drafts},
 				{ID: store.OwnPrefix + "typed", Research: found(false), Drafts: drafts},
+				{ID: "waited", Research: waited, Drafts: drafts},
 				{ID: "rejected", Research: found(false), Drafts: drafts},
 			}
-			b.Order = []string{"second", "old", "new", "undrafted", "unread", store.OwnPrefix + "typed"}
+			b.Order = []string{"waited", "second", "old", "new", "undrafted", "unread", store.OwnPrefix + "typed"}
 			return nil
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	cases := Ready([]Test{pairs}, st)[0].Cases
-	if len(cases) != 4 || cases[0].Brief != ids[1] || cases[2].Brief != ids[2] || cases[0].Story != "second" || cases[1].Story != "old" || cases[0].No == cases[1].No {
+	if len(cases) != 2 || cases[0].Brief != ids[1] || cases[1].Brief != ids[1] || cases[0].Story != "second" || cases[1].Story != "old" || cases[0].No == cases[1].No {
 		t.Errorf("the cases are %+v", cases)
 	}
 	if again := Ready([]Test{pairs}, st)[0].Cases; again[0] != cases[0] {
@@ -56,9 +59,12 @@ func TestTheDraftsTestTakesStoriesResearchedBefore(t *testing.T) {
 	}
 }
 
+// since is a time of the first day the test takes stories of.
+var since = time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+
 func researchedBefore(id string) store.Story {
 	return store.Story{ID: id, Drafts: []store.Draft{{Headline: "It is live"}},
-		Research: &store.Research{Facts: []store.Fact{{ID: 1, Quote: "It is live."}}, Trail: []store.Read{{Link: "https://a.example/"}}}}
+		Research: &store.Research{Ran: []store.Ran{{Start: since}}, Facts: []store.Fact{{ID: 1, Quote: "It is live."}}, Trail: []store.Read{{Link: "https://a.example/"}}}}
 }
 
 // An outcome holds the drafts of both sides and which of them is new, and one side is not

@@ -53,23 +53,26 @@ func sidesOf(p Pair, id string) *Sides {
 }
 
 const (
-	// pairsMost is how many stories the test takes, two briefs of eight.
+	// pairsMost is how many stories the test takes, all of one brief.
 	pairsMost = 16
-	// pairsFrom is the first brief it takes one of. The stories before it, the 8 the user
-	// compared on 30 December 2026 among them, were used to
-	// find what was wrong with the new research.
+	// pairsFrom is the first day it takes a brief of, whose stories were researched since. Those
+	// before it, the 8 the user compared on 30 December 2026 among them, were used to find
+	// what was wrong with the new research, and one of them may wait in Queued for a later
+	// brief.
 	pairsFrom = "2026-12-31"
 )
 
 // before says s has drafts from research that found something the way there was, whose
-// pages the language model noted.
+// pages the language model noted, all of it since pairsFrom.
 func before(s store.Story) bool {
 	found := s.Found()
-	return found != nil && len(found.Facts) > 0 && len(s.Drafts) > 0 && !found.TookIn()
+	return found != nil && len(found.Facts) > 0 && len(s.Drafts) > 0 && !found.TookIn() &&
+		len(found.Ran) > 0 && store.DayOf(found.Ran[0].Start) >= pairsFrom
 }
 
-// researched is the stories the test takes, the oldest brief first and each brief in its
-// own order, so a brief made since adds its stories at the end.
+// researched is the stories the test takes, those of the first brief since pairsFrom that has
+// any, in its own order. One brief, so that a brief made later adds nothing to what was
+// counted.
 func researched(st *store.Store) []Case {
 	ids, err := st.Briefs()
 	if err != nil {
@@ -94,15 +97,19 @@ func researched(st *store.Store) []Case {
 			}
 			out = append(out, Case{No: int(crc32.ChecksumIEEE([]byte(id + of))), Brief: id, Story: of})
 		}
+		if len(out) > 0 {
+			return out
+		}
 	}
-	return out
+	return nil
 }
 
-// pairs writes the drafts of a story from both researches.
+// pairs writes the drafts of a story from both researches. Its key has the day of its first
+// brief, so what was kept of the comparison before is not carried on.
 var pairs = Test{
-	Key: "drafts", Tab: "Drafts",
+	Key: "drafts-31-dec", Tab: "Drafts",
 	Name:    "Does the new research make better drafts?",
-	Does:    "Researches up to 16 stories of your briefs since 31 December again the new way, on a copy, and has drafts written from that and from the research you had. Your briefs stay as they are. The report carries both, for you to say which are better without knowing which is which.",
+	Does:    "Researches the stories of your first brief since 31 December again the new way, on a copy, and has drafts written from that and from the research you had. Your briefs stay as they are. The report carries both, for you to say which are better without knowing which is which.",
 	Costs:   "Costs nothing. Nothing is searched for with Exa.",
 	Seconds: 300,
 	Pick:    researched,
