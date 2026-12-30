@@ -217,6 +217,17 @@ func spell(text string) spelled {
 	return out
 }
 
+// pairs is every two words that stand together and may be one name.
+func (s spelled) pairs() []string {
+	var out []string
+	for i := 1; i < len(s.words); i++ {
+		if s.may[i-1] && s.may[i] {
+			out = append(out, s.words[i-1]+s.words[i])
+		}
+	}
+	return out
+}
+
 // name is the words from i that make up a name is knows, the longest there is, and how
 // many they are, 0 for none.
 func (s spelled) name(i int, is func(string) bool) (string, int) {
@@ -253,7 +264,8 @@ func (f Fact) Names(node string) bool {
 type Graph struct {
 	facts []Fact
 	by    map[string][]int
-	// saying is which facts have a word, in their own or in their page's title.
+	// saying is which facts have a word, in their own or in their page's title, and
+	// which have it written as two, "Up Shift".
 	saying map[string][]int
 }
 
@@ -269,7 +281,7 @@ func New(facts []Fact) *Graph {
 				g.by[n] = append(g.by[n], i)
 			}
 		}
-		for _, w := range slices.Concat(f.said.words, f.titled.words) {
+		for _, w := range slices.Concat(f.said.words, f.said.pairs(), f.titled.words, f.titled.pairs()) {
 			if in := g.saying[w]; len(in) == 0 || in[len(in)-1] != i {
 				g.saying[w] = append(in, i)
 			}
@@ -311,7 +323,7 @@ func (g *Graph) naming(node string, in spelled) []int {
 		}
 		// The rarest of its words has the fewest facts to look at.
 		rarest := slices.MinFunc(in.words[i:i+n], func(a, b string) int { return cmp.Compare(len(g.saying[a]), len(g.saying[b])) })
-		for _, at := range g.saying[rarest] {
+		for _, at := range slices.Concat(g.saying[rarest], g.saying[node]) {
 			if !slices.Contains(out, at) && g.facts[at].Names(node) {
 				out = append(out, at)
 			}

@@ -134,16 +134,19 @@ func (r Run) kept(st *state, q store.Question) []found {
 	for _, s := range r.Archive.said(asked, rememberRead, skip) {
 		add(s.page, s.words)
 	}
+	named := map[string]bool{}
 	for _, n := range r.Archive.Knows().Find(graph.Ask("", q.Text), rememberNamed, nil) {
 		if page := r.Archive.page(n.Fact.Page); !skip(page) {
 			page.Numbers = n.Fact.Numbers
+			named[n.Fact.ID] = true
 			add(page, n.Fact.Words)
 		}
 	}
 	may := st.mayAnswer(q)
 	var out []found
 	for _, p := range r.pressed(st, q, slices.DeleteFunc(all, func(p again) bool { return !may(p) })) {
-		if share := asked.share(st.titles[p.page], p.words); share > 0 {
+		// What names the same may share no word with it, "Up Shift" and Upshift.
+		if share := asked.share(st.titles[p.page], p.words); share > 0 || named[store.Sentence{Words: p.words, Page: p.page}.ID()] {
 			out = append(out, foundOf(p, share))
 		}
 	}

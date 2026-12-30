@@ -300,6 +300,14 @@ func TestWhatResearchFoundOnAnItemsPageIsFoundAgain(t *testing.T) {
 	if f := a.Knows().Find(graph.Ask("", "Who audited devnet 3 for Acme Labs?"), 5, nil); len(f) != 1 || f[0].Fact.Words != found || !f[0].Fact.Day.Equal(on) {
 		t.Errorf("the graph gives %+v", f)
 	}
+	// Not one word of the question is in it, the name is written as two.
+	const apart = "Up Shift looks after $412 million."
+	b.Stories[0].Research.Facts[0].Quote = apart
+	a = ArchiveFrom(slices.Values([]store.Brief{b}), nil)
+	got = Run{Archive: a}.kept(newState(&store.Research{}, s, items, nil, nil), store.Question{ID: 1, Text: "How much is managed by Upshift?"})
+	if len(got) != 1 || got[0].words != apart {
+		t.Errorf("a name in another spelling gives %+v", got)
+	}
 }
 
 // A second page that gives the same short answer in its own words speaks for a

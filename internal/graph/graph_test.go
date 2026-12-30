@@ -145,6 +145,12 @@ func TestFindGivesTheFactsOnTheRarestNamesFirst(t *testing.T) {
 	if got := owned.Find(Ask("q", "Which exchange now owns Echo?"), 9, nil); len(got) != 1 || got[0].Fact.ID != "5" {
 		t.Errorf("a name found in the question alone: %+v", got)
 	}
+	// One name in two spellings, whichever of them is asked for.
+	for _, c := range [][2]string{{"Up Shift looks after $412 million.", "How much does Upshift manage?"}, {"By then Aave and Upshift held $412 million.", "How much does Up Shift manage?"}} {
+		if got := New([]Fact{fact("7", c[0], 23), fact("8", c[0], 23), fact("9", c[0], 23)}).Find(Ask("q", c[1]), 9, nil); len(got) != 3 {
+			t.Errorf("%q is not found by %q", c[0], c[1])
+		}
+	}
 	near := func(f Fact) float64 { return map[string]float64{"1": 2}[f.ID] }
 	if got := g.Find(Ask("q", "What did Coinbase do with Deribit?"), 1, near); got[0].Fact.ID != "1" {
 		t.Errorf("one much nearer in meaning goes first: %v", got[0].Fact.ID)
