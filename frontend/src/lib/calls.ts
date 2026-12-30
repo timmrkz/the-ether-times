@@ -141,6 +141,7 @@ export const CALLS = {
   // How near two things are, by the user, on Memory. The Go side names what they
   // are by their ids, so none of their words is in the line.
   Memory: "asks",
+  MemoryMarks: "asks",
   MemoryLearnt: "asks",
   PressMemory: kept((_brief: string, press: Parameters<typeof pressed>[0]) => pressed(press)),
   UnpressMemory: kept((_brief: string, press: Parameters<typeof pressed>[0]) => pressed(press)),

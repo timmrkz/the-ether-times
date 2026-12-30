@@ -187,9 +187,6 @@ type Run struct {
 	// nobody goes by it, see memory.Trust. nil for nothing taught, and then nobody
 	// goes by one another story brought.
 	Doubts func(store.Choice) bool
-	// Cut finds the short answer in a sentence, as the user's marks taught it, see
-	// memory.Marks. nil goes by the shipped one.
-	Cut *grammar.Cutter
 	// Verbs is how near two acts lie, kept by the app over every run, so a question
 	// after who operates it is answered by who runs it. nil knows the dictionary alone.
 	Verbs *graph.Verbs

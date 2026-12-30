@@ -94,7 +94,7 @@ func TestTheReadingModelIsAskedInBatches(t *testing.T) {
 	for i := range sentences {
 		sentences[i] = strings.Repeat("Aave ", i) + "paid."
 	}
-	marks, err := held.Read(ctx, "Who paid?", sentences)
+	marks, err := held.Read(ctx, nil, "Who paid?", sentences)
 	if err != nil || len(marks) != len(sentences) {
 		t.Fatalf("%d marks for %d sentences, %v", len(marks), len(sentences), err)
 	}
@@ -103,7 +103,7 @@ func TestTheReadingModelIsAskedInBatches(t *testing.T) {
 			t.Errorf("%+v marks nothing in %q", m, sentences[i])
 		}
 	}
-	if marks, err := held.Read(ctx, "Who paid?", nil); err != nil || len(marks) != 0 {
+	if marks, err := held.Read(ctx, nil, "Who paid?", nil); err != nil || len(marks) != 0 {
 		t.Errorf("no sentence gave %v, %v", marks, err)
 	}
 	held.Stop()
@@ -117,12 +117,21 @@ func TestTheReadingModelIsAskedInBatches(t *testing.T) {
 	}
 }
 
+// marksOf is what the maker's step makes of an answer for asks.
+func marksOf(raw []byte, asks []reader.Ask) ([]reader.Mark, error) {
+	out := make([]reader.Mark, len(asks))
+	return out, eachState(raw, len(asks), func(i int, states [][]float64) (err error) {
+		out[i], err = asks[i].Mark(states, nil)
+		return err
+	})
+}
+
 // An answer that isn't a state for each piece of each sentence is no answer.
 func TestAReadingAnswerOfTheWrongShapeIsRefused(t *testing.T) {
 	t.Parallel()
 	asks := []reader.Ask{reader.NewAsk("Who?", "Aave."), reader.NewAsk("Who?", "Aave did.")}
 	one, two := len(asks[0].Pieces), len(asks[1].Pieces)
-	if _, err := readMarks(statesAnswer(t, one, two), asks); err != nil {
+	if _, err := marksOf(statesAnswer(t, one, two), asks); err != nil {
 		t.Fatal(err)
 	}
 	whole := string(statesAnswer(t, one, two))
@@ -136,7 +145,7 @@ func TestAReadingAnswerOfTheWrongShapeIsRefused(t *testing.T) {
 		"no JSON":        "not json",
 		"nothing":        "null",
 	} {
-		if m, err := readMarks([]byte(raw), asks); err == nil {
+		if m, err := marksOf([]byte(raw), asks); err == nil {
 			t.Errorf("%s was read as %v", name, m)
 		}
 	}
@@ -151,7 +160,7 @@ func FuzzReadMarks(f *testing.F) {
 	f.Add(`[{"index":0,"embedding":[[1e308,1e308]]}]`)
 	f.Add(`[{"index":-1}]`)
 	f.Fuzz(func(t *testing.T, raw string) {
-		marks, err := readMarks([]byte(raw), []reader.Ask{ask})
+		marks, err := marksOf([]byte(raw), []reader.Ask{ask})
 		if err == nil && (len(marks) != 1 || marks[0].Words(sentence) == "") {
 			t.Errorf("%v came out of %q", marks, raw)
 		}

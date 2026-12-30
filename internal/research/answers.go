@@ -12,7 +12,6 @@ import (
 
 	"ethertimes/engine/reader"
 	"ethertimes/engine/trace"
-	"ethertimes/internal/grammar"
 	"ethertimes/internal/graph"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -83,24 +82,29 @@ type found struct {
 	read bool
 }
 
-// answer is the words of f that answer question, and ok false where it has none: those
-// the reading model marked, and without one those the grammar cuts out.
-func (r Run) answer(question string, f found) (words string, ok bool) {
-	if f.read {
-		from, to, sure := f.marked()
-		return f.words[from:to], sure
-	}
-	a, ok := cmp.Or(r.Cut, grammar.Shipped()).AnswerIn(question, f.words)
-	return a.Text, ok && a.Chance >= grammar.Sure/2
+// answer is the words of f that answer the question it was read for, and ok false where the
+// reading model marked none or was not asked.
+func (f found) answer() (words string, ok bool) {
+	from, to, ok := f.marked()
+	return f.words[from:to], ok
 }
 
 // marked is where the reading model found the answer in f, and ok false where it was not
 // asked or found none.
 func (f found) marked() (from, to int, ok bool) {
-	if !f.read || f.mark.Sure < marks || f.mark.Words(f.words) == "" {
+	if !f.read {
 		return 0, 0, false
 	}
-	return f.mark.From, f.mark.To, true
+	return Marked(f.mark, f.words)
+}
+
+// Marked is where m says the answer stands in words, and ok false where the reading model is
+// too unsure of it to be taken for one.
+func Marked(m reader.Mark, words string) (from, to int, ok bool) {
+	if m.Sure < marks || m.Words(words) == "" {
+		return 0, 0, false
+	}
+	return m.From, m.To, true
 }
 
 const (
@@ -446,7 +450,7 @@ func (r Run) theNearest(ctx context.Context, news string, q store.Question, best
 	facts = graph.TakeAll(facts)
 	// Without a point a verb is held against another by the dictionary alone.
 	_ = r.Verbs.Place(ctx, points, append(slices.Clone(facts), asks)...)
-	agree := r.agreeing(q.Text, out, best[:min(len(best), answersRead)])
+	agree := agreeing(out, best[:min(len(best), answersRead)])
 	for i := range out {
 		out[i].hints[hintAgree] = agree[i]
 		out[i].hints[hintFit] = graph.Compare(asks, facts[i], r.Verbs).Fit
@@ -490,14 +494,14 @@ func (r Run) read(ctx context.Context, question string, near []found) {
 // and no proof. On 150 questions the nearest sentence was a whole answer for 5 of 27
 // where another agreed and for 8 of 123 where none did. An answer the grammar is less
 // sure of counts too, since here a second page speaks for it.
-func (r Run) agreeing(question string, out, all []found) []float64 {
+func agreeing(out, all []found) []float64 {
 	type voice struct {
 		of     found
 		answer string
 		terms  []string
 	}
 	hear := func(f found) (voice, bool) {
-		answer, ok := r.answer(question, f)
+		answer, ok := f.answer()
 		return voice{f, answer, stories.Terms(f.words)}, ok
 	}
 	var voices []voice

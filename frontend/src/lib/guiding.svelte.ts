@@ -68,11 +68,29 @@ class Guiding {
         if (ticket !== this.#asked) return;
         this.#deal(deck);
         this.problem = "";
+        void this.#mark();
       })
       .catch((e) => {
         if (ticket === this.#asked) this.problem = errorText(e);
       });
   };
+
+  // The answers nobody marked yet, those of before the app had its reading model. The
+  // cards are there before them, and one is left alone once the user marked words in it.
+  #mark(): Promise<void> {
+    return api
+      .memoryMarks()
+      .then((marks) => {
+        if (!marks.length) return;
+        const at = new Map(marks.map((m) => [`${m.about} ${m.of}`, m.answer]));
+        const cards = this.#cards.answers?.map((c) => {
+          const answer = at.get(`${c.about} ${c.of}`);
+          return answer ? { ...c, other: { ...c.other, answer } } : c;
+        });
+        this.#cards = { ...this.#cards, answers: cards };
+      })
+      .catch(failed);
+  }
 
   #deal(d: MemoryDeck) {
     const cards: Partial<Record<MemoryKind, MemoryCard[]>> = {};

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/engine/reader"
 	"ethertimes/internal/graph"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -368,7 +369,12 @@ func TestAFactIsFoundByWhomItsPageIsAbout(t *testing.T) {
 // sentence, each page once. A copy of it, its own page and one with another answer do not.
 func TestASecondPageWithTheSameAnswerSpeaksForIt(t *testing.T) {
 	t.Parallel()
-	of := func(page, words string) found { return foundOf(again{page: page, words: words}, 1) }
+	of := func(page, words string) found {
+		f := foundOf(again{page: page, words: words}, 1)
+		at := strings.Index(words, "$")
+		f.read, f.mark = true, reader.Mark{From: at, To: at + strings.Index(words[at:], "illion") + len("illion"), Sure: 0.9}
+		return f
+	}
 	first := of("https://a.example", "Coinbase bought Deribit for $2.93 billion on Monday.")
 	all := []found{
 		first,
@@ -377,9 +383,15 @@ func TestASecondPageWithTheSameAnswerSpeaksForIt(t *testing.T) {
 		of("https://b.example", "In the largest deal of the year $2.9 billion went to the owners of Deribit."),
 		of("https://c.example", "A rival had offered $1.5 billion in cash and stock a month before."),
 	}
-	got := (Run{}).agreeing("How much did Coinbase pay for Deribit?", all, all)
+	got := agreeing(all, all)
 	if want := []float64{0.5, 0.5, 2. / 3, 0.5, 0}; !slices.Equal(got, want) {
 		t.Errorf("others agree with %v, want %v", got, want)
+	}
+	for i := range all {
+		all[i].read = false
+	}
+	if got := agreeing(all, all); !slices.Equal(got, make([]float64, len(all))) {
+		t.Errorf("with nobody to say what the answer is others agree with %v", got)
 	}
 }
 

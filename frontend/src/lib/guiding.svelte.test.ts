@@ -7,6 +7,7 @@ const go = vi.hoisted(() => ({
   asked: [] as string[],
   answers: [] as ((v: unknown) => void)[],
   toasts: [] as string[],
+  marks: [] as unknown[],
   ask: (what: string) => {
     go.asked.push(what);
     return new Promise<never>((ok, no) => go.answers.push((v) => (v instanceof Error ? no(v) : ok(v as never))));
@@ -17,6 +18,7 @@ vi.mock("./api", () => ({
   errorText: (e: Error) => e.message,
   api: {
     memory: () => go.ask("deck"),
+    memoryMarks: () => Promise.resolve(go.marks),
     pressMemory: (_: string, p: MemoryPress) => go.ask(`press ${said(p)}`),
     unpressMemory: (_: string, p: MemoryPress) => go.ask(`undo ${p.about} ${p.of}`),
     openMemory: (_: string, p: MemoryPress) => go.ask(`open ${p.about} ${p.of}`),
@@ -40,12 +42,22 @@ let guiding: typeof import("./guiding.svelte").guiding;
 
 describe("the cards of Memory", () => {
   beforeEach(async () => {
-    go.asked.length = go.answers.length = go.toasts.length = 0;
+    go.asked.length = go.answers.length = go.toasts.length = go.marks.length = 0;
     vi.resetModules();
     guiding = (await import("./guiding.svelte")).guiding;
     void guiding.open();
     await answer(deck([card("q1"), card("q2")], 2));
     go.asked.length = 0;
+  });
+
+  test("answers marked after the cards came are on them, and the ones the user marked stay", async () => {
+    const answer1 = { from: 2, to: 4 };
+    go.marks.push({ about: "q1", of: "a", answer: answer1 }, { about: "q2", of: "other", answer: answer1 });
+    void guiding.load();
+    guiding.mark({ from: 0, to: 1 });
+    await answer(deck([card("q1"), card("q2")], 2));
+    expect(guiding.cards?.map((c) => c.other.answer)).toEqual([answer1, undefined]);
+    expect([guiding.marked, guiding.grade]).toEqual([{ from: 0, to: 1 }, 2]);
   });
 
   test("two to the left and Return is Wrong, and the next card starts in the middle", async () => {

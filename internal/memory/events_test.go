@@ -239,7 +239,7 @@ func TestWhatWasSaidOfAPairComesAlongWithItsStory(t *testing.T) {
 	if was[p.Key()] {
 		t.Fatal("the model took two events for one")
 	}
-	if err := w.Press("", store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: store.GradeRight}); err != nil {
+	if err := w.Press(store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: store.GradeRight}); err != nil {
 		t.Fatal(err)
 	}
 	next := w.day()
@@ -281,7 +281,7 @@ func TestAPressBesideTheMiddleMovesAPair(t *testing.T) {
 			if err := w.Store.AddChoices(id, []store.Choice{kept}); err != nil {
 				t.Fatal(err)
 			}
-			if err := w.Press("", store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: c.grade}); err != nil {
+			if err := w.Press(store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: c.grade}); err != nil {
 				t.Fatal(err)
 			}
 			said, _, err := w.SameEvent(t.Context(), nil, 1, id, []stories.Pair{p}, func() time.Time { return noon })
@@ -307,7 +307,7 @@ func TestAPressBesideTheMiddleMovesAPair(t *testing.T) {
 	if was {
 		grade = store.GradeFarther
 	}
-	if err := w.Press("", store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: grade}); err != nil {
+	if err := w.Press(store.Press{Kind: store.ChoiceEvent, About: p.B.ID, Of: p.A.ID, Grade: grade}); err != nil {
 		t.Fatal(err)
 	}
 	if settle() == was {
