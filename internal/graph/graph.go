@@ -49,6 +49,8 @@ type Fact struct {
 	Nodes  []string
 	// Asks is what a question asks for, nil for every other fact.
 	Asks *grammar.Parts
+	// said and titled are the words of Words and of Title, to look a name up in.
+	said, titled spelled
 }
 
 // Told is a brief that went out with a fact, and its day.
@@ -61,6 +63,7 @@ type Told struct {
 func Take(f Fact) Fact {
 	f.Things = grammar.Things(f.Words)
 	f.Nodes = names(f.Words, f.Things)
+	f.said, f.titled = spell(f.Words), spell(f.Title)
 	if f.Title != "" {
 		f.Of = Nodes(f.Title)
 	}
@@ -192,15 +195,71 @@ func key(name string) string {
 	return out.String()
 }
 
+// spelled is the words of a text by their keys, one for each piece a hyphen or a
+// slash parts, and which of them may be a name as they are written: all where the text
+// gives no word a capital or most, else those that have one or are a number.
+type spelled struct {
+	words []string
+	may   []bool
+}
+
+func spell(text string) spelled {
+	says := capitalsSay(text)
+	var out spelled
+	for w := range strings.FieldsFuncSeq(text, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".'’&", r)
+	}) {
+		if k := key(w); k != "" {
+			out.words = append(out.words, k)
+			out.may = append(out.may, !says || strings.ContainsFunc(w, func(r rune) bool { return unicode.IsUpper(r) || unicode.IsDigit(r) }))
+		}
+	}
+	return out
+}
+
+// name is the words from i that make up a name is knows, the longest there is, and how
+// many they are, 0 for none.
+func (s spelled) name(i int, is func(string) bool) (string, int) {
+	if !s.may[i] {
+		return "", 0
+	}
+	for n := min(longestName, len(s.words)-i); n > 0; n-- {
+		if name := strings.Join(s.words[i:i+n], ""); is(name) {
+			return name, n
+		}
+	}
+	return "", 0
+}
+
+// has says that node stands in the text. That is how a name found in one text is found
+// in every other, also where nothing there tells one, like at the start of a sentence.
+func (s spelled) has(node string) bool {
+	for i, w := range s.words {
+		if strings.HasPrefix(node, w) {
+			if _, n := s.name(i, func(name string) bool { return name == node }); n > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Names says that f names node, in its words or in its page's title.
+func (f Fact) Names(node string) bool {
+	return slices.Contains(f.Nodes, node) || slices.Contains(f.Of, node) || f.said.has(node) || f.titled.has(node)
+}
+
 // Graph is facts and which of them name what.
 type Graph struct {
 	facts []Fact
 	by    map[string][]int
+	// saying is which facts have a word, in their own or in their page's title.
+	saying map[string][]int
 }
 
 // New is the graph of facts, each taken apart, see Take.
 func New(facts []Fact) *Graph {
-	g := &Graph{facts: facts, by: map[string][]int{}}
+	g := &Graph{facts: facts, by: map[string][]int{}, saying: map[string][]int{}}
 	for i, f := range facts {
 		for _, n := range f.Nodes {
 			g.by[n] = append(g.by[n], i)
@@ -208,6 +267,11 @@ func New(facts []Fact) *Graph {
 		for _, n := range f.Of {
 			if !slices.Contains(f.Nodes, n) {
 				g.by[n] = append(g.by[n], i)
+			}
+		}
+		for _, w := range slices.Concat(f.said.words, f.titled.words) {
+			if in := g.saying[w]; len(in) == 0 || in[len(in)-1] != i {
+				g.saying[w] = append(in, i)
 			}
 		}
 	}
@@ -221,23 +285,38 @@ func (g *Graph) Knows(node string) int { return len(g.by[node]) }
 // by the words alone, so also where nothing else tells one: in small letters, in a
 // link, in a headline that gives every word a capital. The longest at a place counts.
 func (g *Graph) Named(text string) []string {
-	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".'’&", r)
-	})
-	for i, w := range words {
-		words[i] = key(w)
-	}
+	return g.named(spell(text))
+}
+
+func (g *Graph) named(in spelled) []string {
 	var out []string
-	for i := 0; i < len(words); i++ {
-		for n := min(longestName, len(words)-i); n > 0; n-- {
-			if name := strings.Join(words[i:i+n], ""); len(g.by[name]) >= namedLeast {
-				if !slices.Contains(out, name) {
-					out = append(out, name)
-				}
-				i += n - 1
-				break
+	for i := 0; i < len(in.words); i++ {
+		name, n := in.name(i, func(name string) bool { return len(g.by[name]) >= namedLeast })
+		if n > 0 && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+		i += max(0, n-1)
+	}
+	return out
+}
+
+// naming is the facts that name node, which stands in the text in: those it was found
+// in, and those that only have its words.
+func (g *Graph) naming(node string, in spelled) []int {
+	out := slices.Clone(g.by[node])
+	for i := range in.words {
+		name, n := in.name(i, func(name string) bool { return name == node })
+		if name == "" {
+			continue
+		}
+		// The rarest of its words has the fewest facts to look at.
+		rarest := slices.MinFunc(in.words[i:i+n], func(a, b string) int { return cmp.Compare(len(g.saying[a]), len(g.saying[b])) })
+		for _, at := range g.saying[rarest] {
+			if !slices.Contains(out, at) && g.facts[at].Names(node) {
+				out = append(out, at)
 			}
 		}
+		break
 	}
 	return out
 }
@@ -257,15 +336,23 @@ type Near struct {
 }
 
 // Find is the most facts like about, the likest first: those that name what it
-// names, a name few facts have counting for more. close is how near a fact's words
+// names, a name few facts have counting for more. A name the graph knows is found in
+// about's words too, and a name of about in every fact that has its words. close is how near a fact's words
 // are in meaning, from 0 to 1, and may be nil. Not among them is about itself.
 func (g *Graph) Find(about Fact, most int, close func(Fact) float64) []Near {
 	worth := map[int]float64{}
 	whole := 0.0
-	for _, n := range about.Nodes {
-		rare := math.Log(1 + float64(len(g.facts))/float64(1+len(g.by[n])))
+	nodes := about.Nodes
+	for _, n := range g.named(about.said) {
+		if !slices.Contains(nodes, n) {
+			nodes = append(slices.Clip(nodes), n)
+		}
+	}
+	for _, n := range nodes {
+		in := g.naming(n, about.said)
+		rare := math.Log(1 + float64(len(g.facts))/float64(1+len(in)))
 		whole += rare
-		for _, i := range g.by[n] {
+		for _, i := range in {
 			worth[i] += rare
 		}
 	}

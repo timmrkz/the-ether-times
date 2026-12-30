@@ -59,7 +59,7 @@ func Compare(a, b Fact) Says {
 	if a.Asks == nil && a.Day.After(b.Day) && !b.Day.IsZero() {
 		a, b = b, a
 	}
-	out := Says{Nodes: common(a.Nodes, b.Nodes)}
+	out := Says{Nodes: both(a, b)}
 	x, y := core(a), core(b)
 	out.Act = x.act.Word != "" && root(x.act.Word) == root(y.act.Word)
 	out.Things = x.share(y)
@@ -90,7 +90,7 @@ func Compare(a, b Fact) Says {
 		out.Is = Same
 	case len(a.Nodes) > 0 && len(b.Nodes) > 0 && len(out.Nodes) == 0:
 		out.Is = Other
-	case !x.sure || !y.sure || !x.alike(y) || !sharesName(x, out.Nodes) || !x.telling(y):
+	case !x.sure || !y.sure || !x.alike(y) || !sharesName(x, out.Nodes) || !x.telling(y, out.Nodes):
 	case !stories.SameAmounts(a.Words, b.Words):
 	case out.Act && x.act.Not != y.act.Not:
 		// Denied today and told yesterday may both have been right.
@@ -100,7 +100,8 @@ func Compare(a, b Fact) Says {
 	// A headline tells what is done as now: "Aave pauses", "Aave paused".
 	case out.Act && (x.act.Time == y.act.Time || settled(x.act.Time) && settled(y.act.Time)):
 		out.Is = Same
-	case b.Day.After(a.Day) && settled(y.act.Time) && (out.Act && !settled(x.act.Time) || !out.Act):
+	// What was to come or only asked is so now, or another act on what was so before.
+	case b.Day.After(a.Day) && settled(y.act.Time) && out.Act != settled(x.act.Time):
 		out.Is = NextStep
 	}
 	return out
@@ -156,11 +157,20 @@ type event struct {
 }
 
 // thing is what an event is about: its words with those that hang on it, see whole,
-// the names in it, and more where some word of it is no name.
+// as they are compared, and one by one.
 type thing struct {
 	words string
-	names []string
-	more  bool
+	said  spelled
+}
+
+// holds says that one of names is in t, and more that t has a word that is in none.
+func (t thing) holds(names []string) (one, more bool) {
+	for i := 0; i < len(t.said.words); {
+		_, n := t.said.name(i, func(name string) bool { return slices.Contains(names, name) })
+		one, more = one || n > 0, more || n == 0
+		i += max(1, n)
+	}
+	return one, more
 }
 
 // core is the event a sentence tells. "Lido says that Launchnodes is exiting" tells
@@ -191,7 +201,6 @@ func core(f Fact) event {
 // eventOf is the event of act in f.
 func eventOf(f Fact, act grammar.Act) event {
 	e := event{act: act, sure: true, beside: map[string]string{}}
-	capitals := capitalsSay(f.Words)
 	for _, t := range f.Things {
 		if t.Act != act {
 			continue
@@ -211,9 +220,11 @@ func eventOf(f Fact, act grammar.Act) event {
 			continue // the first of a list says which it is
 		}
 		all := whole(f, t, 0)
-		*to = thing{words: words(all), names: names(f.Words, all)}
+		*to = thing{words: words(all)}
 		for _, o := range all {
-			to.more = to.more || slices.ContainsFunc(o.Words, func(w grammar.Word) bool { return !isName(f.Words, w, capitals) })
+			for _, w := range o.Words {
+				to.said.words, to.said.may = append(to.said.words, key(w.Text)), append(to.said.may, true)
+			}
 		}
 		e.sure = e.sure && !t.Unsure
 	}
@@ -263,9 +274,14 @@ func (e event) share(o event) float64 {
 // who and what, or something that happens, like a vote or an exploit. Ethereum by
 // itself does much, and "the SEC said" is said of everything, so a name alone needs
 // something more that both say of it.
-func (e event) telling(o event) bool {
-	if e.doer.words != "" && e.object.words != "" || e.doer.more || e.object.more {
+func (e event) telling(o event, nodes []string) bool {
+	if e.doer.words != "" && e.object.words != "" {
 		return true
+	}
+	for _, t := range []thing{e.doer, e.object} {
+		if _, more := t.holds(nodes); more {
+			return true
+		}
 	}
 	for part, thing := range e.beside {
 		if o.beside[part] == thing {
@@ -313,7 +329,9 @@ func words(things []grammar.Thing) string {
 // sharesName says that who or what the event is about has a name both facts share, so
 // two funds that both launched are not one.
 func sharesName(e event, nodes []string) bool {
-	return len(common(e.doer.names, nodes)) > 0 || len(common(e.object.names, nodes)) > 0
+	doer, _ := e.doer.holds(nodes)
+	object, _ := e.object.holds(nodes)
+	return doer || object
 }
 
 // settled says that an act is so, not only planned or thought of.
@@ -325,7 +343,7 @@ func settled(t grammar.Time) bool { return t == grammar.Done || t == grammar.Now
 func fit(a, b Fact) float64 {
 	p, parts := a.Asks, 0.0
 	if len(a.Nodes) > 0 {
-		parts += float64(len(common(a.Nodes, slices.Concat(b.Nodes, b.Of)))) / float64(len(a.Nodes))
+		parts += float64(count(a.Nodes, b.Names)) / float64(len(a.Nodes))
 	}
 	acts := func(t grammar.Thing) bool { return root(t.Act.Word) == root(p.Verb) }
 	act := p.Verb != "" && !empty[strings.ToLower(p.Verb)] && slices.ContainsFunc(b.Things, acts)
@@ -399,14 +417,26 @@ func shared(a, b store.Number) float64 {
 	return both / (days(af, at) + days(bf, bt) - both)
 }
 
-func common(a, b []string) []string {
+// both are the names two facts share. One found in either is looked up in the words of
+// the other.
+func both(a, b Fact) []string {
 	var out []string
-	for _, n := range a {
-		if slices.Contains(b, n) {
+	for _, n := range slices.Concat(a.Nodes, b.Nodes) {
+		if !slices.Contains(out, n) && (slices.Contains(a.Nodes, n) || a.said.has(n)) && (slices.Contains(b.Nodes, n) || b.said.has(n)) {
 			out = append(out, n)
 		}
 	}
 	return out
+}
+
+func count(all []string, is func(string) bool) int {
+	n := 0
+	for _, a := range all {
+		if is(a) {
+			n++
+		}
+	}
+	return n
 }
 
 // root is a word without the ending its time or number gives it: passes, passed and
