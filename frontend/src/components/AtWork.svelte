@@ -24,8 +24,6 @@
   import { onePress } from "../lib/press";
   import { minutes } from "../lib/researchline";
   import { shows } from "../lib/shows";
-  import { rowOf } from "../lib/today";
-  import { today } from "../lib/today.svelte";
   import { before, cameOf, leftOf, long, ringOf, type Work, type WorkPage } from "../lib/working";
   import { working } from "../lib/working.svelte";
 
@@ -51,12 +49,22 @@
     shows("at work", page);
     return () => {
       shows("at work", "closed");
+      hand = "";
       untrack(() => holds(false, escaped));
     };
   });
 
+  // The keyboard goes to the panel and not to its first button, which stops
+  // work.
+  let panel = $state<HTMLElement>();
+  function opened(e: Event) {
+    e.preventDefault();
+    panel?.focus({ preventScroll: true });
+  }
+
   // One ring losing the keyboard to another under the pointer leaves that
-  // one its square.
+  // one its square. A ring that goes loses it too, since nothing tells of a
+  // pointer that was on it.
   function letsGo(w: Work) {
     if (hand === w.key) hand = "";
   }
@@ -74,7 +82,7 @@
 </script>
 
 {#snippet row(w: Work)}
-  {const headline = $derived(rowOf(today.now, w.story)?.headline)}
+  {const headline = $derived(working.headline(w))}
   {const leads = $derived(working.leads(w))}
   <li class={{ leads }}>
     {#if w.stop}
@@ -86,6 +94,7 @@
         onfocus={(e) => e.currentTarget.matches(":focus-visible") && (hand = w.key)}
         onblur={() => letsGo(w)}
         onclick={onePress(() => stop(w))}
+        {@attach () => () => letsGo(w)}
       >
         {@render mark(w)}
       </button>
@@ -106,7 +115,7 @@
 
 <!-- A story in line has its headline alone, since the head over it says what
      it waits for. -->
-{#snippet words(w: Work, headline: string | undefined)}
+{#snippet words(w: Work, headline: string)}
   {#if w.says}
     <span class="says">{w.says}</span>
     {#if headline}<span class="why headline">{headline}</span>{/if}
@@ -135,13 +144,13 @@
       {/snippet}
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content side="right" align="start" sideOffset={10} collisionPadding={8} onEscapeKeydown={() => (escaped = true)} onCloseAutoFocus={(e) => e.preventDefault()}>
+      <Popover.Content side="right" align="start" sideOffset={10} collisionPadding={8} onEscapeKeydown={() => (escaped = true)} onOpenAutoFocus={opened} onCloseAutoFocus={(e) => e.preventDefault()}>
         {#snippet child({ props, wrapperProps, open: shownNow })}
           {#if shownNow}
             <div {...wrapperProps}>
               <!-- Keys pressed in the panel are the panel's: none reaches
                    Today behind it. Escape and Tab go on, as in the calendar. -->
-              <div {...props} class="panel works" aria-label="What {label} works on" data-private onkeydown={(e) => e.key !== "Escape" && e.key !== "Tab" && e.stopPropagation()}>
+              <div {...props} bind:this={panel} tabindex="-1" class="panel works" aria-label="What {label} works on" data-private onkeydown={(e) => e.key !== "Escape" && e.key !== "Tab" && e.stopPropagation()}>
                 {#if works.length === 0}{@render head("Nothing runs now", false)}{/if}
                 {#if running.length > 0}
                   {@render head("Now", true)}
@@ -194,6 +203,7 @@
     max-height: calc(100dvh - 56px);
     overflow-y: auto;
     padding: 4px 0 8px;
+    outline: none;
   }
 
   h3 {

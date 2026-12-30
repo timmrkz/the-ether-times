@@ -14,7 +14,9 @@ vi.mock("./updates.svelte", () => ({ updates: { shown: null }, standing: () => (
 vi.mock("./today.svelte", () => ({
   today: {
     tab: "brief",
-    now: { in_brief: [], queued: [{ id: "s1", group: "queued" }], left_out: [] },
+    now: { brief: "b", in_brief: [], queued: [{ id: "s1", group: "queued" }], left_out: [] },
+    newest: null,
+    goTo: (brief: string, id: string) => pressed.push(`${brief} ${id}`),
     askStop: (id: string, work: string) => pressed.push(`ask ${work} ${id}`),
     pressResearch: (id: string) => pressed.push(`research ${id}`),
     show: (id: string) => pressed.push(`show ${id}`),
@@ -53,6 +55,17 @@ describe("a row of the panel", () => {
   test("leads to another page or to a story there is, and nowhere else", () => {
     nav.go({ name: "today" });
     expect([work({ page: "sources" }), work({ story: "s1" }), work({}), work({ story: "gone" })].map((w) => working.leads(w))).toEqual([true, true, false, false]);
+  });
+
+  // Review of pull request 745: with an earlier brief shown, no waiting story
+  // had its name or could be opened.
+  test("of a story of the newest brief is called and opened from an earlier one", () => {
+    today.newest = { brief: "new", in_brief: [{ id: "s9", headline: "Blobs double" }], queued: [], left_out: [] } as unknown as typeof today.newest;
+    const w = work({ story: "s9" });
+    expect([working.headline(w), working.leads(w)]).toEqual(["Blobs double", true]);
+    working.go(w);
+    expect(pressed).toEqual(["new s9"]);
+    today.newest = null;
   });
 
   test("of a story this brief does not hold goes to Today alone", () => {

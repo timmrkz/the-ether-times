@@ -3291,10 +3291,10 @@ func TestResearchARelaunchEndedStartsAgainAsTheAppComesBack(t *testing.T) {
 	for _, st := range b.Stories {
 		marked[st.ID] = st.Resume
 	}
-	if m := marked[mine]; m == nil || *m != (istore.Resume{}) {
+	if m := marked[mine]; m == nil || *m != (istore.Resume{Nth: 1}) {
 		t.Errorf("Tim's research is marked %+v, want his own", m)
 	}
-	if m := marked[apps]; m == nil || *m != (istore.Resume{Taken: true, ByApp: true}) {
+	if m := marked[apps]; m == nil || *m != (istore.Resume{Taken: true, ByApp: true, Nth: 2}) {
 		t.Errorf("the app's research is marked %+v, want the app's own", m)
 	}
 

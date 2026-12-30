@@ -168,6 +168,10 @@ class TodayState {
     }
   }
 
+  // The newest brief as it was last seen, whose stories the app works on while
+  // an earlier one is shown, see lib/working.svelte.ts.
+  newest = $state.raw<Today | null>(null);
+
   // The places left by goTo, the latest last. Whatever way he comes back
   // to a brief left like this, Back, Escape, T, the arrows or the
   // calendar, the story he left opens, see follow, as Tim asked on 27
@@ -199,7 +203,7 @@ class TodayState {
     // Kept too where the story is no more in that brief: he left all the same.
     if (from.brief !== id) this.left = [...this.left, from];
     if (!rowOf(this.now, story)) return;
-    this.tab = "brief";
+    this.tab = groupOf(this.now, story) ?? "brief";
     // A search typed would leave its row out of the list.
     this.query = "";
     this.show(story);
@@ -243,6 +247,7 @@ class TodayState {
     this.asked++;
     const before = this.said;
     this.now = t;
+    if (!t.earlier) this.newest = t;
     this.problem = "";
     if (before?.brief !== t.brief) {
       this.last = null;

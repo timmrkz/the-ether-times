@@ -77,6 +77,17 @@ import (
 	"ethertimes/updates/github"
 )
 
+// freshWork has the app know of no run but what usual says, since every walk
+// runs in one process and the quick runs of one would say what is usual in
+// the next.
+func freshWork(usual timings.Usual) {
+	theWork.mu.Lock()
+	theWork.usual = timings.Usual{}
+	theWork.runs.Before = nil
+	theWork.mu.Unlock()
+	theWork.learns(usual)
+}
+
 // bus is what the Go side tells the interface, Wails's app.Event.Emit,
 // for every browser listening.
 type bus struct {
@@ -672,6 +683,7 @@ func TestWalks(t *testing.T) {
 	for _, walk := range walks {
 		name := strings.TrimSuffix(filepath.Base(walk), ".mjs")
 		t.Run(name, func(t *testing.T) {
+			freshWork(timings.Usual{})
 			// Performance is read back from the timings, which the other
 			// walks keep none of. On the real disk, as testLog says.
 			if name == "performance" {
@@ -926,7 +938,7 @@ func TestWalks(t *testing.T) {
 				for range 20 {
 					before.Took(jobResearch.name, took)
 				}
-				theWork.learns(before)
+				freshWork(before)
 				w.WriteHeader(http.StatusNoContent)
 			})
 			// A story made one of another kind, as if its first item came

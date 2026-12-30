@@ -302,6 +302,8 @@ func draftShare(asks int) float64 {
 type redrafts struct {
 	mu  sync.Mutex
 	now map[string][]*work
+	// begun counts the work begun, so a Relaunch keeps its order.
+	begun int
 }
 
 // work is one Write or Research on a story: the brief that holds the
@@ -313,6 +315,8 @@ type work struct {
 	cancel context.CancelCauseFunc
 	workAs
 	ended chan struct{}
+	// nth is where it was begun among all the work, 1 for the first.
+	nth int
 }
 
 // workAs is what a piece of work on a story is: research or a Write,
@@ -328,7 +332,7 @@ type workAs struct {
 	byApp  bool
 	// bookmarked is a story the app took in for a post Tim bookmarked on X.
 	// The bookmark is his pick, so its research waits in line as his does,
-	// see behind.
+	// see yields.
 	bookmarked bool
 	// grown is a story that moved on since its research, see catchUp.
 	grown   bool
@@ -416,6 +420,8 @@ func (r *redrafts) begin(id string, on func() string, as workAs) (*work, func())
 	if r.now == nil {
 		r.now = map[string][]*work{}
 	}
+	r.begun++
+	w.nth = r.begun
 	r.now[id] = append(r.now[id], w)
 	return w, func() {
 		r.mu.Lock()
@@ -480,7 +486,7 @@ func (r *redrafts) relaunch() (map[string]map[string]istore.Resume, []<-chan str
 			if cut[brief] == nil {
 				cut[brief] = map[string]istore.Resume{}
 			}
-			cut[brief][id] = istore.Resume{Taken: w.taken, ByApp: w.byApp}
+			cut[brief][id] = istore.Resume{Taken: w.taken, ByApp: w.byApp, Nth: w.nth}
 			ended = append(ended, w.ended)
 		}
 	}

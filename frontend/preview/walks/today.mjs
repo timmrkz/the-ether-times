@@ -3737,6 +3737,16 @@ try {
   const waits = inPanel.getByRole("button", { name: "Take out of the line", exact: true });
   const squares = () => inPanel.locator(".square").count();
   expect((await atWork.count()) === 1 && (await waits.count()) === 1 && (await squares()) === 0, "at rest a ring of the panel shows its square, or a story has no row of its own");
+  expect(await inPanel.evaluate((p) => p === document.activeElement), "the keyboard went to a button of the panel as it opened, whose Return stops work");
+  // A panel that closes under the pointer leaves no square for the next time.
+  await waits.hover();
+  await page.keyboard.press("Escape");
+  await inPanel.waitFor({ state: "detached" });
+  await page.mouse.move(700, 300);
+  await page.mouse.move(4, 120);
+  await works.click();
+  await inPanel.waitFor();
+  expect((await squares()) === 0, "the square of the panel closed before stands in a ring with no pointer on it");
   await atWork.hover();
   expect((await atWork.locator(".square").count()) === 1 && (await squares()) === 1, "the ring under the pointer shows no square");
   await atWork.click();

@@ -10,7 +10,7 @@ import { laboratory } from "./laboratory.svelte";
 import { readyIn } from "./researchline";
 import { preview } from "./preview.svelte";
 import { nav } from "./state.svelte";
-import { groupOf } from "./today";
+import { groupOf, rowOf } from "./today";
 import { today } from "./today.svelte";
 import { standing, updates } from "./updates.svelte";
 import { inHand, type Work } from "./working";
@@ -98,12 +98,24 @@ class WorkingState {
   // that is not open, or to its story. A row that would only close its panel
   // looked like one that does something, as the user found on 30 December 2026.
   leads(w: Work): boolean {
-    return nav.view.name !== w.page || (!!today.now && !!groupOf(today.now, w.story));
+    return nav.view.name !== w.page || !!rowOf(today.now, w.story) || !!rowOf(today.newest, w.story);
   }
 
-  // go opens the page of a piece of work, and its story there.
+  // headline is what the story of a piece of work is called, "" for none. The
+  // work is on stories of the newest brief, so with an earlier one shown it is
+  // looked up in the newest as it was last seen.
+  headline(w: Work): string {
+    return (rowOf(today.now, w.story) ?? rowOf(today.newest, w.story))?.headline ?? "";
+  }
+
+  // go opens the page of a piece of work, and its story there, in the brief
+  // it is in.
   go(w: Work) {
     nav.go({ name: w.page });
+    if (today.now && !rowOf(today.now, w.story) && today.newest && rowOf(today.newest, w.story)) {
+      void today.goTo(today.newest.brief, w.story);
+      return;
+    }
     const list = today.now && groupOf(today.now, w.story);
     if (!list || nav.view.name !== "today") return;
     today.tab = list;
