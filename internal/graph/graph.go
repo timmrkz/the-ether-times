@@ -40,26 +40,48 @@ type Fact struct {
 	Title string
 	Of    []string
 	Day   time.Time
-	// Numbers are those in it the app knows whole.
-	Numbers []store.Number
+	// Given are the small facts in it the app was given whole, off a dashboard or a list.
+	Given []store.Given
 	// Things are what it names, and Nodes the names among them, see Names.
 	Things []grammar.Thing
 	Nodes  []string
-	// Asks is what a question asks for, nil for every other fact.
-	Asks *grammar.Parts
+	// Small are the facts its words tell, each an act with who, what, when and how much
+	// around it, and behind them those of Given. The sentence is only where they were read,
+	// and a gap is filled from them, wherever each came from.
+	Small []grammar.Fact
+	// Asks is, of a question, the fact that would answer it, with the place it asks for
+	// empty. It has no place at all where the question asks for none, why or whether. It is nil
+	// for every other fact.
+	Asks *grammar.Fact
+	// about is, of a question, the days it asks about, "in November", none where it names
+	// none.
+	//
+	// Every fact is kept with its own days, and the question picks among them. Of 80 pairs
+	// told of one act with another value, the later one replaced the earlier for 7, and for
+	// 46 both stayed true, so no fact is taken away because a later one says otherwise.
+	about stories.Span
 	// said and titled are the words of Words and of Title, to look a name up in.
 	said, titled spelled
 }
 
 // Take takes f's words apart.
 func Take(f Fact) Fact {
-	f.Things = grammar.Things(f.Words)
-	f.Nodes = names(f.Words, f.Things)
-	f.said, f.titled = spell(f.Words), spell(f.Title)
-	if f.Title != "" {
-		f.Of = Nodes(f.Title)
+	f = take(f)
+	f.Small = grammar.Facts(f.Words)
+	for _, g := range f.Given {
+		f.Small = append(f.Small, grammar.Known{Of: g.Of, What: g.What, Is: g.Is, As: g.As}.Fact(f.Words))
 	}
-	for _, n := range f.Numbers {
+	return f
+}
+
+func take(f Fact) Fact {
+	f.Things = grammar.Things(f.Words)
+	f.Nodes, f.said = names(f.Things), spell(f.Words, f.Things)
+	if f.Title != "" {
+		titled := grammar.Things(f.Title)
+		f.Of, f.titled = names(titled), spell(f.Title, titled)
+	}
+	for _, n := range f.Given {
 		if of := key(n.Of); of != "" && !slices.Contains(f.Nodes, of) {
 			f.Nodes = append(f.Nodes, of)
 		}
@@ -93,26 +115,23 @@ func TakeAll(facts []Fact) []Fact {
 	return out
 }
 
-// Ask takes a question apart.
-func Ask(id, question string) Fact {
-	f := Take(Fact{ID: id, Words: question})
-	parts := grammar.Apart(question)
-	f.Asks = &parts
+// Ask takes a question apart that was asked on day, which its "yesterday" counts from.
+func Ask(id, question string, day time.Time) Fact {
+	f := take(Fact{ID: id, Words: question, Day: day})
+	asks, _ := grammar.Ask(question)
+	f.Asks, f.about = &asks, stories.SpanOf(stories.TimesIn(question, day, asks.Act.Time))
 	return f
 }
 
 // Nodes are the names in text, in small letters, each once.
-func Nodes(text string) []string { return names(text, grammar.Things(text)) }
+func Nodes(text string) []string { return names(grammar.Things(text)) }
 
 // named is how likely a word is to be part of a name to be taken for one.
 const named = 0.5
 
 // names are the names among things: the words of one that stand side by side and
-// are each likely one, so of "Ethereum node operators" Ethereum. A capital inside a
-// sentence says more than the grammar where the text has any, and nothing where it
-// has none or gives every word one.
-func names(text string, things []grammar.Thing) []string {
-	says := capitalsSay(text)
+// are each likely one, so of "Ethereum node operators" Ethereum.
+func names(things []grammar.Thing) []string {
 	var out []string
 	for _, t := range things {
 		var run []string
@@ -123,52 +142,24 @@ func names(text string, things []grammar.Thing) []string {
 			run = run[:0]
 		}
 		for i, w := range t.Words {
-			if isName(text, w, says) {
-				if i > 0 && len(run) > 0 && t.Words[i-1].To < w.From-1 {
-					end()
-				}
-				run = append(run, w.Text)
+			// A site's address is no name, and of what stands beside one in the words of
+			// a link the grammar can't tell where it ends.
+			if w.Name < named || !strings.ContainsFunc(w.Text, unicode.IsLetter) || siteLike.MatchString(w.Text) {
+				end()
 				continue
 			}
-			end()
+			if i > 0 && len(run) > 0 && t.Words[i-1].To < w.From-1 {
+				end()
+			}
+			run = append(run, w.Text)
 		}
 		end()
 	}
 	return out
 }
 
-// isName says that w is part of a name in text, capitals whether those of text say
-// anything. A site's address is no name, and of what stands beside one in the words
-// of a link the grammar can't tell where it ends.
-func isName(text string, w grammar.Word, capitals bool) bool {
-	capital := capitals && w.From > 0 && strings.ContainsFunc(w.Text, unicode.IsUpper) && !opens(text, w.From)
-	return (w.Name >= named || capital) && strings.ContainsFunc(w.Text, unicode.IsLetter) && !siteLike.MatchString(w.Text)
-}
-
 // siteLike is the address of a site or a page as it stands in a text.
 var siteLike = regexp.MustCompile(`(?i)^(?:https?://\S+|(?:[a-z0-9-]+\.)+(?:com|org|net|io|xyz|fi|eth|app|co|dev|news|finance|exchange|network)(?:/\S*)?)$`)
-
-// capitalsSay says that text gives some words a capital and not most of them.
-func capitalsSay(text string) bool {
-	up, all := 0, 0
-	for w := range strings.FieldsSeq(text) {
-		i := strings.IndexFunc(w, unicode.IsLetter)
-		if i < 0 {
-			continue
-		}
-		all++
-		if unicode.IsUpper([]rune(w[i:])[0]) {
-			up++
-		}
-	}
-	return up > 0 && up*10 <= all*6
-}
-
-// opens says that a sentence begins at the byte at.
-func opens(text string, at int) bool {
-	before := strings.TrimRight(text[:at], " \n\t\"“‘'(")
-	return before == "" || strings.ContainsAny(before[len(before)-1:], ".!?:")
-}
 
 // key is how a name is kept: its letters and digits alone, small and without accents,
 // so Butter Network and ButterNetwork are one name, and Société Générale and Societe
@@ -188,23 +179,48 @@ func key(name string) string {
 }
 
 // spelled is the words of a text by their keys, one for each piece a hyphen or a
-// slash parts, and which of them may be a name as they are written: all where the text
-// gives no word a capital or most, else those that have one or are a number.
+// slash parts, and how likely each is part of a name as it stands there.
 type spelled struct {
-	words []string
-	may   []bool
+	words  []string
+	chance []float64
+	// sure is whether the text alone says so.
+	sure []bool
 }
 
-func spell(text string) spelled {
-	says := capitalsSay(text)
+// heard is how much it speaks for a word being a name, as log odds, that it is one in
+// another text. So "Upshift has 40 clients" names Upshift and "an echo was heard" no Echo.
+const heard = 1.8
+
+func spell(text string, things []grammar.Thing) spelled {
 	var out spelled
-	for w := range strings.FieldsFuncSeq(text, func(r rune) bool {
+	pieces := func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(".'’&", r)
-	}) {
-		if k := key(w); k != "" {
-			out.words = append(out.words, k)
-			out.may = append(out.may, !says || strings.ContainsFunc(w, func(r rune) bool { return unicode.IsUpper(r) || unicode.IsDigit(r) }))
+	}
+	chance, small := map[int]float64{}, grammar.Uncapped(text)
+	for _, t := range things {
+		for _, w := range t.Words {
+			chance[w.From] = w.Name
 		}
+	}
+	for at := 0; at < len(text); {
+		if n := strings.IndexFunc(text[at:], func(r rune) bool { return !pieces(r) }); n > 0 {
+			at += n
+		} else if n < 0 {
+			break
+		}
+		end := len(text)
+		if n := strings.IndexFunc(text[at:], pieces); n >= 0 {
+			end = at + n
+		}
+		if k := key(text[at:end]); k != "" {
+			is := chance[at]
+			if !small[at] {
+				// That the grammar has not met a word says nothing against it.
+				is = max(is, named)
+			}
+			out.words, out.chance, out.sure = append(out.words, k), append(out.chance, is), append(out.sure, chance[at] >= named)
+		}
+		at = end
 	}
 	return out
 }
@@ -213,7 +229,7 @@ func spell(text string) spelled {
 func (s spelled) pairs() []string {
 	var out []string
 	for i := 1; i < len(s.words); i++ {
-		if s.may[i-1] && s.may[i] {
+		if min(s.chance[i-1], s.chance[i]) >= named {
 			out = append(out, s.words[i-1]+s.words[i])
 		}
 	}
@@ -221,18 +237,26 @@ func (s spelled) pairs() []string {
 }
 
 // name is the words from i that make up a name is knows, the longest there is, and how
-// many they are, 0 for none.
-func (s spelled) name(i int, is func(string) bool) (string, int) {
-	if !s.may[i] {
-		return "", 0
-	}
+// many they are, 0 for none. odds says what is known of a word from elsewhere, and
+// weighs on what the text says of it.
+func (s spelled) name(i int, is func(string) bool, odds func(string) float64) (string, int) {
 	for n := min(longestName, len(s.words)-i); n > 0; n-- {
-		if name := strings.Join(s.words[i:i+n], ""); is(name) {
+		name := strings.Join(s.words[i:i+n], "")
+		if !is(name) {
+			continue
+		}
+		sure := 0.0
+		for j := i; j < i+n; j++ {
+			sure += grammar.Weigh(s.chance[j], odds(s.words[j])) / float64(n)
+		}
+		if sure >= named {
 			return name, n
 		}
 	}
 	return "", 0
 }
+
+func heardOf(string) float64 { return heard }
 
 // has says that node stands in the text. That is how a name found in one text is found
 // in every other, also where nothing there tells one, like at the start of a sentence.
@@ -242,7 +266,7 @@ func (s spelled) has(node string) bool { return s.spells(node) != "" }
 func (s spelled) spells(node string) string {
 	for i, w := range s.words {
 		if strings.HasPrefix(node, w) {
-			if _, n := s.name(i, func(name string) bool { return name == node }); n > 0 {
+			if _, n := s.name(i, func(name string) bool { return name == node }, heardOf); n > 0 {
 				return strings.Join(s.words[i:i+n], " ")
 			}
 		}
@@ -262,11 +286,13 @@ type Graph struct {
 	// saying is which facts have a word, in their own or in their page's title, and
 	// which have it written as two, "Up Shift".
 	saying map[string][]int
+	// asName is in how many facts a word is part of a name.
+	asName map[string]int
 }
 
 // New is the graph of facts, each taken apart, see Take.
 func New(facts []Fact) *Graph {
-	g := &Graph{facts: facts, by: map[string][]int{}, saying: map[string][]int{}}
+	g := &Graph{facts: facts, by: map[string][]int{}, saying: map[string][]int{}, asName: map[string]int{}}
 	for i, f := range facts {
 		for _, n := range f.Nodes {
 			g.by[n] = append(g.by[n], i)
@@ -281,8 +307,25 @@ func New(facts []Fact) *Graph {
 				g.saying[w] = append(in, i)
 			}
 		}
+		is := map[string]bool{}
+		for _, in := range []spelled{f.said, f.titled} {
+			for j, w := range in.words {
+				if in.sure[j] && !is[w] {
+					is[w] = true
+					g.asName[w]++
+				}
+			}
+		}
 	}
 	return g
+}
+
+// odds is how much it speaks for a word being part of a name that it was one in some of
+// the facts and none in the others, so Ethereum is one in any text and base only where the
+// text says so too.
+func (g *Graph) odds(word string) float64 {
+	is := float64(g.asName[word])
+	return math.Log((is + 0.5) / (float64(len(g.saying[word])) - is + 0.5))
 }
 
 // named are the names in a text the graph knows from at least namedLeast facts, found
@@ -291,7 +334,7 @@ func New(facts []Fact) *Graph {
 func (g *Graph) named(in spelled) []string {
 	var out []string
 	for i := 0; i < len(in.words); i++ {
-		name, n := in.name(i, func(name string) bool { return len(g.by[name]) >= namedLeast })
+		name, n := in.name(i, func(name string) bool { return len(g.by[name]) >= namedLeast }, g.odds)
 		if n > 0 && !slices.Contains(out, name) {
 			out = append(out, name)
 		}
@@ -305,7 +348,7 @@ func (g *Graph) named(in spelled) []string {
 func (g *Graph) naming(node string, in spelled) []int {
 	out := slices.Clone(g.by[node])
 	for i := range in.words {
-		name, n := in.name(i, func(name string) bool { return name == node })
+		name, n := in.name(i, func(name string) bool { return name == node }, heardOf)
 		if name == "" {
 			continue
 		}
@@ -377,7 +420,7 @@ func (g *Graph) Find(about Fact, most int) []Near {
 	})
 	out := make([]Near, 0, min(most, len(all)))
 	for _, s := range all[:min(most, len(all))] {
-		out = append(out, Near{Fact: g.facts[s.at], Says: Compare(about, g.facts[s.at]), Named: named[s.at]})
+		out = append(out, Near{Fact: g.facts[s.at], Says: Compare(about, g.facts[s.at], nil), Named: named[s.at]})
 	}
 	return out
 }

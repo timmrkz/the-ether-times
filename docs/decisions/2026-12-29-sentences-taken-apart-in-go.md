@@ -244,3 +244,122 @@ marks changed 4 cuts, and the shipped ones stay. One run, and no agent checked t
 **It is wrong** where one word is a verb or a thing by the sense alone, "Circle stages
 settlement inventory", in headlines like "Clarity Act Collapses in Senate", and in an "if" that
 opens a sentence.
+
+## 30 December, afternoon: facts, and questions in the same shape
+
+The user: "A fact, a factoid, is, I don't know, 1, 2, 3 words and maybe a number. A
+fact is the atomic unit that carries knowledge." And of a question whose answer is
+known: "there's no point in doing all of this lookup stuff and trying to guess
+again". So a fact and a question have to be one shape. The design stands, functions of
+the text alone. What is kept, looked up and believed is the memory's.
+
+- **`grammar.Facts`** gives what a sentence says: an act with its places, who does it,
+  what it is done to, "from", "on", "of". Each holds one to three words and maybe an
+  amount, with the bytes they stand at. "Ink, a rollup" is one too, with no verb.
+- **`grammar.Ask`** gives a question as that, with one place empty: "Who runs Ink?" is
+  runs, Ink and nobody yet. `Place.Kinds` says what kind of thing goes there, an
+  amount, a day, a name or another thing. "What amount of ETH" is "how much ETH".
+- **`grammar.SameAct`** says how likely two verbs mean one act. `VerbSpace` says how
+  near they lie, from one point a verb, and what the graph knows goes on top by `Weigh`.
+- **A capital letter** is one hint among those the parser has. There were two rules of
+  its own for it. Whoever knows more of a word adds it by `Word.With`.
+
+A place the parser nearly read otherwise says so, and what can't be taken apart
+gives no fact.
+
+### What was taught
+
+| Weights | From | Size |
+| --- | --- | ---: |
+| `kinds.bin`, the kind a question asks for | 48,684 questions of SQuAD 2.0, each with the kind of its answer as the grammar reads it, and 81 of the user's reports | 0.4 MB |
+| `verbs.bin`, which verbs share a meaning | the verbs of WordNet 3.1, no explanation or example of it | 0.1 MB |
+| the nine numbers of `SameAct` | 1,770 pairs of verbs in their sentences, marked by a Claude reader | none |
+
+WordNet's licence lets it go into a paid product with its notice, which stands on the
+page of licences.
+
+### How right it is
+
+**Facts.** On 148 marked sentences seen while it was built, so this is no proof: of 269
+acts 240 are met, of 219 doers 189 are right, of 193 objects 147. In small letters 185
+and 147. The proof is one exam for the whole way from a page to an answer, with the
+graph.
+
+**Two verbs.** Setup checked by an agent, 15 findings mended before the draw. 200 verbs
+of facts the app keeps, each way's best among the 754 others, two blind readers who
+agree on 390 of 411 whether an act is the same.
+
+| The best one is the same act, of 200 | Alone | Only it finds |
+| --- | ---: | ---: |
+| the number space, the word in its sentence | 38 | 21, "hit" and "reached" |
+| the dictionary | 33 | 17, "need" and "require" |
+| verbs told of the same two things | 3 | 1 |
+| number space and dictionary, taught | 50 | |
+
+The two together beat either, by reader A. Reader B marked half, 35 against 30 and 30,
+which is not enough to show it alone. The third way has 44 pairs of verbs to go by and
+says nothing yet. It joins "bought" with "sold", so it is left to the graph, which
+grows.
+
+A verb at the mean of the points of all its uses is a better place for it than the one
+use: 54 of 200 against 38, and 57 for all three. But a point for each word of a sentence
+needs another embedding server than the app's. So a verb is placed once, by the text "It
+will operate them soon.", with the server there is: 55 alone and 56 with the dictionary.
+That costs one short text a verb, 11 ms in the cloud, and nothing when it is read again.
+Of eleven such sentences this one told the marked pairs apart best. Both were later looks
+at the same 200 verbs, and no agent checked their setup.
+
+**Headlines.** "Fed Governor Questions DeFi Future" was taught twice with made headlines.
+On 152 new ones 119 of 220 acts were right against 122 before, so the parser stays as it
+was. Some hundreds of real headlines with their trees marked would be the next try.
+
+**The kind asked for.** 97 questions and the same ones in other words, used while it was
+built: 81 pairs ask for the same kind, and 7 more a name against another thing, "which
+wallets". By the question word alone it was 14 of 60. Of 3,417 public questions it did
+not learn from, 2,494 ask for the kind their answer is.
+
+**Whole answers.** The graph finds the right sentence far more often than the cutter takes
+the right words from it: "Dec" of "Dec. 6", "Gnosis" of "Gnosis, Optimism, Base and
+Scroll". A day, a list, an amount with its unit, "1.1 to 1.4 TB" and what stands in
+brackets are pieces of their own now, and "ACE (Aave Credit Engine)" is a fact. What kind of
+thing the question asks for, and whether for several, weighs in the choice. The cutter
+also learned from 2,032 questions the grammar made itself from small facts of pages, so it
+can go on learning from what is read. Exam of 146 questions in two wordings, setup checked
+by an agent: 147 of 292 word for word against 143 before, 13 won and 9 lost, **not shown**.
+Of 3,644 public questions 1,268 against 1,216, a hint only, since they were looked at while
+it was built. After the exam a list of names is found by its commas, since the parser joined
+a new one wrongly, and "how much ETH" takes the ETH with it. That form has had no exam: 1,257
+of the public ones, and 216 of 360 practice cases against 206. What is left is mostly the wrong thing chosen, not a thing cut short.
+
+**The act as an answer.** "What happened to Aave?" and "What did Aave do?" ask for no thing but
+for the act, so `Ask` says so, `Act.Asked`, and leaves no place empty. Of "Aave was exploited
+hours ago" the answer is "exploited", where the cutter took "hours". Of 15 such public
+questions about half come out right, counted by hand by the session that built it, no exam.
+
+**When it was.** The parser had learned from texts with few dates, so a day broke the rest of
+the sentence: "On May 8th, Morpho announced" lost its act. A time has a form of its own, so
+it is found by its form, read by the parser as one word, "December", and put back whole.
+It stands in the fact as a place with `When`, on the last act in front of it, else on the
+first behind. Exam of 113 kept sentences it had not seen, setup checked by an agent, two
+blind Claude readers: of 133 times 99 stand on the right word, 70 before, 31 won and 2 lost.
+25 stand on a wrong one, 18 before, and 9 have no place, 45 before. Rules that asked the
+tree what a time belongs to had 104. The line written before asked for 12 more than the
+simple way, so they went. In the other facts the readers called the new reading truer in
+17 sentences and the old in 12. A time before a thing, "the May 2 exploit", goes to an act
+too, which is wrong and known.
+
+**What a "not" reaches.** "Hasn't named a buyer or set a date" denied the first act and told
+the second as done. Now it denies every act joined by "or" that has no subject or helping
+verb of its own. With "and" it may be the first alone, so that stays. "On March 3, not on May
+4" and "bought ETH, not BTC" name no May 4 and no BTC any more. And an act with "has" and no
+"been" is never done to its subject: "the bank has not named a buyer" had the bank named. All
+of it is read off the tree. It changes 39 of 2,942 kept sentences. Of 34 the session read
+nearly all became right and none got worse, no exam. The older marked sets did not get worse.
+
+**A capital against a verb.** "SEC Rule 40 is set to end" had "Rule" as its act. A capital
+inside a sentence now speaks against a verb, by a weight chosen on the held out part of the
+treebank: 6 of 4,839 such words are taken for verbs there, 27 before.
+
+**It is wrong** where the act stands under another, "plans to replace", which is read as
+the planning, and in a name with an "and" in it, "Securities and Exchange Commission",
+which comes out as two.

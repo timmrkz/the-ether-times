@@ -370,20 +370,26 @@ func pack(classes int, rows []row, least, most float32) *Scorer {
 func (m *Model) Write() []byte {
 	b := []byte(magic)
 	for _, s := range []*Scorer{m.Tags, m.Moves, m.Labels, m.Pasts} {
-		b = binary.LittleEndian.AppendUint32(b, uint32(s.Classes))
-		b = binary.LittleEndian.AppendUint32(b, uint32(math.Round(float64(s.Step)*1e6)))
-		b = binary.LittleEndian.AppendUint32(b, uint32(len(s.keys)))
-		for _, k := range s.keys {
-			b = binary.LittleEndian.AppendUint32(b, k)
-		}
-		for i := range s.keys {
-			b = append(b, uint8(s.from[i+1]-s.from[i]))
-		}
-		for _, c := range s.cells {
-			b = append(b, c.class, uint8(c.weight))
-		}
+		b = s.bytes(b)
 	}
 	names := strings.Join(m.Names, " ")
 	b = binary.LittleEndian.AppendUint32(b, uint32(len(names)))
 	return append(b, names...)
+}
+
+// bytes puts the rows of s behind b, as the reader takes them.
+func (s *Scorer) bytes(b []byte) []byte {
+	b = binary.LittleEndian.AppendUint32(b, uint32(s.Classes))
+	b = binary.LittleEndian.AppendUint32(b, uint32(math.Round(float64(s.Step)*1e6)))
+	b = binary.LittleEndian.AppendUint32(b, uint32(len(s.keys)))
+	for _, k := range s.keys {
+		b = binary.LittleEndian.AppendUint32(b, k)
+	}
+	for i := range s.keys {
+		b = append(b, uint8(s.from[i+1]-s.from[i]))
+	}
+	for _, c := range s.cells {
+		b = append(b, c.class, uint8(c.weight))
+	}
+	return b
 }

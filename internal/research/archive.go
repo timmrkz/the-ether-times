@@ -66,6 +66,9 @@ type Part struct {
 	// facts says it is what research found, see FactsOf: sentences of the page
 	// itself, which the item of the same link need not have.
 	facts bool
+	// read says it is the pages research read, whole, see ReadOf: their sentences are
+	// asked where they stand, so no page of it is one to open.
+	read bool
 }
 
 // posting is one page a word is in, and how often it is there.
@@ -218,7 +221,7 @@ func ItemsOf(b store.Brief) *Part {
 // reads like one that lost them.
 func FactsOf(b store.Brief) *Part {
 	var links []string
-	said, numbers := map[string][]string{}, map[string][]store.Number{}
+	said, numbers := map[string][]string{}, map[string][]store.Given{}
 	for _, s := range b.Stories {
 		found := s.Found()
 		if found == nil {
@@ -233,18 +236,40 @@ func FactsOf(b store.Brief) *Part {
 				links = append(links, f.Page)
 			}
 			said[f.Page] = append(said[f.Page], f.Quote)
-			numbers[f.Page] = append(numbers[f.Page], f.Numbers...)
+			numbers[f.Page] = append(numbers[f.Page], f.Given...)
 		}
 	}
 	of := pagesOf(b)
 	out := partOf(func(yield func(Page) bool) {
 		for _, l := range links {
-			if !yield(Page{Link: l, Title: of[l].Title, At: of[l].At, Code: of[l].Code, Text: store.FactMark + strings.Join(said[l], "\n"+store.FactMark), Numbers: numbers[l]}) {
+			if !yield(Page{Link: l, Title: of[l].Title, At: of[l].At, Code: of[l].Code, Text: store.FactMark + strings.Join(said[l], "\n"+store.FactMark), Given: numbers[l]}) {
 				return
 			}
 		}
 	})
 	out.facts = true
+	return out
+}
+
+// ReadOf is the part of every page research read for a story of b, whole. What one
+// story had no use for answers the next: of 57 questions left open on 24 to 29 December
+// 2026, the sentences the app noted held an answer or a part of one for 7, and with the
+// whole pages 11, though there are four times as many. What no question ever meets does
+// no harm, so nothing guesses which sentence is worth keeping.
+func ReadOf(st Kept, b store.Brief) *Part {
+	out := partOf(func(yield func(Page) bool) {
+		for _, s := range b.Stories {
+			for _, p := range st.Pages(b.ID, s.ID) {
+				if strings.HasPrefix(p.Link, earlierScheme) {
+					continue
+				}
+				if !yield(Page{Link: p.Link, Title: oneLine(p.Title, titleMost), At: p.Day, Text: p.Text}) {
+					return
+				}
+			}
+		}
+	})
+	out.read = true
 	return out
 }
 
@@ -321,14 +346,15 @@ func StoriesOf(earlier []Earlier) *Part {
 // Join is the archive of parts, searched in their order, each link as
 // the first part that has it kept it: the earlier briefs' stories, then
 // the items of each brief, the newest first, and then the facts found for
-// their stories, since an item has the whole of its page.
+// their stories, since an item has the whole of its page. The pages research read come
+// last, for their sentences alone.
 func Join(parts ...*Part) *Archive {
 	a := &Archive{parts: parts, hidden: make([][]bool, len(parts)), first: map[string]Page{}}
 	seen := map[string]bool{}
 	total := 0
 	for i, p := range parts {
 		for j, pg := range p.pages {
-			if !seen[pg.Link] {
+			if !seen[pg.Link] && !p.read {
 				a.first[pg.Link] = pg
 				a.n++
 				total += p.lens[j]
@@ -338,6 +364,9 @@ func Join(parts ...*Part) *Archive {
 				a.hidden[i] = make([]bool, len(p.pages))
 			}
 			a.hidden[i][j] = true
+			if _, had := a.first[pg.Link]; !had {
+				a.first[pg.Link] = pg
+			}
 		}
 		for _, l := range p.links {
 			seen[l] = true
@@ -377,9 +406,9 @@ func ArchiveFrom(briefs iter.Seq[store.Brief], earlier []Earlier) *Archive {
 }
 
 // holds says that the sentences of page j of part i count: each link is read as the
-// newest brief that has it kept it, but what research found on it counts beside that.
+// newest brief that has it kept it, but what research read and found on it counts beside that.
 func (a *Archive) holds(i, j int) bool {
-	return a.hidden[i] == nil || !a.hidden[i][j] || a.parts[i].facts
+	return a.hidden[i] == nil || !a.hidden[i][j] || a.parts[i].facts || a.parts[i].read
 }
 
 // know has the archive's graph made of known, once it is first asked for.
@@ -423,7 +452,7 @@ func KnownOf(b store.Brief) func() []graph.Fact {
 				continue
 			}
 			had[id] = true
-			out = append(out, graph.Fact{ID: id, Words: f.Quote, Page: f.Page, Title: of[f.Page].Title, Day: of[f.Page].At, Numbers: f.Numbers})
+			out = append(out, graph.Fact{ID: id, Words: f.Quote, Page: f.Page, Title: of[f.Page].Title, Day: of[f.Page].At, Given: f.Given})
 		}
 	}
 	return sync.OnceValue(func() []graph.Fact { return graph.TakeAll(out) })

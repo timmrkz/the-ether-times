@@ -124,10 +124,10 @@ func movers(fetch func(address string, most int64) ([]byte, error), kind, chain 
 	var out []store.Linked
 	var apps, alike parts
 	if text := appsText(&apps, m, bodies[2], bodies[3], chain, name, on.at, own.change); text != "" {
-		out = append(out, store.Linked{URL: growthepieAppsPage, Title: "The apps on " + name + " on growthepie", Text: text, Numbers: apps.numbers})
+		out = append(out, store.Linked{URL: growthepieAppsPage, Title: "The apps on " + name + " on growthepie", Text: text, Given: apps.numbers})
 	}
 	if text := alikeText(&alike, m, all, names, chain, on.at.UTC(), on.days); text != "" {
-		out = append(out, store.Linked{URL: growthepieKinds[m.kind].page(chain), Title: "The other chains beside " + name + " on growthepie", Text: text, Numbers: alike.numbers})
+		out = append(out, store.Linked{URL: growthepieKinds[m.kind].page(chain), Title: "The other chains beside " + name + " on growthepie", Text: text, Given: alike.numbers})
 	}
 	return out, read
 }

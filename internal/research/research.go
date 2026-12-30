@@ -25,6 +25,7 @@ import (
 
 	"ethertimes/engine/trace"
 	"ethertimes/internal/grammar"
+	"ethertimes/internal/graph"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
@@ -56,9 +57,9 @@ type Page struct {
 	// Paywall says the page says itself that it is not free to read, see
 	// store.Linked.
 	Paywall bool
-	// Numbers are the numbers of Text the app read off a dashboard itself, see
-	// store.Number.
-	Numbers []store.Number
+	// Given are the small facts Text tells that the app was given whole, see
+	// store.Given.
+	Given []store.Given
 }
 
 // saidOf is what p says around its link whose cleaned form is link, the
@@ -185,6 +186,9 @@ type Run struct {
 	// Cut finds the short answer in a sentence, as the user's marks taught it, see
 	// memory.Marks. nil goes by the shipped one.
 	Cut *grammar.Cutter
+	// Verbs is how near two acts lie, kept by the app over every run, so a question
+	// after who operates it is answered by who runs it. nil knows the dictionary alone.
+	Verbs *graph.Verbs
 	// Pages is what KeepPages was given in the story's earlier runs, see
 	// state.recall.
 	Pages func() []store.ResearchPage
@@ -1112,7 +1116,7 @@ func (r Run) open(ctx context.Context, st *state, p pick, read Read) reading {
 	}
 	st.titles[p.lead.Link] = page.Title
 	st.unnamed[p.lead.Link] = st.neverNamed(p.lead.Link, page)
-	st.count(p.lead.Link, page.Numbers)
+	st.count(p.lead.Link, page.Given)
 	// A page about other news gave facts the drafts then told as the
 	// story's, so the model never reads it. It takes none of the run's
 	// pages and is not dead: two dead pages close a question, and no

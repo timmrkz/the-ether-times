@@ -1593,7 +1593,7 @@ func TestAFindingIsReadWithWhatItsNumbersSay(t *testing.T) {
 		t.Errorf("finding read as %q", got)
 	}
 	it.About = "Metric"
-	if got := itemKept(it).Numbers; len(got) == 0 || got[0] != (store.Number{Of: "Metric", What: "Fees", Much: "1", To: it.Series.Day(39)}) {
+	if got := itemKept(it).Given; len(got) == 0 || got[0] != (store.Given{Of: "Metric", What: "Fees", Is: "1", To: it.Series.Day(39)}) {
 		t.Errorf("the numbers its series says come as %+v, want each with whose it is and its day", got)
 	}
 	it.Kind = "post"

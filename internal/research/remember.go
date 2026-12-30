@@ -121,7 +121,7 @@ func (r Run) kept(st *state, q store.Question) []found {
 			if _, is := st.titles[page.Link]; !is {
 				st.titles[page.Link], st.unnamed[page.Link], st.days[page.Link] = page.Title, st.neverNamed(page.Link, page), page.At
 			}
-			st.count(page.Link, page.Numbers)
+			st.count(page.Link, page.Given)
 			all = append(all, again{page: page.Link, title: st.titles[page.Link], words: words, story: st.ofStory(page, words, q), day: page.At})
 		}
 	}
@@ -137,9 +137,9 @@ func (r Run) kept(st *state, q store.Question) []found {
 		add(s.page, s.words)
 	}
 	named := map[string][]string{}
-	for _, n := range r.Archive.Knows().Find(graph.Ask("", q.Text), rememberNamed) {
+	for _, n := range r.Archive.Knows().Find(graph.Ask("", q.Text, r.now()), rememberNamed) {
 		if page := r.Archive.page(n.Fact.Page); !skip(page) {
-			page.Numbers = n.Fact.Numbers
+			page.Given = n.Fact.Given
 			named[n.Fact.ID] = n.Named
 			add(page, n.Fact.Words)
 		}
@@ -166,7 +166,7 @@ func (st *state) ofStory(page Page, words string, q store.Question) bool {
 // side by side, and beside the pages of a turn.
 func (r Run) recalling(ctx context.Context, a remembering) remembering {
 	ctx, step := trace.Start(ctx, "ask memory", trace.Int("sentences", len(a.of)))
-	a.of = theNearest(ctx, r.cutter(), a.news, a.q, a.of, func(ctx context.Context, texts []string) ([][]float32, error) {
+	a.of = r.theNearest(ctx, a.news, a.q, a.of, func(ctx context.Context, texts []string) ([][]float32, error) {
 		return pointsOf(ctx, r.Embed, texts)
 	})
 	a.pick, a.sure, a.err = r.pickOf(ctx, a.news, a.q, a.of)

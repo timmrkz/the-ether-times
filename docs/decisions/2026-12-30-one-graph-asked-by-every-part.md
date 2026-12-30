@@ -60,14 +60,20 @@ internal/store      the briefs, which hold the facts
 
 - **Compare gives one of six answers:** same, next step, fills, against, other, and
   unknown, which is what it says of nearly every pair. Unknown is never a no.
-- **A name** is found by the grammar and by a capital inside a sentence where a text has
-  any, and then looked up in the words of every other, "the inverse lookup", as the user
-  asked. So one fact that tells a name makes it known in all. One name in several
-  spellings is one: Butter Network and ButterNetwork, with and without accents. Find says
-  how who asks spells it, `Near.Named`, so the order made of shared words counts it too. The place
-  of a word in the number space did best with both in a trial, 80 of 100 against 68 in
-  small letters and 84 against 83 as written. It isn't built, see
-  [LEARNING.md](../LEARNING.md).
+- **A name** is found by the grammar alone, which weighs a capital itself, and then looked
+  up in the words of every other, "the inverse lookup", as the user asked. So one fact that
+  tells a name makes it known in all. How often a word was a name in the facts kept is
+  weighed in there: Ethereum is one in any text, and base only where the text says so too.
+  One name in several spellings is one: Butter Network and ButterNetwork, with and without
+  accents. Find says how who asks spells it, `Near.Named`.
+- **A sentence holds small facts,** `Fact.Small`: an act with who, what, when and how much
+  around it, one to three words each. The user, 30 December 2026: "A fact is the atomic
+  unit that carries knowledge." The sentence, its page and its day are the proof. They are
+  worked out and not kept, like all else here, so a better grammar mends the old ones.
+- **A question is a small fact with one place empty,** and what stands there in a kept fact
+  is the answer, `Says.Filled`, "Kraken" and never the sentence. A person, a day and an
+  amount are places alike and are held against the gap in one way, see `fill.go`. "Numbers
+  are just one type of fact", as the user said that day.
 - **A fact knows its page's title and day,** `store.Read`, kept with the page as research
   reads it. Of 4,386 facts in one report 3,611 had neither, since only the pages of posts
   kept theirs, and 1,022 name nobody in their own words, "The network took in $395k last
@@ -79,8 +85,9 @@ internal/store      the briefs, which hold the facts
   small letters is read in some number.
 - **What is said comes before the saying of it.** "Paribu says it covered the loss"
   tells that it covered the loss. The act under another is the event, with its own time.
-- **What two share is told by degree too,** `Says.Things`, `Act`, `Amounts` and `Days`,
-  for a choice to weigh and to learn from where Compare itself can only say unknown.
+- **What the app was given whole is a small fact like any other,** `Fact.Given`, a
+  dashboard's fees as well as the chain an app runs on. It stands behind those read from the
+  words, fills a gap the same way, and is held against another place by place.
 - **Find goes by names, not by meaning.** Research puts what it gives beside the
   sentences closest in meaning.
 - **Who asks today:** research alone, for the facts on whom a question names and for how
@@ -145,6 +152,94 @@ So the order is not what holds memory back. For 168 of the 195 nothing among the
 eight helps, and of the 47 of December that neither way answered an agent searching all
 the app held by hand found nothing for 40. What memory holds is still too little of what
 the app asks.
+
+## Small facts, and what they are good for so far
+
+Names, on 212 sentences by two readers used once before, so practice. Found and right in
+one number, of 100, with the names the graph knows looked up too:
+
+| Sentences | Before | Now | Change |
+| --- | ---: | ---: | ---: |
+| small letters, by lot | 65 | 68 | 5 % better |
+| small letters, everyday words | 73 | 78 | 7 % better |
+| as written, by lot | 73 | 75 | 3 % better |
+| as written, everyday words | 83 | 86 | 4 % better |
+
+It finds fewer and is wrong less often: right went from 57 to 68 of 100 in small letters.
+
+**Finding what a new question asks for: not shown.** 160 questions with an answer in
+memory, setup and outcome checked by an agent. The right answer stood first for 93 with
+small facts, verbs alike and sentences together, and for 94 with a search of sentences
+alone, 80 of them the same. Small facts alone, in this form, 56. So the sentence finds, and the
+small fact is what is given and linked.
+
+**In the right sentence** the gap is filled rightly for 129 of 194, 111 before the grammar
+found times by their form, and the grammar's cutter,
+which learned from marks, is right for 142. One of the two is for 161. Practice, the
+script's own marks. So both speak, and which to go by is a choice to learn.
+
+**A question asked before** needs none of it: of the same 160, worded anew by somebody
+else, 116 led to a right answer without a search or a model and 15 to a wrong one, most
+because the answer was cut out of its sentence again rather than given as it was kept.
+
+**Verbs that mean one act** are placed once each in the number space by `graph.Verbs`,
+about 11 ms a verb in the cloud, and kept as long as the app runs. "Halted" then stands
+closer to "paused". On the 194 practice questions, ranked by the fit alone, the right
+sentence stood among the first five of 2942 for 113 with them and 116 without, and the gap was
+filled rightly for 112 and 111. Which fit moved by more than 0.05, it was up for 10 and
+down for 4. So here it is as good, not better, and it is in for the acts only it tells.
+
+**Questions made ahead from every small fact by the grammar**, 12338 of them, brought the
+right answer to the top for 34 and 35 of 97, and added nothing beside the search of
+sentences, 74 and 57 with them against 76 and 62. Many read badly, "Mainnet is what?".
+Not shown, and open for better made ones.
+
+**What else a question says has to agree,** the $20 million of "When did Aave raise $20
+million?", held against the same place of a fact by `grammar.SamePlace`. A fact where it
+surely is another fills no gap. On 194 practice questions, ranked by the fit alone, the
+right one of 2942 sentences stood first for 91 and before for 82, 79 of them the same, and
+among the first five for 121 and 116, all of those among them. Practice, no setup checked.
+
+**Verbs that mean one act could be learned by reading**, two pages of one week that tell the
+same things and amounts with another verb, "bought back" and "repurchased". Of 23 pairs told
+of two different things two blind readers called 18 one act and 5 steps of one. It needs every
+sentence of every page taken apart, 65 s in the cloud for the 20 days of one report, while the
+4295 noted sentences alone teach one pair. It grows with the days read, 7 pairs of two things
+from 5 days and 23 from 20. But of 15 known facts that only another verb hid it tied none, so
+it is not built.
+
+**So the small facts of whole pages are not kept.** They are taken from the few sentences that
+lie near what is asked, under a millisecond each, by the grammar as it is that day. A file
+of them would need every page taken apart again whenever the grammar gets better, and
+nothing asks for all of them at once. Should the words of old pages go one day while what they
+said stays, that file is the way.
+
+**The whole pages research read** are asked too, not only the sentences it noted of them,
+`research.ReadOf`. Of 57 questions the app had left open, one blind reader found an answer
+or a part of one for 7 among the four nearest noted sentences, and for 11 with the whole
+pages, none lost. That is a first look. What a question never meets does no harm: with four
+times as many sentences the nearest one was right for 169 of 194 practice questions instead
+of 175, and the sentences handed on by their words still held the right one for 193, as
+before. So no part guesses which sentence is worth keeping.
+
+**When a fact is so is read from its own words,** `graph.Fact.When` on `stories.SpanOf`: a
+day, a month, "yesterday", "since 3 December", "by August". The day of its page only says
+from where to count, since "the date of a page does not automatically equal the date of the
+event", as the user said on 30 December 2026, and a fact that says no day has none. It is
+worked out each time, so a page whose day is put right puts right every "yesterday" on it.
+What was done on Tuesday and again on Wednesday is not one fact. Of 1500 kept sentences 405
+name a time and 277 had a small fact with one, 359 since the grammar finds times by their
+form. The session that built it read 70 of the 277 and found 6 wrong, a year of another number or the day of what came before. The rest name
+the time of a thing, "the April 2026 exploit", or the parser misses its place.
+
+**No fact is taken away because a later one says otherwise.** The other way was counted
+first, on 80 pairs that tell one act with another value in one place, two readers, setup
+checked, outcome not. The later one replaced the earlier for 7. For 46 both stay true, a
+fear index of Monday and one of Tuesday, 24 tell the same thing, and on 3 the readers
+differ. So every value stays with its own day, `Fact.When`, and the question picks: one
+that names a time, "in November", is filled by no fact that surely was at another. Two
+that can't both be right stand side by side, for how many origins each has to decide. A
+wrong tie then costs one answer and never a fact.
 
 ## Can it confirm itself?
 

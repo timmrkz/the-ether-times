@@ -328,7 +328,7 @@ func (o offPeg) finding(ser series, daily store.Series, p *parts, title, text st
 		Kind:   "finding",
 		Stands: o.stands(),
 
-		Numbers: p.numbers,
+		Given: p.numbers,
 	}
 	if len(kept.Values) > 0 {
 		it.Series = &kept

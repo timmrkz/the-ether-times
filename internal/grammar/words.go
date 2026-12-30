@@ -13,7 +13,7 @@ import (
 var (
 	listMark = regexp.MustCompile(`^\s*(?:R?\d+[.)]|R\d+:?)\s+`)
 	factMark = regexp.MustCompile(`(?i)\s*\((?:see )?facts? [\d, and&-]+\)`)
-	plain    = map[rune]string{'’': "'", '‘': "'", '“': `"`, '”': `"`, '\u00a0': " ", '—': " — ", '–': " – "}
+	plain    = map[rune]string{'’': "'", '‘': "'", '“': `"`, '”': `"`, '\u00a0': " ", '—': " — ", '–': " – ", '*': ""}
 	enders   = []string{"n't", "'s", "'re", "'ve", "'ll", "'d", "'m"}
 )
 
@@ -34,7 +34,7 @@ func words(s string) []word {
 	for i := 0; ; {
 		gap := strings.IndexFunc(line[i:], func(r rune) bool { return !unicode.IsSpace(r) })
 		if gap < 0 {
-			return out
+			return whole(out)
 		}
 		i += gap
 		joined = joined && gap == 0
@@ -43,8 +43,8 @@ func words(s string) []word {
 			n = len(line) - i
 		}
 		// What stood on both sides of a mark taken out is no one word.
-		whole := n
-		for j := i + 1; j < i+whole; j++ {
+		full := n
+		for j := i + 1; j < i+full; j++ {
 			if _, wide := utf8.DecodeRuneInString(s[at[j-1]:]); at[j] > at[j-1]+wide {
 				n = j - i
 				break
@@ -56,8 +56,31 @@ func words(s string) []word {
 			out = append(out, word{x, k == 0 && !joined, at[i], last + wide})
 			i += len(x)
 		}
-		joined = n < whole
+		joined = n < full
 	}
+}
+
+// whole puts marks back to the words they are part of: the stop of "Dec. 26" and of
+// "Inc. said", since a number or a small letter starts no sentence, and the sign of a
+// token, "$ETH", which is no money.
+func whole(w []word) []word {
+	out := w[:0]
+	for i, x := range w {
+		last := len(out) - 1
+		letter := strings.ContainsFunc(x.text[:1], unicode.IsLetter)
+		if last >= 0 && letter && !x.spaced && out[last].text == "$" && out[last].to == x.from {
+			x.from, x.spaced = out[last].from, out[last].spaced
+			out[last] = x
+			continue
+		}
+		if x.text == "." && last >= 0 && !x.spaced && out[last].to == x.from && len(out[last].text) < 7 && i+1 < len(w) && w[i+1].spaced &&
+			strings.ContainsFunc(out[last].text[:1], unicode.IsLetter) && strings.ContainsFunc(w[i+1].text[:1], func(r rune) bool { return unicode.IsDigit(r) || unicode.IsLower(r) }) {
+			out[last].to = x.to
+			continue
+		}
+		out = append(out, x)
+	}
+	return out
 }
 
 // plainly is s with one form of each mark and without what is no part of it, see
@@ -93,6 +116,9 @@ func plainWords(w []word) []string {
 }
 
 func cut(out []string, w string) []string {
+	if at := strings.Index(w, "http"); at > 0 && strings.Contains(w[at:], "://") {
+		return append(cut(out, w[:at]), w[at:]) // "on 2 May.https://"
+	}
 	if strings.Contains(w, "://") {
 		return append(out, w)
 	}

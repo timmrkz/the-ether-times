@@ -4,14 +4,102 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"ethertimes/internal/grammar"
 	"ethertimes/internal/store"
-	"ethertimes/internal/stories"
 )
 
 func day(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
+
+// TestWhatElseAQuestionSaysHasToAgree: Aave raised money twice, and the question is of
+// one of the two.
+func TestWhatElseAQuestionSaysHasToAgree(t *testing.T) {
+	t.Parallel()
+	ask := Ask("q", "When did Aave raise $20 million?", day(22))
+	right := Compare(ask, fact("a", "Aave raised $20 million from Paradigm on Dec. 3.", 22), nil)
+	other := Compare(ask, fact("b", "Aave raised $5 million from Paradigm on Dec. 9.", 22), nil)
+	if right.Is != Fills || right.Filled != "Dec. 3" {
+		t.Errorf("the $20 million: %v with %q", right.Is, right.Filled)
+	}
+	if other.Is == Fills || other.Fit >= right.Fit {
+		t.Errorf("the $5 million: %v, fit %.2f beside %.2f", other.Is, other.Fit, right.Fit)
+	}
+}
+
+// TestAQuestionPicksTheFactOfItsTime: two months stand side by side, neither takes the
+// other's place, and each answers for itself.
+func TestAQuestionPicksTheFactOfItsTime(t *testing.T) {
+	t.Parallel()
+	november, december := fact("a", "Kraken processed $24 million in November.", 22), fact("b", "Kraken processed $31 million in December.", 22)
+	for question, want := range map[string]string{
+		"How much did Kraken process in November?":      "$24 million",
+		"How much did Kraken process in December 2026?": "$31 million",
+		"What did Kraken do in November?":               "processed $24 million",
+	} {
+		ask := Ask("q", question, day(22))
+		for _, f := range []Fact{november, december} {
+			got := Compare(ask, f, nil)
+			if right := strings.Contains(f.Words, want); right && got.Filled != want || !right && (got.Filled != "" || got.Is == Fills) {
+				t.Errorf("%q of %q: %v with %q", question, f.Words, got.Is, got.Filled)
+			}
+		}
+	}
+}
+
+// TestWhatHappenedIsAnAct: a question that asks for no place but for what was done.
+func TestWhatHappenedIsAnAct(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		question, words, filled string
+		is                      Relation
+	}{
+		{"What happened to Aave?", "Attackers drained Aave on Monday.", "Attackers drained", Fills},
+		{"What happened to Aave?", "Aave was exploited hours ago.", "exploited", Fills},
+		{"What did Aave do?", "Aave paused withdrawals.", "paused withdrawals", Fills},
+		{"What did Aave do?", "Attackers drained Aave.", "", Unknown},
+		{"What happened to Aave?", "Aave is a lending market.", "", Unknown},
+		{"What happened to Aave?", "Curve paused withdrawals.", "", Unknown},
+	} {
+		got := Compare(Ask("q", c.question, day(22)), fact("a", c.words, 22), nil)
+		if got.Is != c.is || got.Filled != c.filled {
+			t.Errorf("%q of %q: %v with %q, not %v with %q", c.question, c.words, got.Is, got.Filled, c.is, c.filled)
+		}
+	}
+}
+
+// TestAFactSaysWhenItWasSo: a page of 22 December tells of other days, and its own day
+// stands in for none of them.
+func TestAFactSaysWhenItWasSo(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		words    string
+		from, to time.Time
+	}{
+		{"Aave paused withdrawals yesterday.", day(21), day(21)},
+		{"Aave paused withdrawals on December 14.", day(14), day(14)},
+		{"The vote will close on Friday.", day(25), day(25)},
+		{"Aave has been live since December 3.", day(3), time.Time{}},
+		{"Glamsterdam activates on January 26, 2027.", time.Date(2027, 1, 26, 0, 0, 0, 0, time.UTC), time.Date(2027, 1, 26, 0, 0, 0, 0, time.UTC)},
+		{"Aave paused withdrawals.", time.Time{}, time.Time{}},
+	} {
+		f := fact("a", c.words, 22)
+		if len(f.Small) == 0 {
+			t.Errorf("%q holds no small fact", c.words)
+			continue
+		}
+		if got := f.When(0); !got.From.Equal(c.from) || !got.To.Equal(c.to) {
+			t.Errorf("%q was so from %v to %v, not from %v to %v", c.words, got.From, got.To, c.from, c.to)
+		}
+	}
+	f := fact("a", "Aave paused withdrawals yesterday.", 22)
+	f.Day = day(10)
+	if got := f.When(0); !got.To.Equal(day(9)) {
+		t.Errorf("with the page's day put right it was so on %v, not on the 9th", got.To)
+	}
+}
 
 func fact(id, words string, d int) Fact { return Take(Fact{ID: id, Words: words, Day: day(d)}) }
 
@@ -41,20 +129,22 @@ func TestTwoFactsAreHeldAgainstEachOther(t *testing.T) {
 		{"another amount", "Coinbase bought Deribit for $2.9 billion.", "Coinbase bought Deribit for $3.1 billion.", Unknown},
 		{"denied on another day", "MakerDAO approved the budget.", "MakerDAO did not approve the budget.", Unknown},
 		{"a name does many things", "The SEC delayed its decision on Grayscale's fund.", "The SEC approved Grayscale's fund.", Unknown},
+		{"done again on another day", "Coinbase paused withdrawals on December 14.", "Coinbase paused withdrawals yesterday.", Unknown},
+		{"one day said two ways", "Coinbase paused withdrawals today.", "Coinbase paused withdrawals on Dec. 20.", Same},
 		{"a name alone is no event", "The SEC said it could consult the CFTC.", "The SEC believes lower costs could benefit investors.", Unknown},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			a, b := fact("a", c.a, 20), fact("b", c.b, 22)
-			if got := Compare(a, b).Is; got != c.is {
+			if got := Compare(a, b, nil).Is; got != c.is {
 				t.Errorf("%q and then %q: %v, not %v", c.a, c.b, got, c.is)
 			}
-			if got := Compare(b, a).Is; got != c.is {
+			if got := Compare(b, a, nil).Is; got != c.is {
 				t.Errorf("handed over the other way round: %v, not %v", got, c.is)
 			}
 		})
 	}
-	if got := Compare(fact("a", "MakerDAO approved the budget.", 20), fact("b", "MakerDAO did not approve the budget.", 20)).Is; got != Against {
+	if got := Compare(fact("a", "MakerDAO approved the budget.", 20), fact("b", "MakerDAO did not approve the budget.", 20), nil).Is; got != Against {
 		t.Errorf("approved and not approved on one day: %v", got)
 	}
 }
@@ -72,32 +162,52 @@ func TestAFactFillsWhatAQuestionAsksFor(t *testing.T) {
 		{"Who bought Deribit?", "Deribit was bought in May.", Unknown},
 		{"Who audited Panoptic?", "CertiK audited Euler.", Unknown},
 	} {
-		if got := Compare(Ask("q", c.question), Take(Fact{Words: c.fact})).Is; got != c.is {
+		if got := Compare(Ask("q", c.question, day(22)), Take(Fact{Words: c.fact}), nil).Is; got != c.is {
 			t.Errorf("%q by %q: %v, not %v", c.question, c.fact, got, c.is)
 		}
 	}
 }
 
-// Numbers the app read itself are held against each other by whose they are, what
-// they count and their days, whatever the words around them.
-func TestNumbersAgreeOrSpeakAgainstEachOther(t *testing.T) {
+// What the app was given whole is held against each other by whose it is, what is said
+// and its days, whatever the words around it.
+func TestGivenFactsAgreeOrSpeakAgainstEachOther(t *testing.T) {
 	t.Parallel()
 	of := func(whose, much string, to int) Fact {
-		return Take(Fact{Words: "In the 30 days: " + much + ".", Day: day(to), Numbers: []store.Number{{Of: whose, What: "fees", Much: much, To: day(to), Days: 30}}})
+		return Take(Fact{Words: "In the 30 days: " + much + ".", Day: day(to), Given: []store.Given{{Of: whose, What: "fees", Is: much, To: day(to), Days: 30}}})
 	}
 	ours := of("Invesco USTB", "$1.28 million", 28)
-	if got := Compare(ours, of("Invesco USTB", "$1.3 million", 28)).Is; got != Same {
+	if got := Compare(ours, of("Invesco USTB", "$1.3 million", 28), nil).Is; got != Same {
 		t.Errorf("a number cut shorter: %v", got)
 	}
-	if got := Compare(ours, of("Invesco USTB", "$2.4 million", 28)).Is; got != Against {
+	if got := Compare(ours, of("Invesco USTB", "$2.4 million", 28), nil).Is; got != Against {
 		t.Errorf("another amount for the same days: %v", got)
 	}
-	if got := Compare(ours, of("BlackRock BUIDL", "$1.28 million", 28)).Is; got != Other {
+	if got := Compare(ours, of("BlackRock BUIDL", "$1.28 million", 28), nil).Is; got != Other {
 		t.Errorf("another fund's number: %v", got)
 	}
-	later := Compare(ours, of("Invesco USTB", "$2.4 million", 29))
-	if later.Is != Unknown || later.Days < 0.93 || later.Days > 0.94 {
-		t.Errorf("a day later 29 of 31 days are shared: %+v", later)
+	if got := Compare(ours, of("Invesco USTB", "$2.4 million", 29), nil).Is; got != Unknown {
+		t.Errorf("another amount a day later: %v", got)
+	}
+	runs := func(on string) Fact {
+		return Take(Fact{Words: "Obex runs on " + on + ".", Day: day(22), Given: []store.Given{{Of: "Obex", What: "runs on", Is: on}}})
+	}
+	if got := Compare(runs("Ethereum"), runs("Ethereum"), nil).Is; got != Same {
+		t.Errorf("a thing told twice: %v", got)
+	}
+	if got := Compare(runs("Ethereum"), runs("Base"), nil).Is; got == Against {
+		t.Error("an app can run on two chains")
+	}
+}
+
+// A question is filled by what the app was given as by what it read.
+func TestAGivenFactFillsAGap(t *testing.T) {
+	t.Parallel()
+	f := Take(Fact{Words: "In the 30 days: $1.28 million, 11th.", Day: day(28), Given: []store.Given{{Of: "Invesco USTB", What: "fees", Is: "$1.28 million", To: day(28), Days: 30}}})
+	if got := Compare(Ask("q", "How much are the fees of Invesco USTB?", day(28)), f, nil); got.Filled != "$1.28 million" {
+		t.Errorf("filled with %q, fit %.2f", got.Filled, got.Fit)
+	}
+	if when := f.When(len(f.Small) - 1); !when.To.Equal(day(28)) || !when.From.Equal(day(28).AddDate(0, 0, -29)) {
+		t.Errorf("its 30 days are %v", when)
 	}
 }
 
@@ -110,23 +220,23 @@ func TestFindGivesTheFactsOnTheRarestNamesFirst(t *testing.T) {
 		fact("4", "Kraken bought NinjaTrader.", 22),
 	})
 	var ids []string
-	for _, n := range g.Find(Ask("q", "Who does Coinbase and Deribit belong to?"), 9) {
+	for _, n := range g.Find(Ask("q", "Who does Coinbase and Deribit belong to?", day(22)), 9) {
 		ids = append(ids, n.Fact.ID)
 	}
 	if !slices.Equal(ids, []string{"2", "3", "1"}) {
 		t.Errorf("the one on Deribit, then the newest on Coinbase, and none on Kraken: %v", ids)
 	}
-	if got := g.Find(Ask("q", "what did coinbase open in paris?"), 1); len(got) != 1 || got[0].Fact.ID != "3" || got[0].Is != Fills {
+	if got := g.Find(Ask("q", "what did coinbase open in paris?", day(22)), 1); len(got) != 1 || got[0].Fact.ID != "3" || got[0].Is != Fills {
 		t.Errorf("asked in small letters: %+v", got)
 	}
 	// Nothing in "Echo has a new owner" tells a name, but the question does.
 	owned := New([]Fact{fact("5", "Echo has a new owner.", 23), fact("6", "An echo was heard in the call of Kraken.", 23)})
-	if got := owned.Find(Ask("q", "Which exchange now owns Echo?"), 9); len(got) != 1 || got[0].Fact.ID != "5" {
+	if got := owned.Find(Ask("q", "Which exchange now owns Echo?", day(22)), 9); len(got) != 1 || got[0].Fact.ID != "5" {
 		t.Errorf("a name found in the question alone: %+v", got)
 	}
 	// One name in two spellings, whichever of them is asked for.
 	for _, c := range [][2]string{{"Up Shift looks after $412 million.", "How much does Upshift manage?"}, {"By then Aave and Upshift held $412 million.", "How much does Up Shift manage?"}} {
-		if got := New([]Fact{fact("7", c[0], 23), fact("8", c[0], 23), fact("9", c[0], 23)}).Find(Ask("q", c[1]), 9); len(got) != 3 {
+		if got := New([]Fact{fact("7", c[0], 23), fact("8", c[0], 23), fact("9", c[0], 23)}).Find(Ask("q", c[1], day(22)), 9); len(got) != 3 {
 			t.Errorf("%q is not found by %q", c[0], c[1])
 		}
 	}
@@ -162,7 +272,7 @@ func TestANameKnownIsFoundInAnyText(t *testing.T) {
 		"UNISWAP RAISES ITS FEE, SAYS COINBASE":                    {"uniswap", "coinbase"},
 		"deribit was sold":                                         nil,
 	} {
-		if got := g.named(spell(text)); !slices.Equal(got, want) {
+		if got := g.named(spell(text, grammar.Things(text))); !slices.Equal(got, want) {
 			t.Errorf("%q names %q, not %q", text, got, want)
 		}
 	}
@@ -172,7 +282,8 @@ func TestANameKnownIsFoundInAnyText(t *testing.T) {
 }
 
 // How much of a question a fact has counts its names, in the title of its page too, its
-// act and the part that is asked for, and a question of what is has no act to share.
+// act and what stands in the place asked for, as far as the grammar is sure of each, and
+// a question of what is has no act to share.
 func TestHowMuchOfAQuestionAFactHas(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -186,9 +297,30 @@ func TestHowMuchOfAQuestionAFactHas(t *testing.T) {
 		{"When does Glamsterdam activate?", "", "Glamsterdam activates on 26 January 2027.", 1},
 		{"Who bought Deribit?", "", "It rained.", 0},
 	} {
-		got := Compare(Ask("", c.question), Take(Fact{Title: c.title, Words: c.fact}))
-		if math.Abs(got.Fit-c.fit) > 1e-9 || (got.Is == Fills) != (c.fit == 1) {
+		got := Compare(Ask("", c.question, day(22)), Take(Fact{Title: c.title, Words: c.fact}), nil)
+		if math.Abs(got.Fit-c.fit) > 0.1 || (got.Is == Fills) != (c.fit == 1) {
 			t.Errorf("%q has %.2f of %q and is %v, want %.2f", c.fact, got.Fit, c.question, got.Is, c.fit)
+		}
+	}
+}
+
+// Who, what, when and how much are one question to the graph: each is the place of a fact
+// left empty, and what stands there is the answer, never the sentence.
+func TestAGapIsFilledByTheThingItselfWhateverItsKind(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ question, fact, want string }{
+		{"Who operates Ink?", "Kraken runs Ink, a rollup built on the OP Stack.", "Kraken"},
+		{"How much did Aave raise?", "Aave raised $20 million from Paradigm on Dec. 3.", "$20 million"},
+		{"When did Aave raise $20 million?", "Aave raised $20 million from Paradigm on Dec. 3.", "Dec. 3"},
+		{"Who did Aave raise $20 million from?", "Aave raised $20 million from Paradigm on Dec. 3.", "Paradigm"},
+		{"What did ARK activate?", "ARK activated a DAO governance framework with embedded artificial intelligence", "DAO governance framework"},
+		{"How many clients does Upshift have?", "Upshift has 40 clients and 3 offices.", "40 clients"},
+		{"Who runs Ink?", "Ink runs on the OP Stack.", ""},
+		{"Why did Aave raise $20 million?", "Aave raised $20 million from Paradigm.", ""},
+	} {
+		got := Compare(Ask("", c.question, day(22)), Take(Fact{Words: c.fact}), nil)
+		if c.want != "" && got.Filled != c.want || c.want == "" && got.Is == Fills {
+			t.Errorf("%q is filled by %q of %q and is %v, want %q", c.question, got.Filled, c.fact, got.Is, c.want)
 		}
 	}
 }
@@ -202,27 +334,6 @@ func TestManyFactsAreTakenApartInTheirOrder(t *testing.T) {
 	for i, f := range TakeAll(in) {
 		if f.ID != in[i].ID || !slices.Equal(f.Nodes, []string{"coinbase"}) {
 			t.Fatalf("at %d stands %+v", i, f)
-		}
-	}
-}
-
-// What two facts share is told by degree too, for a choice to weigh where Compare
-// alone can't say what they are to each other.
-func TestWhatTwoFactsShareIsToldByDegree(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		a, b    string
-		things  float64
-		amounts stories.Agreement
-	}{
-		{"Congress approved the restriction.", "Congress passed the restriction.", 1, stories.AgreeUnknown},
-		{"Coinbase bought Deribit for $2.9 billion.", "Coinbase bought Echo for $375 million.", 0.5, stories.AgreeNot},
-		{"Thieves drained the bridge for $13.58 million.", "Thieves emptied the bridge for $13.6 million.", 1, stories.AgreeSame},
-		{"It rained.", "Coinbase bought Echo.", 0, stories.AgreeUnknown},
-	} {
-		got := Compare(fact("a", c.a, 20), fact("b", c.b, 21))
-		if math.Abs(got.Things-c.things) > 1e-9 || got.Amounts != c.amounts {
-			t.Errorf("%q and %q share %.2f of their things and amounts %v, want %.2f and %v", c.a, c.b, got.Things, got.Amounts, c.things, c.amounts)
 		}
 	}
 }

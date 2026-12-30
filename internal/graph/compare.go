@@ -3,10 +3,8 @@ package graph
 import (
 	"slices"
 	"strings"
-	"time"
 
 	"ethertimes/internal/grammar"
-	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
@@ -35,59 +33,36 @@ func (r Relation) String() string {
 }
 
 // Says is what two facts say of each other and what it was read from, so who
-// weighs it can: the names both have, whether both tell one act, and the days their
-// numbers share, as a share of the days of both.
+// weighs it can: the names both have and whether both tell one act.
 type Says struct {
 	Is    Relation
 	Nodes []string
 	Act   bool
-	// Things is how much of what both events name is the same, who does it, what it is
-	// done to and what stands beside the act, from 0 to 1, and Amounts whether the
-	// amounts of both agree, unknown where one states none.
-	Things  float64
-	Amounts stories.Agreement
-	Days    float64
-	// Fit is how much of what a question says the fact has, from 0 to 1: a third
-	// each for its names, in its own words or its page's title, its act and a part of the kind it asks for. All of it is
-	// Fills. It is 0 between two facts.
-	Fit float64
+	// Fit is how well the fact fills the gap of a question, from 0 to 1, and Filled what
+	// fills it, see fill. 0 and empty between two facts.
+	Fit    float64
+	Filled string
 }
 
 // Compare is what b says of a, part by part. b is the later one where the order
-// matters, else they are turned round.
-func Compare(a, b Fact) Says {
+// matters, else they are turned round. verbs says which acts are alike, nil for none
+// beyond what the dictionary knows.
+func Compare(a, b Fact, verbs *Verbs) Says {
 	if a.Asks == nil && a.Day.After(b.Day) && !b.Day.IsZero() {
 		a, b = b, a
 	}
 	out := Says{Nodes: both(a, b)}
 	x, y := core(a), core(b)
 	out.Act = x.act.Word != "" && root(x.act.Word) == root(y.act.Word)
-	out.Things = x.share(y)
-	if stories.Counts(a.Words) && stories.Counts(b.Words) {
-		if out.Amounts = stories.AgreeNot; stories.SameAmounts(a.Words, b.Words) {
-			out.Amounts = stories.AgreeSame
-		}
-	}
-	numbers := stories.AgreeUnknown
-	for _, m := range a.Numbers {
-		for _, n := range b.Numbers {
-			if m.Of == n.Of && m.What == n.What {
-				out.Days = max(out.Days, shared(m, n))
-			}
-			if is := stories.Agree(m, n); is == stories.AgreeNot || numbers == stories.AgreeUnknown {
-				numbers = is
-			}
-		}
-	}
+	given := agree(a, b)
 	switch {
 	case a.Asks != nil:
-		if out.Fit = fit(a, b); out.Fit == 1 {
+		in := fill(a, b, verbs)
+		if out.Fit, out.Filled = in.fit, in.words; in.whole {
 			out.Is = Fills
 		}
-	case numbers == stories.AgreeNot:
-		out.Is = Against
-	case numbers == stories.AgreeSame:
-		out.Is = Same
+	case given != Unknown:
+		out.Is = given
 	case len(a.Nodes) > 0 && len(b.Nodes) > 0 && len(out.Nodes) == 0:
 		out.Is = Other
 	case !x.sure || !y.sure || !x.alike(y) || !sharesName(x, out.Nodes) || !x.telling(y, out.Nodes):
@@ -97,6 +72,8 @@ func Compare(a, b Fact) Says {
 		if a.Day.Equal(b.Day) {
 			out.Is = Against
 		}
+	// What was done on Tuesday and again on Wednesday is two things.
+	case out.Act && a.whenOf(x.act).Apart(b.whenOf(y.act)):
 	// A headline tells what is done as now: "Aave pauses", "Aave paused".
 	case out.Act && (x.act.Time == y.act.Time || settled(x.act.Time) && settled(y.act.Time)):
 		out.Is = Same
@@ -126,7 +103,7 @@ type thing struct {
 // holds says that one of names is in t, and more that t has a word that is in none.
 func (t thing) holds(names []string) (one, more bool) {
 	for i := 0; i < len(t.said.words); {
-		_, n := t.said.name(i, func(name string) bool { return slices.Contains(names, name) })
+		_, n := t.said.name(i, func(name string) bool { return slices.Contains(names, name) }, heardOf)
 		one, more = one || n > 0, more || n == 0
 		i += max(1, n)
 	}
@@ -183,7 +160,7 @@ func eventOf(f Fact, act grammar.Act) event {
 		*to = thing{words: words(all)}
 		for _, o := range all {
 			for _, w := range o.Words {
-				to.said.words, to.said.may = append(to.said.words, key(w.Text)), append(to.said.may, true)
+				to.said.words, to.said.chance = append(to.said.words, key(w.Text)), append(to.said.chance, 1)
 			}
 		}
 		e.sure = e.sure && !t.Unsure
@@ -206,28 +183,6 @@ func (e event) alike(o event) bool {
 		return x+y == z+w
 	}
 	return x == z && y == w
-}
-
-// share is how much of what both events name is the same.
-func (e event) share(o event) float64 {
-	same, both := 0, 0
-	hold := func(a, b string) {
-		if a != "" && b != "" {
-			both++
-			if a == b {
-				same++
-			}
-		}
-	}
-	hold(e.doer.words, o.doer.words)
-	hold(e.object.words, o.object.words)
-	for part, thing := range e.beside {
-		hold(thing, o.beside[part])
-	}
-	if both == 0 {
-		return 0
-	}
-	return float64(same) / float64(both)
 }
 
 // telling says that what the two events have in common tells one event from another:
@@ -297,84 +252,38 @@ func sharesName(e event, nodes []string) bool {
 // settled says that an act is so, not only planned or thought of.
 func settled(t grammar.Time) bool { return t == grammar.Done || t == grammar.Now }
 
-// fit is Says.Fit of the fact b for the question a. A question that names nobody has
-// that third of no fact, and one that only asks what is or has something no act: a
-// fact about anything says that much.
-func fit(a, b Fact) float64 {
-	p, parts := a.Asks, 0.0
-	if len(a.Nodes) > 0 {
-		parts += float64(count(a.Nodes, b.Names)) / float64(len(a.Nodes))
-	}
-	acts := func(t grammar.Thing) bool { return root(t.Act.Word) == root(p.Verb) }
-	act := p.Verb != "" && !empty[strings.ToLower(p.Verb)] && slices.ContainsFunc(b.Things, acts)
-	if act {
-		parts++
-	}
-	if len(p.Unsure) == 0 && holds(a, b, func(t grammar.Thing) bool { return !act || acts(t) }) {
-		parts++
-	}
-	return parts / 3
-}
-
-// empty are the words that tell no act by themselves.
-var empty = map[string]bool{"be": true, "is": true, "are": true, "was": true, "were": true, "been": true, "being": true, "have": true, "has": true, "had": true, "do": true, "does": true, "did": true}
-
-// holds says that b has a part of the kind a asks for, one a does not name itself.
-// counts says of a thing that it hangs on the act asked about.
-func holds(a, b Fact, counts func(grammar.Thing) bool) bool {
-	var asked strings.Builder
-	for w := range strings.FieldsSeq(a.Words) {
-		asked.WriteString(" " + key(w))
-	}
-	asked.WriteString(" ")
-	other := func(part string) bool {
-		return slices.ContainsFunc(b.Things, func(t grammar.Thing) bool {
-			return t.Part == part && counts(t) && !t.Unsure && !strings.Contains(asked.String(), " "+phraseOf(t)+" ")
-		})
-	}
-	switch p := a.Asks; p.Kind {
-	case "how much":
-		return stories.Counts(b.Words)
-	case "when":
-		return len(stories.Days(b.Words)) > 0
-	case "who", "what", "which", "whom":
-		if p.Doer == "" {
-			return other(grammar.Doer)
+// agree is what the small facts a and b were given say of each other: Same, Against or
+// Unknown. Only what is told of one thing the same way, of the very same days, can agree
+// or not. What is said is the app's own name for a list or a chart, so two sites that
+// count one thing call it differently, and a site may end its day at another hour. Of
+// what has no days, what an app runs on, both may be so.
+func agree(a, b Fact) Relation {
+	out := Unknown
+	for i, x := range a.Given {
+		for j, y := range b.Given {
+			if x.Of == "" || x.What == "" || x.Of != y.Of || x.What != y.What || x.As != y.As || daysOf(x) != daysOf(y) {
+				continue
+			}
+			is := grammar.SamePlace(a.is(i), b.is(j), nil)
+			switch {
+			case is.Other >= sure && daysOf(x).Known():
+				return Against
+			case is.Same >= half:
+				out = Same
+			}
 		}
-		return other(grammar.Object)
 	}
-	return false // where, why and how are not read off the parts yet
+	return out
 }
 
-func phraseOf(t grammar.Thing) string {
-	var out []string
-	for _, w := range t.Words {
-		out = append(out, key(w.Text))
+// is is the place of the small fact at i of f.Given that says what is told.
+func (f Fact) is(i int) grammar.Place {
+	places := f.Small[len(f.Small)-len(f.Given)+i].Places
+	at := slices.IndexFunc(places, func(p grammar.Place) bool { return p.Part == grammar.Object })
+	if at < 0 {
+		return grammar.Place{}
 	}
-	return strings.Join(out, " ")
-}
-
-// shared is the days two numbers have in common, as a share of the days of both.
-func shared(a, b store.Number) float64 {
-	if a.To.IsZero() || b.To.IsZero() {
-		return 0
-	}
-	span := func(n store.Number) (from, to time.Time) {
-		to = n.To.Truncate(24 * time.Hour)
-		return to.AddDate(0, 0, 1-max(1, n.Days)), to
-	}
-	af, at := span(a)
-	bf, bt := span(b)
-	days := func(from, to time.Time) float64 { return max(0, to.Sub(from).Hours()/24+1) }
-	later, sooner := af, at
-	if bf.After(later) {
-		later = bf
-	}
-	if bt.Before(sooner) {
-		sooner = bt
-	}
-	both := days(later, sooner)
-	return both / (days(af, at) + days(bf, bt) - both)
+	return places[at]
 }
 
 // both are the names two facts share. One found in either is looked up in the words of

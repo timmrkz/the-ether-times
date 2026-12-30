@@ -240,7 +240,7 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 			if it.Text != tc.text {
 				t.Errorf("text\n%q\nwant\n%q", it.Text, tc.text)
 			}
-			keptApart(t, it.Text, it.Numbers)
+			keptApart(t, it.Text, it.Given)
 		})
 	}
 }
@@ -258,23 +258,23 @@ func TestAListsNumbersKeepWhoseTheyAreAndOfWhichDays(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("%d findings, want the new leader", len(got))
 	}
-	want := []store.Number{
-		{Of: "Fund", What: "fees on Ethereum", Much: "$40 million", To: last, Days: 30},
-		{Of: "Fund", What: "fees on Ethereum", Much: "$20 million", To: last.AddDate(0, 0, -30), Days: 30},
-		{Of: "Bank", What: "fees on Ethereum", Much: "$30 million", To: last, Days: 30},
-		{Of: "Bank", What: "fees on Ethereum", Much: "$35 million", To: last.AddDate(0, 0, -30), Days: 30},
+	want := []store.Given{
+		{Of: "Fund", What: "fees on Ethereum", Is: "$40 million", To: last, Days: 30},
+		{Of: "Fund", What: "fees on Ethereum", Is: "$20 million", To: last.AddDate(0, 0, -30), Days: 30},
+		{Of: "Bank", What: "fees on Ethereum", Is: "$30 million", To: last, Days: 30},
+		{Of: "Bank", What: "fees on Ethereum", Is: "$35 million", To: last.AddDate(0, 0, -30), Days: 30},
 	}
 	it := got[0].item
 	for _, n := range want {
-		if !slices.Contains(it.Numbers, n) {
-			t.Errorf("%+v is not kept, only %+v", n, it.Numbers)
+		if !slices.Contains(it.Given, n) {
+			t.Errorf("%+v is not kept, only %+v", n, it.Given)
 		}
 	}
 	if !strings.HasPrefix(it.Text, "Fund: $40 million in the 30 days to 28 December 2026,") {
 		t.Errorf("the finding says %q, want the last day of its sum", it.Text)
 	}
-	if it.Numbers[0] != want[0] {
-		t.Errorf("the first is %+v, want the one the finding is about", it.Numbers[0])
+	if it.Given[0] != want[0] {
+		t.Errorf("the first is %+v, want the one the finding is about", it.Given[0])
 	}
 }
 

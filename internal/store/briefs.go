@@ -63,11 +63,10 @@ type Item struct {
 	// a turn in the history from the drift of a number that moves daily,
 	// see docs/decisions/2026-12-12-stories-told-by-numbers.md.
 	Series *Series `json:"series,omitempty"`
-	// Numbers are the numbers a finding tells, each taken apart, whose it is and
-	// of which days, the one it is about first. Empty for every other item, for a
-	// finding the app does not take apart yet and for one read before 30 December
-	// 2026.
-	Numbers []Number `json:"numbers,omitempty"`
+	// Given are the small facts it tells that the app read whole, off a dashboard or a
+	// list, a finding's own first. Empty for what anybody wrote in words, and for an
+	// item read before 30 December 2026.
+	Given []Given `json:"given,omitempty"`
 	// Place is what a finding is about on its site: the kind of place
 	// it was found in, a protocol's fees or a list of layer 2s, then a
 	// slash and the place's subject, and for a list another slash and the
@@ -262,9 +261,9 @@ type Linked struct {
 	// that its source gives it, kept so Tags can suggest them, see
 	// Profiles.
 	Profiles []string `json:"profiles,omitempty"`
-	// Numbers are the numbers of Text the app read off a dashboard itself, see
-	// Number, never written: research keeps them with the facts it takes.
-	Numbers []Number `json:"-"`
+	// Given are the small facts in Text that the app was given whole, see the type,
+	// never written: research keeps them with the facts it takes.
+	Given []Given `json:"-"`
 }
 
 // LinkedTo is what the item's link leads to, and whether it has it.

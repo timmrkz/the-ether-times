@@ -192,6 +192,7 @@ func (m *Model) options(question, sentence string) []Option {
 	}
 	k := &taker{}
 	t := m.read(plainWords(w), k)
+	t.names = nameChances(w, k)
 	pieces := t.pieces()
 	out := make([]Option, len(pieces))
 	for i, cues := range q.cues(t, k.named, pieces) {
