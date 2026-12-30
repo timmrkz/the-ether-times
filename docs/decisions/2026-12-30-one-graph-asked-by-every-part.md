@@ -90,6 +90,10 @@ internal/store      the briefs, which hold the facts
   words, fills a gap the same way, and is held against another place by place.
 - **Find goes by names, not by meaning.** Research puts what it gives beside the
   sentences closest in meaning.
+- **Was it told** is asked of two small facts, `Told`: every place of the new one, a name,
+  a thing, an amount or a day, has to be told by the earlier one, with the same act. In
+  doubt it is new. Nobody goes by it before an exam on days nobody has seen. It closes
+  nothing either: of 80 kept pairs that differ in one place 46 were both still true.
 - **Who asks today:** research alone, for the facts on whom a question names and for how
   much of it a sentence has. Which questions are worth asking reads Same and Fills in the
   next pull request of the chain. News told before was tried with the degrees and does not
