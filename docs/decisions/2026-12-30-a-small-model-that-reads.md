@@ -99,31 +99,35 @@ the app's own 256, each way showing only what it is sure enough of in the app:
 So the cutter is out, with its weights and its lists of words. 1,195 of the public ones
 only the cutter showed right, so the two are not alike, and nobody has tried them together.
 
-**Its last layer was taught once more, by those public answers.** That layer is 768 weights
-over the numbers the model gives for each piece of a sentence. All before it stays the
-maker's, and so does saying how sure it is, since these answers say where one stands and
-never that there is none. The weights are held to where they began, `reader.Teach`, and lie
-in `engine/reader/taught.f32`. Taught with 7,103 answers of the development part. The exam
-was the other part, never opened before, 7,102 questions of 999 sentences of other articles,
-once, with its line written first:
+**Teaching its last layer more was tried and left out.** That layer is 768 weights over the
+numbers the model gives for each piece of a sentence. Taught once by 7,103 of the public
+answers, and held against the other part of the set, never opened before, 7,102 questions of
+other articles, it met the line written first:
 
-| | Maker's layer | Taught | Change |
+| Shown, public questions | Maker's layer | Taught | Change |
 | --- | ---: | ---: | ---: |
-| right and shown | 2,519 | 2,485 | 1 % fewer, from 3 fewer to 0 |
-| wrong and shown | 1,254 | 759 | 39 % fewer, from 43 to 36 fewer |
-| the app's own 256, right and shown | 204 | 211 | 3 % more |
-| the app's own 256, wrong and shown | 38 | 28 | 26 % fewer |
+| right | 2,519 | 2,485 | 1 % fewer, from 3 fewer to 0 |
+| wrong | 1,254 | 759 | 39 % fewer, from 43 to 36 fewer |
 
-The spread is 95 of 100 draws of whole sentences. The line was: right no more than 3 % fewer,
-wrong at least 20 % fewer, the app's own no fewer right. It held. The setup of an earlier
-round was checked by an agent, and this exam follows what it asked for. The exam itself is
-not checked yet. The app's own 256 were used before.
+But every public question has its answer in the sentence, and most sentences research reads
+have none. The agent that checked it ran both over the app's own 97 practice questions with
+1,803 sentences, a count whose setup nobody checked:
 
-**The user's marks do not teach it.** That was built and tried, with marks as they would
-come: one a sentence, left where the app was right, corrected where not, and used once they
-won by more than luck. It took 100 to 270 marks before they were used, and in 3 of 10 rounds
-they were not in use after 320. Marks dealt out at random were used for a while in 4 of 10
-rounds, where the line was 1. So it was taken out. The marks stay in the decision log.
+| Shown, the app's own sentences | Maker's layer | Taught | Change |
+| --- | ---: | ---: | ---: |
+| right | 171 | 157 | 8 % fewer |
+| wrong, an answer is there | 34 | 37 | 9 % more |
+| something, though no answer is there | 202 | 175 | 13 % fewer |
+
+So a gain where it counts is not shown, and the model stays as its maker made it. What would
+settle it: new sentences research really read, with and without an answer.
+
+**The user's marks teaching it** was built, tried and taken out. Marks came as they would in
+the app: one a sentence, left where the app was right, corrected where not, and used once
+they won by more than luck. It took 100 to 270 of them before they were used. Of the three
+parts of the line two were met. The third was not: marks dealt out at random were used for a
+while in 4 of 10 rounds, and the line was 1. That is a gate too weak for being looked at so
+often, not a sign that marks can't teach. They stay in the decision log.
 
 ## What follows
 
@@ -135,6 +139,6 @@ rounds, where the line was 1. So it was taken out. The marks stay in the decisio
   Memory shows the sentence alone.
 - It was tried in llama.cpp b13177, the version the app ships: it marks the same words as
   the original for 598 of 600 sentences. A newer llama.cpp has to pass that again.
-- The layer is made again by `go run ./engine/reader/teach`, some 3 minutes on four cores.
+- It learns nothing by itself yet, see above.
 - **What would show it was wrong**: answers put forward by it that the user calls wrong
   on Memory as often as those without it.

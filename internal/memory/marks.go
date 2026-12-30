@@ -12,8 +12,8 @@ import (
 
 // The words of a sentence that answer its question are marked in it by the reading model,
 // see research.Run.Mark. Where the user marks others, or says Right and leaves them, that
-// says how often the model marks right by itself. They teach it nothing: tried the way
-// they would come, it took more of them than anybody makes, see docs/LEARNING.md.
+// says how often the model marks right by itself. They teach it nothing
+// yet: the way that was tried let marks at random in, see docs/LEARNING.md.
 
 // LearntMarks is the kind of the Learnt that is of them, which has no cards of its own.
 const LearntMarks = "marks"
