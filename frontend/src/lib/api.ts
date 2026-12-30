@@ -1836,6 +1836,8 @@ export interface ReadPage {
   // How many facts of other news it had, which no sentence of it joins to
   // the story, so they were left out.
   strayed?: number;
+  // It was kept whole, to be asked now and later.
+  taken?: boolean;
   failed?: boolean;
 }
 

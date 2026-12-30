@@ -53,7 +53,7 @@ func gap(q store.Question) bool {
 // unanswered says q is the story's own and its answer is still wanted: a
 // gap, or one a later run opened again and ended before it was answered.
 func unanswered(q store.Question) bool {
-	return q.OfStory() && q.State != store.QuestionAnswered && q.State != store.QuestionAside
+	return q.OfStory() && !q.HasAnswer() && q.State != store.QuestionAside
 }
 
 // Sought is what looking for an answer on the web gave.
@@ -399,7 +399,7 @@ func soughtBefore(d *store.Data, of Seeking, note bool) Sought {
 			continue
 		}
 		i := slices.IndexFunc(questions, func(q store.Question) bool { return q.OfStory() && gapKey(story, q) == s.Key })
-		if i >= 0 && questions[i].State == store.QuestionAnswered {
+		if i >= 0 && questions[i].HasAnswer() {
 			continue
 		}
 		held.Held = HeldAsked
@@ -463,7 +463,7 @@ func gapsSaid(ks []keptStory) map[string]store.Search {
 		}
 		for _, q := range res.Questions {
 			if q.OfStory() {
-				out[gapKey(k.story.ID, q)] = store.Search{Words: q.Text, From: headlineOf(k.story, k.first), Data: unanswered(q), Answered: q.State == store.QuestionAnswered}
+				out[gapKey(k.story.ID, q)] = store.Search{Words: q.Text, From: headlineOf(k.story, k.first), Data: unanswered(q), Answered: q.HasAnswer()}
 			}
 		}
 	}

@@ -573,7 +573,7 @@ func TestAReasonInDoubtOfOtherNewsIsNoFactOfTheStory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []store.Fact{{ID: 1, Quote: other, Page: wire, Kind: KindOf(wire), Beside: beside, Unnamed: []string{}}}; got.Reasons != 1 || !reflect.DeepEqual(res.Facts, want) {
+	if want := []store.Fact{{ID: 1, Quote: other, Page: wire, Kind: KindOf(wire), Beside: beside, Unnamed: []string{}, Refused: true}}; got.Reasons != 1 || !reflect.DeepEqual(res.Facts, want) {
 		t.Errorf("%d reasons, kept %+v, want %+v", got.Reasons, res.Facts, want)
 	}
 	if file := stories.ResearchFile(&res); strings.Contains(file, other) {

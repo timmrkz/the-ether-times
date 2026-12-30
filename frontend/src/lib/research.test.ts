@@ -61,6 +61,12 @@ describe("the research at the foot of the pane", () => {
     expect(history(undefined)).toEqual([]);
   });
 
+  // A page kept whole that answered nothing yet had something to say, for a later question.
+  test("says a page kept whole was read, not that it had nothing new", () => {
+    const run = { n: 1, start: at(13, 30), pages: [{ link: "https://example.org/one", at: at(13, 31), facts: 0, taken: true }, { link: "https://example.org/two", at: at(13, 31), facts: 1, taken: true }] };
+    expect(history({ at: at(13, 34), runs: [run] }, undefined, today).map((r) => r.more).slice(0, 2).sort()).toEqual(["1 fact", "read"]);
+  });
+
   // The times stand in a column as wide as a clock, so the day of another
   // day is said once, where it begins, or it broke over two lines and the
   // rows lay over each other, as the user reported on 26 December 2026.

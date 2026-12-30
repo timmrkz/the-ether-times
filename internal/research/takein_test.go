@@ -3,10 +3,12 @@ package research
 import (
 	"context"
 	"errors"
+	"fmt"
 	"hash/fnv"
 	"math"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -110,7 +112,10 @@ func takingIn(read Read, asked *[]string) Run {
 			if a.Name == raisesQuestions {
 				return `{"own":[{"from":2,"lacks":"the maker","text":"Who built Truebit?","serves":1,"guess":"","links":[]}]}`, nil
 			}
-			return "", errors.New("this model answers nothing else")
+			if a.Name == "the questions of the note" {
+				return `{"questions":[{"words":"Who audits Truebit","question":"Who audits Truebit?","subject":["Truebit"],"asks":"other"}],"part":"none"}`, nil
+			}
+			return "", nil // nothing that fits, so the run goes on without it
 		}}
 }
 
@@ -255,5 +260,192 @@ func TestNothingLikelyAnsweredIsSearchedFor(t *testing.T) {
 	_, _, _ = run.Research(t.Context(), s, items)
 	if slices.ContainsFunc(sought, func(q string) bool { return strings.HasPrefix(q, "Which attacker") || strings.HasPrefix(q, "Why did") }) {
 		t.Errorf("searched for %q", sought)
+	}
+}
+
+// What the note asks and why the news happened go to the web too where no page answers
+// them, though memory holds pages and every link read is a lead for them.
+func TestTheNoteAndTheReasonReachTheWebBesideAnArchive(t *testing.T) {
+	t.Parallel()
+	s, items, read := drained()
+	read["https://first.example/p"] = Page{Title: "Truebit", Text: "Truebit is a protocol.", Links: []string{"https://second.example/p"}}
+	read["https://second.example/p"] = Page{Title: "Truebit", Text: "Truebit has a new audit."}
+	var asked []string
+	run := takingIn(read.read, &asked)
+	run.Note = func() string { return "Who audits Truebit?" }
+	run.Archive = ArchiveFrom(slices.Values([]store.Brief{{ID: "2026-12-18", Items: []store.Item{{ID: "old", URL: "https://old.example/p", Title: "Kraken", Text: "Kraken lists a coin."}}}}), nil)
+	var sought []store.Question
+	run.Seek = func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
+		sought = open
+		return nil
+	}
+	_, _, _ = run.Research(t.Context(), s, items)
+	if !slices.ContainsFunc(sought, func(q store.Question) bool { return q.Note }) || !slices.ContainsFunc(sought, func(q store.Question) bool { return q.Reason }) {
+		t.Errorf("the web is offered %+v, want what the note asks and the reason too", sought)
+	}
+}
+
+// A model that is down costs the marks and no reason, and the counts say so.
+func TestWithoutAMarkTheReasonIsStillLookedAt(t *testing.T) {
+	t.Parallel()
+	s, items, read := drained()
+	var asked []string
+	run := takingIn(read.read, &asked)
+	run.Mark = func(context.Context, string, []string) ([]reader.Mark, error) { return nil, errors.New("down") }
+	res, c, _ := run.Research(t.Context(), s, items)
+	if !c.Unread || !slices.ContainsFunc(res.Facts, func(f store.Fact) bool { return f.Quote == truebitWhy && f.Joins == store.JoinsReason }) {
+		t.Errorf("unread %v, facts %+v, want the sentence picked as a reason to look at", c.Unread, res.Facts)
+	}
+}
+
+// The language model says once of the same sentences which answers a question.
+func TestTheSameSentencesAreAskedOfOnce(t *testing.T) {
+	t.Parallel()
+	s, items, read := drained()
+	var asked []string
+	run := takingIn(read.read, &asked)
+	model, times := run.Model, map[string]int{}
+	run.Model = func(ctx context.Context, a stories.Ask) (string, error) {
+		if a.Name == picksAnswer {
+			times[a.User]++
+		}
+		return model(ctx, a)
+	}
+	_, _, _ = run.Research(t.Context(), s, items)
+	for user, n := range times {
+		if n > 1 {
+			t.Errorf("asked %d times:\n%s", n, user)
+		}
+	}
+	if len(times) == 0 {
+		t.Error("nothing was asked")
+	}
+}
+
+// Where the headline gives no question why, the reason is looked for by the news.
+func TestAStoryWithNoWhyOfItsOwnIsLookedThroughForOne(t *testing.T) {
+	t.Parallel()
+	s, items, read := drained()
+	s.Headline, items[0].Title, items[0].Text = "Truebit: the $26 million hack", "Truebit: the $26 million hack", "Truebit: the $26 million hack."
+	var asked []string
+	run := takingIn(read.read, &asked)
+	run.Model = func(_ context.Context, a stories.Ask) (string, error) {
+		if a.Name == picksAnswer {
+			return letterOf(a.User, map[string]string{"Why did this happen": "a check for overflow was missing"}), nil
+		}
+		return "", nil
+	}
+	res, _, err := run.Research(t.Context(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Text == whyAtAll })
+	if i < 0 {
+		t.Fatalf("questions %+v, want the one that names nothing", res.Questions)
+	}
+	if !slices.ContainsFunc(res.Facts, func(f store.Fact) bool { return f.Quote == truebitWhy }) {
+		t.Errorf("facts %+v, want the one that says why", res.Facts)
+	}
+}
+
+// A site is asked for two pages at once and no more, however many of its links stand open.
+func TestASiteIsAskedForTwoPagesAtOnce(t *testing.T) {
+	t.Parallel()
+	const links = 12
+	open, most := 0, 0
+	var mu sync.Mutex
+	together := make(chan struct{})
+	run := Run{Read: func(context.Context, string) (Page, error) {
+		mu.Lock()
+		open++
+		if most = max(most, open); open == siteAtOnce {
+			select {
+			case <-together:
+			default:
+				close(together)
+			}
+		}
+		mu.Unlock()
+		<-together
+		mu.Lock()
+		open--
+		mu.Unlock()
+		return Page{Text: "Truebit is a protocol."}, nil
+	}}
+	res := store.Research{}
+	st := newState(&res, store.Story{ID: "s"}, nil, nil, nil)
+	var picks []pick
+	for i := range links {
+		picks = append(picks, pick{lead: store.Lead{Link: fmt.Sprintf("https://one.example/%d", i)}})
+	}
+	read, stop := run.ahead(t.Context(), st, picks)
+	for _, p := range picks {
+		_, _ = read(t.Context(), p.lead.Link)
+	}
+	stop()
+	if most != siteAtOnce {
+		t.Errorf("%d pages of one site were read at once, want %d", most, siteAtOnce)
+	}
+}
+
+// A question an earlier run closed with no sentence for it, once it has one source, is no
+// answer for the next story, and is one for the search that brought it.
+func TestAnAnswerFromOneSourceIsNoneForAnotherStory(t *testing.T) {
+	t.Parallel()
+	s, items, read := drained()
+	s.Research = &store.Research{Questions: []store.Question{{ID: 1, Text: "Which attacker drained Truebit's contract?", Own: true, State: store.QuestionAnswered}}}
+	var asked []string
+	res, _, _ := takingIn(read.read, &asked).Research(t.Context(), s, items)
+	i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.ID == 1 })
+	q := res.Questions[i]
+	if !q.Likely || q.State == store.QuestionAnswered {
+		t.Fatalf("likely %v, state %s, want it open with a likely answer", q.Likely, q.State)
+	}
+	s.Research = &res
+	for _, a := range AnsweredOf(store.Brief{Stories: []store.Story{s}}) {
+		if a.Text == q.Text && a.Words != "" {
+			t.Errorf("another story is given %q", a.Words)
+		}
+	}
+	if got := AnswerFrom(res, q, []string{"https://third.example/p"}); len(got) != 1 {
+		t.Errorf("the search that brought it is given %+v, want its answer", got)
+	}
+}
+
+// A sentence the check found no reason in is not taken for one again, and the next run
+// looks for another, on the web too.
+func TestAReasonTheCheckRefusedIsLookedForAgain(t *testing.T) {
+	t.Parallel()
+	s, items, read := drained()
+	var asked []string
+	run := takingIn(read.read, &asked)
+	model := run.Model
+	run.Model = func(ctx context.Context, a stories.Ask) (string, error) {
+		if a.Schema == tiedSchema {
+			return `{"fact":0,"says":""}`, nil
+		}
+		return model(ctx, a)
+	}
+	var sought []store.Question
+	run.Seek = func(_ context.Context, _ store.Research, open []store.Question, _ func(string) bool) []store.Lead {
+		sought = open
+		return nil
+	}
+	why := func(res store.Research) store.Question {
+		return res.Questions[slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Reason })]
+	}
+	for n := range 2 {
+		sought = nil
+		res, _, err := run.Research(t.Context(), s, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if q := why(res); q.Likely || q.Best != 0 || q.State == store.QuestionAnswered {
+			t.Errorf("run %d: likely %v, best %d, state %s, want none", n+1, q.Likely, q.Best, q.State)
+		}
+		s.Research = &res
+	}
+	if !slices.ContainsFunc(sought, func(q store.Question) bool { return q.Reason }) {
+		t.Errorf("the second run offers the web %+v, want the reason too", sought)
 	}
 }

@@ -509,12 +509,13 @@ type ReadPage struct {
 	At      time.Time `json:"at,omitzero"`
 	Facts   int       `json:"facts"`
 	Strayed int       `json:"strayed,omitempty"`
+	Taken   bool      `json:"taken,omitempty"`
 	Failed  bool      `json:"failed,omitempty"`
 }
 
 // PageOf is a page research read as the pane lists it.
 func PageOf(r store.Read) ReadPage {
-	return ReadPage{Link: r.Link, At: r.At, Facts: r.Facts, Strayed: r.Strayed, Failed: r.Failed != ""}
+	return ReadPage{Link: r.Link, At: r.At, Facts: r.Facts, Strayed: r.Strayed, Taken: r.Taken, Failed: r.Failed != ""}
 }
 
 // StepsOf is the steps of a run as the pane lists them, the newest first.

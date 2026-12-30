@@ -264,6 +264,9 @@ type Counts struct {
 	Taken int
 	// Likely is how many open questions got a likely answer, see store.Question.Likely.
 	Likely int
+	// Unread says the reading model was there and could not be asked of a question's
+	// sentences, so they stood in the order their words gave.
+	Unread bool
 	// Left is how likely the best link of the turn not taken was to pay off,
 	// where the run stopped for that, StopWeak.
 	Left float64
@@ -930,10 +933,10 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 			t.Taken++
 			r.takeIn(st, p.lead, page)
 		}
-		read := store.Read{Facts: len(facts), Strayed: strayed, Dead: dead}
-		if len(facts) > 0 || got.taken {
+		read := store.Read{Facts: len(facts), Strayed: strayed, Dead: dead, Taken: got.taken}
+		if len(facts) > 0 {
 			// Only a page that gave a fact is about the story, and so are
-			// the accounts it links to.
+			// the accounts it links to. One taken in has none yet, see askMemory.
 			read.Profiles = page.Profiles
 		}
 		keep(read)
@@ -1063,13 +1066,26 @@ func (st *state) reasons(lead store.Lead, read reading, facts []store.Fact, answ
 	return facts, lost
 }
 
+// siteAtOnce is how many pages of one site a run reads at once.
+const siteAtOnce = 2
+
 // ahead starts reading the pages of picks from the web, all at once, and
 // gives how a page is read: one of picks as it comes, any other when asked.
 // Read one after another as their turn came, each kept a slot of the model
 // waiting. stop ends those nobody needs any more and waits for them. It
 // reads of st only what stands still while a turn runs.
 func (r Run) ahead(ctx context.Context, st *state, picks []pick) (read Read, stop func()) {
+	var doors sync.Map
 	fetch := func(ctx context.Context, link string) (Page, error) {
+		// A site asked for many pages at once shuts everybody out, and then the app leaves
+		// it alone for days.
+		door, _ := doors.LoadOrStore(host(link), make(chan struct{}, siteAtOnce))
+		select {
+		case door.(chan struct{}) <- struct{}{}:
+			defer func() { <-door.(chan struct{}) }()
+		case <-ctx.Done():
+			return Page{}, ctx.Err()
+		}
 		at, step := trace.Start(ctx, "read a page")
 		page, err := st.page(at, r.Read, link)
 		step.End(err)

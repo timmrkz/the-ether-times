@@ -171,7 +171,7 @@ func (st *state) unchecked() bool {
 func (st *state) doubt(why []store.Bridge) {
 	for i := range st.res.Facts {
 		if f := &st.res.Facts[i]; f.Joins == store.JoinsReason && !slices.ContainsFunc(why, func(b store.Bridge) bool { return b.Fact == f.ID }) {
-			f.Joins, f.Before = "", ""
+			f.Joins, f.Before, f.Refused = "", "", true
 		}
 	}
 }
@@ -185,11 +185,16 @@ func answerReason(res *store.Research) {
 		switch q := &res.Questions[i]; {
 		case !q.Reason:
 		case ok:
-			q.Answer, q.State = []int{why.ID}, store.QuestionAnswered
-		case q.State == store.QuestionAnswered:
-			q.Answer, q.State = nil, store.QuestionUnfound
+			q.Answer, q.State, q.Likely = []int{why.ID}, store.QuestionAnswered, false
+		case q.State == store.QuestionAnswered, q.Likely && slices.ContainsFunc(res.Facts, func(f store.Fact) bool { return f.ID == q.Best && f.Refused }):
+			q.Answer, q.State, q.Likely, q.Best, q.Sure = nil, store.QuestionUnfound, false, 0, 0
 		}
 	}
+}
+
+// refused says words are of a fact that was no reason, see store.Fact.Refused.
+func (st *state) refused(words string) bool {
+	return slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.Refused && f.Words() == words })
 }
 
 // tie gives why the news happened, one or none. Only a page's own words are a

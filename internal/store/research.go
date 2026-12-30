@@ -358,6 +358,9 @@ type Fact struct {
 	// list it read itself, for this story or an earlier one. Empty for what anybody
 	// else wrote.
 	Given []Given `json:"given,omitempty"`
+	// Refused says a page gave it as why the news happened and the check found nothing in
+	// it that ties to the news, so it is not looked at for that again.
+	Refused bool `json:"refused,omitempty"`
 }
 
 // Known is a fact of an earlier story, as its page says it. Day is when the page
@@ -533,6 +536,11 @@ type Question struct {
 	Was *Guided `json:"was,omitempty"`
 }
 
+// HasAnswer says a page answers q, for sure or likely, see Likely.
+func (q Question) HasAnswer() bool {
+	return q.State == QuestionAnswered || q.Likely && q.State != QuestionAside
+}
+
 // OfSettings says q is one of the research questions of Settings.
 func (q Question) OfSettings() bool { return !q.Own && !q.Note && !q.Reason }
 
@@ -583,6 +591,9 @@ type Read struct {
 	// Strayed is how many facts of other news it gave that were left out,
 	// since no sentence of the page joins them to the story.
 	Strayed int `json:"strayed,omitempty"`
+	// Taken says it went into memory whole, to be asked later too, so one that answered
+	// nothing yet had something to say all the same.
+	Taken bool `json:"taken,omitempty"`
 	// Dead says it gave no fact and answered no question, Failed why it
 	// could not be read.
 	Dead   bool   `json:"dead,omitempty"`

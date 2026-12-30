@@ -49,9 +49,9 @@ import (
 // sidebar, bugs.go and docs/LOGGING.md.
 
 // reportPagesBriefs is how many of the newest briefs a report carries
-// the pages research read for: a week, about 170 pages a day of 3,000
-// letters and the links shown, some 8 MB before the zip squeezes it,
-// where all 60 days the app keeps would be about 65 MB.
+// the pages research read for: a week. Until 30 December 2026 that was about 170
+// pages a day of 3,000 letters. Kept whole and 40 a story it is up to 600 a day of some
+// 5,000, about 21 MB before the zip squeezes it.
 const reportPagesBriefs = 7
 
 // pagesOf is the briefs, of all of them oldest first, a report carries

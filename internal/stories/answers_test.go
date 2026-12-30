@@ -55,8 +55,13 @@ func TestWriteIsHandedWhatAnswersAnOpenQuestion(t *testing.T) {
 	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "Somebody else lost more.") {
 		t.Errorf("what the user said is right does not reach Write:\n%s", text)
 	}
-	// A likely answer reaches it though its question stays open.
+	// A likely answer reaches it though its question stays open, but takes no sure one's
+	// place.
 	s.Research.Questions[6].Likely = true
+	if text, _ := sourcesText(s, items, nil, true); strings.Contains(text, "Not checked.") {
+		t.Errorf("a likely answer takes the place of a sure one:\n%s", text)
+	}
+	s.Research.Questions = s.Research.Questions[6:]
 	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "Not checked.") {
 		t.Errorf("a likely answer does not reach Write:\n%s", text)
 	}

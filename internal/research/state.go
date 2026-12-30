@@ -131,6 +131,8 @@ type state struct {
 	had    []Page
 	led    map[string]store.Lead
 	looked map[int]int
+	// picked is what was said of which sentences answer which question, see answered.
+	picked map[string]int
 	place  string
 	placed bool
 	// sought says a link was searched for, on the web or in the archive, for
@@ -206,7 +208,7 @@ func (st *state) news() string {
 
 // maxFrontier is the most links kept to read: past it the ones pick
 // would read last go, so a lead for an open question stays.
-// A run reads 16 pages at most and the plan is shown 40, so 100 leave
+// A run reads some 40 pages at most and the plan is shown 40, so 100 leave
 // room for Research again while the story's file in the brief stays
 // about 25 KB of leads.
 const maxFrontier = 100
@@ -563,7 +565,8 @@ func (st *state) toLookFor() []store.Question {
 }
 
 // whyAtAll asks why of a story whose news no question could be made of. It names nothing,
-// so no sentence is found by it.
+// so no sentence is found by it, and they are looked for by the news in its place, see
+// lookAgain.
 const whyAtAll = "Why did this happen, and why now?"
 
 // askReason gives the story its question for why it happened, once, in
@@ -670,9 +673,9 @@ func (st *state) soughtAnswer() []store.Fact {
 }
 
 // AnswerFrom is the facts of res that answer its question q and stand on
-// a page of links, none while q is not answered.
+// a page of links, none while q has no answer.
 func AnswerFrom(res store.Research, q store.Question, links []string) []store.Fact {
-	if q.State != store.QuestionAnswered {
+	if !q.HasAnswer() {
 		return nil
 	}
 	from := map[string]bool{}
@@ -906,7 +909,7 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // nameless. A question with no subject takes every
 // other fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
-	if q.Reason && !(st.takes && q.Text != whyAtAll) {
+	if q.Reason && !st.takes {
 		return f.Joins == store.JoinsReason
 	}
 	if q.Text == stories.HackQuestion {

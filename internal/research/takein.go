@@ -103,6 +103,11 @@ func (r Run) askMemory(ctx context.Context, st *state, c *Counts, t *Turn) error
 	for _, f := range st.res.Facts[min(had, len(st.res.Facts)):] {
 		if i := slices.IndexFunc(st.res.Trail, func(r store.Read) bool { return r.Link == f.Page }); i >= 0 {
 			st.res.Trail[i].Facts++
+			// Only a page that gave a fact is about the story, and so are the accounts it
+			// links to.
+			if at := slices.IndexFunc(st.had, func(p Page) bool { return p.Link == f.Page }); at >= 0 {
+				st.res.Trail[i].Profiles = st.had[at].Profiles
+			}
 		}
 	}
 	t.Facts, t.Closed = len(st.res.Facts)-had, c.Again+c.Before-before
@@ -158,13 +163,13 @@ func (r Run) settingsAsked(s store.Story, items []store.Item) []string {
 	return questionsOf(r.Questions, s, items)
 }
 
-// reasonsFrom keeps the sentences of found that the reading model marked an answer in to
-// the question why the news happened, as the reasons findReason looks at, reasonsMost at
-// most. One of them is told only once it ties to the news.
-func (st *state) reasonsFrom(of []found) {
+// reasonsFrom keeps the sentence picked of found for why the news happened, and those the
+// reading model marked an answer to that in, as the reasons findReason looks at,
+// reasonsMost at most. One of them is told only once it ties to the news.
+func (st *state) reasonsFrom(of []found, pick int) {
 	kept := 0
-	for _, f := range of {
-		if _, ok := f.answer(); !ok || kept == reasonsMost {
+	for i, f := range slices.Concat(of[pick:pick+1], of[:pick], of[pick+1:]) {
+		if _, ok := f.answer(); !ok && i > 0 || kept == reasonsMost {
 			continue
 		}
 		id := st.factFor(f.again)
@@ -198,7 +203,7 @@ func (st *state) likely(q *store.Question, f found, choice store.Choice) int {
 		first = 0
 	}
 	id := st.factFor(f.again)
-	q.Same, q.Best, q.Sure, q.Day, q.Likely, q.Goes = "", id, choice.Sure, st.published(f.page), true, OfAnother(choice)
+	q.State, q.Same, q.Best, q.Sure, q.Day, q.Likely, q.Goes = store.QuestionOpen, "", id, choice.Sure, st.published(f.page), true, OfAnother(choice)
 	if !slices.Contains(q.Answer, id) {
 		q.Answer = append(slices.Clone(q.Answer), id)
 	}

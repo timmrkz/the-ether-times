@@ -40,8 +40,8 @@ type ResearchPage struct {
 	Day time.Time `json:"day,omitzero"`
 }
 
-// pagesMostBytes is the most a story's file is read to: a run reads 16
-// pages at most, each a few thousand letters, so a file far past it went
+// pagesMostBytes is the most a story's file is read to: a run reads
+// some 40 pages, each 24,000 letters at most, so a file far past it went
 // wrong, and is started again rather than read.
 const pagesMostBytes = 16 << 20
 

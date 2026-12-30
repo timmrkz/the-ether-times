@@ -156,7 +156,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	all := st.passages()
 	asked := 0
 	for _, q := range st.toLookFor() {
-		if q.Reason && (!st.takes || q.Text == whyAtAll) || asked >= most && !st.waits(q) || ctx.Err() != nil {
+		if q.Reason && !st.takes || asked >= most && !st.waits(q) || ctx.Err() != nil {
 			continue
 		}
 		// One answered before needs no page, unless one of this run says otherwise.
@@ -168,7 +168,13 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 			}
 		}
 		may := st.mayAnswer(q)
-		fresh := slices.DeleteFunc(slices.Clone(all), func(p again) bool { return p.at < st.looked[q.ID] && !q.Likely || !may(p) })
+		since := st.looked[q.ID]
+		fresh := slices.DeleteFunc(slices.Clone(all), func(p again) bool { return p.at < since || !may(p) || q.Reason && st.refused(p.words) })
+		// A second source is one beside the first, so a likely answer is held against all
+		// again, but only once there is something new.
+		if q.Likely && len(fresh) > 0 {
+			fresh = slices.DeleteFunc(slices.Clone(all), func(p again) bool { return !may(p) || q.Reason && st.refused(p.words) })
+		}
 		st.looked[q.ID] = len(st.had) + 1
 		own := func(p again) bool { return st.near[p.page] }
 		var tools []again
@@ -181,7 +187,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 		places := [][]again{slices.DeleteFunc(slices.Clone(fresh), func(p again) bool { return !own(p) }), tools, slices.DeleteFunc(fresh, own)}
 		looked, answered := false, false
 		for _, place := range places {
-			of := r.closest(ctx, st, q, place)
+			of := r.nearQuestion(ctx, st, c, q, place)
 			if len(of) == 0 {
 				continue
 			}
@@ -200,6 +206,23 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 			asked++
 		}
 	}
+}
+
+// nearQuestion is what of place lies closest to q. Where the news gave its why no words of
+// its own, whyAtAll, they are those closest to the news.
+func (r Run) nearQuestion(ctx context.Context, st *state, c *Counts, q store.Question, place []again) []found {
+	by := q
+	if q.Reason && q.Text == whyAtAll {
+		by.Text = st.news()
+	}
+	of := r.closest(ctx, st, by, place)
+	if by.Text != q.Text {
+		r.mark(ctx, q.Text, of)
+	}
+	if r.Mark != nil && ctx.Err() == nil && len(of) > 0 && !slices.ContainsFunc(of, func(f found) bool { return f.read }) {
+		c.Unread = true
+	}
+	return of
 }
 
 // confirm holds the questions that count as answered against the sentences
@@ -259,12 +282,24 @@ func (r Run) pickOf(ctx context.Context, news string, q store.Question, of []fou
 // answered has the model say which of what was found answers q, and keeps what it
 // said, see take.
 func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Question, of []found) bool {
+	// The very same sentences were held against it before, and nothing was said since.
+	key := q.Text
+	for _, f := range of {
+		key += "\n" + f.page + " " + f.words
+	}
+	if pick, had := st.picked[key]; had && (pick < 0 || q.Likely && !settled(of[pick], store.Choice{})) {
+		return pick >= 0
+	}
 	r.doing(StepPlanning, "")
 	pick, sure, err := r.pickOf(ctx, st.news(), q, of)
 	if err != nil {
 		c.AgainFailed = c.AgainFailed || !errors.Is(err, context.Canceled)
 		return false
 	}
+	if st.picked == nil {
+		st.picked = map[string]int{}
+	}
+	st.picked[key] = pick
 	choice, held := st.choiceOf(q, of, pick, sure, r.now())
 	return r.take(st, c, q, of, choice, held, pick)
 }
@@ -310,7 +345,7 @@ func (r Run) take(st *state, c *Counts, q store.Question, of []found, choice sto
 	if st.takes && !settled(of[pick], choice) {
 		c.Likely += st.likely(now, of[pick], choice)
 		if q.Reason {
-			st.reasonsFrom(of)
+			st.reasonsFrom(of, pick)
 		}
 		return true
 	}
@@ -322,7 +357,7 @@ func (r Run) take(st *state, c *Counts, q store.Question, of []found, choice sto
 	now.Best, now.Sure, now.Day = st.answeredBy(q.ID, of[pick].again), choice.Sure, st.published(of[pick].page)
 	now.Goes = OfAnother(choice)
 	if q.Reason {
-		st.reasonsFrom(of)
+		st.reasonsFrom(of, pick)
 	}
 	return true
 }

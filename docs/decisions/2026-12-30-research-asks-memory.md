@@ -69,13 +69,15 @@ says which sentence answers. It is the test that says whether the change was mad
 
 The turn stays in all but the first. Pages are kept whole in all five, and a sentence of a
 page is the answer, never words a model wrote. Two ways of taking a
-page in exist until every Mac has the reading model, and they differ in one step.
+page in exist until every Mac has the reading model, and research chooses between them in a
+dozen places, all by `Run.takesIn`. The old one goes once every Mac has it.
 
 ## The decision
 
 - **A page is taken in whole**, `Run.takeIn`: its text to the end goes to memory, and
   every link of it onto the frontier. Nobody notes it or sorts its facts.
-- **More pages.** 16 a turn and 40 a run in place of 4 and 12, fetched side by side. Which
+- **More pages.** 16 a turn and 40 a run in place of 4 and 12, fetched side by side,
+  two of one site at once. Which
   come first is still weighed, and none is left out for being unlikely.
 - **Questions** come from the user's note, from why the news happened, asked in the news'
   own words, from the gaps of what the story says, and once a run from the language model,
@@ -90,7 +92,12 @@ page in exist until every Mac has the reading model, and they differ in one step
   the user says it is right. Write is handed the sentence either way, word for word with
   its page and day, since that the page says it is true. The web, which is paid for, is
   not asked for one.
-- **A reason** is found the same way. Up to three sentences go on to the check that ties
+  A likely answer leaves the question open, so `Question.HasAnswer` is what a search, Write
+  and the searches' count ask.
+- **The same sentences are held against a question once.** Only a page read since brings
+  another look.
+- **A reason** is found the same way, by the news itself where the headline gives no
+  question why. One the check refuses is not taken again, `Fact.Refused`. Up to three sentences go on to the check that ties
   one to the news, which is as strict as before.
 
 The language model is still asked for questions and letters, whose work the news is, to split the user's note, for the

@@ -186,7 +186,7 @@ function gave(p: ReadPage): string {
   if (p.failed) return "could not be read";
   const facts = p.facts === 1 ? "1 fact" : `${p.facts} facts`;
   const strayed = p.strayed ?? 0;
-  if (strayed === 0) return p.facts > 0 ? facts : "nothing new";
+  if (strayed === 0) return p.facts > 0 ? facts : p.taken ? "read" : "nothing new";
   return p.facts > 0 ? `${facts}, ${strayed} of other news left out` : `${strayed} of other news left out`;
 }
 
