@@ -374,12 +374,15 @@ func (r Run) sureOf(l led) float64 {
 }
 
 // otherwise says that one of facts seems to fill the place asks asks for with something
-// else than the answer f does. In doubt it does, since all that costs is the look the app
+// else than the answer f does, or says that the answer is none. In doubt it does, since all that costs is the look the app
 // takes anyway where no question was asked before.
 func (r Run) otherwise(asks graph.Fact, f found, facts []graph.Fact) bool {
 	kept := graph.Compare(asks, graph.Take(graph.Fact{Words: f.words, Title: f.title}), r.Verbs).Filled
 	return slices.ContainsFunc(facts, func(o graph.Fact) bool {
 		says := graph.Compare(asks, o, r.Verbs)
+		if says.Denied != "" && (kept == "" || graph.OneAnswer(says.Denied, kept)) {
+			return true
+		}
 		return says.Fit >= doubtFit*says.Most && !graph.OneAnswer(says.Filled, kept)
 	})
 }

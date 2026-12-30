@@ -418,7 +418,7 @@ func TestWhichKnownQuestionsAreLookedAt(t *testing.T) {
 // What the run itself read since stands over an answer from before.
 func TestWhatTheRunFoundStandsOverAnAnswerFromBefore(t *testing.T) {
 	t.Parallel()
-	for fact, want := range map[string]bool{"Coinbase runs Ink.": true, "Ink went live in December.": false} {
+	for fact, want := range map[string]bool{"Coinbase runs Ink.": true, "Kraken no longer runs Ink.": true, "Coinbase does not run Ink.": false, "Ink went live in December.": false} {
 		s, items := story()
 		st := newState(&store.Research{Facts: []store.Fact{{ID: 1, Page: "https://today.example", Quote: fact}, {ID: 2, Page: knownPage, Quote: "Payward runs Ink."}}}, s, items, nil, nil)
 		a := remembering{q: store.Question{Text: knownAsk}, same: &Answered{Text: knownAsk}, of: []found{{again: again{page: knownPage, title: "Kraken in 2026", words: "Kraken runs Ink."}}}}

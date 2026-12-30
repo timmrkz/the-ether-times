@@ -45,6 +45,9 @@ type Says struct {
 	Fit    float64
 	Most   float64
 	Filled string
+	// Denied is what the fact says does not fill it, the Kraken of "Kraken no longer runs
+	// Ink" for who runs Ink.
+	Denied string
 }
 
 // Compare is what b says of a, part by part. b is the later one where the order
@@ -61,7 +64,7 @@ func Compare(a, b Fact, verbs *Verbs) Says {
 	switch {
 	case a.Asks != nil:
 		in := fill(a, b, verbs)
-		if out.Fit, out.Most, out.Filled = in.fit, in.most, in.words; in.whole {
+		if out.Fit, out.Most, out.Filled, out.Denied = in.fit, in.most, in.words, in.denied; in.whole {
 			out.Is = Fills
 		}
 	case given != Unknown:
