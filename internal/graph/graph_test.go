@@ -14,6 +14,27 @@ import (
 
 func day(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
 
+// TestWhatHappenedIsAnAct: a question that asks for no place but for what was done.
+func TestWhatHappenedIsAnAct(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		question, words, filled string
+		is                      Relation
+	}{
+		{"What happened to Aave?", "Attackers drained Aave on Monday.", "Attackers drained", Fills},
+		{"What happened to Aave?", "Aave was exploited hours ago.", "exploited", Fills},
+		{"What did Aave do?", "Aave paused withdrawals.", "paused withdrawals", Fills},
+		{"What did Aave do?", "Attackers drained Aave.", "", Unknown},
+		{"What happened to Aave?", "Aave is a lending market.", "", Unknown},
+		{"What happened to Aave?", "Curve paused withdrawals.", "", Unknown},
+	} {
+		got := Compare(Ask("q", c.question), fact("a", c.words, 22), nil)
+		if got.Is != c.is || got.Filled != c.filled {
+			t.Errorf("%q of %q: %v with %q, not %v with %q", c.question, c.words, got.Is, got.Filled, c.is, c.filled)
+		}
+	}
+}
+
 // TestAFactSaysWhenItWasSo: a page of 22 December tells of other days, and its own day
 // stands in for none of them.
 func TestAFactSaysWhenItWasSo(t *testing.T) {

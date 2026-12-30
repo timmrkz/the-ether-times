@@ -204,7 +204,10 @@ day, a month, "yesterday", "since 3 December", "by August". The day of its page 
 from where to count, since "the date of a page does not automatically equal the date of the
 event", as the user said on 30 December 2026, and a fact that says no day has none. It is
 worked out each time, so a page whose day is put right puts right every "yesterday" on it.
-What was done on Tuesday and again on Wednesday is not one fact.
+What was done on Tuesday and again on Wednesday is not one fact. Of 1500 kept sentences 405
+name a time and 277 have a small fact with one. The session that built it read 70 of those
+and found 6 wrong, a year of another number or the day of what came before. The rest name
+the time of a thing, "the April 2026 exploit", or the parser misses its place.
 
 ## Can it confirm itself?
 

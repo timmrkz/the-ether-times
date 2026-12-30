@@ -1,6 +1,8 @@
 package graph
 
 import (
+	"slices"
+
 	"ethertimes/internal/grammar"
 	"ethertimes/internal/stories"
 )
@@ -13,41 +15,30 @@ import (
 // right every "yesterday" on it.
 func (f Fact) When(i int) stories.Span {
 	small := f.Small[i]
-	var on stories.Span
-	for _, p := range small.Places {
-		if !p.When {
-			continue
-		}
-		from, to := len(f.Words), 0
-		for _, words := range [][]grammar.Word{p.Words, p.Amount} {
-			for _, w := range words {
-				from, to = min(from, w.From), max(to, w.To)
-			}
-		}
-		if from >= to {
-			continue
-		}
-		s := stories.SpanOf(f.Words, from, to, f.Day, small.Act.Time == grammar.Coming)
-		if !on.Known() {
-			on = s
-		} else {
-			on = on.Within(s)
-		}
+	times := stories.TimesIn(f.Words, f.Day, small.Act.Time)
+	return stories.SpanOf(slices.DeleteFunc(times, func(t stories.Time) bool {
+		return !slices.ContainsFunc(small.Places, func(p grammar.Place) bool { return dates(p, t) })
+	}))
+}
+
+// dates says that p is where a small fact has the time t. The parser misses some, "On
+// October 8th", so a place of the act whose every word is of the time is one too, but not
+// "the April 2026 exploit", which happened then while the fact need not have.
+func dates(p grammar.Place, t stories.Time) bool {
+	words := slices.Concat(p.Words, p.Amount)
+	if p.When {
+		return slices.ContainsFunc(words, func(w grammar.Word) bool { return t.Meets(w.From, w.To) })
 	}
-	return on
+	return (p.On == grammar.Whole || p.Part == "on") && len(words) > 0 &&
+		!slices.ContainsFunc(words, func(w grammar.Word) bool { return !t.Meets(w.From, w.To) })
 }
 
 // whenOf is when what f tells by act was or will be so.
 func (f Fact) whenOf(act grammar.Act) stories.Span {
-	var on stories.Span
 	for i, small := range f.Small {
 		if s := f.When(i); s.Known() && root(small.Act.Word) == root(act.Word) {
-			if !on.Known() {
-				on = s
-			} else {
-				on = on.Within(s)
-			}
+			return s
 		}
 	}
-	return on
+	return stories.Span{}
 }

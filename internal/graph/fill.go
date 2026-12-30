@@ -37,6 +37,9 @@ func fill(a, b Fact, verbs *Verbs) filled {
 		about = float64(count(a.Nodes, b.Names)) / float64(len(a.Nodes))
 	}
 	best := filled{fit: about / parts}
+	if a.Asks.Act.Asked != "" {
+		return happened(a, b, best)
+	}
 	at := slices.IndexFunc(a.Asks.Places, func(p grammar.Place) bool { return p.Asked != "" && p.Asked != "why" })
 	if at < 0 {
 		return best
@@ -66,6 +69,51 @@ func fill(a, b Fact, verbs *Verbs) filled {
 		}
 	}
 	return best
+}
+
+// happened is what b says came of whom the question a names, "What happened to X?", or
+// what they did, "What did X do?": an act that has them in the place a has them, which is
+// either one where a leaves that open. What only is something tells nothing that happened.
+func happened(a, b Fact, best filled) filled {
+	const parts = 3
+	of := slices.IndexFunc(a.Asks.Places, func(p grammar.Place) bool { return p.On == grammar.Whole && !p.When && len(p.Words) > 0 })
+	if of < 0 {
+		return best
+	}
+	who, about := a.Asks.Places[of], best.fit
+	for _, f := range b.Small {
+		if bare[grammar.Lemma(f.Act.Word)] || f.To == 0 {
+			continue
+		}
+		from, to, in, sure := f.From, f.To, false, !who.Unsure
+		for _, p := range f.Places {
+			if p.On != grammar.Whole || p.Part != grammar.Doer && p.Part != grammar.Object || len(p.Words) == 0 {
+				continue
+			}
+			if theSame(a, who, p) {
+				in = in || who.Part == "" || who.Part == p.Part
+				sure = sure && !p.Unsure
+				continue
+			}
+			for _, w := range slices.Concat(p.Words, p.Amount) {
+				from, to = min(from, w.From), max(to, w.To)
+			}
+		}
+		// The first of two that fit alike is what the sentence tells.
+		if fit := about + 2.0/parts; in && fit > best.fit {
+			best = filled{b.Words[from:to], fit, sure && about*parts == 1 && settled(f.Act.Time)}
+		}
+	}
+	return best
+}
+
+// theSame says that p names whom the place who of the question a does, or where it has no
+// name, "the bridge", the same thing.
+func theSame(a Fact, who, p grammar.Place) bool {
+	if len(a.Nodes) > 0 {
+		return slices.ContainsFunc(a.Nodes, spelledOf(p.Words).has)
+	}
+	return root(key(who.Words[who.Head].Text)) == root(key(p.Words[p.Head].Text))
 }
 
 // takes is how well what stands in p suits the place asked for, 1 where nothing would
