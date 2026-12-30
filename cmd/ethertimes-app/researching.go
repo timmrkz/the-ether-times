@@ -119,7 +119,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	defer func() { researchEvent.to(s.tell, Researching{Brief: home(), Story: id, Fraction: 1, Done: true}) }()
 	waited := time.Now()
 	take := s.researchTurn.take
-	if as.behind() {
+	if as.yields() {
 		take = s.researchTurn.takeBehind
 	}
 	lined := func() {
@@ -766,7 +766,7 @@ func (t *turn) moved() {
 // drafts, each once, and drafts them from what it found, as Tim asked on
 // 15 December 2026: a story taken in is researched, whether by Research,
 // a drag, A or a pull in, or by the app after a Collect, byApp, whose
-// research waits behind Tim's, see workAs.behind. Each runs on its own
+// research waits behind Tim's, see workAs.yields. Each runs on its own
 // goroutine, behind a recover, and waits its turn, see research. One that fails says why in
 // a toast, and Research or Write on its pane, or the next collection,
 // drafts it.

@@ -84,6 +84,8 @@ func TestEveryRunIsSaidOnTheScreen(t *testing.T) {
 
 // Why a story is researched is said for each way its research begins. After a
 // Relaunch it was not: Go said "again" and the window knew "relaunch".
+//
+// On the real disk: what is read is the interface's own source.
 func TestWhyAStoryIsResearchedIsSaid(t *testing.T) {
 	const path = "../../frontend/src/lib/working.ts"
 	body, err := os.ReadFile(path)

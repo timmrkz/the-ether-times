@@ -345,11 +345,11 @@ type workAs struct {
 	lined   func()
 }
 
-// behind says whether the work waits its turn of research behind Tim's: the
+// yields says whether the work waits its turn of research behind Tim's: the
 // app's own does, but not for a story he bookmarked. He saw two stories he
 // moved to Brief go ahead of one he had bookmarked before, on 30 December
 // 2026.
-func (w workAs) behind() bool { return w.byApp && !w.bookmarked }
+func (w workAs) yields() bool { return w.byApp && !w.bookmarked }
 
 // by says who began the work, for its line in the timings: a press, the
 // taking in of a story, the app itself, or an earlier run that a Relaunch or
