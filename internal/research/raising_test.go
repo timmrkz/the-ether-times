@@ -114,7 +114,7 @@ func TestAForecastIsAskedWhereThereIsRoom(t *testing.T) {
 func TestWhatWasLearnedDecidesWhatIsAsked(t *testing.T) {
 	t.Parallel()
 	questions := []string{"Which auditor checked Gondi?|", "Who runs Gondi's vault?|", "Which wallet took Gondi's loan?|", "How much insurance did Gondi hold?|"}
-	raising := Raising{Weights: weigh.Weights{Of: []float64{0, 0, 0, 0, 0, 1}}, kinds: map[string]paidOff{"how much": {20, 20}, "who": {10, 20}, "which": {1, 20}}}
+	raising := Raising{Weights: weigh.Weights{Of: []float64{0, 0, 0, 0, 0, 0, 0, 1}}, kinds: map[string]paidOff{"how much": {20, 20}, "who": {10, 20}, "which": {1, 20}}}
 	for learned, want := range map[bool][]string{
 		false: {"Which auditor checked Gondi?", "Who runs Gondi's vault?", "Which wallet took Gondi's loan?"},
 		true:  {"How much insurance did Gondi hold?", "Who runs Gondi's vault?", "Which auditor checked Gondi?"},
@@ -346,7 +346,12 @@ func taughtRaising(briefs int, paid func(brief int, hints []float64) bool) ([][]
 			c := store.Choice{Kind: store.ChoiceWorth, Way: raisingWay, Took: []int{1, 2, 3}, Best: 1}
 			for q := range 6 {
 				name := fmt.Sprintf("%d-%d?%d", b, s, q)
-				hints := []float64{0, dice.Float64(), dice.Float64() / 2, float64(q), 0, 0}
+				// The first two are made of gaps, and stand first in their own order.
+				ofGap := 0.0
+				if q < 2 {
+					ofGap = 1
+				}
+				hints := []float64{0, dice.Float64(), dice.Float64() / 2, float64(q), 0, ofGap, 0, 0}
 				c.Of, c.Hints = append(c.Of, name), append(c.Hints, hints)
 				if q < 3 {
 					came[name] = Came{Paid: paid(b, hints), Counts: 1, Kind: "who"}
@@ -388,6 +393,13 @@ func TestTheAppLearnsWhichQuestionsToAsk(t *testing.T) {
 		if repeats != c.learns {
 			t.Errorf("%s: the one that repeats another stands first: %v", name, repeats)
 		}
+	}
+	// Who makes the better questions is learned as everything else is: here the plan's pay
+	// off, and those made of a gap do not.
+	const gap = 5
+	r := RaisingOf(taughtRaising(12, func(_ int, h []float64) bool { return h[gap] == 0 }))
+	if made, planned := []float64{0, 0.5, 0, 0, 0, 1, 0, 0}, []float64{0, 0.5, 0, 0, 0, 0, 0, 0}; !r.Learned || r.speaks(made) >= r.speaks(planned) {
+		t.Errorf("a question made of a gap still stands first: %+v", r.Weights)
 	}
 	briefs, came := taughtRaising(12, turned)
 	for b := range briefs {

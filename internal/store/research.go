@@ -428,6 +428,13 @@ func (f Fact) Words() string {
 	return f.Quote
 }
 
+// What a question that no language model wrote was made of, see Question.Gap: an empty
+// place of a fact, who did it or which one, or a name nobody in the story explains.
+const (
+	GapPlace = "place"
+	GapName  = "name"
+)
+
 // Question is one question research serves: one of the research
 // questions of Settings, Tim's note, or one the story raised.
 type Question struct {
@@ -446,6 +453,9 @@ type Question struct {
 	// Own says the story raised it, Note that it is Tim's note.
 	Own  bool `json:"own,omitempty"`
 	Note bool `json:"note,omitempty"`
+	// Gap says it was made of what the story leaves open, with no language model, see
+	// research.Run.gaps: GapPlace or GapName. Empty for one the model raised.
+	Gap string `json:"gap,omitempty"`
 	// Reason says it is the one every story has for why it happened, made
 	// by the app, asked of every page and answered only by a fact that
 	// joins the news as its reason, see Fact.Joins. It is Note too while the

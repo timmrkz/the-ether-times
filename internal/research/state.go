@@ -159,6 +159,10 @@ type state struct {
 	points                  map[string][]float32
 	close                   map[string]nearness
 	compared, compareFailed int
+	// gapsAsked is how many questions made of a gap this run asked, and gapsFailed how
+	// often none could be made, since the embedding
+	// model gave no points.
+	gapsAsked, gapsFailed int
 	// tools is what the run asked the tools, see Run.askTools, and chose which
 	// sentences were said to answer its questions, see Run.answered.
 	tools toolsAsked

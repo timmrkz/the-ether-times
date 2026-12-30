@@ -1,0 +1,109 @@
+# A question is made of a gap
+
+30 December 2026. It builds on
+[the best of six questions](2026-12-30-the-best-of-six-questions-is-asked.md),
+[sentences taken apart in Go](2026-12-29-sentences-taken-apart-in-go.md) and
+[the graph](2026-12-30-one-graph-asked-by-every-part.md), for the issue "Many of the
+questions research asks are not worth asking".
+
+## The problem
+
+The user, that day: "if we have a structure with a gap, why can't we just basically
+reverse engineer again and reconstruct the question? Just simply put design for pointing
+at the gap. ... So how can a question be odd or broad that way if the question is designed
+to just point at the gap itself? ... Like, who's making that up? Like, if the language
+model is proposing those questions, then I'm not surprised that those are off." And on
+whether it goes into the first version: "I feel like that's foundational."
+
+The language model alone wrote every question. Of the 621 it raised from 14 to 29 December
+69 are short, ask for one empty place of a fact and say whom they are about, as the
+grammar reads them. 230 ask for a forecast or an opinion, 66 name nobody, 143 are longer
+than twelve words, and 113 ask for no place at all, like how something works.
+
+## Five simulations
+
+### 1. Who may know about whom: research writes the sentences
+
+`internal/research/` has the story, its facts and its news, so it could put the words
+together too. But what a doer is, and whether "stolen" is "stole" in a question, is the
+grammar's. Research would learn English, and the next one to ask for a question, Memory
+or a draft, would call research for it.
+
+### 2. What changes together: beside the reading of a question
+
+`grammar.Ask` reads a question as a fact with a gap. Saying one is the same knowledge
+turned round, so both stand in one package and a new shape of a fact changes both. And
+one can check the other: a question that `Ask` does not read as that very fact with that
+very gap is not asked. That catches most sentences the parser cut wrongly.
+
+### 3. Where state lives: gaps kept in the graph
+
+Each empty place an entry of its own, found when a fact goes in and closed when another
+fills it. It would have to be kept right with every fact that comes or goes, and with what
+counts as a gap. A story has some 30 facts, and finding its gaps takes some 0.05 seconds,
+the embedding model left out. So nothing is kept but the question that was raised.
+
+### 4. What runs together: gaps in place of the plan's questions
+
+The plan would be asked for no question where gaps fill the room, which saves its
+tokens. But a gap never asks why or how, it is there for about half of the stories only,
+and which of the two is better nobody knows yet. Side by side, what came of each says it.
+
+### 5. What a test has to build: what stories of a kind tell
+
+A place filled for most stories of a kind and empty for this one: who did it, for a hack.
+Tried first, on 188 stories, by what the nearest stories tell. It asked how much was
+stolen from a vault people had taken their own money out of. The stories are too few and
+too unlike. Going by how often an act has a place at all asked mostly when somebody said
+something. Both are dropped for now, in that form.
+
+## What converges
+
+2 is the way to say it, and its check. What a gap is stands with it: a fact says of itself
+where it says too little. What the story fills already is the graph's to say. 4 turned
+round is how it is asked: beside the plan's, in the one choice there is.
+
+## The decision
+
+- **A fact names its gaps,** `grammar.Fact.Gaps`: nobody did it, no day for what is to
+  come, or a thing stands there and nobody says which one, "several banks", or how many.
+  That the day of what is done is missing is no gap, since the page has one.
+- **`grammar.Pose` says the question** in the fact's own words: "Lido holders approved a
+  governance package" gives "Which governance package did Lido holders approve?".
+  It gives none where `Ask` would read it otherwise.
+- **`graph.Gaps` looks over a story:** its news and its facts. A gap another fact fills is
+  none, and neither is one that names nobody.
+- **A name nobody explains is a gap too,** "What is Gondi?". It is asked where the story
+  uses it twice and the news of other days hardly has it. While the app holds fewer than
+  1,000 texts it can't tell, and asks for none. The number space tells a person from a
+  company, so it is "Who is" or "What is", with no list of names.
+- **Research puts them in order** by how close they lie to the news, and leaves out what
+  lies far, `Run.gaps`. They stand in one list with the plan's, and the same signs pick
+  three of all. One both raise is asked once.
+- **Who made it is kept,** `Question.Gap`, and is a sign of its own, one for a place and
+  one for a name. Both begin at nothing, so neither kind is put first by hand, and what
+  comes of the questions moves them, as every other sign.
+- **What fails costs only its own.** Without the embedding model the plan's stand alone,
+  and where the plan did not fit, those made of gaps are asked all the same.
+
+```
+3 internal/research/     asks them beside the plan's, and learns which pay off
+3 internal/graph/        Gaps, what a story leaves open
+6 internal/grammar/      Fact.Gaps and Pose, a gap and its question
+```
+
+## What follows
+
+- **It reaches about half.** 22 of 54 practice stories and 64 of 134 others get a
+  question, 1.5 each. For the rest the plan's stand alone, as before.
+- **It costs** some 0.05 seconds a plan here, and one call of the embedding model.
+- **How they read,** on the practice stories, by the one who built it: short and each about
+  one thing. Those that read oddly ask which one of something that is no thing to pick
+  from, or repeat a phrase the parser cut wrongly.
+- **What is not shown:** that they are better than the plan's, or as good. The trial with
+  readers who are told nothing runs in the project's files, its setup checked by an agent
+  twice. It is to say where the two signs begin, and until then they begin at nothing.
+- **It never asks why or how.** Why a story happened has a question of its own. How
+  something works is no place of a fact, and stays the plan's.
+- **It is wrong** when the choices kept with the briefs show them paying off less than the
+  plan's and the weights don't put them last by themselves.

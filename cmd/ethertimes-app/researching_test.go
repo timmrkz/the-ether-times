@@ -3583,8 +3583,8 @@ func TestResearchGoesByWhatCameOfOtherQuestions(t *testing.T) {
 		t.Fatal(err)
 	}
 	asked := story.Stories[len(story.Stories)-1].Research.Questions
-	if err := s.store.data.AddChoices(before.Brief, []istore.Choice{{Kind: istore.ChoiceWorth, About: "asked", Way: 2, Took: []int{1, 2}, Best: 1, By: istore.ChosenByWeights,
-		Of: []string{istore.AskedOf("asked", asked[0]), istore.AskedOf("asked", asked[1])}, Hints: [][]float64{{0, 0, 0, 0, 0, 0}, {0, 0, 0, 1, 0, 0}}}}); err != nil {
+	if err := s.store.data.AddChoices(before.Brief, []istore.Choice{{Kind: istore.ChoiceWorth, About: "asked", Way: 3, Took: []int{1, 2}, Best: 1, By: istore.ChosenByWeights,
+		Of: []string{istore.AskedOf("asked", asked[0]), istore.AskedOf("asked", asked[1])}, Hints: [][]float64{{0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 1, 0, 0, 0, 0}}}}); err != nil {
 		t.Fatal(err)
 	}
 	ask := s.askModel

@@ -1,0 +1,152 @@
+package research
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// gapsPlaced is an embedding model that puts everything near the news, but for what holds
+// one of far, people near people and any two questions apart.
+func gapsPlaced(far ...string) stories.Embed {
+	return func(_ context.Context, texts []string) ([][]float32, error) {
+		out := make([][]float32, len(texts))
+		for i, t := range texts {
+			v := make([]float32, 64)
+			switch {
+			case slices.ContainsFunc(far, func(f string) bool { return strings.Contains(t, f) }):
+				v[1] = 1
+			case slices.Contains(people, t) || strings.HasPrefix(t, "Jane"):
+				v[2] = 1
+			case slices.Contains(makers, t):
+				v[3] = 1
+			case strings.HasSuffix(t, "?"):
+				v[0], v[4+len(t)%60] = 0.8, 0.6
+			default:
+				v[0] = 1
+			}
+			out[i] = v
+		}
+		return out, nil
+	}
+}
+
+// gapStory is a story of facts, asked what it leaves open beside what the plan raises.
+func gapStory(t *testing.T, r Run, plan string, facts ...string) (*store.Research, *state) {
+	t.Helper()
+	res := &store.Research{Questions: []store.Question{{ID: 1, Text: "What exactly happened?", State: store.QuestionOpen}}}
+	for i, f := range facts {
+		res.Facts = append(res.Facts, store.Fact{ID: i + 1, Quote: f, Page: "https://news.example/lido"})
+	}
+	items := []store.Item{{ID: "i", Title: "Lido changes its fees", URL: "https://news.example/lido"}}
+	st := newState(res, store.Story{ID: "s", Headline: "Lido changes its fees", Items: []string{"i"}}, items, []string{"What exactly happened?"}, nil)
+	r.Model = func(context.Context, stories.Ask) (string, error) { return plan, nil }
+	if _, err := r.ask(t.Context(), st); err != nil && !errors.Is(err, ErrNoFit) {
+		t.Fatal(err)
+	}
+	return res, st
+}
+
+func ownOf(all []store.Question) (gap, model []string) {
+	for _, q := range all {
+		switch {
+		case q.Own && q.Gap != "":
+			gap = append(gap, q.Text)
+		case q.Own:
+			model = append(model, q.Text)
+		}
+	}
+	return gap, model
+}
+
+const approved, which = "Lido holders approved a governance package.", "Which governance package did Lido holders approve?"
+
+// What a story leaves open is asked beside what the language model raises, and it says
+// what it was made of.
+func TestAGapIsAskedBesideThePlansQuestions(t *testing.T) {
+	t.Parallel()
+	res, st := gapStory(t, Run{Embed: gapsPlaced()}, planned("Who audits the Lido vault?|"), approved)
+	gap, model := ownOf(res.Questions)
+	if !slices.Equal(gap, []string{which}) || !slices.Equal(model, []string{"Who audits the Lido vault?"}) {
+		t.Fatalf("asked of gaps %q and by the plan %q", gap, model)
+	}
+	q := res.Questions[slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Text == which })]
+	if q.Gap != store.GapPlace || q.From != 1 || q.Grew.Words != approved {
+		t.Errorf("it was made of %q, fact %d, %q", q.Gap, q.From, q.Grew.Words)
+	}
+	if st.gapsAsked != 1 || len(st.chose) != 1 || len(st.chose[0].Of) != 2 {
+		t.Errorf("%d counted, chosen %+v", st.gapsAsked, st.chose)
+	}
+}
+
+// A question both ask is asked once, with the plan's guess and links.
+func TestAQuestionBothAskIsAskedOnce(t *testing.T) {
+	t.Parallel()
+	res, _ := gapStory(t, Run{Embed: gapsPlaced()}, planned(which+"|LIP-31"), approved)
+	gap, model := ownOf(res.Questions)
+	if !slices.Equal(gap, []string{which}) || len(model) != 0 || res.Questions[len(res.Questions)-1].Guess != "LIP-31" {
+		t.Errorf("asked %+v", res.Questions)
+	}
+}
+
+// Far from the news it is not asked, and neither is it without the model that says how
+// far. The plan's own stand either way, and a plan that did not fit costs no gap.
+func TestWhenAGapIsNotAsked(t *testing.T) {
+	t.Parallel()
+	broken := func(context.Context, []string) ([][]float32, error) { return nil, errors.New("gone") }
+	const plans = "Who audits the Lido vault?"
+	for name, c := range map[string]struct {
+		embed  stories.Embed
+		plan   string
+		gaps   int
+		model  int
+		failed int
+	}{
+		"near":         {gapsPlaced(), planned(plans + "|"), 1, 1, 0},
+		"far":          {gapsPlaced("governance package did"), planned(plans + "|"), 0, 1, 0},
+		"no model":     {nil, planned(plans + "|"), 0, 1, 0},
+		"a broken one": {broken, planned(plans + "|"), 0, 1, 1},
+		"a plan unfit": {gapsPlaced(), "no plan", 1, 0, 0},
+	} {
+		res, st := gapStory(t, Run{Embed: c.embed}, c.plan, approved)
+		if gap, model := ownOf(res.Questions); len(gap) != c.gaps || len(model) != c.model || st.gapsFailed != c.failed {
+			t.Errorf("%s: of gaps %q, by the plan %q, failed %d", name, gap, model, st.gapsFailed)
+		}
+	}
+}
+
+// A name is asked for only once the app holds enough news to tell that a reader does
+// not know it, and a person is asked for with who.
+func TestANameIsAskedForWhereTheNewsHardlyKnowsIt(t *testing.T) {
+	t.Parallel()
+	facts := []string{"The plan of Gondi was backed by Jane Miller.", "The voters of Gondi heard Jane Miller."}
+	news := func(n int) *Archive {
+		var b store.Brief
+		for i := range n {
+			b.Items = append(b.Items, store.Item{ID: fmt.Sprint(i), URL: fmt.Sprintf("https://news.example/%d", i), Title: "Lido", Text: "The vault of Lido grew."})
+		}
+		return ArchiveFrom(slices.Values([]store.Brief{b}), nil)
+	}
+	for n, want := range map[int][]string{knownTexts: {"What is Gondi?", "Who is Jane Miller?"}, knownTexts / 2: nil} {
+		res, _ := gapStory(t, Run{Embed: gapsPlaced(), Archive: news(n)}, planned(), facts...)
+		var got []string
+		for _, q := range res.Questions {
+			if q.Gap == store.GapName {
+				got = append(got, q.Text)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("with %d texts it asks %q, want %q", n, got, want)
+		}
+	}
+	if a := news(knownTexts); !a.knowsName("Lido") || a.knowsName("Gondi") {
+		t.Error("it knows Gondi or not Lido")
+	}
+}

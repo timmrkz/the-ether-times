@@ -116,6 +116,23 @@ func (d *dictionary) plain(w string) string {
 	return w
 }
 
+// past is a verb as it stands in "who stole it", of the "stolen" in "it was stolen".
+func (d *dictionary) past(done string) string {
+	if strings.HasSuffix(done, "ed") {
+		return done
+	}
+	base, out := d.plain(done), ""
+	for form, of := range d.odd {
+		if of == base && form != done && !strings.HasSuffix(form, "ing") && (out == "" || form < out) {
+			out = form
+		}
+	}
+	if out == "" {
+		return done // "bought", "hit"
+	}
+	return out
+}
+
 // VerbText is the text whose point in the number space stands for a verb: the verb once,
 // in a short sentence. A verb alone is taken for a noun as often, "run", and one small
 // sentence tells two verbs apart about as well as the mean of all their uses does.

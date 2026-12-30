@@ -33,3 +33,8 @@ func (g *Graph) Whom(asks Fact) bool {
 		return len(g.naming(node, asks.said)) <= most
 	})
 }
+
+// Told is how many facts name name.
+func (g *Graph) Told(name string) int {
+	return len(g.naming(strings.ToLower(strings.ReplaceAll(name, " ", "")), spelled{}))
+}

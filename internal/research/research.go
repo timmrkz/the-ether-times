@@ -292,6 +292,9 @@ type Counts struct {
 	// Compared is how many leads the embedding model compared with the
 	// story's news and its questions, and CompareFailed how often it failed.
 	Compared, CompareFailed int
+	// Gaps is how many questions were asked that were made of what the story leaves
+	// open, see Run.gaps, and GapsFailed how often none could be made.
+	Gaps, GapsFailed int
 	// Lent is how many reasons were left out since they gave the story's own
 	// what only a page that never names it says, see stories.Lent.
 	Lent int
@@ -617,6 +620,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	ran.Steps = append(ran.Steps, slices.Concat(st.steps(c), st.whenStep())...)
 	c.Answer = st.soughtAnswer()
 	c.Compared, c.CompareFailed = st.compared, st.compareFailed
+	c.Gaps, c.GapsFailed = st.gapsAsked, st.gapsFailed
 	takeApart(&res)
 	return res, c, nil
 }

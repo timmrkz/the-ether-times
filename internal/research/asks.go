@@ -841,6 +841,10 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 		system += fmt.Sprintf(raiseAsk, raisedFor*room)
 	}
 	got, err := ask[asked](ctx, r.Model, "the plan of the next pages", stories.Ask{System: system, User: w.String(), Schema: st.askSchema(raisedFor*room, fixed), MaxTokens: planTokens})
+	if errors.Is(err, ErrNoFit) {
+		// What the story leaves open is asked whatever the plan wrote.
+		r.raise(st, r.gaps(ctx, st), nil)
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -861,7 +865,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 			}
 		}
 	}
-	r.raise(st, st.raisedOf(got, fixed), link)
+	r.raise(st, together(r.gaps(ctx, st), st.raisedOf(got, fixed)), link)
 	return closed, nil
 }
 

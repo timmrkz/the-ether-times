@@ -15,7 +15,8 @@ import (
 )
 
 // Which of the questions a story raises are asked. The plan raises twice as many as
-// there is room for, and code puts them in order by a few signs and takes the first.
+// there is room for, what the story leaves open gives more with no language model, see
+// Run.gaps, and code puts them in order by a few signs and takes the first.
 // The whole choice is kept, see store.ChoiceWorth, with the words of those passed
 // over in store.Research.Passed, so what came of each question asked teaches what the
 // signs are worth, see RaisingOf, and a reader can hold the ones taken against the
@@ -30,11 +31,11 @@ const (
 	// raisedFor is how many questions the plan may raise for each there is room for.
 	raisedFor = 2
 	// passedMost is how many questions passed over a story keeps, the newest: what
-	// three turns raise at most.
-	passedMost = maxTurns * raisedFor * ownOpen
+	// three turns raise at most, half by the plan and half of gaps.
+	passedMost = 2 * maxTurns * raisedFor * ownOpen
 	// raisingWay is the way the hints of a choice of questions are worked out,
 	// counted up whenever one changes.
-	raisingWay = 2
+	raisingWay = 3
 	// raisingLeast is the fewest lessons of other briefs what was learned is tried
 	// with, a rule of thumb. That it is no luck the trial says.
 	raisingLeast = 90
@@ -62,10 +63,11 @@ const (
 // one story a reader marked in December 2026, one worth asking and not known yet and one
 // not, they put the better one first in 57 of 100 and the language model's own order in
 // 55, so they begin as good as it and no better. That was before there was a sign for
-// names. How often questions of the kind paid off counts for nothing until it is learned.
+// names. Who made a question and how often questions of its kind paid off count for nothing
+// until it is learned.
 var raisingStart = weigh.Start{
-	Weights: weigh.Weights{Of: []float64{-1, -2, -1, -0.2, -0.5, 0}},
-	Spread:  []float64{0.3, 0.3, 0.2, 1.7, 0.25, 0.1},
+	Weights: weigh.Weights{Of: []float64{-1, -2, -1, -0.2, -0.5, 0, 0, 0}},
+	Spread:  []float64{0.3, 0.3, 0.2, 1.7, 0.25, 0.5, 0.5, 0.1},
 	Pull:    30,
 }
 
@@ -334,6 +336,8 @@ func tryRaised(trial *weigh.Trial, w weigh.Weights, of []raisedCase) {
 type raisedOne struct {
 	store.Question
 	links []int
+	// place is where whoever made it put it among their own, from 0.
+	place int
 	hints []float64
 }
 
@@ -345,7 +349,7 @@ func (r Run) raise(st *state, own []raisedOne, link func(n int) (string, bool)) 
 		return
 	}
 	for i := range own {
-		own[i].hints = st.raisedHints(r, own[i].Question, i)
+		own[i].hints = st.raisedHints(r, own[i].Question, own[i].place)
 	}
 	order := make([]int, len(own))
 	for i := range order {
@@ -370,6 +374,9 @@ func (r Run) raise(st *state, own []raisedOne, link func(n int) (string, bool)) 
 			continue
 		}
 		choice.Took = append(choice.Took, at+1)
+		if o.Gap != "" {
+			st.gapsAsked++
+		}
 		st.res.Questions = append(st.res.Questions, o.Question)
 		for _, l := range o.links {
 			if to, ok := link(l); ok {
@@ -411,7 +418,14 @@ func (st *state) raisedHints(r Run, q store.Question, at int) []float64 {
 	if !r.Archive.Knows().Whom(graph.Ask("", q.Text, time.Time{})) {
 		nameless = 1
 	}
-	return []float64{foresees, st.knows(q, r.now()), near, float64(at), nameless, r.Raising.kind(kindAsked(q))}
+	ofPlace, ofName := 0.0, 0.0
+	switch q.Gap {
+	case store.GapPlace:
+		ofPlace = 1
+	case store.GapName:
+		ofName = 1
+	}
+	return []float64{foresees, st.knows(q, r.now()), near, float64(at), nameless, ofPlace, ofName, r.Raising.kind(kindAsked(q))}
 }
 
 // The words by which a question asks for what no page states as a fact: what will
@@ -479,6 +493,21 @@ func stated(q store.Question, said string) float64 {
 	return float64(has) / float64(all)
 }
 
+// together is what the plan raised and what was made of gaps in one list, a question both
+// ask once: in the words of the gap, with the guess and the links of the plan.
+func together(made, planned []raisedOne) []raisedOne {
+	out := slices.Clone(made)
+	for _, p := range planned {
+		at := slices.IndexFunc(made, func(m raisedOne) bool { return alike(m.Text, p.Text) })
+		if at < 0 {
+			out = append(out, p)
+			continue
+		}
+		out[at].Guess, out[at].links = p.Guess, append(out[at].links, p.links...)
+	}
+	return out
+}
+
 // raisedOf is what the plan raised as questions, in its order: each short, with the
 // fact it grew from, and none twice or asked before. fixed is how many research
 // questions of Settings there are to serve.
@@ -502,7 +531,7 @@ func (st *state) raisedOf(got asked, fixed int) []raisedOne {
 			if text != whole {
 				q.Whole = whole
 			}
-			out = append(out, raisedOne{Question: q, links: o.Links})
+			out = append(out, raisedOne{Question: q, links: o.Links, place: len(out)})
 		}
 	}
 	return out
