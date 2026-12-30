@@ -225,6 +225,17 @@ func (s *EtherTimes) beside(brief string) (*EtherTimes, error) {
 	on.review = &review.Review{Store: data, OnX: s.xOn, Said: on.graded}
 	on.index.Client = s.index.Client
 	on.researchTurn.room = on.modelSlots
+	// The copy starts no research by itself: every story of it counts as asked for, as
+	// after a restart, see researchAtStart. A story stands without drafts there between
+	// the two ways, and was researched a second time beside the test.
+	t, err := on.review.Today(brief)
+	if err != nil {
+		return nil, err
+	}
+	on.arrived(t)
+	for _, row := range t.InBrief {
+		on.researchAsked.first(t.Brief + "/" + row.ID)
+	}
 	return on, nil
 }
 

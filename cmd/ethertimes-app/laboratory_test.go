@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/spf13/afero"
 
 	"ethertimes/internal/lab"
+	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -229,6 +231,48 @@ func TestAStoryIsDraftedBothWaysOnACopy(t *testing.T) {
 	s.marks = nil
 	if _, err := s.newLab(); err == nil || !strings.Contains(err.Error(), "reading model") {
 		t.Errorf("without the reading model the Laboratory says %v", err)
+	}
+}
+
+// A story of the copy stands in its brief with no drafts between the two ways, and each was
+// researched a second time beside the test on the user's Mac on 30 December 2026.
+func TestACopyResearchesNothingByItself(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	now, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := now.LeftOut[0].ID
+	if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
+		for i := range b.Stories {
+			if b.Stories[i].ID == id {
+				b.Stories[i].State = istore.StateBrief
+			}
+		}
+		b.Order = append(b.Order, id)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	on, err := s.beside(now.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		t.Error("the copy asked the language model by itself")
+		return standInModel(ctx, a)
+	}
+	after, err := on.worked(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on.researchRuns.Wait()
+	if !slices.ContainsFunc(after.InBrief, func(r review.Row) bool { return r.ID == id && r.ToDraft }) {
+		t.Fatal("the story does not wait for its first drafts, so nothing was tried")
+	}
+	if on.redrafts.has(now.Brief, id) {
+		t.Error("work on the story goes on in the copy")
 	}
 }
 

@@ -206,6 +206,9 @@ better. An agent that did none of it checked the setup before any run.
   user's stories, the log of decisions or what the app learns.
 - **Its cases are picked, not named**, `Test.Pick`: nobody can know the stories of a brief
   before it is made, and the test takes only those researched the old way.
+- **The copy starts no work by itself.** A story stands without drafts there between the
+  two ways, which is what the app researches by itself in a brief. In the first run on the
+  user's Mac, on 30 December 2026, each story was researched a second time beside the test.
 - **The user's own words are taken off the copy.** Write is shown them as a model of how to
   write, and they came of the old drafts, so the new side would hold what the old one found.
 - **It runs only the new way.** Without the reading model research reads as before, and old
