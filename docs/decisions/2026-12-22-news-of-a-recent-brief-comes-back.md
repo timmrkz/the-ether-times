@@ -257,3 +257,40 @@ It misses an old page with no deadline on it. It is wrong if a story of now
 is told with a day it could not have happened by, which the history of
 research shows as "by" that day, `past_due` in the log. An older build does not know the latest day from
 the day itself, and drafts such a story as if it had happened on it.
+
+## Later, 30 December 2026: the same choice as one event
+
+"Congress Bans War and Death Contracts" stood in the brief of 29 December. The
+user: "We already reported on this yesterday." The posts of yesterday's story
+were on something else, and only its blurb told of the act. On the first mending,
+one more list of words, they said on 30 December: "I don't want workarounds. I
+don't want any type of weird exceptions for special cases. I want that the
+solutions for those problems get fundamentally integrated into the memory model."
+
+Whether a new post tells what a brief told is the question the app settles for
+two posts of one day already, `store.ChoiceEvent`, with weights that learn, see
+[one memory that learns](2026-12-29-one-memory-that-learns.md). So it is that
+choice now, and the lines drawn by hand above, 0.80 in meaning or 0.75 with 0.20
+in words, no longer say it.
+
+- `toldPairs` in `internal/stories/again.go` gives the pairs of a post of the
+  brief and one the last five days told that lie from 0.70 to 0.85 in meaning,
+  and `Editor.settle` has them settled with the pairs of the day, in one go.
+  The language model is asked about 40 of all of them at most, as before.
+- What a brief said of a story, its headline and blurb, is one of the story's
+  posts, `store.Again.ID`. It is what the user and the readers read.
+- From 0.85 on two posts tell one event, and below 0.70 their words still say
+  it from 0.35 on, both as grouping has it.
+- A later step is another event, so the question itself keeps it new. The rule
+  for a series, the half of a story's posts and what is marked stay as they are.
+- Nobody is asked of a story the user touched, since it is never marked anew.
+- The page Memory shows such a pair on Same news. A press there puts it right
+  with the next Collect and teaches both at once.
+
+With no language model the weights settle every pair. With no memory at all, in
+a test, the old line in meaning, 0.80, stands in.
+
+What the graph says of two facts, `graph.Compare`, does not settle it yet. Over the
+stories of 10 to 29 December, 104,420 pairs, it called one the same and was right,
+and one a next step and was wrong. Its degrees, who, what and how much two
+sentences share, are the next hints for this choice, once they are shown to help.

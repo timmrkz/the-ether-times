@@ -16,9 +16,10 @@ import (
 // 20th. Grouping reads only its own brief, so neither knew.
 //
 // So grouping holds the brief's new stories against the stories the
-// briefs of the last store.ToldDays ran and those Tim rejected there,
-// by the ties it groups with, and marks one that tells their news again,
-// store.Story.Again. The app takes no such story into the brief or
+// briefs of the last store.ToldDays ran and those Tim rejected there, and
+// marks one that tells their news again, store.Story.Again. Whether a post
+// tells what was told is the same choice as whether two posts of a day tell
+// one event, see toldPairs, so the app gets better at both at once. The app takes no such story into the brief or
 // Queued by itself, and it stands under the day's other news in
 // Rejected, where Tim still finds it. No model guesses and nothing on
 // Today says so: Tim had such marks taken out on 14 December 2026, when
@@ -35,7 +36,7 @@ import (
 // held against the briefs of 16 to 21 December 2026, keys tied each new
 // post on EIP-8141 to the first story that named it.
 //
-// Two items that are near in meaning and in words, though neither
+// Two items of one brief that are near in meaning and in words, though neither
 // reaches its own bar, sameNews and wordTie, are the same news too: the
 // notice of the SEC's staff on lending pools, told in other words two
 // days later, was 0.78 in meaning and 0.28 in words.
@@ -44,8 +45,8 @@ const (
 	againWords   = 0.20
 )
 
-// tellsAgain says two items whose words and meaning are that near tell the
-// same news.
+// tellsAgain says two items of one brief whose words and meaning are that near
+// tell the same news. What an earlier brief told is not asked here, see retold.
 func tellsAgain(words float64, meaning float32) bool {
 	return words >= wordTie || meaning >= sameNews || words >= againWords && meaning >= againMeaning
 }
