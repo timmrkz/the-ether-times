@@ -4,9 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/spf13/afero"
 
 	"ethertimes/internal/lab"
 	istore "ethertimes/internal/store"
@@ -138,4 +143,92 @@ func TestTheLaboratoryIsPressedFromEverywhere(t *testing.T) {
 	if st := s.Laboratory(); st.Running || st.Stopping || st.Error != "" {
 		t.Errorf("after all of it the page says %+v", st)
 	}
+}
+
+// The Laboratory writes the drafts of a story of a brief that went out from the research
+// it had and from one made anew, and leaves every file of the app as it was.
+func TestAStoryIsDraftedBothWaysOnACopy(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	now, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := now.LeftOut[0].ID
+	link := "https://github.com/example/rollup/pull/7"
+	if err := s.store.data.UpdateBrief(now.Brief, func(b *istore.Brief) error {
+		for i := range b.Items {
+			b.Items[i].Links = []string{link}
+		}
+		for i := range b.Stories {
+			if b.Stories[i].ID == id {
+				b.Stories[i].Research = &istore.Research{Core: "The rollup lowers its fees.", Questions: []istore.Question{{ID: 1, Text: "What did it read?", Own: true, State: istore.QuestionAnswered, Best: 1}},
+					Facts: []istore.Fact{{ID: 1, Quote: "The old research read this alone.", Page: "https://old.example/a"}}}
+			}
+		}
+		b.Order = append(b.Order, id)
+		b.Step = istore.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var asked []string
+	s.pages = func(_ context.Context, at string) (istore.Linked, error) {
+		if at != link {
+			return istore.Linked{}, errors.New("not found")
+		}
+		return istore.Linked{Title: "Lower the fee floor", Text: "This change lowers the fee floor of the rollup to a tenth of what it was."}, nil
+	}
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		switch {
+		case strings.Contains(a.Schema, `"line"`):
+			return `{"facts":[{"line":1,"answers":[1]}],"links":[],"note":"the change itself"}`, nil
+		case strings.Contains(a.Schema, `"maker"`):
+			return `{"maker":""}`, nil
+		case strings.Contains(a.Schema, `"open"`):
+			return `{"open":[],"own":[]}`, nil
+		case strings.Contains(a.Schema, `"drafts"`):
+			mu.Lock()
+			asked = append(asked, a.User)
+			mu.Unlock()
+		}
+		return standInModel(ctx, a)
+	}
+	before := filesOf(t, s.store.files)
+	p, err := s.draftedBothWays(t.Context(), lab.Case{Brief: now.Brief, Story: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Had) == 0 || len(p.New) == 0 || p.Pages == 0 || p.Without != "" {
+		t.Errorf("the drafts came to %+v", p)
+	}
+	if len(asked) < 2 || !strings.Contains(asked[0], "The old research read this alone") || strings.Contains(asked[len(asked)-1], "The old research") || !strings.Contains(asked[len(asked)-1], "lowers the fee floor") {
+		t.Errorf("Write was handed %d asks: %v", len(asked), func() (out []bool) {
+			for _, a := range asked {
+				out = append(out, strings.Contains(a, "The old research"), strings.Contains(a, "fee floor"))
+			}
+			return
+		}())
+	}
+	if after := filesOf(t, s.store.files); !maps.Equal(before, after) {
+		t.Error("the test changed the app's own files")
+	}
+}
+
+// filesOf is every file of files with its content.
+func filesOf(t *testing.T, files afero.Fs) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	if err := afero.Walk(files, "/", func(path string, info fs.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		body, err := afero.ReadFile(files, path)
+		out[path] = string(body)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

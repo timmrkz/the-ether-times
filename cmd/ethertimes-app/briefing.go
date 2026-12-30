@@ -333,6 +333,9 @@ type workAs struct {
 	// taken in began, so Undo knows whether the act it takes back
 	// started it, see redrafts.left.
 	after int64
+	// trial is research for a test of the Laboratory, on a copy, see draftedBothWays. It
+	// is timed as a part of that run, so Performance counts no research more.
+	trial bool
 }
 
 // by says who began the work, for its line in the timings: a press, the

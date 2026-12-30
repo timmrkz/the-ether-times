@@ -38,6 +38,9 @@ type Test struct {
 	// the user's Mac before the test ever ran there.
 	Seconds int    `json:"seconds"`
 	Cases   []Case `json:"-"`
+	// Pick finds the cases in the user's briefs, for a test whose stories nobody can name
+	// before, see Ready. Nil where Cases names them.
+	Pick func(st *store.Store) []Case `json:"-"`
 	// Says is what came of a case in the page's words, Head the head of the
 	// column of Outcome.Said, and Means what these words mean, behind the info
 	// mark.
@@ -82,6 +85,8 @@ type Outcome struct {
 	Came string `json:"came"`
 	Why  string `json:"why,omitempty"`
 	Ms   int64  `json:"ms"`
+	// Sides are drafts to compare, where the test wrote some.
+	Sides *Sides `json:"sides,omitempty"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
@@ -120,9 +125,23 @@ type Lab struct {
 	// once the run ends. Nil Close has nothing to let go of.
 	Embed stories.Embed
 	Close func()
+	// Drafts writes the drafts of a story from both researches of it, see Pair, on a copy
+	// of the app's data.
+	Drafts func(ctx context.Context, c Case) (Pair, error)
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
+}
+
+// Ready is tests with the cases of each, those that Pick finds in st too.
+func Ready(tests []Test, st *store.Store) []Test {
+	tests = slices.Clone(tests)
+	for i, t := range tests {
+		if t.Pick != nil {
+			tests[i].Cases = t.Pick(st)
+		}
+	}
+	return tests
 }
 
 // Asked is the story of a case.

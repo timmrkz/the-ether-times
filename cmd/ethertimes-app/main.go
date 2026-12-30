@@ -196,7 +196,7 @@ func main() {
 	svc.finding.line = finder.Behind
 	svc.collecting.find = svc.finding.after
 	// The tests of this build, for the Laboratory, see laboratory.go.
-	svc.laboratory.tests, svc.laboratory.make = lab.Tests, svc.newLab
+	svc.laboratory.tests, svc.laboratory.make = lab.Ready(lab.Tests, st.data), svc.newLab
 	// What the app learns from its own work, see remembering.go.
 	svc.memory = &memory.Memory{Store: st.data}
 	svc.searches = finder.Searches

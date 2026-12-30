@@ -1160,6 +1160,13 @@ export interface LabOutcome {
   came: "told" | "whole" | "gone" | "failed";
   why?: string;
   ms: number;
+  // The drafts of both sides, for the report alone. No page shows them.
+  sides?: { first: LabWording[]; second: LabWording[]; new: number };
+}
+
+export interface LabWording {
+  headline: string;
+  blurb: string;
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {

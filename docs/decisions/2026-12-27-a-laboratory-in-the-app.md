@@ -192,3 +192,24 @@ Eight past stories were drafted from the research as before, from their pages
 whole, each draft from one page and each sentence from one sentence. The second
 way made 3 false drafts of 32 where the first made 17, so it went into the app and
 the test out. See [its record](2026-12-28-a-story-is-written-from-its-pages.md).
+
+## A test of finished drafts
+
+30 December 2026. It asks whether [research that asks memory](2026-12-30-research-asks-memory.md)
+makes better drafts. Up to ten stories of the latest three briefs, from that day on, are
+drafted twice by the user's model with the same Write: from the research the brief has, and
+from one made anew. The report carries both, in an order that tells nothing, and the user
+says which are better.
+
+- **On a copy.** `store.Beside` holds the app's data in memory as it stood in that brief,
+  and the research is the very one a press of Research starts. Nothing of it reaches the
+  user's stories, the log of decisions or what the app learns.
+- **Its cases are picked, not named**, `Test.Pick`: nobody can know the stories of a brief
+  before it is made, and the test takes only those researched the old way. They are picked
+  as the app starts.
+- **Nothing is searched for with Exa**, so it costs nothing. The research from before may
+  have, which is for the old side.
+- **It reads the pages of today**, up to some days after the brief, which is for the new
+  side where a page was written since.
+
+It goes out once the user has said which drafts are better.

@@ -129,6 +129,26 @@ func (s *Store) PagesOf(story string) []ResearchPage {
 	return out
 }
 
+// DropPages takes the pages kept for the story away, in every brief.
+func (s *Store) DropPages(story string) error {
+	briefs, err := s.Briefs()
+	if err != nil {
+		return err
+	}
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	for _, brief := range briefs {
+		path, err := s.pagesPath(brief, story)
+		if err != nil {
+			return err
+		}
+		if err := s.files.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
 // readPages is the pages of the file at path, none when there is none
 // or it cannot be read, with the briefs lock held.
 func (s *Store) readPages(path string) []ResearchPage {
