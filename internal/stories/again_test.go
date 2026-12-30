@@ -244,7 +244,9 @@ func TestAPostIsSettledBesideWhatWasTold(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(asked)
-	want := []string{said + " ban", said + " fund", "act ban", "act fund", "bridge ban", "bridge fund"}
+	// The ban is asked about once more as what marks its story, which the memory knows
+	// the answer to by then.
+	want := []string{said + " ban", said + " ban", said + " fund", "act ban", "act fund", "bridge ban", "bridge fund"}
 	slices.Sort(want)
 	if !slices.Equal(asked, want) {
 		t.Errorf("asked of %q, want %q", asked, want)
@@ -488,5 +490,63 @@ func BenchmarkRetold(b *testing.B) {
 	br := &store.Brief{Items: news("new", 500)}
 	for b.Loop() {
 		retold(br, before, points, nil)
+	}
+}
+
+// Closeness and what the memory settled by its weights only propose a mark. A story is
+// marked where the language model says so of the nearest pair, whatever the others
+// say, and its no brings the story back. With nobody there to answer, a mark made
+// before stays and none is new.
+func TestAStoryIsMarkedOnlyOnAWord(t *testing.T) {
+	t.Parallel()
+	now := day
+	st := openClock(t, &now)
+	first := tellBefore(t, st, day, map[string]string{"passed": store.StateReject}, post("passed", "Congress bans bets on war", day))
+	now = day.AddDate(0, 0, 1)
+	id := withItems(t, st, now, post("signed", "The president signs the ban on bets on war", now))
+	var word func(p Pair) (one, there bool)
+	marks := 0
+	same := func(_ context.Context, _ string, pairs []Pair) (map[[2]string]bool, error) {
+		out := map[[2]string]bool{}
+		for _, p := range pairs {
+			if !p.Marks {
+				out[p.Key()] = true
+				continue
+			}
+			marks++
+			if one, there := word(p); there {
+				out[p.Key()] = one
+			}
+		}
+		return out, nil
+	}
+	for i, step := range []struct {
+		what       string
+		one, there bool
+		want       string
+	}{
+		{"nobody answers and nothing is marked", false, false, ""},
+		{"the model says it was told", true, true, first + " passed"},
+		{"nobody answers and it is marked", false, false, first + " passed"},
+		{"the model says it is news", false, true, ""},
+	} {
+		word = func(p Pair) (bool, bool) {
+			if !p.Told || p.A.ID != "passed" || p.B.ID != "signed" {
+				t.Errorf("%s: asked of %s and %s, told %v", step.what, p.A.ID, p.B.ID, p.Told)
+			}
+			return step.one, step.there
+		}
+		if _, err := (&Editor{Store: st, Embed: near70(), Same: same}).Run(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := againIn(t, st, id)["signed"]; got != step.want {
+			t.Errorf("%s: the story tells again %q, want %q", step.what, got, step.want)
+		}
+		if marks != i+1 {
+			t.Errorf("%s: asked %d times in all, want once a Collect", step.what, marks)
+		}
+		// A new item each time, so the next run groups.
+		now = now.Add(time.Hour)
+		writeItems(t, st, id, store.Item{ID: fmt.Sprint("number", i), Kind: "finding", Title: "A number", At: now})
 	}
 }

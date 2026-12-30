@@ -512,29 +512,47 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 	}
 	g := plannedApart(&seen, named, m.event, aside, said, open)
 	back := retold(&seen, before, m.event, said)
+	// The marks are asked about before the brief is held, of the stories as grouping
+	// leaves them.
+	was := shape(&seen)
+	_, _ = groupInto(&seen, g, aside, named)
+	yes, err := e.agreed(ctx, &seen, before, back, named)
+	if ctx.Err() != nil {
+		return groupWork{}, ctx.Err()
+	}
+	if err != nil {
+		r.NoSame = err.Error()
+	}
 	err = e.update(ctx, id, func(b *store.Brief) error {
-		if shape(b) != shape(&seen) {
+		if shape(b) != was {
 			aside = setAside(b, m)
 			g = plannedApart(b, named, m.event, aside, said, stillOpen(b, m.event, open))
 			back = retold(b, before, m.event, said)
+			yes = yes.both(back)
 		}
 		r.Moved = g.Moved
-		takeOut(b, g.Moved)
-		Apply(b, g.Joinings)
-		for _, j := range g.Joins {
-			if Join(b, j.Into, j.Story, named) {
-				r.Joins = append(r.Joins, j)
-			}
-		}
-		// After the stories grouping made, so FreeID sees their IDs: an
-		// item set aside with the link of an item about crypto would take
-		// the ID of that item's story, and the item with it.
-		r.Aside = putAside(b, aside)
+		r.Joins, r.Aside = groupInto(b, g, aside, named)
 		// Last, once the stories are whole.
-		r.Again = markAgain(b, before, back, named, len(m.event) > 0)
+		r.Again = markAgain(b, before, yes, named, len(m.event) > 0)
 		return nil
 	})
 	return groupWork{points: m.event, before: before, back: back}, err
+}
+
+// groupInto puts g into b, and each item of aside still in no story in one of its own. It
+// says which stories it joined and how many items it set aside.
+func groupInto(b *store.Brief, g Grouping, aside, named map[string]bool) (joins []Joined, apart int) {
+	takeOut(b, g.Moved)
+	Apply(b, g.Joinings)
+	for _, j := range g.Joins {
+		if Join(b, j.Into, j.Story, named) {
+			joins = append(joins, j)
+		}
+	}
+	// After the stories grouping made, so FreeID sees their IDs: an
+	// item set aside with the link of an item about crypto would take
+	// the ID of that item's story, and the item with it.
+	return joins, putAside(b, aside)
 }
 
 // settle has the pairs of posts in doubt settled that no story of b surely holds
@@ -759,8 +777,19 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 	// The news of a recent brief is told again by what a story tells,
 	// which is known only now. A run stopped before this leaves it to the
 	// next Collect's grouping.
+	now, err := e.Store.Brief(id)
+	if err != nil {
+		return err
+	}
+	yes, err := e.agreed(ctx, &now, seen.before, seen.back, named)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		r.NoSame = err.Error()
+	}
 	return e.update(ctx, id, func(b *store.Brief) error {
-		r.Again = markAgain(b, seen.before, seen.back, named, len(seen.points) > 0)
+		r.Again = markAgain(b, seen.before, yes, named, len(seen.points) > 0)
 		return nil
 	})
 }

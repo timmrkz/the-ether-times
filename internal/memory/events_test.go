@@ -125,6 +125,35 @@ func TestWhatWasToldTakesNoQuestionFromTheDay(t *testing.T) {
 	}
 }
 
+// A pair a story would be called told before by is always the model's to say, how sure
+// the weights are of it and however many there are, and it is asked about once. With no
+// model it is left out, though the weights settled it before.
+func TestAMarkIsNeverMadeByTheWeights(t *testing.T) {
+	w, j := newWorld(t), &judge{}
+	id := w.day()
+	ps := pairs("told", toldMost+20, true)
+	for i := range ps {
+		ps[i].Told = true
+	}
+	first, _, err := w.SameEvent(context.Background(), nil, 2, id, ps, func() time.Time { return noon })
+	if err != nil || len(first) != len(ps) {
+		t.Fatalf("%d of %d settled, %v", len(first), len(ps), err)
+	}
+	for i := range ps {
+		ps[i].Marks = true
+	}
+	said, did, err := w.SameEvent(context.Background(), nil, 2, id, ps, func() time.Time { return noon })
+	if err != nil || len(said) != 0 || did.Marks != len(ps) || did.Settled != 0 {
+		t.Errorf("with no model %d are settled, %+v, %v", len(said), did, err)
+	}
+	for _, again := range []bool{false, true} {
+		said, did = w.same(j, id, ps)
+		if len(said) != len(ps) || j.asked != len(ps) || did.Unmarked != len(ps)/2 || again != (did.Known == len(ps)) {
+			t.Errorf("%d settled, the model asked %d times, %+v", len(said), j.asked, did)
+		}
+	}
+}
+
 // What was learned is used only where it did worse on neither kind of pair: better
 // on the posts of a day is no reason to take a next step for old news.
 func TestWhatIsLearnedHelpsNeitherAtTheOthersCost(t *testing.T) {
