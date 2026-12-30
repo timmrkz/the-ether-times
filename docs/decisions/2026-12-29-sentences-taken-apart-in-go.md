@@ -167,8 +167,8 @@ alone. It has one more, and nobody else moved:
 
 It decides no more than that. A word like Ink or Base is a name or none by more than its sentence, so the number space weighs with it.
 
-Two open lists of verbs are in it, those that deny what hangs under them and those that
-leave it undecided, 16 stems. The past of a verb is learned from the treebank, 99 of 100
+The verbs that deny what hangs under them are a list, 8 stems. What a verb it lacks makes of
+it is below, under 30 December. The past of a verb is learned from the treebank, 99 of 100
 right on its own part for tuning, where the ending of the word gives 91.
 
 ### What was taught
@@ -325,9 +325,8 @@ since the parser hangs it oddly, and then it reads the same as the news of the d
 In 318 of 2,678 kept sentences with a fact a number or a day is in none. One rule
 that put each on the nearest word above it in the tree was built and **failed**: setup
 checked by an agent, two blind Claude readers, 41 of 100 on the right act or thing, 79 of
-100 of those there before. So nothing guesses. `Left` names what is left over, and who holds
-two sentences against each other goes by it. The next of a list and an act the parser lost
-are the shapes to teach it.
+100 of those there before. So nothing guesses, and such a number is in no fact. The next of a
+list and an act the parser lost are the shapes to teach it.
 
 **What a "not" reaches.** "Hasn't named a buyer or set a date" denied the first act and told
 the second as done. Now it denies every act joined by "or" that has no subject or helping
@@ -411,10 +410,70 @@ list is never complete:
 With every open list off, the weights as they were, the facts of 4 of 2,942 kept
 sentences changed and 1 of 246 questions. So they held up hardly anything.
 
-**Two open lists stay**, the verbs that deny what hangs under them and those that leave it
-open, 16 stems, and the few verbs like "happen" that ask for the act. Without the first
-"denies it lost the funds" is a loss. WordNet does not tell them well. They are the next to
-be learned.
+**What hangs under a verb is told as so only where the verb tells it.** The verbs that deny
+were a list, and the review of the whole chain found what it lacks: "ruled out that it
+approved the fund" came out as approved. A longer list lacks the next one. So it is turned
+round. An act under another is told as so when one of the two usual meanings of that verb in
+WordNet is one of 14 verbs like "say", "find" and "report", and an act that goes on, "began
+selling", of 7 like "begin". Under any other verb and under a noun, "dismissed reports that",
+it is `Maybe`, and `Maybe` answers no question for sure. A verb nobody thought of now costs a
+fact and makes no false one. The list of verbs that leave it open is gone.
+
+Of 5,850 facts of 2,942 kept sentences 210 are `Maybe` now and were not, and 8 the other
+way. On the 150 sentences two readers marked before, the time of 193 of 228 acts was right
+and of 187 now, 6 lost and none won, and what is denied stayed the same. Those sentences hold
+none of the verbs this is for, so they show its price and not its gain.
+
+**Two lists stay**: 8 stems of verbs that deny, since "denies it lost the funds" is more than
+`Maybe`, and the few verbs like "happen" that ask for the act. A verb either lacks makes no
+false fact. They are the next to be learned.
 
 **Cutting an answer out of its sentence is out**, `AnswerIn`, `Learn` and `answers.bin`. A
 small model that reads does it better, and the memory uses that.
+
+**Why the weights are bytes, and how to read them.** The user asked: "Why isn't there
+another format for those weights?" There is one, plain text, and it was tried on the
+weights of the day before. With the words of each hint they took 30 MB in place of 5.8, so
+these would take about 56 MB in place of 10.9, in the repository and in the app, in 1.26
+million rows nobody reads to the end. So the app keeps the bytes, and what a person wants
+to know stands beside them in words. The command that teaches writes both:
+`internal/grammar/model.bin` for the app, and `internal/grammar/model.txt` with the 25
+hints that speak the most for each thing the parser can choose, "word-before the" for a
+noun. A change to the lessons shows there in the diff. The dictionary of verbs is
+WordNet's own list, packed.
+
+**Making the weights again.** One command, five to nine minutes, the same bytes each time.
+The lessons are 20 files of sentences with their trees, 102 MB, kept with the project's
+files and not in the repository.
+
+| Lessons, in this order | Trees | Shown | What it is |
+| --- | ---: | ---: | --- |
+| `ewt-train` | 12,544 | 1? | the treebank's part for training |
+| `squad` | 7,000 | 1? | questions of SQuAD, trees by Stanza |
+| `small/ewt`, `small/sq`, `small/hd` | 22,154 | 1? | both in small letters or capitals, and headlines |
+| `small/nm`, `small/vb`, `small/sp` | 13,560 | 1 | names of the field, more verbs, shapes news has |
+| `public/synth`, `public/short3` | 10,000 | 2 | made questions, long and short |
+| `public/sy`, `public/sh` | 4,057 | 1 | the same in small letters |
+| `public/wiki-business`, `-small` | 21,116 | 1 | Wikipedia on business, trees by Stanza |
+| `public/wiki-crypto`, `-small` | 15,557 | 1 | Wikipedia on crypto, trees by Stanza |
+| `public/strand` | 700 | 1 | made sentences, a verb left at the end |
+| `public/wiki-business-2`, `-small` | 7,352 | 1 | more of Wikipedia on business |
+| `public/shapes2` | 4,198 | 1 | made sentences, shapes read worse before |
+
+`1?` shows each tree once and a question two times more. With `L` the folder of the lessons
+and `P` its folder `public`:
+
+```
+go run ./internal/grammar/teach -out internal/grammar/model.bin \
+  1?:$L/ewt-train.conllu 1?:$L/squad.conllu \
+  1?:$L/small/ewt.conllu 1?:$L/small/sq.conllu 1?:$L/small/hd.conllu \
+  1:$L/small/nm.conllu 1:$L/small/vb.conllu 1:$L/small/sp.conllu \
+  2:$P/synth.conllu 2:$P/short3.conllu 1:$P/sy.conllu 1:$P/sh.conllu \
+  1:$P/wiki-business.conllu 1:$P/wiki-business-small.conllu \
+  1:$P/wiki-crypto.conllu 1:$P/wiki-crypto-small.conllu 1:$P/strand.conllu \
+  1:$P/wiki-business-2.conllu 1:$P/wiki-business-2-small.conllu 1:$P/shapes2.conllu
+go run ./internal/grammar/teach -kinds -out internal/grammar/kinds.bin $L/answers/squad-answers.json
+go run ./internal/grammar/teach -verbs -out internal/grammar/verbs.bin data.verb index.verb verb.exc
+```
+
+The second learns with the first, so it comes after it. The third reads the files of WordNet 3.1.
