@@ -265,7 +265,7 @@ func TestNamesAreFoundWithAndWithoutCapitals(t *testing.T) {
 		"aave paused its v2 markets.":               {"aave"},
 		"The merge of two pools took a day.":        nil,
 	} {
-		if got := Nodes(text); !slices.Equal(got, want) {
+		if got := Take(Fact{Words: text}).Nodes; !slices.Equal(got, want) {
 			t.Errorf("%q: %v, not %v", text, got, want)
 		}
 	}
@@ -289,7 +289,7 @@ func TestANameKnownIsFoundInAnyText(t *testing.T) {
 			t.Errorf("%q names %q, not %q", text, got, want)
 		}
 	}
-	if got := Nodes("Read it on mempoolbrief.com before Coinbase does."); !slices.Equal(got, []string{"coinbase"}) {
+	if got := Take(Fact{Words: "Read it on mempoolbrief.com before Coinbase does."}).Nodes; !slices.Equal(got, []string{"coinbase"}) {
 		t.Errorf("a site's address gives the names %q", got)
 	}
 }
@@ -334,6 +334,23 @@ func TestAGapIsFilledByTheThingItselfWhateverItsKind(t *testing.T) {
 		got := Compare(Ask("", c.question, day(22)), Take(Fact{Words: c.fact}), nil)
 		if c.want != "" && got.Filled != c.want || c.want == "" && got.Is == Fills {
 			t.Errorf("%q is filled by %q of %q and is %v, want %q", c.question, got.Filled, c.fact, got.Is, c.want)
+		}
+	}
+}
+
+// Who no longer runs it is no answer to who runs it, and the fact says so.
+func TestADenialAnswersNothingAndSaysWhoItIsNot(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ question, fact, denied string }{
+		{"Who runs Ink?", "Kraken no longer runs Ink.", "Kraken"},
+		{"Which bank backs USD1?", "Citi does not back USD1.", "Citi"},
+		{"Who runs Ink?", "Kraken runs Ink.", ""},
+		{"How much did Aave lose?", "Aave denies it lost $5 million.", "$5 million"},
+		{"What did Aave do?", "Aave did not pause its markets.", ""},
+	} {
+		got := Compare(Ask("", c.question, day(22)), Take(Fact{Words: c.fact}), nil)
+		if got.Denied != c.denied || (c.denied != "" || c.question == "What did Aave do?") && (got.Is == Fills || got.Filled != "") {
+			t.Errorf("%q is filled by %q of %q, is %v and denied by %q, want %q", c.question, got.Filled, c.fact, got.Is, got.Denied, c.denied)
 		}
 	}
 }

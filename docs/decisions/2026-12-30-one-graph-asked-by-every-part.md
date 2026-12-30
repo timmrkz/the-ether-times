@@ -273,3 +273,12 @@ December 2026, 13 held the answer or a part of it.
   is the number space's, weighed beside these degrees, and the grammar's.
 - It would be wrong if, asked first, it answered no more questions than closeness does
   and no more with every day. That trial is written before it is run.
+- **Not in use yet:** of the six answers the app reads `Same` and `Fills`. `NextStep`,
+  `Against` and `Other` wait for facts that replace or correct others, the next thing to
+  build, and go if that is built without them.
+- **A denial fills nothing,** "Kraken no longer runs Ink" for who runs Ink, and says who
+  it is not, `Says.Denied`, so an answer kept from before can be given up for it.
+- **Memory:** the pages kept whole and the graph over them take about 45 MB while the app
+  runs, on 20 briefs, 974 pages and 6,005 facts, and all are taken apart in 4.2 s once
+  after a start, counted once by the review agent on four cloud cores. It grows until the
+  briefs are 60 days old, and then no more.
