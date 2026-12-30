@@ -13,6 +13,7 @@ import type { CollectView } from "./collecting";
 import type { FindView } from "./finding";
 import type { LabView } from "./laboratory";
 import { named } from "./performance";
+import { stillTakes, type InLine } from "./researchline";
 
 // The pages whose work shows on their row.
 export type WorkPage = "today" | "sources" | "settings" | "laboratory" | "updates";
@@ -46,7 +47,7 @@ export const runSaid = (w: Pick<Working, "name">): RunSaid => runsSaid[w.name] ?
 
 // What Stop in the panel ends, none for work that ends by itself in
 // seconds or is stopped on its page.
-export type Stops = "collect" | "find" | "laboratory" | "research" | "draft" | "publish";
+export type Stops = "collect" | "find" | "laboratory" | "research" | "draft" | "publish" | "line";
 
 // A piece of work a page has in hand.
 export type Work = {
@@ -61,8 +62,11 @@ export type Work = {
   began: number;
   // How far it came, from 0 to 1, -1 while not known.
   fraction: number;
-  // How many wait for their turn in it, 0 for work at work.
+  // Its place where it waits its turn, 1 for the next, 0 for work at work.
   waits: number;
+  // In about how many seconds it is done, those before it included, -1 for
+  // what nobody can say: work the user ends, and a kind that never ran.
+  left: number;
   stop: Stops | "";
 };
 
@@ -77,16 +81,21 @@ export type InHand = {
   finding: SourceFinding | null;
   find: FindView;
   stories: readonly OnStory[];
-  // How many stories wait their turn of research, and in how long the last
-  // of them is done, "" while nobody knows.
-  line: { ids: readonly string[]; left: string };
+  // The stories that wait their turn of research, and in how many seconds
+  // each story of the line has its drafts, see readyIn in researchline.ts.
+  line: readonly InLine[];
+  ready: ReadonlyMap<string, number>;
+  // How long each kind of run usually takes, in ms by its name, and the
+  // moment the time left is said for.
+  usual: Readonly<Record<string, number>>;
+  now: number;
   models: ModelsState | null;
   // Whether a sign-in to X waits for X.
   connecting: boolean;
   laboratory: Laboratory | null;
   lab: LabView | null;
   // What the Updates page says it works on, null for nothing.
-  updating: { head: string; more: string } | null;
+  updating: { head: string; more: string; left: number } | null;
   // What was pressed and waits out its countdown, null for nothing, see
   // lib/preview.svelte.ts.
   held: { act: keyof typeof heldSaid; at: number } | null;
@@ -111,6 +120,8 @@ const heldSaid = {
 
 const collects = ["collect", "work on the stories"];
 const onStories = ["research", "write", "polish"];
+// Runs the user ends, so nobody knows when.
+const endedByHand = ["dictate"];
 
 // inHand is all the app works on. What a press starts is known to the
 // window before Go begins the run, and says how far it came, so it is read
@@ -119,48 +130,55 @@ const onStories = ["research", "write", "polish"];
 export function inHand(h: InHand): Work[] {
   const runOf = (names: readonly string[], story = "") => h.runs.find((r) => names.includes(r.name) && (!story || r.story === story));
   const began = (names: readonly string[], story = "") => Date.parse(runOf(names, story)?.began ?? "") || 0;
-  const work = (key: string, said: RunSaid, more: Partial<Work> = {}): Work => ({ key, story: "", began: 0, fraction: -1, waits: 0, stop: "", ...said, ...more });
+  const work = (key: string, said: RunSaid, more: Partial<Work> = {}): Work => ({ key, story: "", began: 0, fraction: -1, waits: 0, left: -1, stop: "", ...said, ...more });
+  // How long a run of a kind still takes, begun at a moment, 0 for not yet.
+  const left = (name: string, since: number) => (h.usual[name] > 0 && !endedByHand.includes(name) ? stillTakes(h.usual[name] / 1000, since, h.now) : -1);
+  // When the last story of the line is done, for what waits behind it.
+  const afterLine = Math.max(0, ...h.ready.values());
   const out: Work[] = [];
   const told = new Set<string>();
 
-  if (h.held) out.push(work("publish", { page: "today", ...heldSaid[h.held.act] }, { began: h.held.at, stop: "publish" }));
+  if (h.held) out.push(work("publish", { page: "today", ...heldSaid[h.held.act] }, { began: h.held.at, left: left("publish", 0), stop: "publish" }));
   if (h.collecting?.running) {
     collects.forEach((n) => told.add(n));
-    const said = runsSaid[h.runs.some((r) => r.name === collects[1]) ? collects[1] : "collect"];
-    out.push(work("collect", { ...said, says: h.collect.button, why: `${said.why} ${h.collect.status}.` }, { began: began(collects), fraction: h.collect.fraction, stop: h.collect.press === "stop" ? "collect" : "" }));
+    const name = h.runs.some((r) => r.name === collects[1]) ? collects[1] : "collect";
+    const said = runsSaid[name];
+    out.push(work("collect", { ...said, says: h.collect.button, why: `${said.why} ${h.collect.status}.` }, { began: began(collects), left: left(name, began(collects)), fraction: h.collect.fraction, stop: h.collect.press === "stop" ? "collect" : "" }));
   }
   for (const s of h.stories) {
     // Polish is a Write to the window, and its run says which it is.
-    const said = runsSaid[h.runs.some((r) => r.name === "polish" && r.story === s.id) ? "polish" : s.run];
+    const name = h.runs.some((r) => r.name === "polish" && r.story === s.id) ? "polish" : s.run;
+    const said = runsSaid[name];
     const says = s.stopping ? "Stopping" : s.drafting ? runsSaid.write.says : said.says;
     const why = researchedBy[runOf(["research"], s.id)?.by ?? ""] ?? said.why;
-    out.push(work(`story ${s.id}`, { ...said, says, why }, { story: s.id, began: began(onStories, s.id), fraction: s.fraction, stop: s.stopping ? "" : s.run === "research" ? "research" : "draft" }));
+    out.push(work(`story ${s.id}`, { ...said, says, why }, { story: s.id, began: began(onStories, s.id), left: name === "research" ? (h.ready.get(s.id) ?? -1) : left(name, began([name], s.id)), fraction: s.fraction, stop: s.stopping ? "" : s.run === "research" ? "research" : "draft" }));
   }
-  if (h.line.ids.length > 0) {
-    const n = h.line.ids.length;
-    out.push(work("line", { page: "today", says: `${n} ${n === 1 ? "story waits" : "stories wait"} for research`, why: h.line.left ? `About ${h.line.left} until the last has its drafts.` : "" }, { waits: n }));
+  // A story that waits is a row of its own, so each can be opened or taken out
+  // of the line.
+  for (const s of h.line.toSorted((a, b) => a.place - b.place)) {
+    out.push(work(`story ${s.id}`, { page: "today", says: "", why: "" }, { story: s.id, waits: s.place, left: h.ready.get(s.id) ?? -1, stop: "line" }));
   }
   if (h.finding?.running) {
     told.add("find sources");
     const why = h.finding.after ? "Follows every Collect." : "You pressed Find.";
-    out.push(work("find", { ...runsSaid["find sources"], says: h.finding.stopping ? "Stopping" : "Finding sources", why: h.finding.stopping ? why : `${why} ${h.find.status}.` }, { began: began(["find sources"]), fraction: h.find.fraction, stop: h.find.press === "stop" ? "find" : "" }));
+    out.push(work("find", { ...runsSaid["find sources"], says: h.finding.stopping ? "Stopping" : "Finding sources", why: h.finding.stopping ? why : `${why} ${h.find.status}.` }, { began: began(["find sources"]), left: left("find sources", began(["find sources"])), fraction: h.find.fraction, stop: h.find.press === "stop" ? "find" : "" }));
   } else if (h.finding?.waiting) {
-    out.push(work("find", { ...runsSaid["find sources"], why: "Follows every Collect, once the research is done." }, { waits: 1 }));
+    out.push(work("find", { ...runsSaid["find sources"], why: "Follows every Collect, once the research is done." }, { waits: 1, left: left("find sources", 0) < 0 ? -1 : afterLine + left("find sources", 0) }));
   }
   if (h.laboratory?.running) {
     told.add("laboratory");
-    out.push(work("laboratory", { ...runsSaid.laboratory, why: `${h.lab?.status ?? ""}.` }, { began: began(["laboratory"]), fraction: h.lab?.fraction ?? -1, stop: h.lab?.press === "stop" ? "laboratory" : "" }));
+    out.push(work("laboratory", { ...runsSaid.laboratory, why: `${h.laboratory.done} of ${h.laboratory.total}${h.laboratory.waiting ? ", waiting behind research" : ""}.` }, { began: began(["laboratory"]), left: h.laboratory.seconds + (h.laboratory.waiting ? afterLine : 0), fraction: h.lab?.fraction ?? -1, stop: h.lab?.press === "stop" ? "laboratory" : "" }));
   }
   for (const d of h.models?.downloads ?? []) {
-    if (d.state === "running") out.push(work(`download ${d.kind}`, { page: "settings", says: "Downloading a model", why: d.name }, { fraction: d.fraction }));
+    if (d.state === "running") out.push(work(`download ${d.kind}`, { page: "settings", says: "Downloading a model", why: d.name }, { fraction: d.fraction, left: d.remaining }));
   }
   if (h.connecting) out.push(work("x", { page: "settings", says: "Connecting X", why: "Waits for your answer in the browser." }));
-  if (h.updating) out.push(work("updates", { page: "updates", says: h.updating.head, why: h.updating.more }));
+  if (h.updating) out.push(work("updates", { page: "updates", says: h.updating.head, why: h.updating.more }, { left: h.updating.left }));
 
-  const ofStory = new Set([...h.stories.map((s) => s.id), ...h.line.ids]);
+  const ofStory = new Set([...h.stories, ...h.line].map((s) => s.id));
   for (const r of h.runs) {
     if (told.has(r.name) || (onStories.includes(r.name) && ofStory.has(r.story))) continue;
-    out.push(work(`run ${r.id}`, runSaid(r), { story: r.story, began: Date.parse(r.began) || 0 }));
+    out.push(work(`run ${r.id}`, runSaid(r), { story: r.story, began: Date.parse(r.began) || 0, left: left(r.name, Date.parse(r.began) || 0) }));
   }
   return out;
 }
@@ -173,9 +191,15 @@ export type RingSaid = { busy: boolean; count: number; fraction: number; waits: 
 export function ringOf(works: readonly Work[]): RingSaid | null {
   if (works.length === 0) return null;
   const running = works.filter((w) => w.waits === 0);
-  const all = running.length + works.reduce((n, w) => n + w.waits, 0);
+  const all = works.length;
   return { busy: running.length > 0, count: all > 1 ? all : 0, fraction: all === 1 && running.length === 1 ? running[0].fraction : -1, waits: running.length === 0 };
 }
+
+// In how many seconds all the work of a page is done, by what is said of
+// each piece, -1 where nobody can say. It is the one time left there is of a
+// page, as the user asked on 30 December 2026: at the head of its panel and
+// beside its ring.
+export const leftOf = (works: readonly Work[]): number => Math.max(-1, ...works.map((w) => w.left));
 
 // Whether a page has work at work, which its dot in the rail pulses for.
 export const atWork = (works: readonly Work[]): boolean => works.some((w) => w.waits === 0);

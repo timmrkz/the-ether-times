@@ -61,6 +61,10 @@
   let holding = $state(false);
   let holds = 0;
   const open = $derived(shell.pinned || near || holding);
+  // The open sidebar says how long the work still takes, see AtWork.svelte.
+  $effect(() => {
+    if (open) return working.tick();
+  });
   let aside = $state<HTMLElement>();
 
   // Whether the pointer or the keyboard is on the sidebar. Its opening

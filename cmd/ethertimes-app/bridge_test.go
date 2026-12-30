@@ -27,7 +27,7 @@ package main
 // sources until POST /sources/release. POST /brief/new opens a brief after the
 // newest, with the stories of the one before, so the newest is an
 // earlier brief that never went out, and the stories queued there are in
-// both. POST /usual/{minutes} says the last researches took that long each.
+// both. POST /usual/{minutes} has the 20 researches before the walk take that long each.
 // GET /report/made says what each
 // report Report a Problem made holds. GET /outside lists what was asked
 // of the outside. POST /github/down makes GitHub's API answer 503 to the
@@ -58,7 +58,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -74,6 +73,7 @@ import (
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
+	"ethertimes/internal/timings"
 	"ethertimes/updates/github"
 )
 
@@ -682,16 +682,7 @@ func TestWalks(t *testing.T) {
 			}
 			s := bridgeService(t)
 			b := newBus()
-			// What POST /usual says, in seconds, over what the walk's own
-			// researches took, which are over in no time.
-			var usual atomic.Int64
-			s.tellWindow(emitterFunc(func(name string, data ...any) bool {
-				if r, ok := firstOf[Researching](data); ok && usual.Load() > 0 {
-					r.Usual = int(usual.Load())
-					data = []any{r}
-				}
-				return b.Emit(name, data...)
-			}))
+			s.tellWindow(b)
 			o := &outside{}
 			var cs *channelServer
 			published := [][3]string{{"main", "0.4.0-main.1111111", "main"}, {"pr-20", "0.4.0-pr20.2222222", "twenty"}}
@@ -931,7 +922,11 @@ func TestWalks(t *testing.T) {
 					http.Error(w, err.Error(), http.StatusBadRequest)
 					return
 				}
-				usual.Store(int64(took / time.Second))
+				var before timings.Usual
+				for range 20 {
+					before.Took(jobResearch.name, took)
+				}
+				theWork.learns(before)
 				w.WriteHeader(http.StatusNoContent)
 			})
 			// A story made one of another kind, as if its first item came

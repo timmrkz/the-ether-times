@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"ethertimes/engine"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/stories"
+	"ethertimes/internal/timings"
 )
 
 // noTime is a clock for runs whose times nobody reads.
@@ -159,6 +161,39 @@ func TestAWaitInLineIsNoWork(t *testing.T) {
 	run.End(nil)
 	if got := a.now().Before; len(got) != 1 || got[0].Took != (4*time.Minute).Milliseconds() {
 		t.Errorf("the research that ended is %+v, want 4 minutes of work", got)
+	}
+}
+
+// How long the work usually takes is the window's from before the first run
+// of this start, and each run that is done counts from then on, without its
+// wait in line. One that failed says nothing.
+func TestTheWindowIsToldHowLongTheWorkUsuallyTakes(t *testing.T) {
+	t.Parallel()
+	var a atWork
+	var told map[string]int64
+	a.tell(func(w Works) { told = w.Usual })
+	now := time.Date(2026, 12, 30, 21, 0, 0, 0, time.UTC)
+	ctx := trace.NewRecorder(func() time.Time { return now }, a.heard).On(context.Background())
+	ran := func(took time.Duration, err error) {
+		at, run := trace.Start(ctx, "research")
+		_, line := trace.Start(at, inLine)
+		now = now.Add(20 * time.Minute)
+		line.End(nil)
+		now = now.Add(took)
+		run.End(err)
+	}
+	ran(2*time.Minute, nil)
+	ran(9*time.Minute, errors.New("no answer"))
+	if want := (2 * time.Minute).Milliseconds(); told["research"] != want {
+		t.Errorf("after a research of 2 minutes one is said to take %d ms, want %d", told["research"], want)
+	}
+	var before timings.Usual
+	before.Took("research", 4*time.Minute)
+	before.Took("research", 5*time.Minute)
+	before.Took("find sources", time.Minute)
+	a.learns(before)
+	if want := map[string]int64{"research": 240_000, "find sources": 60_000}; !maps.Equal(told, want) {
+		t.Errorf("with the runs of before the window was told %v, want %v", told, want)
 	}
 }
 

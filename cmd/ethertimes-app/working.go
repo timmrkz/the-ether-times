@@ -5,7 +5,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rs/zerolog"
+
 	"ethertimes/engine/trace"
+	"ethertimes/internal/timings"
 )
 
 // Nothing works unseen, as the user made it a hard rule on 29 December
@@ -64,6 +67,9 @@ type Worked struct {
 type Works struct {
 	Now    []Working `json:"now"`
 	Before []Worked  `json:"before"`
+	// Usual is how long each kind of run usually takes, in milliseconds, by
+	// its name, for how long the work still takes, see timings.Usual.
+	Usual map[string]int64 `json:"usual"`
 }
 
 // worksKept is how many ended runs of one name are kept. It counts by name,
@@ -74,6 +80,9 @@ const worksKept = 2
 type atWork struct {
 	mu   sync.Mutex
 	runs Works
+	// usual is worked out from the timings and from every run that is done
+	// since, see learns.
+	usual timings.Usual
 	// told hears the runs each time one begins or ends, one call at a
 	// time and in that order, under telling: the last it heard is how
 	// things stand, or work long over would show for good.
@@ -120,6 +129,9 @@ func (a *atWork) heard(e trace.Told) {
 			a.runs.Now = slices.Delete(a.runs.Now, at, at+1)
 		}
 		worked := e.Began.Add(e.Took).Sub(w.Began)
+		if e.Outcome == trace.Done {
+			a.usual.Took(e.Name, worked)
+		}
 		a.runs.Before = slices.Insert(a.runs.Before, 0, Worked{Working: w, Took: worked.Milliseconds(), Outcome: e.Outcome})
 		same := 0
 		a.runs.Before = slices.DeleteFunc(a.runs.Before, func(w Worked) bool {
@@ -129,24 +141,39 @@ func (a *atWork) heard(e trace.Told) {
 			return w.Name == e.Name && same > worksKept
 		})
 	}
-	now, told := a.runs.copied(), a.told
+	now, told := a.copied(), a.told
 	a.mu.Unlock()
 	if told != nil {
 		told(now)
 	}
 }
 
-// copied is w for whoever keeps it, with no list nil, since the window
-// reads lists.
-func (w Works) copied() Works {
-	return Works{Now: append([]Working{}, w.Now...), Before: append([]Worked{}, w.Before...)}
+// learns takes in how long the runs before this start of the app took, and
+// tells the window what is usual.
+func (a *atWork) learns(before timings.Usual) {
+	a.telling.Lock()
+	defer a.telling.Unlock()
+	a.mu.Lock()
+	before.Then(a.usual)
+	a.usual = before
+	now, told := a.copied(), a.told
+	a.mu.Unlock()
+	if told != nil {
+		told(now)
+	}
+}
+
+// copied is how things stand for whoever keeps it, with no list nil, since
+// the window reads lists. It is called under mu.
+func (a *atWork) copied() Works {
+	return Works{Now: append([]Working{}, a.runs.Now...), Before: append([]Worked{}, a.runs.Before...), Usual: a.usual.Millis()}
 }
 
 // now is how things stand.
 func (a *atWork) now() Works {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.runs.copied()
+	return a.copied()
 }
 
 // tell has fn told of the runs from here on.
@@ -159,3 +186,18 @@ func (a *atWork) tell(fn func(Works)) {
 // Working is what the app works on, for a window that opens while it
 // does. After that it is told, see workingEvent.
 func (s *EtherTimes) Working() Works { return theWork.now() }
+
+// usualAtStart reads from the timings how long each kind of run usually
+// takes, once Today is on the screen, see opening.afterDrawn.
+func (s *EtherTimes) usualAtStart() {
+	s.opening.afterDrawn(func() {
+		go behind("performance", "reading how long the work usually takes", func() {
+			before, err := timings.ReadUsual(theLog.run, theLog.readTimings)
+			if err != nil {
+				// What was read says what is usual all the same.
+				theLog.line(zerolog.WarnLevel, "performance").Err(err).Msg("how long the work usually takes could not be read whole")
+			}
+			theWork.learns(before)
+		})
+	})
+}

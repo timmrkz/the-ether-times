@@ -79,9 +79,6 @@ class TodayState {
   stopping = $state<string[]>([]);
   // room is how many researches run at once, as the Go side last said.
   room = $state(1);
-  // usual is how many seconds one research usually takes, as the Go side
-  // last said, 0 before enough of them ran.
-  usual = $state(0);
   // The stories whose research the Go side says is done, while the press
   // that started it has no answer yet.
   private over = $state<string[]>([]);
@@ -792,7 +789,6 @@ class TodayState {
   // that started by itself failed, as Research says it for a press.
   heard(r: Researching) {
     if (r.room) this.room = r.room;
-    if (r.usual) this.usual = r.usual;
     this.heardOf = heardResearch(this.heardOf, this.pressed, r);
     if (r.done && this.pressed.includes(r.story)) this.over = [...this.over, r.story];
     if (r.done && !this.pressed.includes(r.story)) this.stopping = this.stopping.filter((s) => s !== r.story);

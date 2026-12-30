@@ -146,3 +146,31 @@ a state that forgets a run cannot hide it.
 - It would be wrong if runs began to nest, one run started inside another
   on a fresh context: the list would name both. Today finding sources and a
   research are never inside a Collect's run.
+
+## One time left
+
+30 December 2026. The panel said for how long work ran, the row of the waiting
+stories when the last was ready, and finding sources nothing. The user: "just
+have like one estimation somewhere and it's always there no matter what's
+happening". From three mockups they picked one time for all of a page's work,
+at the head of its panel and beside its ring.
+
+What is usual was known for research alone, `research.Usual`, read from the
+briefs. A second and a third like it, for Collect and for finding sources, would
+each have had a home of their own. The timings hold every run there is, so what
+is usual is read from them for all, `timings.Usual`, and `research.Usual` is
+gone. It is the middle of the last 20 that were done, without their wait in
+line. The runs are read once, after Today is drawn, and each run that ends
+counts from then on, so nothing is read again.
+
+Tried on the user's timings of 26 to 30 December, each run against those before
+it, in seconds:
+
+| Kind | Runs | Usual | Off, in the middle | Off, nine in ten at most |
+| --- | ---: | ---: | ---: | ---: |
+| Research | 95 | 224 | 40 | 127 |
+| Collect | 12 | 104 | 38 | 100 |
+| Find sources | 14 | 87 | 35 | 78 |
+
+Before, five researches had to have run. One run is enough now, since a rough
+time was asked for over none.
