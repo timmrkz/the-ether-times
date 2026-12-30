@@ -9,7 +9,8 @@ export type View =
   | { name: "searches" }
   | { name: "tags" }
   | { name: "memory" }
-  | { name: "settings" }
+  // Opened at one setting, it is searched for, see Settings.svelte.
+  | { name: "settings"; sought?: string }
   | { name: "performance" }
   | { name: "laboratory" }
   | { name: "updates" }

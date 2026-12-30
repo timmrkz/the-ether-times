@@ -42,7 +42,7 @@ func aMemory(t *testing.T, s *EtherTimes) (brief string, first istore.Press) {
 	if err := st.AddChoices(earlier, []istore.Choice{{Kind: istore.ChoiceAnswers, About: istore.AskedOf("m0", who), Of: []string{took.ID()}, Best: 1, Sure: 0.9, By: istore.ChosenByModel}}); err != nil {
 		t.Fatal(err)
 	}
-	paid, built := istore.Sentence{Words: "Acme paid the users back.", Page: saidOn}, istore.Sentence{Words: "The bridge was built by Acme.", Page: saidOn}
+	paid, built := istore.Sentence{Words: "Acme paid the users back.", Page: saidOn}, istore.Sentence{Words: "The bridge was built by Acme.", Page: saidOn, Answer: istore.Letters{From: 24, To: 28}}
 	when, no := istore.Sentence{Words: "It opens again on Monday.", Page: saidOn}, istore.Sentence{Words: "Acme runs it.", Page: saidOn}
 	asked := []istore.Question{
 		{ID: 1, Text: "Who paid the users back?", Own: true, Grew: istore.Sentence{Words: "The bridge pays every loss.", Page: saidOn}, State: istore.QuestionAnswered, Answer: []int{1}, Best: 1, Sure: 0.5, Held: []istore.Sentence{built, paid}},

@@ -170,13 +170,12 @@ func whySchema(n int) string {
 // answer that does not fit is none, and loses nothing the note found. The
 // ask reads nothing of st, as the note's does.
 func (r Run) why(st *state, lead store.Lead, lines int, read string) func(context.Context) (joined, error) {
-	q := st.reason()
 	numbers := st.given[lead.Link] || st.findings[lead.Link]
 	stray := st.subject.none() && !st.near[lead.Link] && !st.first[lead.Link] && !st.cited(lead)
-	if q == nil || !st.asksWhy || lead.Why != FromTool && (numbers || stray) {
+	if !st.asksWhy || lead.Why != FromTool && (numbers || stray) {
 		return nil
 	}
-	a := stories.Ask{System: noteSystem, User: read, Then: fmt.Sprintf(whyAsk, st.happened(), q.Text), Schema: whySchema(lines), MaxTokens: 500}
+	a := stories.Ask{System: noteSystem, User: read, Then: fmt.Sprintf(whyAsk, st.happened(), st.whyWords()), Schema: whySchema(lines), MaxTokens: 500}
 	return func(ctx context.Context) (joined, error) {
 		got, err := ask[joined](ctx, r.Model, "why the story happened", a)
 		if errors.Is(err, ErrNoFit) {
@@ -660,6 +659,9 @@ type asked struct {
 		Links    []int  `json:"links"`
 	} `json:"open"`
 	Own []struct {
+		// Lacks is what a reader still misses, which the model names before it asks
+		// for it, see raiseAsk. Nothing reads it.
+		Lacks  string `json:"lacks"`
 		Text   string `json:"text"`
 		Serves int    `json:"serves"`
 		From   int    `json:"from"`
@@ -691,8 +693,20 @@ Where facts is empty, pick in links the numbered links most likely to answer the
 // its own, how many, see ownBare. With none the app threw every one of them
 // away, and they were half of what such a plan wrote: 40 of the 77
 // stories researched from 21 to 24 December 2026 ended with three open.
+// It asks for a number outright: told that it may raise up to six, or that only
+// three of them are asked, the model stopped at two or three.
+//
+// What a reader still misses is written before the question, in lacks. A question is
+// a fact with a part empty, and asked for the question alone the model wrote those the
+// file fills: on eight plans of 29 December 2026 its guess at the answer stood in the
+// file for 19 of the 24 it named first. It names the gap now, and asks for that.
+//
+// It asks for 12 words at most: of the 154 raised from 26 to 29 December 2026 38 had
+// more, and 20 asked two things at once. "Make a short question, that's way better",
+// the user, on the 29th. Two it joins all the same grammar.Short takes apart. A
+// maxLength in the schema would end a question halfway.
 const raiseAsk = `
-You may raise up to %d new questions this story in particular raises, each under one numbered research question it serves, growing from one fact of the file by its id, with your guess at the answer and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
+Raise %d new questions this story in particular raises, each about another side of it. For each, name in from one fact of the file by its id, and in lacks, in a few words, what a reader of that fact still misses and no fact of the file and no line of the story says. The question asks for exactly that. Give the numbered research question it serves, your guess at the answer, which is not in the file, and the links that may confirm or refute it. Ask only what a page published by now can state as a fact: who, what, which, when, how much, how it works, or the reason somebody gave. A question asks for one thing, in at most 12 words: where an "and" or an "or" would join two, raise two, or the one that matters more. Never ask what will happen, what it could lead to, what effect it has on a market, a price or a sentiment, or whether two things go together: no page states it. Raise fewer questions, or none, rather than a guess. Name in the question and the guess the projects, companies, people and numbers the answer would hold: the app's archive is searched by those words. Never ask what the file answers or what was asked before.`
 
 // openSchema is a line for each open question, its answer, the facts that
 // state it and, for the plan, the links that may. With no least number of
@@ -714,14 +728,14 @@ func (st *state) openSchema(links bool) string {
 	return `"open":{"type":"array","minItems":` + strconv.Itoa(len(ids)) + `,"maxItems":` + strconv.Itoa(max(1, len(ids))) + `,"items":{"type":"object","properties":{"question":` + number + `,"says":{"type":"string","maxLength":120},"facts":{"type":"array","maxItems":30,"items":{"type":"integer"}}` + more + `},"required":["question","says","facts"` + need + `]}}`
 }
 
-// askSchema is the plan's, with room for that many questions of the
+// askSchema is the plan's, which may raise room questions of the
 // story's own, each under one of the fixed research questions. Given no
 // range the model wrote the id of a fact there, and all three of a story
 // were lost.
 func (st *state) askSchema(room, fixed int) string {
 	own, need := "", ""
 	if room > 0 {
-		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"text":{"type":"string"},"serves":{"type":"integer","minimum":1,"maximum":` + strconv.Itoa(max(1, fixed)) + `},"from":{"type":"integer"},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["text","serves","from","guess","links"]}}`
+		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"from":{"type":"integer"},"lacks":{"type":"string","maxLength":100},"text":{"type":"string"},"serves":{"type":"integer","minimum":1,"maximum":` + strconv.Itoa(max(1, fixed)) + `},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["from","lacks","text","serves","guess","links"]}}`
 		need = `,"own"`
 	}
 	return `{"type":"object","properties":{` + st.openSchema(true) + own + `},"required":["open"` + need + `]}`
@@ -821,9 +835,13 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	}
 	system, room := askSystem, ownOpen-st.ownBare()
 	if room > 0 {
-		system += fmt.Sprintf(raiseAsk, room)
+		system += fmt.Sprintf(raiseAsk, raisedFor*room)
 	}
-	got, err := ask[asked](ctx, r.Model, "the plan of the next pages", stories.Ask{System: system, User: w.String(), Schema: st.askSchema(room, fixed), MaxTokens: planTokens})
+	got, err := ask[asked](ctx, r.Model, "the plan of the next pages", stories.Ask{System: system, User: w.String(), Schema: st.askSchema(raisedFor*room, fixed), MaxTokens: planTokens})
+	if errors.Is(err, ErrNoFit) {
+		// What the story leaves open is asked whatever the plan wrote.
+		r.raise(st, r.gaps(ctx, st), nil)
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -844,20 +862,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 			}
 		}
 	}
-	for _, o := range got.Own {
-		text := raised(oneLine(o.Text, 300))
-		from := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == o.From })
-		if text == "" || o.Serves < 1 || o.Serves > fixed || st.ownOpen() >= ownOpen || st.asked(text) || from < 0 {
-			continue
-		}
-		q := store.Question{ID: st.nextQuestion(), Text: text, Serves: o.Serves, Own: true, From: o.From, Grew: st.res.Facts[from].Sentence(), Guess: oneLine(o.Guess, 300), State: store.QuestionOpen}
-		st.res.Questions = append(st.res.Questions, q)
-		for _, n := range o.Links {
-			if to, ok := link(n); ok {
-				st.forLead(to, q.ID)
-			}
-		}
-	}
+	r.raise(st, together(r.gaps(ctx, st), st.raisedOf(got, fixed)), link)
 	return closed, nil
 }
 

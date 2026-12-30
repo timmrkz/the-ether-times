@@ -3,8 +3,10 @@ package data
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/store"
 )
@@ -192,13 +194,13 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 		got               func(t *testing.T) store.Item
 	}{
 		{"a new leader of 30 days whose week fell", "Aave V3 passes Lido to lead fees on Ethereum",
-			"Aave V3: $111 million in the last 30 days, 1st of 5 protocols on the board. In the 30 days before: $70.2 million, 2nd. The top 5 now: Aave V3 $111 million, Lido $90 million, Uniswap $40 million, Sky $30 million, Ondo $20 million. The top 5 a month before: Lido $80 million, Aave V3 $70.2 million, Uniswap $38 million, Sky $31 million, Ondo $21 million.",
+			"Aave V3: $111 million in the 30 days to 30 July 2015, 1st of 5 protocols on the board. Aave V3 in the 30 days before: $70.2 million, 2nd. The top 5 in the 30 days to 30 July 2015: Aave V3 $111 million, Lido $90 million, Uniswap $40 million, Sky $30 million, Ondo $20 million. The top 5 in the 30 days before: Lido $80 million, Aave V3 $70.2 million, Uniswap $38 million, Sky $31 million, Ondo $21 million.",
 			func(t *testing.T) store.Item { return only(t, fees(111e6).Leaders("https://defillama.com", day)) }},
 		{"a week apart from the rest whose 30 days grew", "Aave V3 down 64 % in a week in fees on Ethereum, far from the rest of the top 5",
-			"Aave V3: $18.6 million in the last 7 days, $51.7 million in the 7 days before, -64 %. The top 5 in the last 7 days: Lido $20 million, Aave V3 $18.6 million, Uniswap $9 million, Sky $7 million, Ondo $5 million.",
+			"Aave V3: $18.6 million in the 7 days to 30 July 2015, $51.7 million in the 7 days before, -64 %. The top 5 in the 7 days to 30 July 2015: Lido $20 million, Aave V3 $18.6 million, Uniswap $9 million, Sky $7 million, Ondo $5 million.",
 			func(t *testing.T) store.Item { return only(t, fees(80e6).Leaders("https://defillama.com", day)) }},
 		{"the week a walk brings, of a level that grew in a month", "USDT down 4 % in a week in stablecoins on Ethereum",
-			"USDT: $100 billion now, $104 billion a week before, -4 %. The top 5 now: USDT $100 billion, USDC $50 billion.",
+			"USDT: $100 billion on 30 July 2015, $104 billion a week before, -4 %. The top 5 on 30 July 2015: USDT $100 billion, USDC $50 billion.",
 			func(t *testing.T) store.Item {
 				if fs := stables.Leaders("https://defillama.com", day); len(fs) != 0 {
 					t.Errorf("the stablecoins told %+v", fs)
@@ -210,7 +212,7 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 				return mv.bring().item
 			}},
 		{"a share that grew, the one that tells a share", "USDT's share of stablecoins on Ethereum grows to 60 %",
-			"USDT: $60 billion now, 1st of 6 stablecoins on the board. A month before: $50 billion, 1st. The top 5 now: USDT $60 billion, USDC $24 billion, DAI $7 billion, USDe $5 billion, FRAX $3 billion. The top 5 a month before: USDT $50 billion, USDC $34 billion, DAI $7 billion, USDe $5 billion, FRAX $3 billion. Its $60 billion is 60 % of what all 6 have together, worked out by the app.",
+			"USDT: $60 billion on 30 July 2015, 1st of 6 stablecoins on the board. USDT a month before: $50 billion, 1st. The top 5 on 30 July 2015: USDT $60 billion, USDC $24 billion, DAI $7 billion, USDe $5 billion, FRAX $3 billion. The top 5 a month before: USDT $50 billion, USDC $34 billion, DAI $7 billion, USDe $5 billion, FRAX $3 billion. Its $60 billion is 60 % of what all 6 have together, worked out by the app.",
 			func(t *testing.T) store.Item {
 				b := stables
 				b.Rows = []row{{Name: "USDT", Month: 60e9, MonthBefore: 50e9}, {Name: "USDC", Month: 24e9, MonthBefore: 34e9}}
@@ -227,7 +229,7 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 				return store.Item{}
 			}},
 		{"a jump", "Up jumps to $12 million in a week in options",
-			"Up: $12 million in the last 7 days, $18.6 million in the last 30 days. The top 5 in the last 7 days: Derive $700 million, Up $12 million.",
+			"Up: $12 million in the 7 days to 30 July 2015, $18.6 million in the 30 days to 30 July 2015. The top 5 in the 7 days to 30 July 2015: Derive $700 million, Up $12 million.",
 			func(t *testing.T) store.Item { return only(t, options.Leaders("https://defillama.com", day)) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -238,7 +240,41 @@ func TestAFindingTellsOneSpanSoEveryDraftTellsTheSameWay(t *testing.T) {
 			if it.Text != tc.text {
 				t.Errorf("text\n%q\nwant\n%q", it.Text, tc.text)
 			}
+			keptApart(t, it.Text, it.Given)
 		})
+	}
+}
+
+// A list's finding keeps whose each of its numbers is and of which days: the
+// month before of BlackRock BUIDL was told as Invesco USTB's, and 30 days' fees
+// as one day's, report of 29 December 2026.
+func TestAListsNumbersKeepWhoseTheyAreAndOfWhichDays(t *testing.T) {
+	t.Parallel()
+	// DefiLlama's sums end the day before they are read.
+	last := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	fees := board{Key: "fees", Name: "fees on Ethereum", Of: "protocols", Unit: USD, Flow: true, Lag: llamaLag, Rows: []row{
+		{Name: "Fund", Month: 40e6, MonthBefore: 20e6}, {Name: "Bank", Month: 30e6, MonthBefore: 35e6}}}
+	got := fees.Leaders("https://defillama.com", last.AddDate(0, 0, 1))
+	if len(got) != 1 {
+		t.Fatalf("%d findings, want the new leader", len(got))
+	}
+	want := []store.Given{
+		{Of: "Fund", What: "fees on Ethereum", Is: "$40 million", To: last, Days: 30},
+		{Of: "Fund", What: "fees on Ethereum", Is: "$20 million", To: last.AddDate(0, 0, -30), Days: 30},
+		{Of: "Bank", What: "fees on Ethereum", Is: "$30 million", To: last, Days: 30},
+		{Of: "Bank", What: "fees on Ethereum", Is: "$35 million", To: last.AddDate(0, 0, -30), Days: 30},
+	}
+	it := got[0].item
+	for _, n := range want {
+		if !slices.Contains(it.Given, n) {
+			t.Errorf("%+v is not kept, only %+v", n, it.Given)
+		}
+	}
+	if !strings.HasPrefix(it.Text, "Fund: $40 million in the 30 days to 28 December 2026,") {
+		t.Errorf("the finding says %q, want the last day of its sum", it.Text)
+	}
+	if it.Given[0] != want[0] {
+		t.Errorf("the first is %+v, want the one the finding is about", it.Given[0])
 	}
 }
 

@@ -423,7 +423,7 @@ func gapLinks(got []sources.Origin, fresh func(link string) bool) []string {
 	got = slices.DeleteFunc(slices.Clone(got), func(o sources.Origin) bool { return !fresh(o.Link) })
 	slices.SortStableFunc(got, func(a, b sources.Origin) int { return cmp.Compare(a.Rank, b.Rank) })
 	var out []string
-	for _, o := range pages(got, gapPages, func(o sources.Origin) string { return siteOf(o.Link) }) {
+	for _, o := range pages(got, gapPages, func(o sources.Origin) string { return sources.SiteOf(o.Link) }) {
 		out = append(out, o.Link)
 	}
 	return out

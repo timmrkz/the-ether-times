@@ -31,7 +31,11 @@ Settings, once, into `~/.ethertimes/models`, and says what each costs to
 fetch before anything starts. The embedding model, 639 MB, which groups
 items by meaning and sets aside the items not about crypto, is fetched the same way into
 `~/.ethertimes/models/embedding`, a folder of its own, so the language
-model is still the only model file in the models folder. A download nobody agreed to is a download
+model is still the only model file in the models folder. The reading model, 133 MB, which
+marks the words of a sentence that answer a question, goes into
+`~/.ethertimes/models/reading` the same way. Its maker publishes no file llama-server
+reads, so the app checks the maker's by its SHA-256, makes one of 68 MB of it, and
+checks that too, see `engine/reader/gguf.go`. A download nobody agreed to is a download
 nobody wanted.
 
 The language model comes with a helper, 462 MB, in

@@ -2,6 +2,7 @@ package data
 
 import (
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -72,6 +73,7 @@ func TestANumberIsToldWithItsDays(t *testing.T) {
 		var out []string
 		for _, s := range a.Says {
 			out = append(out, s.Text)
+			keptApart(t, s.Text, s.Given)
 		}
 		return strings.Join(out, "\n")
 	}
@@ -103,6 +105,7 @@ func TestWhatIsLockedInAnApp(t *testing.T) {
 	if want := "Value locked in Aave on every chain it runs on: $14.1 billion on 29 December 2026, against $13.5 billion a week before, +4 %, and $16 billion a month before, -12 %."; got.Outcome != Said || got.Says[0].Text != want {
 		t.Errorf("it said %+v, want %q", got, want)
 	}
+	keptApart(t, got.Says[0].Text, got.Says[0].Given)
 	if got := locked.Ask(t.Context(), Question{About: Thing{App, "aave", "Aave"}, To: now.AddDate(0, 0, -9)}); got.Outcome != NotRead {
 		t.Errorf("of a day gone by it said %+v", got)
 	}
@@ -159,7 +162,7 @@ func TestWhatAToolSaidIsHeldForAnHour(t *testing.T) {
 	if first.Outcome != Said || n == 0 {
 		t.Fatalf("it said %+v after %d calls", first, n)
 	}
-	if again, n := ask(Question{}); n != 0 || !slices.Equal(again.Says, first.Says) {
+	if again, n := ask(Question{}); n != 0 || !reflect.DeepEqual(again.Says, first.Says) {
 		t.Errorf("asked again it said %+v after %d calls", again, n)
 	}
 	if _, n := ask(Question{To: time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)}); n == 0 {

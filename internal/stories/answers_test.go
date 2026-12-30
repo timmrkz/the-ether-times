@@ -50,6 +50,29 @@ func TestWriteIsHandedWhatAnswersAnOpenQuestion(t *testing.T) {
 	if strings.Count(text, "opens again") != 1 {
 		t.Errorf("what the item says is said twice:\n%s", text)
 	}
+	// The user pressed Right on it, so it answers whoever its page names.
+	s.Research.Questions[4].Was = &store.Guided{}
+	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "Somebody else lost more.") {
+		t.Errorf("what the user said is right does not reach Write:\n%s", text)
+	}
+	// "It opened in 2024" says of nobody what opened, and the title of its page does.
+	s.Research.Trail = []store.Read{{Link: "https://news.example/vote", Title: "The bridge's\nlong year"}}
+	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "news.example on 19 December 2026, under the title \"The bridge's long year\": \"Acme runs it.\"\n") {
+		t.Errorf("an answer stands without its page's title:\n%s", text)
+	}
+	// One memory or a tool gave comes of no page this run read, so its title stands with it.
+	s.Research.Trail = nil
+	s.Research.Questions[0].Held = []store.Sentence{{Words: "Acme runs it.", Page: "https://news.example/vote", Title: "Acme's roadmap"}}
+	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "news.example on 19 December 2026, under the title \"Acme's roadmap\": \"Acme runs it.\"\n") {
+		t.Errorf("an answer from memory stands without its page's title:\n%s", text)
+	}
+	// What was read off an earlier brief stands as the page it came from said it, under that
+	// page's title and never under the headline the app gave it then.
+	s.Research.Trail = append(s.Research.Trail, store.Read{Link: "brief:2026-12-18/a", Title: "The Ether Times of 2026-12-18: Acme wins"})
+	s.Research.Facts[1] = store.Fact{ID: 2, Quote: "(news) \"Acme runs it.\"", Page: "brief:2026-12-18/a", First: &store.Known{Quote: "Acme runs it.", Page: "https://first.example/acme", Title: "Who runs it", Day: day.AddDate(0, 0, -2)}}
+	if text, _ := sourcesText(s, items, nil, true); !strings.Contains(text, "\nfirst.example on 17 December 2026, under the title \"Who runs it\": \"Acme runs it.\"\n") {
+		t.Errorf("an answer an earlier brief kept does not reach Write:\n%s", text)
+	}
 	if len(give) == 0 || !strings.Contains(give[0].text, "Acme runs it") {
 		t.Errorf("what gives way first is %+v", give)
 	}

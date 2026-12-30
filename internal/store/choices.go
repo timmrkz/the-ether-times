@@ -45,12 +45,16 @@ type Choice struct {
 	// Best is the place in Of of the one chosen, counted from 1, 0 for none
 	// and -1 where whoever chose was sure of neither.
 	Best int `json:"best"`
+	// Took is, for ChoiceWorth, where several are chosen, the places of all of them,
+	// the best first, which is Best.
+	Took []int `json:"took,omitempty"`
 	// Sure is how sure whoever chose was of it, from 0 to 1, and By who that was.
 	Sure float64   `json:"sure"`
 	By   string    `json:"by"`
 	At   time.Time `json:"at"`
-	// Doubted says that what the user taught spoke against Best when it was
-	// chosen, so nobody went by it, see memory.Trust.
+	// Doubted says that nobody went by Best: what the user taught spoke against it
+	// when it was chosen, see memory.Trust, or it was found in all the app holds, see
+	// research.FromEverywhere.
 	Doubted bool `json:"doubted,omitempty"`
 }
 
@@ -70,8 +74,10 @@ const (
 	// ChoiceAnswers is which sentence answers a question a story left open, About
 	// the question, see AskedOf, and each of Of a sentence, see Sentence.ID.
 	ChoiceAnswers = "answers"
-	// ChoiceWorth is which questions of a story, About, are worth asking, each of Of
-	// a question, see AskedOf. Only the user has said so yet, see Press.
+	// ChoiceWorth is which of the questions a story, About, raised were worth asking,
+	// each of Of a question, see AskedOf, in the order the language model raised them,
+	// so its own first ones can be held against those taken. What came of them says
+	// whether it was right, and the user, see Press.
 	ChoiceWorth = "worth asking"
 )
 
@@ -90,10 +96,14 @@ type Sentence struct {
 	Page  string    `json:"page"`
 	Title string    `json:"title,omitempty"`
 	Day   time.Time `json:"day,omitzero"`
-	// Kind is the page's, and Unnamed whom it never names, for the fact it becomes,
-	// see Fact.
+	// Kind is the page's, Unnamed whom it never names, and Given the small facts in it
+	// that the app knows whole, for the fact it becomes, see Fact.
 	Kind    string   `json:"kind,omitempty"`
 	Unnamed []string `json:"unnamed,omitzero"`
+	Given   []Given  `json:"given,omitempty"`
+	// Answer is where the answer to the question it is held for stands in Words, as the
+	// reading model marked it, nothing where it was not sure or not asked.
+	Answer Letters `json:"answer,omitzero"`
 }
 
 // In says f holds the sentence whole.
@@ -118,7 +128,8 @@ const (
 	ChosenByUser = "user"
 	// ChosenByWeights is one that what the app learned settled alone. It teaches
 	// nothing, or the app would learn from its own guesses, but for one the user
-	// put right since: its hints are what their act is about.
+	// put right since: its hints are what their act is about. A ChoiceWorth teaches by
+	// what came of its questions, never by which it took.
 	ChosenByWeights = "weights"
 )
 

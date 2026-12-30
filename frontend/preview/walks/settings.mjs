@@ -107,9 +107,30 @@ try {
   const checked = await page.evaluate(() => [...document.querySelectorAll("input, textarea")].filter((f) => f.spellcheck).map((f) => f.getAttribute("aria-label")).sort());
   expect(checked.join() === "Editorial brief,Footer,House words,Reader knows,Research questions,Writing style", `checked for spelling are ${checked}`);
 
+  say("With a key missing that the app does no work without, the dot on Settings in the sidebar is red, and Collect takes no press and says what to set up, which leads to its row in Settings, as Tim asked on 30 December 2026, when the reading model was missing and only Settings knew");
+  const settingsDot = page.locator('aside button[aria-label="Settings"] .dot');
+  expect(((await settingsDot.getAttribute("class")) ?? "").split(" ").includes("err"), `the dot on Settings is ${await settingsDot.getAttribute("class")}`);
+  await goTo("Today");
+  const collect = page.locator(".today .bar").getByRole("button", { name: "Collect", exact: true });
+  expect(await collect.isDisabled(), "Collect can be pressed without the Exa key");
+  const collectBox = await collect.boundingBox();
+  await page.mouse.move(collectBox.x + collectBox.width / 2, collectBox.y + collectBox.height / 2);
+  const setUpFirst = page.locator(".bubble", { hasText: "Set up first in Settings" });
+  await setUpFirst.waitFor();
+  expect((await setUpFirst.innerText()).includes("Exa API key Not saved. Research searches the web with it."), `the bubble says ${await setUpFirst.innerText()}`);
+  // The keyboard reaches why too, with Tab.
+  await page.mouse.move(700, 500);
+  await setUpFirst.waitFor({ state: "detached" });
+  for (let tabs = 0; tabs < 30 && !(await page.evaluate(() => document.activeElement?.getAttribute("role") === "group")); tabs++) await page.keyboard.press("Tab");
+  await setUpFirst.waitFor();
+  await setUpFirst.getByRole("button", { name: "Exa API key", exact: true }).click();
+  await page.getByRole("textbox", { name: "Exa API key", exact: true }).waitFor();
+  expect((await page.getByRole("textbox", { name: "Search settings", exact: true }).inputValue()) === "Exa API key", "the link in the bubble does not show the row of the key");
+  await open();
+
   say("A key that cannot be one is refused at its field with why, said as a sentence, and nothing is saved");
   const exa = page.getByRole("textbox", { name: "Exa API key", exact: true });
-  expect((await keySays("Exa API key")) === "Not saved", `the Exa key says ${await keySays("Exa API key")} before one is saved`);
+  expect((await keySays("Exa API key")) === "Not saved. Research searches the web with it.", `the Exa key says ${await keySays("Exa API key")} before one is saved`);
   await exa.fill("not a key");
   await exa.press("Enter");
   await until(() => window.__calls.some((c) => c.name === "SaveKey" && c.failed));
@@ -142,7 +163,7 @@ try {
   await box.getByRole("button", { name: "Remove", exact: true }).click();
   await box.waitFor({ state: "detached" });
   await exa.waitFor();
-  expect((await keySays("Exa API key")) === "Not saved", `removed, the Exa key says ${await keySays("Exa API key")}`);
+  expect((await keySays("Exa API key")) === "Not saved. Research searches the web with it.", `removed, the Exa key says ${await keySays("Exa API key")}`);
 
   say("A budget saves as it is typed, with no Save, and is there when Settings opens again");
   const budget = page.getByRole("spinbutton", { name: "Monthly budget for X, in dollars", exact: true });
@@ -318,6 +339,10 @@ try {
     fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.AddSources", args: ["https://x.com/i/bookmarks", false] }) }).then((r) => r.text()),
   );
   expect(JSON.parse(added).added === 1, `the bookmarks were not added: ${added}`);
+  // Collect takes a press once the last key it needs is there.
+  await exa.fill(secret);
+  await page.locator(".settings .item", { has: exa }).getByRole("button", { name: "Save", exact: true }).click();
+  await exa.waitFor({ state: "detached" });
   await page.locator('nav.pages button[aria-label="Today"]').click();
   await page.locator(".today .bar").getByRole("button", { name: "Collect", exact: true }).click();
   const unread = page.locator(".toasts .toast", { hasText: "Your bookmarks on X were not read. Press Connect on X account in Settings once more" });

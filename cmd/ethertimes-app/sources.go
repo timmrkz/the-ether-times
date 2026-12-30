@@ -286,6 +286,7 @@ func (s *EtherTimes) live(id int64, act istore.LifeAct) error {
 		return err
 	}
 	s.logSource(id, &before, &after, asked)
+	s.lookAtSetup()
 	return nil
 }
 
@@ -319,7 +320,10 @@ func (s *EtherTimes) askedToRemove(id int64) string {
 
 // UndoSource takes back the last act on the source id's life, see
 // store.Store.UndoLife.
-func (s *EtherTimes) UndoSource(id int64) error { return s.store.data.UndoLife(id) }
+func (s *EtherTimes) UndoSource(id int64) error {
+	defer s.lookAtSetup()
+	return s.store.data.UndoLife(id)
+}
 
 // OpenSource opens the source id's page on the web in the browser, as
 // a click on its name in Sources does.
@@ -387,6 +391,7 @@ type AddedSources struct {
 // the most, stays in Left, so the field keeps it and says why. wire is
 // the Wires tab, where what is added is a wire from the start.
 func (s *EtherTimes) AddSources(text string, wire bool) (AddedSources, error) {
+	defer s.lookAtSetup()
 	as := istore.Active
 	if wire {
 		as = istore.Wire
@@ -477,6 +482,7 @@ func (s *EtherTimes) RemoveSource(id int64) error {
 		return err
 	}
 	s.logSource(id, &before, nil, asked)
+	s.lookAtSetup()
 	return nil
 }
 
@@ -490,6 +496,7 @@ func (s *EtherTimes) PutBackSource(id int64) error {
 	if err != nil {
 		return err
 	}
+	s.lookAtSetup()
 	if seq := s.removal(id); seq > 0 {
 		if _, err := s.store.data.Decisions().Undo(seq, ""); err != nil {
 			theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("putting a source back could not be logged")

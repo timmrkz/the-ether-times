@@ -28,7 +28,7 @@ const first = (what: string) => what;
 const story = (id: string) => `story ${id}`;
 const source = (id: number) => `source ${id}`;
 const tag = (id: number) => `tag ${id}`;
-const pressed = (p: { kind: string; about: string; of: string }) => `${p.kind}, ${p.about} and ${p.of}`;
+const pressed = (p: { kind: string; about: string; of: string; marked?: unknown }) => `${p.kind}, ${p.about} and ${p.of}${p.marked ? ", its answer marked" : ""}`;
 const kept = <Says>(says: Says) => says;
 
 export const CALLS = {
@@ -71,14 +71,17 @@ export const CALLS = {
   GetSettings: "asks",
   SaveSettings: (changed: object) => Object.keys(changed).join(", "),
   Models: "asks",
+  Setup: "asks",
   InstallSpeechModel: first,
   InstallLanguageModel: first,
   InstallEmbeddingModel: first,
+  InstallReadingModel: first,
   CancelDownload: first,
   RemoveSpeechModel: first,
   RemoveLanguageModel: first,
   RemoveHelper: first,
   RemoveEmbeddingModel: first,
+  RemoveReadingModel: first,
   UseLanguageModel: first,
   EditorSettings: "asks",
   SetEditorSetting: first,
@@ -139,6 +142,7 @@ export const CALLS = {
   // How near two things are, by the user, on Memory. The Go side names what they
   // are by their ids, so none of their words is in the line.
   Memory: "asks",
+  MemoryMarks: "asks",
   MemoryLearnt: "asks",
   PressMemory: kept((_brief: string, press: Parameters<typeof pressed>[0]) => pressed(press)),
   UnpressMemory: kept((_brief: string, press: Parameters<typeof pressed>[0]) => pressed(press)),

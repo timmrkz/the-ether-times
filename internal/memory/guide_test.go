@@ -97,6 +97,71 @@ func TestACardAsksOfTheAppsPickAndThenOfTheNext(t *testing.T) {
 	}
 }
 
+// The answer is marked in its sentence, counted in letters as the window counts them,
+// and nothing is where the app is not sure. The words the user marked are kept with
+// their press, which stands on the card whatever was marked.
+func TestACardMarksTheAnswerInItsSentence(t *testing.T) {
+	w := newWorld(t)
+	brief := w.day(told{id: "s", words: "A bridge was drained"})
+	const asks = "How much did the attacker take?"
+	sure := store.Sentence{Words: "Acme’s attacker took $39.3 million from the bridge on Monday.", Page: said, Answer: store.Letters{From: 21, To: 34}}
+	unsure := store.Sentence{Words: "Nobody has said so far.", Page: said}
+	w.update(brief, func(s *store.Story) {
+		s.Research.Questions = []store.Question{{ID: 4, Text: asks, Own: true, State: store.QuestionAnswered, Held: []store.Sentence{sure, unsure}}}
+	})
+	about := store.AskedOf("s", store.Question{ID: 4, Text: asks})
+	if err := w.Store.AddChoices(brief, []store.Choice{{Kind: store.ChoiceAnswers, About: about, Of: []string{sure.ID(), unsure.ID()}, Best: 1, Sure: 0.6, By: store.ChosenByModel}}); err != nil {
+		t.Fatal(err)
+	}
+	c := w.next(store.ChoiceAnswers)
+	at := c.Other.Answer
+	if got := string([]rune(c.Other.Words)[at.From:at.To]); got != "$39.3 million" {
+		t.Errorf("marked is %q, %+v", got, at)
+	}
+	p := c.On()
+	p.Grade, p.Marked = store.GradeRight, store.Letters{From: 0, To: 15}
+	if err := w.Press(p); err != nil {
+		t.Fatal(err)
+	}
+	if was, err := w.Standing(c.On()); err != nil || was.Marked != p.Marked {
+		t.Errorf("kept is %+v, %v, want the words marked", was, err)
+	}
+	p.Grade, p.Marked = store.GradeWrong, store.Letters{}
+	if err := w.Press(p); err != nil {
+		t.Fatal(err)
+	}
+	if c = w.next(store.ChoiceAnswers); c == nil || c.Other.Words != unsure.Words || c.Other.Answer != (store.Letters{}) {
+		t.Errorf("the card after is %+v, want nothing marked", c)
+	}
+}
+
+// What the reading model marked as research held the sentence is what the card marks, and
+// a mark that is not in the sentence marks nothing the app could show.
+func TestACardMarksWhatResearchRead(t *testing.T) {
+	for name, c := range map[string]struct {
+		at   store.Letters
+		want string
+	}{
+		"as it was read":    {store.Letters{From: 0, To: 4}, "Acme"},
+		"past the sentence": {store.Letters{From: 0, To: 400}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			brief := w.day(told{id: "s", words: "A bridge was drained"})
+			q := store.Question{ID: 4, Text: "How much did the attacker take?", Own: true, State: store.QuestionAnswered}
+			q.Held = []store.Sentence{{Words: "Acme’s attacker took $39.3 million from the bridge on Monday.", Page: said, Answer: c.at}}
+			w.update(brief, func(s *store.Story) { s.Research.Questions = []store.Question{q} })
+			if err := w.Store.AddChoices(brief, []store.Choice{{Kind: store.ChoiceAnswers, About: store.AskedOf("s", q), Of: []string{q.Held[0].ID()}, Best: 1, Sure: 0.6, By: store.ChosenByModel}}); err != nil {
+				t.Fatal(err)
+			}
+			other := w.next(store.ChoiceAnswers).Other
+			if got := string([]rune(other.Words)[other.Answer.From:other.Answer.To]); got != c.want {
+				t.Errorf("marked is %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // A card says what its question was asked of, the sentence too, without what the page
 // of an earlier brief puts around it. A question the user said is a bad one has no
 // more cards, and one taken back has them again.
@@ -263,12 +328,46 @@ func TestEachKindHasCardsOfItsOwnWords(t *testing.T) {
 	}
 }
 
+// A pair may stand beside what an earlier brief told, a post of it or its own words.
+func TestAPostOfAnEarlierBriefHasItsWords(t *testing.T) {
+	w := newWorld(t)
+	before := w.day(told{id: "a", words: "Congress bans bets on war"})
+	brief := w.day(told{id: "b", words: "Bets on war are against the law"})
+	for id, it := range map[string]store.Item{before: {ID: "o", Text: "Both chambers passed it."}, brief: {ID: "p", Title: "It is the law"}} {
+		if err := w.Store.UpdateBrief(id, func(b *store.Brief) error {
+			b.Items = append(b.Items, it)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	said := store.Again{Brief: before, Story: "a"}.ID()
+	for of, want := range map[string]Side{"o": {Words: "Both chambers passed it."}, said: {Words: "Congress bans bets on war", Brief: before}} {
+		if err := w.Store.AddChoices(brief, []store.Choice{{Kind: store.ChoiceEvent, About: "p", Of: []string{of}, Best: 1, Sure: 0.7, By: store.ChosenByModel}}); err != nil {
+			t.Fatal(err)
+		}
+		c := w.next(store.ChoiceEvent)
+		if c == nil || c.Of != of || c.One.Words != "It is the law" || c.Other != want {
+			t.Errorf("the card beside %q is %+v, want %+v", of, c, want)
+			continue
+		}
+		w.press(c, store.GradeRight)
+	}
+	// A press of a brief that is not there opens nothing.
+	if page, err := w.Page("2020-01-01", store.Press{Kind: store.ChoiceEvent, About: "p", Of: said}); page != "" || err != nil {
+		t.Errorf("a brief nobody wrote opens %q, %v", page, err)
+	}
+}
+
 func TestAPressOfNoCardIsRefused(t *testing.T) {
 	w, _, first, _ := asking(t)
 	for _, p := range []store.Press{
 		{Kind: "taste", About: whoPaid, Of: first.ID()},
 		{Kind: store.ChoiceAnswers, About: whoPaid, Of: first.ID(), Grade: 3},
 		{Kind: store.ChoiceAnswers, Of: first.ID()},
+		{Kind: store.ChoiceAnswers, About: whoPaid, Of: first.ID(), Grade: store.GradeWrong, Marked: store.Letters{From: 1, To: 4}},
+		{Kind: store.ChoiceAnswers, About: whoPaid, Of: first.ID(), Grade: store.GradeRight, Marked: store.Letters{From: 4, To: 4}},
+		{Kind: store.ChoiceGoesOn, About: "a", Of: "b", Grade: store.GradeRight, Marked: store.Letters{From: 1, To: 4}},
 	} {
 		if err := w.Press(p); err == nil {
 			t.Errorf("the press %+v was taken", p)
@@ -366,4 +465,21 @@ func (w *world) settled(brief string) ([]store.Choice, error) {
 		return nil, err
 	}
 	return over.Choices(brief)
+}
+
+// A sentence the user said is right is a voice for what it tells, but not for the story
+// they said it of, which asks the same thing again in other words.
+func TestWhatTheUserSaidIsRightSpeaksForOtherStories(t *testing.T) {
+	w, _, first, second := asking(t)
+	w.press(w.next(store.ChoiceAnswers), store.GradeWrong)
+	w.press(w.next(store.ChoiceAnswers), store.GradeRight)
+	for story, want := range map[string]int{"s": 0, "another": 1} {
+		got, err := w.Rights(store.AskedOf(story, store.Question{ID: 9, Text: "Who made the users whole?"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != want || got[first.ID()] || want == 1 && !got[second.ID()] {
+			t.Errorf("for %s the right ones are %v, want %d", story, got, want)
+		}
+	}
 }

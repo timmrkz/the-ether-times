@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"ethertimes/internal/store"
@@ -24,9 +25,11 @@ const (
 // again is one passage of what the run has: a fact of the file, by its ID,
 // or words of a page it read that no note kept, the how manieth from 1.
 type again struct {
-	fact  int
-	at    int
-	page  string
+	fact int
+	at   int
+	page string
+	// title is its page's.
+	title string
 	words string
 	// pressed is how near the user said it comes to the question, 0 for nothing
 	// said, see store.Press.
@@ -34,6 +37,11 @@ type again struct {
 	// looked says a tool gave it for this very question, so it is shown whatever
 	// words the two share: how many users Arbitrum has is told as its addresses.
 	looked bool
+	// story says it is about the story, as every passage of what the run read is.
+	story bool
+	// day is when the page was published, of one from memory alone: how a thing stood
+	// weeks ago may answer nothing today.
+	day time.Time
 }
 
 // mayAnswer says of a passage whether it is about what q asks, and of the same
@@ -41,7 +49,7 @@ type again struct {
 func (st *state) mayAnswer(q store.Question) func(again) bool {
 	same := map[string]bool{}
 	return func(p again) bool {
-		if !st.about(store.Fact{Quote: p.words, Page: p.page}, q) || timeless(q.Text, p.words) {
+		if asks(p.words) || !st.about(store.Fact{Quote: p.words, Page: p.page}, q) || timeless(q.Text, p.words) {
 			return false
 		}
 		if _, known := same[p.page]; !known {
@@ -50,6 +58,9 @@ func (st *state) mayAnswer(q store.Question) func(again) bool {
 		return same[p.page]
 	}
 }
+
+// asks says that a sentence of a page is a question itself, which answers none.
+func asks(sentence string) bool { return strings.HasSuffix(strings.TrimSpace(sentence), "?") }
 
 // amounts are the numbers of a text exact enough to tell one event from
 // another, 4,408 BTC. A score of 68.5 or 17 models are not, and how EthBench
@@ -114,14 +125,18 @@ func (st *state) answeredBy(id int, p again) int {
 	return p.fact
 }
 
-// titled is the title of page before what it says, so a passage that names
+// titled is the title of p's page, and its day where it has one, before what it says, so a passage that names
 // nobody is read as its page's: the swaps of one whale through CoW Protocol
-// answered which exchange another had used. Empty for a page with none.
-func (st *state) titled(page string) string {
-	if t := oneLine(st.titles[page], 80); t != "" {
-		return "[" + t + "] "
+// answered which exchange another had used. Empty for a page with neither.
+func (p again) titled() string {
+	t := oneLine(p.title, 80)
+	if !p.day.IsZero() {
+		t = strings.TrimPrefix(t+", "+p.day.UTC().Format("2 January 2006"), ", ")
 	}
-	return ""
+	if t == "" {
+		return ""
+	}
+	return "[" + t + "] "
 }
 
 // passages is everything the run has that may answer a question: the facts
@@ -132,7 +147,7 @@ func (st *state) passages() []again {
 	var out []again
 	for _, f := range st.res.Facts {
 		if f.Beside == "" {
-			out = append(out, again{fact: f.ID, page: f.Page, words: f.Words()})
+			out = append(out, again{fact: f.ID, page: f.Page, title: st.titles[f.Page], words: f.Words(), story: true})
 		}
 	}
 	for i, page := range st.had {
@@ -146,7 +161,7 @@ func (st *state) passages() []again {
 			}
 			for _, words := range told {
 				if words = factOf(words); words != "" && st.tells(lead, page, words) {
-					out = append(out, again{at: i + 1, page: page.Link, words: words})
+					out = append(out, again{at: i + 1, page: page.Link, title: st.titles[page.Link], words: words, story: true})
 				}
 			}
 		}

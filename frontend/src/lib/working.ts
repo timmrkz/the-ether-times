@@ -16,7 +16,7 @@ import { named } from "./performance";
 import { stillTakes, type InLine } from "./researchline";
 
 // The pages whose work shows on their row.
-export type WorkPage = "today" | "sources" | "settings" | "laboratory" | "updates";
+export type WorkPage = "today" | "sources" | "memory" | "settings" | "laboratory" | "updates";
 
 export type RunSaid = {
   page: WorkPage;
@@ -32,6 +32,7 @@ export const runsSaid: Record<string, RunSaid> = {
   write: { page: "today", says: "Writing", why: "You pressed Write." },
   polish: { page: "today", says: "Polishing", why: "You pressed Polish." },
   "check the user's words": { page: "today", says: "Checking your words", why: "Looks for what the sources contradict." },
+  "mark the answers": { page: "memory", says: "Marking the answers", why: "In cards from before the app had the reading model." },
   "find sources": { page: "sources", says: "Finding sources", why: "Reads the sites your stories came from." },
   dictate: { page: "today", says: "Listening", why: "You pressed Dictate." },
   laboratory: { page: "laboratory", says: "Running the tests", why: "You started them." },

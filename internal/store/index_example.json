@@ -98,7 +98,8 @@
         "weak": true
       }
     ],
-    "words": true
+    "words": true,
+    "held": "2026-12-09T16:00:00Z"
   },
   {
     "to": "2026-12-09T17:00:00Z",
@@ -137,6 +138,7 @@
         ]
       }
     ],
-    "words": true
+    "words": true,
+    "held": "2026-12-09T16:00:00Z"
   }
 ]

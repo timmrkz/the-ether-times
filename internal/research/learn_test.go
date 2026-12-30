@@ -365,6 +365,7 @@ func TestAStoryOfManyItemsStillFollowsLinks(t *testing.T) {
 func TestTheSearchGivesNoPageOfASiteLeftAlone(t *testing.T) {
 	t.Parallel()
 	s, items := story()
+	s.Headline = "The team started devnet 3"
 	items[0].Links = nil
 	m := &model{narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` },
 		plan: func(string) string { return `{"answered":[],"leads":[],"own":[]}` }}

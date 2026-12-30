@@ -81,6 +81,10 @@ Design 2, with the gap of design 4 closed.
 - **Every choice is kept** with how close each sentence was, its words and whether
   it stands on the story's own pages, for the user to grade and the app to learn.
 
+Changed on 30 December 2026: what the app has kept is asked first and once a run,
+beside the first pages, whatever story brought it, see
+[one graph, asked by every part](2026-12-30-one-graph-asked-by-every-part.md).
+
 ## What follows
 
 - **It costs** one short ask for each place a question is held against, up to four,

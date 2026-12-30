@@ -63,6 +63,7 @@ import (
 
 	"github.com/spf13/afero"
 
+	"ethertimes/engine"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/keys"
@@ -168,6 +169,22 @@ type outside struct {
 	// updates says the Go side answers what Updates asks itself, from a
 	// server of builds of the walk's own, see TestWalks.
 	updates bool
+	// models are how the models stand, all here, see walkModels.
+	models ModelsState
+}
+
+// walkModels are the models as a Mac has them that is set up, whatever the one
+// the walk runs on has.
+func walkModels() ModelsState {
+	ready := Standing{State: standingOK, Says: saysReady}
+	small := func(m engine.LanguageModel) []SmallModelView {
+		return []SmallModelView{{LanguageModel: m, Installed: true, OnDisk: m.Download, InUse: true, Standing: ready}}
+	}
+	speech, language := engine.SpeechModels()[0], engine.LanguageModels()[0]
+	return ModelsState{HasServer: true, Downloads: []Download{},
+		Speech:    []SpeechModelView{{SpeechModel: speech, Installed: true, InUse: true, Standing: ready}},
+		Language:  []LanguageModelView{{LanguageModel: language, Installed: true, OnDisk: language.Download, InUse: true, Fit: "fits", Standing: ready}},
+		Embedding: small(engine.EmbeddingModel()), Reading: small(engine.ReadingModel())}
 }
 
 const heardSentence = "Every operator has to act on it."
@@ -195,9 +212,7 @@ func (o *outside) answer(name string, args []json.RawMessage) (any, bool) {
 		"OpenBuildChanges": func() any { return nil },
 		"CheckForUpdates":  func() any { return nil },
 		"Updates":          func() any { return UpdateState{} },
-		"Models": func() any {
-			return ModelsState{Speech: []SpeechModelView{}, Language: []LanguageModelView{}, Embedding: []EmbeddingModelView{}, Downloads: []Download{}}
-		},
+		"Models":           func() any { return o.models },
 	}
 	fn, ok := answers[name]
 	if !ok || o.updates && (name == "Updates" || name == "CheckForUpdates") {
@@ -292,7 +307,7 @@ type walkItems struct{}
 
 var walkTitles = []string{
 	"Devnet for the next fork live",
-	"Execution clients ship fork-ready releases",
+	"Execution clients ship their fork-ready releases",
 	"Rollup cuts fees after blob change",
 	"Close call: DAO votes on its treasury",
 	"Close call: wallet adds passkeys",
@@ -694,8 +709,16 @@ func TestWalks(t *testing.T) {
 			}
 			s := bridgeService(t)
 			b := newBus()
+			o := &outside{models: walkModels()}
+			s.setup.models = func() ModelsState { return o.models }
+			// What a Collect needs is there from the start, but in the walk of
+			// Settings, which saves the last of it.
+			if name != "settings" {
+				if err := s.SaveKey(string(keys.Exa), "walk-key"); err != nil {
+					t.Fatal(err)
+				}
+			}
 			s.tellWindow(b)
-			o := &outside{}
 			var cs *channelServer
 			published := [][3]string{{"main", "0.4.0-main.1111111", "main"}, {"pr-20", "0.4.0-pr20.2222222", "twenty"}}
 			// The walk of Updates follows channels read from a server

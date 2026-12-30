@@ -20,6 +20,7 @@ import (
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/data"
 	"ethertimes/internal/sources/page"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -39,6 +40,9 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	}
 	if brief == "" {
 		return review.Today{}, errors.New("there is no brief yet")
+	}
+	if err := s.missing(); err != nil {
+		return review.Today{}, err
 	}
 	e := s.editor()
 	if e.Model == nil {
@@ -179,7 +183,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		// first, how it moved day by day, what moved a chain's number on
 		// growthepie and DefiLlama, what a protocol is, or the hours of a
 		// spike of the base fee.
-		Numbers:   s.lookups.Breakdown,
+		Numbers: func(ctx context.Context, finding istore.Item) data.Behind {
+			return s.lookups.Breakdown(ctx, finding, s.store.data.Now())
+		},
 		Listed:    s.whatIs,
 		Hacks:     s.oldHacks,
 		Questions: research.Questions(questions),
@@ -233,6 +239,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			}
 		},
 		Graded: s.graded,
+		Right:  s.right,
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("lost", t.Lost).Int("failed", t.Failed).Int("unfit", t.Unfit).Int("blank", t.Blank).Int("other", t.Other).Int("strayed", t.Strayed).Int("beside", t.Beside).
 				Int("facts", t.Facts).Int("dropped", t.Dropped).Int("cut", t.Cut).Int("closed", t.Closed).Int("reasons", t.Reasons).Int("led", t.Led).Int("elsewhere", t.Elsewhere).Bool("explore", t.Explore).Bool("unsorted", t.Unsorted).Bool("unplanned", t.Unplanned).Float64("chance", t.Chance).Bool("always", t.Always).Msg("a turn of research ended")
@@ -254,8 +261,17 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	embed, done := e.Asking()
 	defer done()
 	run.Embed = embed
+	read, doneReading := e.Reading()
+	defer doneReading()
+	run.Mark = read
+	if read == nil {
+		// In Tim's report of 30 December 2026 the model had never been downloaded, eight
+		// researches ran without it, and the log said nothing of it.
+		theLog.line(zerolog.WarnLevel, "research").Bool("downloading", s.downloads.running(kindReading)).Msg("research goes on without the reading model, which is not on this Mac")
+	}
 	run.Tools = s.toolbox(at, s.toolPoints.Embed(embed, e.Embedder))
-	run.Doubts = s.trusted(istore.ChoiceAnswers).Doubts
+	run.Known, run.Raising = s.knownPoints.Embed(embed, e.Embedder), s.raising()
+	run.Doubts, run.Verbs = s.trusted(istore.ChoiceAnswers).Doubts, &s.verbs
 	run.Chose = func(c []istore.Choice) { s.chose(home(), c) }
 	run.Apart = research.Apart(embed, held.Items, story, run.Note)
 	run.Near = research.Near(embed, held.Items, story)
@@ -267,8 +283,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).
 		Int("archive_items", run.Archive.Len()).Int64("archive_ms", madeIn.Milliseconds()).Msg("research starts")
 	res, c, err := run.Research(ctx, story, items)
-	// The drafts need the memory more than a model this story asks no more.
+	// The drafts need the memory more than two models this story asks no more.
 	done()
+	doneReading()
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Bool("stopped", stopped(ctx)).
 			Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).Msg("research failed")
@@ -306,7 +323,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		}
 	}
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).Int("blank", c.Blank).Int("other", c.Other).Int("strayed", c.Strayed).Int("beside", c.Beside).
-		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("why_another", c.ReasonAnother).Bool("maker_failed", c.MakerFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("near", c.Near).Bool("near_failed", c.NearFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Int("questions_held", c.Held).Int("questions_unsaid", c.Unsaid).Int("answers_doubted", c.Doubted).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
+		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Bool("short_failed", c.ShortFailed).Int("closed", c.Closed).Int("open", open).Str("why", why).Bool("why_failed", c.ReasonFailed).Int("why_another", c.ReasonAnother).Bool("maker_failed", c.MakerFailed).Int("facts_apart", c.Apart).Bool("apart_failed", c.ApartFailed).Bool("apart_unmeasured", c.Unmeasured).Int("near", c.Near).Bool("near_failed", c.NearFailed).Int("reasons", c.Reasons).Int("led", c.Led).Int("elsewhere", c.Elsewhere).Str("course", c.Course).Str("senders", c.Senders).Bool("who", res.Who != "").Bool("nobody", res.Nobody != "").Int("day_news", c.DayNews).Int("compared", c.Compared).Int("compare_failed", c.CompareFailed).Int("asked_of_gaps", c.Gaps).Int("gaps_failed", c.GapsFailed).Int("lent", c.Lent).Int("kept_pages", c.Kept).Int("answered_again", c.Again).Int("questions_held", c.Held).Int("questions_unsaid", c.Unsaid).Int("answers_doubted", c.Doubted).Int("asked_of_memory", c.Remembered).Int("offered_of_another", c.Offered).Int("answered_before", c.Before).Bool("known_failed", c.KnownFailed).Bool("answered_again_failed", c.AgainFailed).Int("placed_pages", c.Placed).Int("sought_pages", c.Sought).Int("sought_answers", len(c.Answer)).Int("frontier", len(res.Frontier)).
 		Str("why_lost", c.ReasonLost).Str("what_it_is", isFrom(res.Is)).
 		Str("stopped", c.Stopped).Float64("left_chance", c.Left).Int("note_splits", c.NoteSplits).Int("note_failed", c.NoteFailed).Int("note_questions", c.NoteQuestions).
 		Int("note_asks", noted).Int("note_unanswered", unanswered).
@@ -780,7 +797,7 @@ func (s *EtherTimes) takenIn(brief string, ids []string, byApp bool) {
 // the one an act took in. Each once a brief, so one that fails, or that Tim
 // stopped, is not tried at every Collect.
 func (s *EtherTimes) catchUp(t review.Today, rows []review.Row) {
-	if s.editor().Model == nil {
+	if s.editor().Model == nil || s.held() {
 		return
 	}
 	var grown []string
@@ -831,6 +848,10 @@ func outgrown(brief, id string) string { return brief + "/" + id + "/outgrown" }
 // researched before the second.
 func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) workAs) {
 	e := s.editor()
+	if s.held() {
+		s.researchLater(brief, ids, as)
+		return
+	}
 	if e.Model == nil {
 		return
 	}
@@ -883,6 +904,31 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 	}
 }
 
+// researchLater marks the stories of ids that no act asked for before, to be
+// researched once nothing the app needs is missing, in the brief's file, so an
+// app installed again for it still knows, see setUpNow.
+func (s *EtherTimes) researchLater(brief string, ids []string, as func(id string) workAs) {
+	marks := map[string]istore.Resume{}
+	for _, id := range ids {
+		if s.researchAsked.has(brief + "/" + id) {
+			continue
+		}
+		w := as(id)
+		if w.byApp {
+			s.appPicks.first(brief + "/" + id)
+		}
+		marks[id] = istore.Resume{Taken: w.taken, ByApp: w.byApp, Waited: true, Nth: len(marks) + 1}
+	}
+	if err := s.store.data.MarkResume(brief, marks); err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the research that waits for the setup could not be kept")
+		return
+	}
+	// What was missing may have come while the marks were written.
+	if len(marks) > 0 && !s.held() {
+		s.setUpNow()
+	}
+}
+
 // lastAct is the number of the last line of the decision log, 0 while
 // it has none or cannot be read, which the act itself said already.
 func (s *EtherTimes) lastAct() int64 {
@@ -905,15 +951,7 @@ func (s *EtherTimes) researchAtStart() {
 	if brief == "" {
 		return
 	}
-	// With no language model the marks stay, for a start that has one.
-	var ids []string
-	var marks []istore.Resume
-	if s.editor().Model != nil {
-		var err error
-		if ids, marks, err = s.store.data.TakeResumes(brief); err != nil {
-			theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the research a Relaunch ended could not be read")
-		}
-	}
+	ids, start := s.resumed(brief)
 	if t, err := s.review.Today(brief); err == nil {
 		s.arrived(t)
 		for _, row := range t.InBrief {
@@ -928,15 +966,46 @@ func (s *EtherTimes) researchAtStart() {
 	// It starts once the window first asked for Today, so the window
 	// hears each story's place in the line, see resuming, and once Today
 	// is drawn, since it loads the models, see opening.afterDrawn.
-	s.resuming.hold(func() {
-		s.opening.afterDrawn(func() {
-			theLog.line(zerolog.InfoLevel, "research").Int("stories", len(ids)).Msg("the research a Relaunch ended starts again")
-			s.researchAll(brief, ids, func(id string) workAs {
-				m := marks[slices.Index(ids, id)]
-				return workAs{research: true, taken: m.Taken, byApp: m.ByApp, resumed: true}
-			})
+	s.resuming.hold(func() { s.opening.afterDrawn(start) })
+}
+
+// resumed takes the research of brief to start by itself off its marks, what a
+// Relaunch ended and what waited for the setup, and gives its stories and what
+// starts it. With no language model, or something else missing, the marks stay
+// until nothing is, see setUpNow. A story that waited and was taken out of the
+// brief since, or drafted, is left.
+func (s *EtherTimes) resumed(brief string) (ids []string, start func()) {
+	if s.editor().Model == nil || s.held() {
+		return nil, nil
+	}
+	ids, marks, err := s.store.data.TakeResumes(brief)
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the research a Relaunch ended could not be read")
+	}
+	if t, err := s.review.Today(brief); err == nil {
+		ids, marks = stillWanted(ids, marks, t)
+	}
+	return ids, func() {
+		theLog.line(zerolog.InfoLevel, "research").Int("stories", len(ids)).Msg("the research a Relaunch ended, or that waited for the setup, starts")
+		s.researchAll(brief, ids, func(id string) workAs {
+			m := marks[slices.Index(ids, id)]
+			return workAs{research: true, taken: m.Taken, byApp: m.ByApp, resumed: true}
 		})
-	})
+	}
+}
+
+// stillWanted leaves out of ids, with their marks, those that waited for the
+// setup and are not in t's brief without drafts any more.
+func stillWanted(ids []string, marks []istore.Resume, t review.Today) ([]string, []istore.Resume) {
+	var keep []string
+	var kept []istore.Resume
+	for i, id := range ids {
+		if marks[i].Waited && !slices.ContainsFunc(t.InBrief, func(r review.Row) bool { return r.ID == id && r.ToDraft }) {
+			continue
+		}
+		keep, kept = append(keep, id), append(kept, marks[i])
+	}
+	return keep, kept
 }
 
 // heldForWindow is work that waits for the window, run once it first asks.

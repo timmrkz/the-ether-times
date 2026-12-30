@@ -63,6 +63,10 @@ type Item struct {
 	// a turn in the history from the drift of a number that moves daily,
 	// see docs/decisions/2026-12-12-stories-told-by-numbers.md.
 	Series *Series `json:"series,omitempty"`
+	// Given are the small facts it tells that the app read whole, off a dashboard or a
+	// list, a finding's own first. Empty for what anybody wrote in words, and for an
+	// item read before 30 December 2026.
+	Given []Given `json:"given,omitempty"`
 	// Place is what a finding is about on its site: the kind of place
 	// it was found in, a protocol's fees or a list of layer 2s, then a
 	// slash and the place's subject, and for a list another slash and the
@@ -257,6 +261,9 @@ type Linked struct {
 	// that its source gives it, kept so Tags can suggest them, see
 	// Profiles.
 	Profiles []string `json:"profiles,omitempty"`
+	// Given are the small facts in Text that the app was given whole, see the type,
+	// never written: research keeps them with the facts it takes.
+	Given []Given `json:"-"`
 }
 
 // LinkedTo is what the item's link leads to, and whether it has it.
@@ -611,6 +618,10 @@ type Again struct {
 	Brief string `json:"brief"`
 	Story string `json:"story"`
 }
+
+// ID names what the brief told of the story, its headline and blurb, beside
+// the IDs of its posts.
+func (a Again) ID() string { return a.Brief + "/" + a.Story }
 
 // Wait is what the app found of whether a story could wait a day.
 type Wait struct {

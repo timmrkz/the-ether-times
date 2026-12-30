@@ -1,6 +1,7 @@
 package data
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +24,8 @@ func TestToldSaysTheNumbersOfASeries(t *testing.T) {
 	values[399-30] = 3_000
 	values[399-7] = 2_600
 	values[399] = 2_000
-	got := Told("World Chain's daily active addresses", store.Series{Unit: Count, First: first, Values: values})
+	it := store.Item{Author: "World Chain's daily active addresses", About: "World Chain", Series: &store.Series{Unit: Count, First: first, Values: values}}
+	got, numbers := Told(it)
 	for _, want := range []string{
 		"On 4 January 2027, World Chain's daily active addresses stood at 2,000.",
 		"That is 23 % lower than a week before, on 28 December 2026, when it stood at 2,600.",
@@ -36,7 +38,17 @@ func TestToldSaysTheNumbersOfASeries(t *testing.T) {
 			t.Errorf("told:\n%s\nwant the line %q", got, want)
 		}
 	}
-	if Told("short", store.Series{Unit: Count, First: first, Values: values[:5]}) != "" {
+	// Each comes with whose it is, what it counts and its day.
+	if want := (store.Given{Of: "World Chain", What: it.Author, Is: "2,600", To: time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)}); !slices.Contains(numbers, want) {
+		t.Errorf("its numbers are %+v, want %+v among them", numbers, want)
+	}
+	// One that adds up a week says so, or a week is written as a day.
+	it.Given = []store.Given{{Is: "2,000", Days: week}}
+	if got, numbers = Told(it); !strings.HasPrefix(got, "In the 7 days to 4 January 2027, World Chain") || numbers[0].Days != week {
+		t.Errorf("a weekly sum is told as %q with %+v", got, numbers[0])
+	}
+	it.Series = &store.Series{Unit: Count, First: first, Values: values[:5]}
+	if got, _ := Told(it); got != "" {
 		t.Error("a series of five days was told")
 	}
 }

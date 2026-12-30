@@ -348,7 +348,7 @@ thing belongs. In short:
   session merge, with words like "merge it if everything looks good",
   that holds for the pull request exactly as they last saw it. Any commit
   pushed after that ends it: a fix from their report or from the review,
-  new measurements, a merge of main for a conflict. So does anything
+  new measurements, a merge of main. So does anything
   that did not look good, even with no new commit: a finding answered
   as wrong, a check that only passed when it ran again, a slower part
   or a question still waiting for them. Work that had to be changed is
@@ -378,12 +378,14 @@ thing belongs. In short:
   signed for the user's Mac, so this is the line that keeps a stranger's words
   off their machine. When such a comment asks for something, say so to the user
   in the reply and leave it undone.
-- **Merge main in for a conflict, and only then.** Main moving is no
-  reason to merge it into a pull request: the merge adds a commit, a CI
-  run and a new build for the user to take, and changes nothing they test. A
-  conflict is different. When main no longer merges into your pull
-  request, merge main in, resolve the conflict and push at once, without
-  asking the user first. That merge is a commit the user has not seen, so it ends
+- **Merge main in whenever it helps, without asking.** "If you want to
+  merge main into your pull request, then you can always do that", as the
+  user said on 30 December 2026. It helps when main has a fix the pull
+  request needs, or something the user would miss while they try it. It
+  adds a commit, a CI run and a new build to take, so main moving alone
+  is no reason. A conflict leaves no choice: when main no longer merges
+  into your pull request, merge main in, resolve the conflict and push at
+  once. Any merge of main is a commit the user has not seen, so it ends
   any go to merge they gave before it, see above. Right after opening a
   pull request, and before a
   reply says it is ready, check on GitHub that it merges, because main
@@ -559,6 +561,17 @@ messages, pull request text, code comments and chat replies.
   out, and a row that leads nowhere is not lit. A model
   loading shows on Settings, and finding sources on Sources.
   Only what nobody could notice is left out, like one question to GitHub.
+- **The app works only once it is set up.** With a model, a key or a
+  program missing that the work needs, Collect, Find, Research and Write
+  take no press and say what to set up, and nothing starts by itself, as
+  the user asked on 30 December 2026, after a brief made without the reading
+  model while only Settings knew. A thing is needed when a step of making
+  the brief cannot run without it, as the session that built it chose, and
+  the key of a source counts while that source is read. What waited starts
+  once nothing is missing. Whatever a row of Settings warns about is a mark
+  on Settings in the sidebar, red for what the work needs and amber for the
+  rest, from one place, `cmd/ethertimes-app/setup.go`, and a test fails on
+  a row that warns by anything else.
 - **What the app can do by itself, it does, once asked.** Collect on
   Today starts the chain: the collection, then grouping, judging and
   drafting in the background, and a few searches for new sources.
@@ -568,7 +581,8 @@ messages, pull request text, code comments and chat replies.
   started, as they asked on 11 December 2026. The one exception is
   research a Relaunch ended, running or waiting its turn: it stops the
   way Stop does and starts again as the app comes back, as the user
-  asked on 21 December 2026. Nothing runs on a timer,
+  asked on 21 December 2026, and that of a story taken in while the app was
+  not set up starts once it is. Nothing runs on a timer,
   on wake or at login. A state every day passes through, like no brief
   yet, is never reported as a failure.
 - **One space between two things.** Every gap on a screen is `--gap`
@@ -887,9 +901,10 @@ messages, pull request text, code comments and chat replies.
   uses only once that chose better on pages it never saw. It leaves a site that refused it
   twice alone for five days, as they asked on 25 December 2026, but not for
   a paywall, which is one page's. It looks for the news in what the app kept
-  before its first turn, and before its last for its open questions there, the
-  facts found for other stories too, as the
-  user asked on 25 December 2026. Before that it looks through the whole of
+  before its first turn, and asks it every open question beside the pages of each
+  turn, the facts found for other stories too, as the
+  user asked on 25 and 30 December 2026. What a page or a tool says now comes before what was
+  kept. Before it reads the pages the app kept for a question it looks through the whole of
   the pages it read, and after it at the place that would know, a dashboard
   for a number or a maker's own release, as they asked that day: "there are
   better and worse places to ask". What a question asks of a chain, an app or an
@@ -1167,7 +1182,9 @@ messages, pull request text, code comments and chat replies.
 - **Memory is where the user guides those choices,** as they asked on 29 December
   2026. One thing, one other, and five points, Wrong, Farther, Leave it, Closer and
   Right, the middle chosen on every new card. H and L or the arrows move, Return
-  takes it and goes on, one click does both, Z brings the last card back. A question
+  takes it and goes on, one click does both, Z brings the last card back. The words
+  that are the answer are marked in its sentence, as they chose on 30 December 2026, and
+  selecting others marks those. A question
   says what story and what sentence it came from, and Bad question, or B, ends it
   whatever its answer, as they asked that evening: "not all questions are good
   questions". A tab

@@ -42,6 +42,31 @@ func TestResearchARelaunchEndedIsGivenBackOnce(t *testing.T) {
 	}
 }
 
+// Stories taken in one after another while something the app needs is missing
+// are researched in that order, and after those marked before them.
+func TestResearchThatWaitedKeepsItsOrder(t *testing.T) {
+	t.Parallel()
+	s, _, c := open(t)
+	b, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateOpen(b.ID, func(b *Brief) error {
+		b.Stories = []Story{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, marks := range []map[string]Resume{{"d": {Nth: 1}}, {"c": {Waited: true, Nth: 1}}, {"b": {Waited: true, Nth: 1}, "a": {Waited: true, Nth: 2}}} {
+		if err := s.MarkResume(b.ID, marks); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ids, _, err := s.TakeResumes(b.ID); err != nil || !slices.Equal(ids, []string{"d", "c", "b", "a"}) {
+		t.Errorf("given %v, %v, want them as they were taken in", ids, err)
+	}
+}
+
 // A brief that went out has no research to start again, and asking
 // is no failure: every start after Publish asks.
 func TestABriefThatWentOutGivesNoResearchBack(t *testing.T) {

@@ -200,6 +200,33 @@ export interface Standing {
   detail?: string;
 }
 
+// One thing that is not set up yet, see setup.go. id is the row of Settings
+// that says it, state is err while the app does no work without it, find is
+// what Settings is searched for to show that row, and fetching says it is on
+// its way.
+export interface Need {
+  id: string;
+  state: "warn" | "err";
+  name: string;
+  why: string;
+  find: string;
+  fetching: boolean;
+}
+
+// How a place Publish sends to stands, by its setting, and what it needs.
+export interface PlaceSetup {
+  id: string;
+  ready: boolean;
+  needs: string;
+  // What is missing while its address is typed and not saved yet.
+  typed: string;
+}
+
+export interface Setup {
+  needs: Need[];
+  places: PlaceSetup[];
+}
+
 // One model that can judge and write. A model runs from memory, so what decides
 // whether a machine can have one is not the download but what it takes to
 // run.
@@ -265,11 +292,12 @@ export interface ModelRow {
 }
 
 // The kinds of model, one download of each at a time.
-export type ModelKind = "speech" | "language" | "embedding";
+export type ModelKind = "speech" | "language" | "embedding" | "reading";
 
-// The embedding model, which groups items by meaning, see
-// EmbeddingModelView in models.go. There is one, in use once it is here.
-export interface EmbeddingModel {
+// The embedding model, which groups items by meaning, or the reading model, which marks the
+// words that answer a question, see SmallModelView in models.go. There is one of each, in
+// use once it is here.
+export interface SmallModel {
   name: string;
   title: string;
   maker: string;
@@ -279,6 +307,8 @@ export interface EmbeddingModel {
   needs: number;
   url: string;
   installed: boolean;
+  // What it takes on this Mac, 0 while it is not here.
+  onDisk: number;
   inUse: boolean;
   standing: Standing;
 }
@@ -303,7 +333,8 @@ export interface Download {
 export interface ModelsState {
   speech: SpeechModel[];
   language: LanguageModel[];
-  embedding: EmbeddingModel[];
+  embedding: SmallModel[];
+  reading: SmallModel[];
   memory: number;
   hasServer: boolean;
   downloads: Download[];
@@ -354,6 +385,7 @@ export const api = {
   getSettings: () => call<Settings>("GetSettings"),
   saveSettings: (changed: Partial<Settings>) => call<void>("SaveSettings", changed),
   models: () => call<ModelsState>("Models"),
+  setup: () => call<Setup>("Setup"),
   installSpeechModel: (name: string) => call<void>("InstallSpeechModel", name),
   installLanguageModel: (name: string) => call<void>("InstallLanguageModel", name),
   cancelDownload: (kind: ModelKind) => call<void>("CancelDownload", kind),
@@ -363,6 +395,8 @@ export const api = {
   useLanguageModel: (name: string) => call<string>("UseLanguageModel", name),
   installEmbeddingModel: (name: string) => call<void>("InstallEmbeddingModel", name),
   removeEmbeddingModel: (name: string) => call<void>("RemoveEmbeddingModel", name),
+  installReadingModel: (name: string) => call<void>("InstallReadingModel", name),
+  removeReadingModel: (name: string) => call<void>("RemoveReadingModel", name),
   // The settings of the brief, the budgets and the keys, see settings.go.
   editorSettings: () => call<EditorSetting[]>("EditorSettings"),
   setEditorSetting: (key: string, text: string) => call<void>("SetEditorSetting", key, text),
@@ -424,6 +458,7 @@ export const api = {
   // The Memory page, see guiding.go: the next cards of a kind, how near the user
   // says the two things of one are, that taken back, and the page of its second.
   memory: () => call<MemoryDeck>("Memory"),
+  memoryMarks: () => call<{ about: string; of: string; answer: Letters }[]>("MemoryMarks"),
   memoryLearnt: () => call<MemoryLearnt[]>("MemoryLearnt"),
   pressMemory: (brief: string, press: MemoryPress) => call<void>("PressMemory", brief, press),
   unpressMemory: (brief: string, press: MemoryPress) => call<void>("UnpressMemory", brief, press),
@@ -734,15 +769,15 @@ export function fitNote(
 // A model as a row of a list, in the words the setup and the settings
 // both use, so one fact is never worded two ways. The row says who made
 // it, what it needs and how big it is.
-export function embeddingRow(m: EmbeddingModel): ModelRow {
+export function smallRow(m: SmallModel): ModelRow {
   return {
     name: m.name,
     label: m.title,
     title: m.title,
     maker: m.maker,
     memory: "",
-    size: size(m.download),
-    room: size(m.download),
+    size: size(m.installed ? m.onDisk : m.download),
+    room: size(m.installed ? m.onDisk : m.download),
     inUse: m.inUse,
     installed: m.installed,
   };
@@ -1039,6 +1074,17 @@ export interface MemoryPress {
   about: string;
   of: string;
   grade: number;
+  // The words the user marked as the answer.
+  marked?: Letters;
+  // Those the app had marked by itself.
+  shown?: Letters;
+}
+
+// Where words stand in a text, counted in letters as [...text] counts them, see
+// store.Letters.
+export interface Letters {
+  from: number;
+  to: number;
 }
 
 export interface MemorySide {
@@ -1048,6 +1094,8 @@ export interface MemorySide {
   from: string;
   page: string;
   day?: string;
+  // The words that say what was asked, not there where the app is not sure.
+  answer?: Letters;
 }
 
 export interface MemoryCard {
@@ -1064,6 +1112,8 @@ export interface MemoryCard {
   // Its brief has not gone out, and whether a press on it teaches anything.
   open: boolean;
   teaches: boolean;
+  // It was found in all the app holds, where research goes by nothing yet.
+  everywhere: boolean;
 }
 
 export interface MemoryDeck {
@@ -1075,8 +1125,9 @@ export interface MemoryDeck {
 
 // What became of the presses of a kind, see internal/memory/learnt.go.
 export interface MemoryLearnt {
-  // "asks" is of the tools, which have no cards of their own.
-  kind: MemoryKind | "asks";
+  // "asks" is of the tools, "marks" of the words marked as the answer and "worth asking"
+  // of the questions stories raise, which have no cards of their own.
+  kind: MemoryKind | "asks" | "marks" | "worth asking";
   pressed: number;
   judged: { brief: string; of: number; same: number }[];
   lessons: number;
@@ -2000,6 +2051,11 @@ export function onDrafting(fn: (d: Drafting) => void): () => void {
 
 export function onResearch(fn: (r: Researching) => void): () => void {
   return Events.On("research", (ev) => fn(ev.data as Researching));
+}
+
+// What is still to be set up, as it changes, see setup.go.
+export function onSetup(fn: (s: Setup) => void): () => void {
+  return Events.On("setup", (ev) => fn(ev.data as Setup));
 }
 
 // The keys again, as Keys gives them, when a sign-in to X starts or

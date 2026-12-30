@@ -52,8 +52,8 @@ const (
 )
 
 // growthepieNote says which rollups growthepie lists, so a draft does not
-// take the seven for all of them, and the day its days end.
-const growthepieNote = "growthepie lists the rollups that posted the most data in blobs over the last 90 days, here to the end of %s."
+// take the seven for all of them. The day its days end is the board's To.
+const growthepieNote = "growthepie lists the rollups that posted the most data in blobs over the last 90 days."
 
 // growthepieConsumer is one chain that posts data: its days in the order
 // of types, a name among numbers, so each is read by its column.
@@ -139,10 +139,10 @@ func growthepieBoards(doc []byte) ([]board, error) {
 	if err != nil {
 		return nil, err
 	}
-	end := time.Unix(newest*secondsADay, 0).UTC().Format("2 January 2006")
+	end := time.Unix(newest*secondsADay, 0).UTC()
 	return []board{{Key: growthepieBoard, Name: "data posted to Ethereum in blobs", Of: "rollups", Page: growthepieRollupsPage,
 		Unit: GB, Flow: true, Floor: 1_000 * growthepieBlob, Jump: blobscanJump * growthepieBlob,
-		Note: fmt.Sprintf(growthepieNote, end), Rows: rows}}, nil
+		To: end, Note: growthepieNote, Rows: rows}}, nil
 }
 
 const secondsADay = 24 * 60 * 60

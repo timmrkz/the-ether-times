@@ -6,7 +6,8 @@ import (
 	"slices"
 )
 
-// Resume is research a Relaunch ended, running or waiting its turn,
+// Resume is research to start by itself later. It is one a Relaunch ended,
+// running or waiting its turn, or one that waited for the setup, see Waited,
 // which the app starts again as it comes back, as Tim asked on 21
 // December 2026, issue 392: the 11:31 Relaunch that day cut one research
 // and dropped six that waited, and nothing started them again. Opening
@@ -17,9 +18,13 @@ type Resume struct {
 	// which waits behind Tim's.
 	Taken bool `json:"taken,omitempty"`
 	ByApp bool `json:"by_app,omitempty"`
+	// Waited is research that never began, of a story taken in while
+	// something the app needs was missing, over a restart too. It starts only
+	// if the story is still in the brief with no drafts.
+	Waited bool `json:"waited,omitempty"`
 	// Nth is where it was begun among the others, so they are researched in
 	// the order Tim picked them after a Relaunch too, 0 for one marked by a
-	// build that kept none.
+	// build that kept none. One that waited stands behind those marked before.
 	Nth int `json:"nth,omitempty"`
 }
 
@@ -39,9 +44,18 @@ func (s *Store) MarkResume(brief string, marks map[string]Resume) error {
 		}
 		goes := b.Out() || s.free(brief) != nil
 		return s.keeping(b, func(b *Brief) error {
+			last := 0
+			for _, st := range b.Stories {
+				if st.Resume != nil {
+					last = max(last, st.Resume.Nth)
+				}
+			}
 			for i := range b.Stories {
 				id := b.Stories[i].ID
 				if m, ok := marks[id]; ok && !(goes && slices.Contains(b.Order, id)) {
+					if m.Waited {
+						m.Nth += last
+					}
 					b.Stories[i].Resume = &m
 				}
 			}

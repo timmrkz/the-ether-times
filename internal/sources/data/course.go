@@ -113,7 +113,7 @@ func courseOf(fetch func(address string) ([]byte, error), host, kind, subject st
 		if !ok {
 			return Course{}
 		}
-		return levelCourse(*m.series, at, m.days)
+		return levelCourse(*m.series, at, m.days, counter{})
 	}
 	if k.with != nil {
 		return Course{}
@@ -135,7 +135,7 @@ func courseOfDays(flow store.Series, m asked) Course {
 	if !ok {
 		return Course{}
 	}
-	c := flowCourse(flow, at, m.days)
+	c := flowCourse(flow, at, m.days, counter{})
 	c.end = at
 	if v, ok := lastDays(flow, c.Day, week+1); ok && c.Shape == CourseDay && v[0] > 0 {
 		c.change = v[week]/v[0] - 1
@@ -201,8 +201,9 @@ func ways(up bool) (move, higher, far string) {
 }
 
 // flowCourse is the course of a flow whose days are s, between its week
-// to the day at and the one days before.
-func flowCourse(s store.Series, at time.Time, days int) Course {
+// to the day at and the one days before. kept keeps the numbers it tells apart,
+// each of one day.
+func flowCourse(s store.Series, at time.Time, days int, kept counter) Course {
 	if days != week && days != monthDays {
 		return Course{}
 	}
@@ -216,6 +217,12 @@ func flowCourse(s store.Series, at time.Time, days int) Course {
 	change := total(now) - total(before)
 	if change == 0 || total(before) <= 0 {
 		return Course{}
+	}
+	// on is what a day had, back days before at, and mean what the days to it had a
+	// day.
+	on := func(x float64, back int) string { return kept.on(amount(x, s.Unit), day(at).AddDate(0, 0, -back), 0) }
+	mean := func(x float64, back int) string {
+		return kept.as(aWeeksMean).on(amount(x, s.Unit), day(at).AddDate(0, 0, -back), 0)
 	}
 	up := change > 0
 	move, higher, _ := ways(up)
@@ -246,24 +253,24 @@ func flowCourse(s store.Series, at time.Time, days int) Course {
 	if i, ok := alone(over(now, up), math.Abs(change)); ok {
 		return Course{Shape: CourseDay, Day: day(at).AddDate(0, 0, i-week+1), up: up, Text: fmt.Sprintf(
 			"One day made most of this %s: %s, with %s, against %s on a usual day of the four weeks before.%s",
-			move, longDay(at, week-1-i), amount(now[i], s.Unit), amount(usual, s.Unit), without(total(now)-now[i]+usual, total(before)))}
+			move, longDay(at, week-1-i), on(now[i], week-1-i), kept.as(aUsualDay).on(amount(usual, s.Unit), at, 0), without(total(now)-now[i]+usual, total(before)))}
 	}
 	if i, ok := alone(over(before, !up), math.Abs(change)); ok {
 		back := days + week - 1 - i
 		return Course{Shape: CourseBefore, Day: day(at).AddDate(0, 0, -back), up: !up, Text: fmt.Sprintf(
 			"This %s comes from one earlier day: %s, with %s, against %s on a usual day, which the week it is compared with counts.%s",
-			move, longDay(at, back), amount(before[i], s.Unit), amount(usual, s.Unit), without(total(now), total(before)-before[i]+usual))}
+			move, longDay(at, back), on(before[i], back), kept.as(aUsualDay).on(amount(usual, s.Unit), at, 0), without(total(now), total(before)-before[i]+usual))}
 	}
 	if k, ok := stepAt(v, up); ok {
 		return Course{Shape: CourseStep, Day: day(at).AddDate(0, 0, 1-k), up: up, Text: fmt.Sprintf(
 			"This %s came at once and stayed: every day since %s was %s than any of the %d days before it, %s a day on average against %s.",
-			move, longDay(at, k-1), higher, stepBefore, amount(total(v[n-k:])/float64(k), s.Unit), amount(total(v[n-k-stepBefore:n-k])/stepBefore, s.Unit))}
+			move, longDay(at, k-1), higher, stepBefore, mean(total(v[n-k:])/float64(k), 0), mean(total(v[n-k-stepBefore:n-k])/stepBefore, k))}
 	}
 	if total(over(before, !up)) >= backShare*math.Abs(change) {
 		_, _, far := ways(!up)
 		return Course{Shape: CourseBack, Text: fmt.Sprintf(
 			"This %s is a return to usual: the week it is compared with stood far %s it, %s a day on average against %s on a usual day, and the last week had %s a day.",
-			move, far, amount(total(before)/week, s.Unit), amount(usual, s.Unit), amount(total(now)/week, s.Unit))}
+			move, far, mean(total(before)/week, days), kept.as(aUsualDay).on(amount(usual, s.Unit), at, 0), mean(total(now)/week, 0))}
 	}
 	text := fmt.Sprintf("No one day made this %s: it is spread over the days.", move)
 	// The largest day is named where it was much of the change and at
@@ -277,14 +284,14 @@ func flowCourse(s store.Series, at time.Time, days int) Course {
 			end = "lowest"
 		}
 		text = fmt.Sprintf("No one day made all of this %s. The %s day was %s, with %s, against %s on a usual day of the four weeks before.",
-			move, end, longDay(at, week-1-i), amount(now[i], s.Unit), amount(usual, s.Unit))
+			move, end, longDay(at, week-1-i), on(now[i], week-1-i), kept.as(aUsualDay).on(amount(usual, s.Unit), at, 0))
 	}
 	return Course{Shape: CourseSpread, Text: text}
 }
 
 // levelCourse is the course of a level whose days are s, between the day
-// at and the one days before.
-func levelCourse(s store.Series, at time.Time, days int) Course {
+// at and the one days before, see flowCourse for kept.
+func levelCourse(s store.Series, at time.Time, days int, kept counter) Course {
 	if days == 1 {
 		// The finding itself says what the day did.
 		v, ok := lastDays(s, at, 2)
@@ -320,17 +327,18 @@ func levelCourse(s store.Series, at time.Time, days int) Course {
 		}
 		return out
 	}
+	on := func(x float64, back int) string { return kept.on(amount(x, s.Unit), day(at).AddDate(0, 0, -back), 0) }
 	usual := usualOf(v[:from])
 	if off := v[from] - usual; math.Abs(off) >= backShare*math.Abs(change) && (off > 0) != up {
 		_, _, far := ways(!up)
 		c := Course{Shape: CourseBack, Text: fmt.Sprintf(
 			"This %s is a return to usual: on %s, the day it is compared with, it stood at %s, far %s the %s of a usual day of the four weeks before.",
-			move, longDay(at, days), amount(v[from], s.Unit), far, amount(usual, s.Unit))}
+			move, longDay(at, days), on(v[from], days), far, kept.as(aUsualDay).on(amount(usual, s.Unit), at, 0))}
 		// The day it left the usual, when it did in one.
 		if i, ok := alone(steps(from-week+1, from, !up), math.Abs(off)); ok {
 			back := days + week - 1 - i
 			c.Day, c.up = day(at).AddDate(0, 0, -back), !up
-			c.Text += fmt.Sprintf(" It got there in one day, %s, from %s.", longDay(at, back), amount(v[n-2-back], s.Unit))
+			c.Text += fmt.Sprintf(" It got there in one day, %s, from %s.", longDay(at, back), on(v[n-2-back], back+1))
 		}
 		return c
 	}
@@ -338,7 +346,7 @@ func levelCourse(s store.Series, at time.Time, days int) Course {
 		back := days - 1 - i
 		return Course{Shape: CourseDay, Day: day(at).AddDate(0, 0, -back), up: up, Text: fmt.Sprintf(
 			"One day made most of this %s: %s, from %s the day before to %s.",
-			move, longDay(at, back), amount(v[n-2-back], s.Unit), amount(v[n-1-back], s.Unit))}
+			move, longDay(at, back), on(v[n-2-back], back+1), on(v[n-1-back], back))}
 	}
 	return Course{Shape: CourseSpread, Text: fmt.Sprintf("No one day made this %s: it is spread over the days.", move)}
 }

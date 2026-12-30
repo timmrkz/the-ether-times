@@ -99,6 +99,17 @@ them. In this order, since an early no makes the rest idle:
 11. **How many forms and measures were tried?** The best of twelve on one
     exam is lucky. It needs cases nobody used.
 12. **What does it cost where it would run,** and was that measured?
+13. **Same ground or new ground?** Totals alone hide it: 16 against 23 can be
+    the same answers and seven more, or two ways that hardly meet. Tell four
+    counts, found by both, only by the old way, only by the new one, by
+    neither, with examples of each. Where each finds what the other misses,
+    the two together are a third way, and it is counted as well, with as much
+    shown as each had alone.
+14. **Does it learn, and is it tried as something that does?** What learns is
+    at its worst on its first day. As good as the fixed way it replaces is
+    then a reason to keep it, not to drop it. So it is also tried with more
+    and less behind it, the same cases with what was known after 0, 5 and 10
+    days, and told as a line over that.
 
 **How small a gain.** Two ways tried on the same cases differ only where
 one wins and the other loses. This is what it takes so that luck alone

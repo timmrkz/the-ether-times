@@ -83,14 +83,13 @@
         <span class="dot off"></span>
       {:else if line.state === "ok"}
         <Icon name="check" />
-      {:else}
-        <Icon name="warn" />
+      {:else if line.state}<Icon name="warn" />
       {/if}
     </span>
     <div class="words">
       <span class="head"><Marked text={head} /></span>
       <span
-        class={["small line", { muted: !line.tone, warn: line.tone === "warn", error: line.tone === "err" }]}><Marked text={line.text} kind="line" /></span
+        class={["small line", { whole: line.whole, muted: !line.tone, warn: line.tone === "warn", error: line.tone === "err" }]}><Marked text={line.text} kind="line" /></span
       >
       <Choices choices={pick.options.map((o) => o.label)} chosen={pick.options.find((o) => o.value === pick.value)?.label} />
     </div>
@@ -165,7 +164,7 @@
 
   /* Why a download failed is read whole, so it wraps. It comes once the
      work is over, when no button arrives beside it. */
-  .line.error {
+  .line.whole {
     white-space: normal;
   }
 

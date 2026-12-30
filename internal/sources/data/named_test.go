@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math/big"
 	"net/http"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -496,6 +497,10 @@ func TestWhoMadeAFundLarger(t *testing.T) {
 	lines := "Big Fund: " + num.CutAddresses(other) + " made about 53 % of the rise of the fund's coin USDC on Ethereum: on 12 December 2026 what it held of it went from $42 million to $602 million.\n" +
 		"Big Fund: Grove Finance (" + num.CutAddresses(grove) + ") made about 47 % of the rise of the fund's coin USDC on Ethereum: between 4 and 26 December 2026 what it held of it went from none to $500 million."
 	size := "Big Fund: The fees DefiLlama counts for a fund go with its size. On Ethereum its coin USDC went from $240 million to $1.3 billion in the 30 days to 28 December 2026, what was sold taken off. What the fund has on other chains is not counted."
+	sizes := []store.Given{
+		{Of: "Big Fund", What: "size of its coin USDC on Ethereum", Is: "$240 million", To: inDecember(28, 0).AddDate(0, 0, -30)},
+		{Of: "Big Fund", What: "size of its coin USDC on Ethereum", Is: "$1.3 billion", To: inDecember(28, 0)},
+	}
 	for _, tc := range []struct {
 		name, summary string
 		moves         []ledgerMove
@@ -522,6 +527,14 @@ func TestWhoMadeAFundLarger(t *testing.T) {
 			var told []string
 			for _, s := range says.Says {
 				told = append(told, s.Text)
+				if keptApart(t, s.Text, s.Given); s.Text == tc.size && !reflect.DeepEqual(s.Given, sizes) {
+					t.Errorf("the fund's size is kept as %+v, want %+v", s.Given, sizes)
+				}
+				// What an account holds is the account's, and never the size of the
+				// fund.
+				if s.Text != tc.size && slices.ContainsFunc(s.Given, func(n store.Given) bool { return n.Of == "Big Fund" }) {
+					t.Errorf("an account's money is kept as the fund's: %+v", s.Given)
+				}
 			}
 			want := map[bool]string{true: Said, false: Nothing}[tc.who != ""]
 			if tc.silent != "" {
@@ -614,7 +627,7 @@ func FuzzNamedAnswers(f *testing.F) {
 				}
 			}
 		}
-		says, _ := r.fund(func(string, int64) ([]byte, error) { return []byte(llama), nil }, ledgerCoin(1), inDecember(28, 0))
+		says, _ := r.fund(func(string, int64) ([]byte, error) { return []byte(llama), nil }, "Big Fund", ledgerCoin(1), inDecember(28, 0))
 		if num.CutAddresses(says.who+says.size) != says.who+says.size {
 			t.Errorf("told %q", says.who)
 		}

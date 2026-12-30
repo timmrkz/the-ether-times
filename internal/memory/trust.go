@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 
+	"ethertimes/internal/research"
 	"ethertimes/internal/store"
 	"ethertimes/internal/weigh"
 )
@@ -23,15 +24,22 @@ import (
 
 // trustSpread is, for each kind the user guides, how far each hint lies apart from
 // case to case, the first of them how sure the model was. trustWay is the way the
-// others were worked out.
+// others were worked out. An answer's are read by research, which knows its older
+// ways too, see research.AnswerHints.
 var (
 	trustSpread = map[string][]float64{
-		store.ChoiceAnswers: {1.5, 0.06, 0.2, 0.5},
+		store.ChoiceAnswers: {1.5, 0.06, 0.2, 0.5, 0.5, 0.35, 0.25, 0.3, 0.3, 0.35},
 		store.ChoiceGoesOn:  {1.5, 0.06, 0.4, 0.4},
 		store.ChoiceKnown:   {1.5, 0.06},
 	}
-	trustWay = map[string]int{store.ChoiceAnswers: 1, store.ChoiceGoesOn: goesOnWay, store.ChoiceKnown: knownWay}
+	trustWay = map[string]int{store.ChoiceGoesOn: goesOnWay, store.ChoiceKnown: knownWay}
 )
+
+// anothersLess is how much less an answer another story brought is gone by from the
+// start, on the logistic scale, so the model has to be nearly certain. It is a guess:
+// of the answers the user graded by 29 December 2026, 14 of 24 from the pages a run
+// read came near, and 4 of 11 from what the app had kept.
+const anothersLess = 3
 
 const (
 	// trustPull is how many cases the model's own word stands against, and
@@ -54,10 +62,14 @@ type Trust struct {
 	Tried, Right, Start int
 }
 
-// Doubts says nobody should go by the pick of c. A choice of none has no pick.
+// Doubts says nobody should go by the pick of c. A choice of none has no pick. Until
+// the user taught better, one another story brought is always such a pick.
 func (t Trust) Doubts(c store.Choice) bool {
-	if !t.Learned || c.Kind != t.Kind || c.Best < 1 {
+	if c.Kind != t.Kind || c.Best < 1 {
 		return false
+	}
+	if !t.Learned {
+		return research.Unproven(c)
 	}
 	hints := trustHints(c, c.Best-1)
 	return hints != nil && t.Weights.Chance(hints) < 0.5
@@ -66,8 +78,16 @@ func (t Trust) Doubts(c store.Choice) bool {
 // trustHints is what is known of the option at of c, how sure the model was of it
 // first, on the logistic scale, nil where c is of another way or has none.
 func trustHints(c store.Choice, at int) []float64 {
-	spread := trustSpread[c.Kind]
-	if at < 0 || at >= len(c.Hints) || len(c.Hints[at]) != len(spread)-1 || c.Way != trustWay[c.Kind] || c.By != store.ChosenByModel {
+	if at < 0 || at >= len(c.Hints) || c.By != store.ChosenByModel && c.Kind != store.ChoiceAnswers {
+		return nil
+	}
+	hints := c.Hints[at]
+	if c.Kind == store.ChoiceAnswers {
+		hints = research.AnswerHints(c, at)
+	} else if c.Way != trustWay[c.Kind] {
+		return nil
+	}
+	if len(hints) != len(trustSpread[c.Kind])-1 {
 		return nil
 	}
 	sure := c.Sure
@@ -76,14 +96,14 @@ func trustHints(c store.Choice, at int) []float64 {
 		sure = (1 - c.Sure) / float64(len(c.Of))
 	}
 	sure = min(0.99, max(0.01, sure))
-	return append([]float64{math.Log(sure / (1 - sure))}, c.Hints[at]...)
+	return append([]float64{math.Log(sure / (1 - sure))}, hints...)
 }
 
 // lesson is a case and whether it is of the model's pick, the only thing Doubts
-// decides.
+// decides, and of a sentence another story brought.
 type lesson struct {
 	weigh.Case
-	pick bool
+	pick, anothers bool
 }
 
 // Trust is what the user taught of kind so far. Each brief is tried on what the
@@ -95,6 +115,11 @@ func (m *Memory) Trust(kind string) (Trust, error) {
 		return t, nil
 	}
 	start.Weights.Of[0] = 1
+	if kind == store.ChoiceAnswers {
+		// About the story it is as likely as the model says, and so is one that surely
+		// answered this very question before.
+		start.Weights.Of[4], start.Weights.Of[len(start.Weights.Of)-1], start.Weights.Usual = anothersLess, anothersLess, -anothersLess
+	}
 	said, err := m.taught(kind)
 	if err != nil || len(said) == 0 {
 		return t, err
@@ -135,7 +160,8 @@ func (m *Memory) Trust(kind string) (Trust, error) {
 			if !l.pick {
 				continue
 			}
-			trial.Add((w.Chance(l.Hints) >= 0.5) == l.Right, l.Right, 1)
+			// Without what they taught nobody goes by one another story brought.
+			trial.Add((w.Chance(l.Hints) >= 0.5) == l.Right, l.Right != l.anothers, 1)
 		}
 	}
 	t.Tried, t.Right, t.Start = int(trial.Tried), int(trial.Right), int(trial.Start)
@@ -165,7 +191,7 @@ func lessonsOf(kind string, chosen []store.Choice, said map[store.Press]int) []l
 			if grade == store.GradeRight || grade == store.GradeWrong {
 				counts = endCounts
 			}
-			out = append(out, lesson{weigh.Case{Hints: hints, Right: grade > 0, Counts: counts}, c.Best == i+1})
+			out = append(out, lesson{weigh.Case{Hints: hints, Right: grade > 0, Counts: counts}, c.Best == i+1, research.Unproven(c)})
 		}
 	}
 	return out

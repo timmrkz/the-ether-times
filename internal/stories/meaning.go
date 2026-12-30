@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 
+	"ethertimes/engine/reader"
 	"ethertimes/engine/runes"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -20,6 +21,11 @@ import (
 // Embed gives each text its point, of unit length, see engine.Embed.
 // Each text carries its instruction, see Meant.
 type Embed func(ctx context.Context, texts []string) ([][]float32, error)
+
+// Read marks in each of sentences the words that fit question best and says how sure it is
+// that they answer it, in the order given, see engine.Reading. It puts a sentence forward
+// and never settles a question.
+type Read func(ctx context.Context, question string, sentences []string) ([]reader.Mark, error)
 
 // The instructions the embedding model is given, as its maker asks:
 // Instruct, the task, then Query and the text. eventTask is grouping's,

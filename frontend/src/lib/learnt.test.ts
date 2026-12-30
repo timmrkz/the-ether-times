@@ -32,6 +32,24 @@ it("the tools have a card, though no tab of their own asks of them", () => {
   expect(card.about).toContain("on Answers, teach which tool to go by");
 });
 
+it("the questions stories raise have a card that says how many were worth asking", () => {
+  const asked = of({ kind: "worth asking", pressed: 2, lessons: 27, needs: 90, judged: [{ brief: "2026-12-30", of: 27, same: 11 }] });
+  const [card] = learntCards([asked], briefsOf([asked]), -1);
+  expect([card.label, card.value, card.sub, card.corner]).toEqual(["Questions", "11 of 27", "worth asking", "27 of 90 lessons"]);
+  expect(card.bars[0].label).toBe("Questions, brief of 30 Dec: 11 of 27 worth asking");
+  expect(learntCards([{ ...asked, judged: [] }], [], -1)[0].sub).toBe("counted once a story raised some");
+});
+
+it("marked words have a card, and are counted in no tile of Overview", () => {
+  const marks = of({ kind: "marks", pressed: 3, lessons: 0, needs: 0, judged: [{ brief: "2026-12-29", of: 3, same: 1 }] });
+  const [card] = learntCards([marks], [], -1);
+  expect([card.label, card.value, card.corner]).toEqual(["Marked words", "1 of 3", ""]);
+  expect(card.about).toContain("how many the app had marked by itself");
+  expect(card.about).not.toContain("lessons");
+  expect(rightTile([marks]).value).toBe("None yet");
+  expect(lessonsTile([marks]).rows).toEqual([]);
+});
+
 it("what was learned says whether it is used, and what it did beside the app without it", () => {
   const used = of({ lessons: 40, tried: 30, right: 27, start: 21, used: true });
   expect(lessonsSaid(used)).toBe("Lessons in use");
@@ -39,13 +57,14 @@ it("what was learned says whether it is used, and what it did beside the app wit
   expect(learntCards([{ ...used, used: false }], [], -1)[0].about).toContain("is not in use");
 });
 
-it("the tiles of Overview sum every kind up, and count a press on a tool's answer once", () => {
+it("the tiles of Overview sum every kind up, and leave out of what the user judged what a tool said and what came of a question", () => {
   const all = [
     of({ kind: "answers", lessons: 37, used: true, judged: [{ brief: "2026-12-28", of: 4, same: 3 }, { brief: "2026-12-29", of: 6, same: 3 }] }),
     of({ kind: "goes on", lessons: 6, judged: [{ brief: "2026-12-29", of: 2, same: 2 }] }),
     of({ kind: "asks", lessons: 40, judged: [{ brief: "2026-12-29", of: 5, same: 1 }] }),
+    of({ kind: "worth asking", lessons: 45, needs: 90, judged: [{ brief: "2026-12-29", of: 20, same: 8 }] }),
   ];
   expect(rightTile(all)).toMatchObject({ value: "8 of 12", sub: "of what you judged, 67 %", bars: [{ says: "75", share: 0.75 }, { says: "63" }] });
-  expect(lessonsTile(all)).toMatchObject({ value: "1 of 3", rows: [{ label: "Answers", says: "in use", share: 1 }, { label: "Storylines", says: "6 of 30", share: 0.2 }, { label: "Tools", says: "40", share: 1 }] });
+  expect(lessonsTile(all)).toMatchObject({ value: "1 of 4", rows: [{ label: "Answers", says: "in use", share: 1 }, { label: "Storylines", says: "6 of 30", share: 0.2 }, { label: "Tools", says: "40", share: 1 }, { label: "Questions", says: "45 of 90", share: 0.5 }] });
   expect(rightTile([of({})])).toMatchObject({ value: "None yet", bars: [] });
 });

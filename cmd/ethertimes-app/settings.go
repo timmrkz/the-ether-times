@@ -163,6 +163,7 @@ func (s *EtherTimes) SaveSettings(changed map[string]json.RawMessage) error {
 	if bad != nil {
 		return fmt.Errorf("the settings were not saved: %w", bad)
 	}
+	s.lookAtSetup()
 	return err
 }
 
@@ -201,6 +202,7 @@ func (s *EtherTimes) SetEditorSetting(key, text string) error {
 		return err
 	}
 	s.storiesChanged()
+	s.lookAtSetup()
 	return nil
 }
 
@@ -264,12 +266,14 @@ func (s *EtherTimes) Keys() []KeyState {
 
 // SaveKey saves a key in its own file of mode 0600 beside ethertimes.json.
 func (s *EtherTimes) SaveKey(kind, key string) error {
+	defer s.lookAtSetup()
 	return s.store.keys.Set(keys.Kind(kind), key)
 }
 
 // RemoveKey removes a saved key. A key in the environment stays. The
 // sign-in to X is taken back at X too, see removeX.
 func (s *EtherTimes) RemoveKey(kind string) error {
+	defer s.lookAtSetup()
 	var err error
 	if keys.Kind(kind) == keys.XPosting {
 		err = s.removeX()

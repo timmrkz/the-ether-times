@@ -32,15 +32,18 @@ type Learnt struct {
 }
 
 // Judged is of how many things the app asked itself for a brief the user said
-// something, Of, and of how many of those it had been right by itself, Same.
+// something, Of, and of how many of those it had been right by itself, Same. Of the
+// questions a story raised it is how many of those asked were answered or judged, and
+// how many of them were worth it.
 type Judged struct {
 	Brief string `json:"brief"`
 	Of    int    `json:"of"`
 	Same  int    `json:"same"`
 }
 
-// Learnt is that of every kind, in their order, and last of the tools, which have
-// no card of their own: a press on a sentence one of them gave is of it too.
+// Learnt is that of every kind, in their order, and last of those that have no card of
+// their own: the tools and the marks, a press on a sentence being of them too, and
+// which questions to ask, see learntOfRaising.
 func (m *Memory) Learnt() ([]Learnt, error) {
 	graded, err := m.graded()
 	if err != nil {
@@ -64,7 +67,9 @@ func (m *Memory) Learnt() ([]Learnt, error) {
 		if err != nil {
 			return nil, err
 		}
-		chosen[i] = slices.Concat(linked[id], of)
+		// Nobody went by a sentence found in all the app holds, so it says nothing
+		// of how often the app was right.
+		chosen[i] = slices.DeleteFunc(slices.Concat(linked[id], of), research.FromEverywhere)
 	}
 	out := make([]Learnt, 0, len(Kinds()))
 	for _, kind := range Kinds() {
@@ -92,7 +97,15 @@ func (m *Memory) Learnt() ([]Learnt, error) {
 		out = append(out, l)
 	}
 	tools, err := m.learntOfTools(ids, chosen, graded)
-	return append(out, tools), err
+	if err != nil {
+		return nil, err
+	}
+	marks, err := m.learntOfMarks(ids, chosen)
+	if err != nil {
+		return nil, err
+	}
+	raised, err := m.learntOfRaising(graded)
+	return append(out, tools, marks, raised), err
 }
 
 // learntOfTools is what became of the presses on what the tools said. chosen is

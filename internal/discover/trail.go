@@ -146,7 +146,7 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 					suggest(h.link, startedWhy(s.wire, h.from), trailKey(s.item.URL))
 					continue
 				}
-				if followed[siteOf(h.link)] {
+				if followed[sources.SiteOf(h.link)] {
 					continue
 				}
 			}
@@ -224,7 +224,7 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 				// The wire's own page is said by the wire's name.
 				from := s.wire
 				if h.step > 0 {
-					from = siteOf(h.link)
+					from = sources.SiteOf(h.link)
 				}
 				for _, c := range j.Cites {
 					next = append(next, hop{cites[c].Link, h.step + 1, from})
@@ -275,7 +275,7 @@ func trailStarts(briefs []store.Brief, have []store.Source, looked map[string]ti
 		if s.State == store.Wire {
 			name := s.Name
 			if name == "" {
-				name = siteOf(s.Address)
+				name = sources.SiteOf(s.Address)
 			}
 			wire[s.ID] = name
 		}
