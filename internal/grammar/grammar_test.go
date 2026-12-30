@@ -62,10 +62,30 @@ func TestTheThingsOfASentenceAreFoundWithoutCapitals(t *testing.T) {
 		var got []thing
 		for _, x := range Things(c.sentence) {
 			name := slices.ContainsFunc(x.Words, func(w Word) bool { return w.Name > 0.5 })
-			got = append(got, thing{c.sentence[x.From():x.To()], x.Part, x.Act, name})
+			got = append(got, thing{c.sentence[x.From():x.To()], x.Part, x.Act.Word, name})
 		}
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s\n got %v\nwant %v", c.sentence, got, c.want)
+		}
+	}
+}
+
+// The next step of a story is news and the same step told again is not, and both
+// speak of the same things: what tells them apart is what is done, when, and
+// whether it is denied.
+func TestAVoteThatIsOpenAndOneThatHasPassedAreTwoActs(t *testing.T) {
+	for _, c := range []struct {
+		sentence string
+		want     Act
+	}{
+		{"The vote is open.", Act{Word: "open", Time: Now}},
+		{"The vote has passed.", Act{Word: "passed", Time: Done}},
+		{"The vote will close on Friday.", Act{Word: "close", Time: Coming}},
+		{"The vote did not pass.", Act{Word: "pass", Not: true, Time: Done}},
+		{"The vote could fail.", Act{Word: "fail", Time: Maybe}},
+	} {
+		if got := Things(c.sentence); len(got) == 0 || got[0].Act != c.want {
+			t.Errorf("%s: got %+v, want %+v", c.sentence, got, c.want)
 		}
 	}
 }

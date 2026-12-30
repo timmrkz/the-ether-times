@@ -17,12 +17,34 @@ type Thing struct {
 	// Part is what it is in the sentence: Doer, Object, or the small word it
 	// hangs by, "on" in "a vote on the fee". Empty where it has none.
 	Part string
-	// Act is the word it hangs on, what is done or the thing it belongs to, and
-	// empty for what the whole sentence is about.
-	Act string
+	// Act is what it hangs on, what is done or the thing it belongs to, and
+	// without a word for what the whole sentence is about.
+	Act Act
 	// Unsure says that the parser nearly read its part otherwise.
 	Unsure bool
 }
+
+// Act is what a sentence says is done, "passed", or how something is, "open" in "the
+// vote is open", so a vote that is open and one that has passed are two. Not says
+// that the sentence denies it, and Time when it is, as far as its verb says.
+type Act struct {
+	Word string
+	Not  bool
+	Time Time
+}
+
+// Time is when an act is by the form of its verb. A headline that says "Congress
+// passes" tells it as now.
+type Time string
+
+// The times of an act: done, now, still to come, and what only may or could be.
+// Empty is a thing's, which has none.
+const (
+	Done   Time = "done"
+	Now    Time = "now"
+	Coming Time = "coming"
+	Maybe  Time = "maybe"
+)
 
 // Word is one word of a thing and where it stands, From and To the bytes of the
 // text. Name is how likely it is part of a name, from 0 to 1, by the sentence
@@ -85,14 +107,50 @@ func (m *Model) things(w []word) []Thing {
 			x.Words = append(x.Words, Word{Text: w[j].text, From: w[j].from, To: w[j].to, Name: nameChance(named[j])})
 		}
 		if p.on >= 0 {
-			x.Act = t.words[p.on]
-			if t.tags[p.on] == "VERB" {
-				x.Act = t.act(p.on)
-			}
+			x.Act = t.told(p.on)
 		}
 		out = append(out, x)
 	}
 	return out
+}
+
+// told is the act or the thing at i, with its time and whether it is denied.
+func (t *tree) told(i int) Act {
+	verb := i
+	if c := t.kid(i, "cop"); c >= 0 {
+		verb = c
+	}
+	if t.tags[verb] != "VERB" && t.tags[verb] != "AUX" {
+		return Act{Word: t.words[i]}
+	}
+	a := Act{Word: t.act(i), Time: Now}
+	switch {
+	case is(t.words[verb], "was", "were", "had", "did", "been") || t.tags[verb] == "VERB" && participle(t.words[verb]):
+		a.Time = Done
+	case is(t.words[verb], "am", "is", "are", "be"):
+	case t.tags[verb] == "VERB" && t.kid(i, "mark") >= 0 && is(t.words[t.kid(i, "mark")], "to"):
+		a.Time = Coming // "plans to launch"
+	}
+	being := false
+	for _, c := range t.kids[i] {
+		switch w := t.words[c]; {
+		case is(w, "not", "n't", "never", "no"):
+			a.Not = true
+		case t.labels[c] != "aux" && t.labels[c] != "aux:pass" && t.labels[c] != "cop":
+		case is(w, "will", "shall", "'ll", "wo"):
+			a.Time = Coming
+		case is(w, "would", "could", "may", "might", "can", "should", "must", "ca"):
+			a.Time = Maybe
+		case is(w, "is", "are", "am", "'s", "'re") && a.Time == Done:
+			being = true // "is planned": that is so now
+		case is(w, "has", "have", "had", "did", "was", "were") && a.Time == Now:
+			a.Time = Done
+		}
+	}
+	if being && a.Time == Done {
+		a.Time = Now
+	}
+	return a
 }
 
 // nameChance is how often a word so far over the other kinds is a name, counted on
@@ -140,17 +198,17 @@ func (t *tree) place(i int) (part string, on int) {
 	for range t.words {
 		h := t.heads[i]
 		if h < 0 {
-			if t.kid(i, "cop") >= 0 {
-				return Object, t.kid(i, "cop") // "Base is a rollup": the rollup
+			if c := t.kid(i, "cop"); c >= 0 {
+				return Object, c // "Base is a rollup": the rollup
 			}
 			return "", none
 		}
 		switch t.labels[i] {
 		case "nsubj", "csubj":
-			if c := t.kid(h, "cop"); c >= 0 {
+			if c := t.kid(h, "cop"); c >= 0 && t.head(h) {
 				return Doer, c
 			}
-			return Doer, h
+			return Doer, h // of "the vote is open" the open
 		case "nsubj:pass", "obj", "iobj":
 			return Object, h
 		case "obl:agent":
