@@ -1,0 +1,146 @@
+package research
+
+import (
+	"context"
+	"slices"
+
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// Research takes a page into memory whole and then asks memory. No language model reads
+// it: the page's own sentences are its facts, the grammar and the number space say which
+// lie near a question, and the reading model, which points at words and can't write,
+// says whether one answers it. "What we need to do is find information, map it
+// structurally in our memory model, and then just query it. And the only thing that
+// probably requires the language model is to write the drafts", the user said on 30
+// December 2026. A page noted by the language model took it 12 seconds on their Mac and
+// 0.4 to open, so a run read 12 and left the others unread. See
+// docs/decisions/2026-12-30-research-asks-memory.md.
+//
+// A Mac that has not fetched the reading model yet reads as before, a few pages noted by
+// the language model.
+
+// How far a run that takes pages in goes: opened pages cost next to nothing, so it opens
+// more of them a turn and more in all.
+const (
+	takenTurn = 16
+	takenMost = 40
+)
+
+// takesIn says the run takes pages into memory without the language model.
+func (r Run) takesIn() bool { return r.Mark != nil && r.Embed != nil }
+
+// perTurn is how many pages a turn reads.
+func (r Run) perTurn() int {
+	if r.takesIn() {
+		return takenTurn
+	}
+	return perTurn
+}
+
+// readsFor is how many pages a run may read for n questions open as it starts.
+func (r Run) readsFor(n int) int {
+	if r.takesIn() {
+		return takenMost
+	}
+	return pagesPerQuestion * max(1, n)
+}
+
+// takeIn keeps page, read for lead, whole, and puts every link of it on the frontier for
+// the questions still open: which of them is worth opening is weighed there, and no model
+// picks any.
+func (r Run) takeIn(st *state, lead store.Lead, page Page) {
+	open := make([]int, 0, len(st.res.Questions))
+	for _, q := range st.res.Questions {
+		if q.State == store.QuestionOpen {
+			open = append(open, q.ID)
+		}
+	}
+	links := st.unread(page)
+	st.seen = append(st.seen, store.ResearchPage{Link: page.Link, Title: page.Title, Text: page.Text, Whole: wholeOf(page), Links: links, At: r.now(), Day: page.At})
+	for _, l := range links {
+		st.lead(store.Lead{Link: l, From: lead.Link, Said: page.saidOf(l), Step: lead.Step + 1, For: slices.Clone(open)})
+	}
+}
+
+// unread is the links of page the run has not read, maxLinks at most, each once.
+func (st *state) unread(page Page) []string {
+	var out []string
+	for _, l := range page.Links {
+		if l = clean(l); l == "" || l == page.Link || st.read(l) || slices.Contains(out, l) {
+			continue
+		}
+		if out = append(out, l); len(out) == maxLinks {
+			break
+		}
+	}
+	return out
+}
+
+// wholeOf is the whole text of page where it has more than its Text, empty where not.
+func wholeOf(page Page) string {
+	if len(page.Whole) <= len(page.Text) {
+		return ""
+	}
+	return page.Whole
+}
+
+// askMemory asks what the story leaves open of all the run has taken in and of memory: first
+// the questions there were, then those the gaps of what is known now raise.
+func (r Run) askMemory(ctx context.Context, st *state, c *Counts, t *Turn) error {
+	had, before := len(st.res.Facts), c.Again+c.Before
+	r.lookAgain(ctx, st, c, everyQuestion)
+	r.raise(st, r.gaps(ctx, st), nil)
+	r.lookAgain(ctx, st, c, everyQuestion)
+	for _, f := range st.res.Facts[min(had, len(st.res.Facts)):] {
+		if i := slices.IndexFunc(st.res.Trail, func(r store.Read) bool { return r.Link == f.Page }); i >= 0 {
+			st.res.Trail[i].Facts++
+		}
+	}
+	t.Facts, t.Closed = len(st.res.Facts)-had, c.Again+c.Before-before
+	return ctx.Err()
+}
+
+// everyQuestion has lookAgain look for every question still open.
+const everyQuestion = 1 << 30
+
+// surest is the first of found that the reading model marked an answer in, in the order
+// they stand, and how sure it is of it, stories.Unsure where it marked none.
+func surest(of []found) (pick int, sure float64) {
+	for i, f := range of {
+		if _, ok := f.answer(); ok {
+			return i, f.mark.Sure
+		}
+	}
+	return stories.Unsure, 0
+}
+
+// settingsAsked is the questions of Settings the run asks, see questionsOf. Those of the
+// user are asked of every story in one wording, so none names what it is about and no
+// sentence is found by it: of 33 with an answer on a page the run had read it stood
+// among those looked at for none. So a run that takes pages in asks only the ones the app
+// makes for its story, and the gaps ask the rest, see Run.gaps.
+func (r Run) settingsAsked(s store.Story, items []store.Item) []string {
+	if r.takesIn() {
+		return questionsOf(nil, s, items)
+	}
+	return questionsOf(r.Questions, s, items)
+}
+
+// reasonsFrom keeps the sentences of found that the reading model marked an answer in to
+// q, which asks why the news happened, as the reasons findReason looks at, reasonsMost at
+// most. One of them is told only once it ties to the news.
+func (st *state) reasonsFrom(q store.Question, of []found) {
+	kept := 0
+	for _, f := range of {
+		if _, ok := f.answer(); !ok || kept == reasonsMost {
+			continue
+		}
+		id := st.answeredBy(q.ID, f.again)
+		if i := slices.IndexFunc(st.res.Facts, func(o store.Fact) bool { return o.ID == id }); i >= 0 {
+			st.res.Facts[i].Joins = store.JoinsReason
+			kept++
+		}
+	}
+}

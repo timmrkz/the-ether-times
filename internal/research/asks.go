@@ -108,17 +108,7 @@ func (r Run) note(st *state, page Page, lines []line) (func(context.Context) (no
 	for i, l := range lines {
 		fmt.Fprintf(&w, "%d. %s\n", i+1, l.text)
 	}
-	var shown []string
-	for _, l := range page.Links {
-		l = clean(l)
-		if l == "" || l == page.Link || st.read(l) || slices.Contains(shown, l) {
-			continue
-		}
-		shown = append(shown, l)
-		if len(shown) == maxLinks {
-			break
-		}
-	}
+	shown := st.unread(page)
 	st.seen = append(st.seen, store.ResearchPage{Link: page.Link, Title: page.Title, Text: page.Text, Links: slices.Clone(shown), At: r.now(), Day: page.At})
 	if len(shown) > 0 {
 		w.WriteString("\nLinks on the page:\n")

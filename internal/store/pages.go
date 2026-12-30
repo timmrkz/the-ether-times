@@ -27,9 +27,12 @@ const PagesDir = "pages"
 // ResearchPage is one page as research gave it to the model: its link,
 // its title, its text and the links it shows, and when it was read.
 type ResearchPage struct {
-	Link  string    `json:"link"`
-	Title string    `json:"title,omitempty"`
-	Text  string    `json:"text,omitempty"`
+	Link  string `json:"link"`
+	Title string `json:"title,omitempty"`
+	Text  string `json:"text,omitempty"`
+	// Whole is all of its text where Text holds only the start, for memory, empty where
+	// it has no more.
+	Whole string    `json:"whole,omitempty"`
 	Links []string  `json:"links,omitempty"`
 	At    time.Time `json:"at"`
 	// Day is when the page was published, as it says itself or the archive has

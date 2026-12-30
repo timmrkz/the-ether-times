@@ -122,6 +122,9 @@ func (s Sentence) ID() string {
 // Who made a Choice.
 const (
 	ChosenByModel = "model"
+	// ChosenByReader is one the reading model settled, which points at words of a page and
+	// writes none, see engine/reader.
+	ChosenByReader = "reader"
 	// ChosenByUser is one the user settled on Memory, see Press. No file holds
 	// it: their press is a line of the decision log, and memory.Memory puts it
 	// over what was chosen before.

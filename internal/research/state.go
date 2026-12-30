@@ -163,6 +163,8 @@ type state struct {
 	// often none could be made, since the embedding
 	// model gave no points.
 	gapsAsked, gapsFailed int
+	// takes is Run.takesIn.
+	takes bool
 	// tools is what the run asked the tools, see Run.askTools, and chose which
 	// sentences were said to answer its questions, see Run.answered.
 	tools toolsAsked
@@ -544,6 +546,14 @@ func (st *state) waits(q store.Question) bool {
 // toLookFor is the questions wanted, and those still open besides that something waits for.
 func (st *state) toLookFor() []store.Question {
 	out := st.wanted()
+	if st.takes {
+		// Those the app makes for a story of its kind, a hack's chain, ask like any other.
+		for _, q := range st.res.Questions {
+			if q.OfSettings() && q.State == store.QuestionOpen {
+				out = append(out, q)
+			}
+		}
+	}
 	for _, q := range st.openOnes() {
 		if st.waits(q) && !slices.ContainsFunc(out, func(o store.Question) bool { return o.ID == q.ID }) {
 			out = append(out, q)
@@ -551,6 +561,10 @@ func (st *state) toLookFor() []store.Question {
 	}
 	return out
 }
+
+// whyAtAll asks why of a story whose news no question could be made of. It names nothing,
+// so no sentence is found by it.
+const whyAtAll = "Why did this happen, and why now?"
 
 // askReason gives the story its question for why it happened, once, in
 // the words of what is known now: a number one day moved is asked about
@@ -560,7 +574,7 @@ func (st *state) toLookFor() []store.Question {
 // about where the news says so, see newsWhy: "Why did this happen?" shares no word with any
 // answer, so nothing kept could be found by it.
 func (st *state) askReason() {
-	text := cmp.Or(st.newsWhy(), "Why did this happen, and why now?")
+	text := cmp.Or(st.newsWhy(), whyAtAll)
 	switch {
 	case st.core != "" && !st.day.IsZero():
 		text = "What moved " + st.numberMoved() + " so much on " + st.day.Format("2 January 2006") + "?"
@@ -892,7 +906,7 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // nameless. A question with no subject takes every
 // other fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
-	if q.Reason {
+	if q.Reason && !(st.takes && q.Text != whyAtAll) {
 		return f.Joins == store.JoinsReason
 	}
 	if q.Text == stories.HackQuestion {

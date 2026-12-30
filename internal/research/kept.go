@@ -56,7 +56,8 @@ func (r Run) askArchive(ctx context.Context, st *state, c *Counts) int {
 		leads    []store.Lead
 	}
 	var all []looked
-	if r.Archive.Len() > 0 && ctx.Err() == nil {
+	// Memory was asked for each by its sentences, so no page of it is read again.
+	if r.Archive.Len() > 0 && ctx.Err() == nil && !r.takesIn() {
 		for _, q := range st.wanted() {
 			if len(all) == keptQuestions {
 				break

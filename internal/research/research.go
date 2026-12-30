@@ -252,12 +252,16 @@ type Turn struct {
 	Turn, Pages, Dead, Failed, Unfit, Blank, Other, Strayed, Beside, Facts, Closed, Archive, Dropped, Cut, Reasons, Led, Elsewhere, Lost int
 	Explore, Unsorted, Unplanned, Always                                                                                                 bool
 	Chance                                                                                                                               float64
+	// Taken is how many of the pages went into memory whole, see Run.takeIn.
+	Taken int
 }
 
 // Counts is what a run did, and why it stopped.
 type Counts struct {
 	Turns, Pages, Dead, Failed, Blank, Other, Strayed, Beside, Facts, Closed, Reasons, Led, Elsewhere int
 	Stopped                                                                                           string
+	// Taken is how many pages went into memory whole, with no language model asked.
+	Taken int
 	// Left is how likely the best link of the turn not taken was to pay off,
 	// where the run stopped for that, StopWeak.
 	Left float64
@@ -378,7 +382,8 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	// then.
 	res.NewsPicked = false
 	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
-	st := newState(&res, s, items, questionsOf(r.Questions, s, items), r.Archive.usage)
+	st := newState(&res, s, items, r.settingsAsked(s, items), r.Archive.usage)
+	st.takes = r.takesIn()
 	st.learn(r.Learned)
 	known, stop := r.placeKnown(ctx, s.ID)
 	defer stop()
@@ -395,7 +400,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	// Asked beside every page, so it adds none to what the run may read. A
 	// story whose other questions are all answered reads on for it, up to
 	// that.
-	budget := pagesPerQuestion * max(1, st.open())
+	budget := r.readsFor(st.open())
 	st.disown()
 	if r.Pages != nil {
 		st.recall(r.Pages())
@@ -467,7 +472,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			if err != nil {
 				return cut(c, err)
 			}
-			budget += pagesPerQuestion * opened
+			if opened > 0 {
+				budget += r.readsFor(opened)
+			}
 		}
 		st.askWhen(news, r.briefDay())
 		// The last turn reads what the search found, so a run takes no turn
@@ -494,7 +501,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			c.Stopped = StopPages
 			break
 		}
-		st.most = min(budget, maxTurns*perTurn)
+		st.most = min(budget, maxTurns*r.perTurn())
 		// The first turn is always taken, so Research pressed again reads
 		// further. After it a turn none of whose links is worth one is as
 		// good as no link: the archive and the web are still asked.
@@ -504,10 +511,11 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		chance, always := 0.0, false
 		next := func() []pick {
 			r.compare(ctx, st)
-			n := min(perTurn, budget-c.Pages)
+			n := min(r.perTurn(), budget-c.Pages)
 			picks := st.pick(n, explore)
 			chance, always = st.best(picks)
-			if c.Turns == 0 || len(picks) == 0 || always || chance >= turnLeast {
+			// Pages taken in cost no turn of the model, so none is left for being unlikely.
+			if c.Turns == 0 || len(picks) == 0 || always || chance >= turnLeast || r.takesIn() {
 				return picks
 			}
 			c.Left = chance
@@ -551,6 +559,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		}
 		c.Turns++
 		c.Pages += t.Pages
+		c.Taken += t.Taken
 		c.Dead += t.Dead
 		c.Failed += t.Failed
 		c.Blank += t.Blank
@@ -789,7 +798,7 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 		r.doing(StepReading, p.lead.Link)
 		got := r.open(ctx, st, p, read)
 		st.under = append(st.under, store.Read{Link: p.lead.Link, Print: got.kept.Print})
-		if got.ask != nil || got.kept.Other {
+		if got.ask != nil || got.taken || got.kept.Other {
 			places--
 		}
 		if got.ask == nil {
@@ -830,7 +839,7 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 			return nil
 		case got.err != nil:
 			return got.err
-		case got.ask == nil:
+		case got.ask == nil && !got.taken:
 			keep(got.kept)
 			if got.kept.Failed != "" {
 				t.Failed++
@@ -911,9 +920,14 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 		}
 		// A page whose facts were lost on the way is not one with nothing to
 		// say, and says nothing of its question or its site.
-		dead := len(facts) == 0 && lost == 0
+		// What a page taken in answers is seen once all of them are asked, see askMemory.
+		dead := len(facts) == 0 && lost == 0 && !got.taken
+		if got.taken {
+			t.Taken++
+			r.takeIn(st, p.lead, page)
+		}
 		read := store.Read{Facts: len(facts), Strayed: strayed, Dead: dead}
-		if len(facts) > 0 {
+		if len(facts) > 0 || got.taken {
 			// Only a page that gave a fact is about the story, and so are
 			// the accounts it links to.
 			read.Profiles = page.Profiles
@@ -947,6 +961,14 @@ func (r Run) turn(ctx context.Context, st *state, c *Counts, picks []pick, n int
 	// what nobody knows yet.
 	heard()
 	r.lookUpOpen(ctx, st, 0)
+	if r.takesIn() {
+		if err := r.askMemory(ctx, st, c, &t); err != nil {
+			return t, err
+		}
+		t.Archive = st.search(r.Archive)
+		t.Closed += st.settle(n)
+		return t, nil
+	}
 	r.lookAgain(ctx, st, c, 0)
 	// No turn reads what the last one would plan, so it only says which
 	// questions its facts answer, the last of sorting them. Links a page
@@ -1083,7 +1105,9 @@ type reading struct {
 	// the links of a post that says nothing but where to read on.
 	kept        store.Read
 	blank, shut bool
-	leads       []store.Lead
+	// taken says it goes into memory whole and no model is asked, see takeIn.
+	taken bool
+	leads []store.Lead
 	// lines is the page's text as the model points at it, see linesOf,
 	// and shown the links of the page the model is shown, see note.
 	lines []line
@@ -1147,6 +1171,10 @@ func (r Run) open(ctx context.Context, st *state, p pick, read Read) reading {
 		return reading{kept: store.Read{Print: print, Refused: page.refused, Note: note, Other: true}}
 	}
 	got := reading{page: page, lines: linesOf(page.Title, page.Text), kept: store.Read{Print: print, Refused: page.refused}}
+	if r.takesIn() {
+		got.taken = true
+		return got
+	}
 	var asked string
 	got.ask, got.shown, asked = r.note(st, page, got.lines)
 	got.why = r.why(st, p.lead, len(got.lines), asked)

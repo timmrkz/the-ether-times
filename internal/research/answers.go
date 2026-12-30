@@ -156,7 +156,7 @@ func (r Run) lookAgain(ctx context.Context, st *state, c *Counts, most int) {
 	all := st.passages()
 	asked := 0
 	for _, q := range st.toLookFor() {
-		if q.Reason || asked >= most && !st.waits(q) || ctx.Err() != nil {
+		if q.Reason && (!st.takes || q.Text == whyAtAll) || asked >= most && !st.waits(q) || ctx.Err() != nil {
 			continue
 		}
 		// One answered before needs no page, unless one of this run says otherwise.
@@ -246,6 +246,10 @@ func (st *state) choiceOf(q store.Question, of []found, pick int, sure float64, 
 // pickOf has the model say which of what was found answers q, as stories.AnswerOf
 // does, news being what the story tells. It reads nothing of the run's state.
 func (r Run) pickOf(ctx context.Context, news string, q store.Question, of []found) (pick int, sure float64, err error) {
+	if r.takesIn() {
+		pick, sure = surest(of)
+		return pick, sure, nil
+	}
 	var said []string
 	for _, f := range of {
 		said = append(said, f.titled()+f.words)
@@ -266,6 +270,9 @@ func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Questio
 		return false
 	}
 	choice, held := st.choiceOf(q, of, pick, sure, r.now())
+	if r.takesIn() {
+		choice.By = store.ChosenByReader
+	}
 	return r.take(st, c, q, of, choice, held, pick)
 }
 
@@ -313,6 +320,9 @@ func (r Run) take(st *state, c *Counts, q store.Question, of []found, choice sto
 	now.Same = ""
 	now.Best, now.Sure, now.Day = st.answeredBy(q.ID, of[pick].again), choice.Sure, st.published(of[pick].page)
 	now.Goes = OfAnother(choice)
+	if q.Reason {
+		st.reasonsFrom(q, of)
+	}
 	return true
 }
 
@@ -446,7 +456,8 @@ func (r Run) theNearest(ctx context.Context, news, about string, q store.Questio
 		}
 	}
 	placed := false
-	if len(best) > 1 {
+	// A lone one is placed too, since the reading model reads only what was.
+	if len(best) > 1 || len(best) == 1 && r.takesIn() {
 		if at, err := points(ctx, texts); err == nil {
 			placed = true
 			for i := range best {

@@ -266,7 +266,7 @@ func ReadOf(st Kept, b store.Brief) *Part {
 				if strings.HasPrefix(p.Link, earlierScheme) {
 					continue
 				}
-				if !yield(Page{Link: p.Link, Title: oneLine(p.Title, titleMost), At: p.Day, Text: p.Text}) {
+				if !yield(Page{Link: p.Link, Title: oneLine(p.Title, titleMost), At: p.Day, Text: cmp.Or(p.Whole, p.Text)}) {
 					return
 				}
 			}
