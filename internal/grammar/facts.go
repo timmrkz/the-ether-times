@@ -255,7 +255,7 @@ func (t *tree) claims() []claim {
 			continue
 		}
 		for _, c := range t.kids[i] {
-			if t.labels[c] == "appos" && t.words[c-1] != "(" && t.head(c) && !t.day(c) {
+			if t.labels[c] == "appos" && (c == 0 || t.words[c-1] != "(") && t.head(c) && !t.day(c) {
 				add(t.called(i, c))
 			}
 		}
