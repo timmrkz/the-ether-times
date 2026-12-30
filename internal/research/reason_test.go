@@ -17,9 +17,9 @@ import (
 )
 
 // noReason is the step of a run that found no page that says why the story
-// happened.
-func noReason(at time.Time) store.Step {
-	return store.Step{What: store.StepReason, Words: reasonWords, At: at}
+// happened, asked in the words of asks.
+func noReason(asks string, at time.Time) store.Step {
+	return store.Step{What: store.StepReason, Words: asks, At: at}
 }
 
 // tiedBy ties the news to the first page sentence that holds quote, by says.
@@ -268,7 +268,13 @@ func TestTheReasonOfAStoryIsWhatAPageSays(t *testing.T) {
 			if !slices.Equal(res.Bridges, want) {
 				t.Errorf("the bridges are %+v, want %+v", res.Bridges, want)
 			}
-			why := store.Step{What: store.StepReason, Words: reasonWords}
+			// The history shows the question that was asked, and plain words where the news
+			// names nothing to ask why of.
+			asks := reasonWords
+			if i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Reason }); i >= 0 {
+				asks = res.Questions[i].Text
+			}
+			why := store.Step{What: store.StepReason, Words: asks}
 			if c.kept {
 				why.Found, why.Answer, why.Short, why.Link = true, reason, inBrief(reason), post
 			}
@@ -278,7 +284,7 @@ func TestTheReasonOfAStoryIsWhatAPageSays(t *testing.T) {
 			why.At = res.At
 			// That it was not found is said only where the news names what to ask why of.
 			steps := []store.Step{why}
-			if !c.kept && !slices.ContainsFunc(res.Questions, func(q store.Question) bool { return q.Reason }) {
+			if !c.kept && asks == reasonWords {
 				steps = nil
 			}
 			if !slices.Equal(res.Ran[0].Steps, steps) {

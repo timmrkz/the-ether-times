@@ -203,6 +203,32 @@ func (r *Review) takeBookmarked(brief string, in *[]string) error {
 	return nil
 }
 
+// Bookmarks is which of ids, stories of brief, have a post Tim bookmarked on
+// X, by the kind their rows wear, see stories.KindOf.
+func (r *Review) Bookmarks(brief string, ids []string) ([]string, error) {
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		return nil, err
+	}
+	from := r.sources()
+	var out []string
+	for _, s := range b.Stories {
+		if !slices.Contains(ids, s.ID) {
+			continue
+		}
+		var items []*store.Item
+		for i := range b.Items {
+			if slices.Contains(s.Items, b.Items[i].ID) {
+				items = append(items, &b.Items[i])
+			}
+		}
+		if stories.KindOf(&s, items, func(source int64) bool { return from[source].bookmarks }) == stories.KindBookmark {
+			out = append(out, s.ID)
+		}
+	}
+	return out, nil
+}
+
 // byBookmark is the stories in the brief of b that a bookmark brought
 // and no line of the log names since: Tim did nothing with them yet, so
 // they stand where TakeBookmarked put them.

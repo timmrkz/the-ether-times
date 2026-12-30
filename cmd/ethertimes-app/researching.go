@@ -64,7 +64,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // which it is: Research Tim pressed is research that is not taken, and
 // a Research a Relaunch ended is his still, see relaunched.
 func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.Editor, as workAs) (_ review.Today, err error) {
-	pressed, behind := as.research && !as.taken, as.byApp
+	pressed := as.research && !as.taken
 	begin := func(ctx context.Context, fields ...trace.Field) (context.Context, *trace.Span) {
 		if as.trial {
 			return trace.Start(ctx, "try research", fields...)
@@ -115,7 +115,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	// December 2026. Only the research's own goroutine touches it.
 	var live *liveRun
 	tell := func(f float64) {
-		r := Researching{Brief: home(), Story: id, Fraction: f, Room: s.researchTurn.size(), Usual: s.usual.Seconds()}
+		r := Researching{Brief: home(), Story: id, Fraction: f, Room: s.researchTurn.size()}
 		if live != nil {
 			live.fraction = f
 			r.Run, r.Step, r.Reading, r.Since = live.told(), live.step, live.reading, live.since
@@ -126,12 +126,25 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	defer func() { researchEvent.to(s.tell, Researching{Brief: home(), Story: id, Fraction: 1, Done: true}) }()
 	waited := time.Now()
 	take := s.researchTurn.take
-	if behind {
+	if as.yields() {
 		take = s.researchTurn.takeBehind
 	}
+	lined := func() {
+		if as.lined != nil {
+			as.lined()
+		}
+	}
+	if as.follows != nil {
+		select {
+		case <-as.follows:
+		case <-ctx.Done():
+		}
+	}
 	given, err := take(ctx, func(place int) {
-		researchEvent.to(s.tell, Researching{Brief: home(), Story: id, Fraction: -1, Place: place, Room: s.researchTurn.size(), Usual: s.usual.Seconds()})
+		lined()
+		researchEvent.to(s.tell, Researching{Brief: home(), Story: id, Fraction: -1, Place: place, Room: s.researchTurn.size()})
 	})
+	lined()
 	if err != nil {
 		return s.stoppedToday()
 	}
@@ -151,7 +164,6 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 	s.reads.start(brief, id)
 	defer s.reads.end(brief, id)
 	tell(0)
-	s.usual.Read(s.store.data)
 	held, err := s.store.data.Brief(home())
 	if err != nil {
 		return review.Today{}, err
@@ -773,7 +785,7 @@ func (t *turn) moved() {
 // drafts, each once, and drafts them from what it found, as Tim asked on
 // 15 December 2026: a story taken in is researched, whether by Research,
 // a drag, A or a pull in, or by the app after a Collect, byApp, whose
-// research waits behind Tim's, see takeBehind. Each runs on its own
+// research waits behind Tim's, see workAs.yields. Each runs on its own
 // goroutine, behind a recover, and waits its turn, see research. One that fails says why in
 // a toast, and Research or Write on its pane, or the next collection,
 // drafts it.
@@ -833,19 +845,35 @@ func (s *EtherTimes) askAgain(brief, id string) {
 func outgrown(brief, id string) string { return brief + "/" + id + "/outgrown" }
 
 // researchAll researches each story of ids that no act asked for
-// before, see researchAsked, as what as says it is, see takenIn.
+// before, see researchAsked, as what as says it is, see takenIn, and in the
+// order of ids. Each has a goroutine of its own, and whichever came first took
+// the turn: on 30 December 2026 the last of three bookmarked stories was
+// researched before the second.
 func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) workAs) {
 	e := s.editor()
 	if e.Model == nil {
 		return
 	}
 	after := s.lastAct()
+	var bookmarks []string
+	if apps := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !as(id).byApp }); len(apps) > 0 {
+		var err error
+		if bookmarks, err = s.review.Bookmarks(brief, apps); err != nil {
+			// They wait behind Tim's own work then, and are researched all the same.
+			theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("which stories were bookmarked on X could not be read")
+		}
+	}
+	var before <-chan struct{}
 	for _, id := range ids {
 		if !s.researchAsked.first(brief + "/" + id) {
 			continue
 		}
 		w := as(id)
 		w.after = after
+		w.bookmarked = w.byApp && !w.grown && slices.Contains(bookmarks, id)
+		has := make(chan struct{})
+		w.follows, w.lined = before, sync.OnceFunc(func() { close(has) })
+		before = has
 		if w.byApp {
 			s.appPicks.first(brief + "/" + id)
 		}
@@ -854,6 +882,7 @@ func (s *EtherTimes) researchAll(brief string, ids []string, as func(id string) 
 		run, done := s.begin(brief, id, w)
 		s.researchRuns.Go(func() {
 			defer done()
+			defer w.lined()
 			defer s.storiesChanged()
 			failed := func(why string) {
 				theLog.line(zerolog.WarnLevel, "research").Str("why", why).Msg("the research of a story taken in failed")
@@ -1039,11 +1068,7 @@ type Researching struct {
 	// Room is how many researches run at once, see modelSlots, so a
 	// Research pressed beside them says its place in the frame of the
 	// press, see placeAtPress in the window.
-	Room int `json:"room,omitempty"`
-	// Usual is how many seconds a research usually takes from its turn to
-	// its drafts, 0 while too few ran to say, see research.Usual, so the tabs of
-	// Today say how many minutes are left, see readyIn in the window.
-	Usual    int  `json:"usual,omitempty"`
+	Room     int  `json:"room,omitempty"`
 	Drafting bool `json:"drafting,omitempty"`
 	// Run is the run as it goes, Step what it does now, since Since,
 	// one of research's steps or drafting, and Reading the page it

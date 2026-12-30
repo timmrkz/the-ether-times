@@ -123,7 +123,7 @@ func heeded(s store.Story) *store.Research {
 	now := *r
 	now.Questions = slices.Clone(r.Questions)
 	for i := range now.Questions {
-		// The one for the story's reason is every story's.
+		// The one for the story's reason is the app's own, whatever the note asks.
 		if q := &now.Questions[i]; q.Reason {
 			q.Note = false
 		} else if q.Note {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { collectView } from "./collecting";
 import { findView } from "./finding";
-import { atWork, before, inHand, long, ringOf, runSaid, runsSaid, type InHand } from "./working";
+import { atWork, before, inHand, leftOf, long, ringOf, runSaid, runsSaid, type InHand } from "./working";
 
 const run = (name: string, story = "", id = name + story) => ({ id, name, story, by: name === "research" ? "app" : "", began: "2026-12-29T17:00:00Z" });
 const rest: InHand = {
@@ -11,7 +11,11 @@ const rest: InHand = {
   finding: null,
   find: findView(null),
   stories: [],
-  line: { ids: [], left: "" },
+  line: [],
+  ready: new Map(),
+  stopping: [],
+  usual: {},
+  now: Date.parse("2026-12-29T17:01:00Z"),
   models: null,
   connecting: false,
   laboratory: null,
@@ -21,6 +25,7 @@ const rest: InHand = {
 };
 const hand = (h: Partial<InHand>) => inHand({ ...rest, ...h });
 const finding = { running: true, stopping: false, step: "exa", done: 1, total: 2, last: null } as const;
+const waiting = (id: string, place: number) => ({ id, place, since: 0 });
 const onStory = { run: "research", stopping: false, drafting: false, fraction: 0.4 } as const;
 
 // The app never works unseen, whoever knows of the work.
@@ -56,10 +61,10 @@ describe("what the app works on", () => {
     expect(atWork(waits)).toBe(false);
   });
 
-  it("shows each story worked on, and those in line as one row, never twice for the run each has", () => {
+  it("shows each story worked on and each in line, in the order of the line, never twice for the run each has", () => {
     const works = hand({
       stories: [{ ...onStory, id: "a" }, { ...onStory, id: "b", stopping: true }, { ...onStory, id: "c", run: "write" }],
-      line: { ids: ["d", "e"], left: "9 min" },
+      line: [waiting("e", 2), waiting("d", 1)],
       runs: [run("research", "a"), run("research", "b"), run("polish", "c"), run("research", "d"), run("research", "e")],
     });
     expect(works[0].why).toBe("The app took it into the brief.");
@@ -67,8 +72,13 @@ describe("what the app works on", () => {
       ["Researching", "a", 0, "research"],
       ["Stopping", "b", 0, ""],
       ["Polishing", "c", 0, "draft"],
-      ["2 stories wait for research", "", 2, ""],
+      ["", "d", 1, "line"],
+      ["", "e", 2, "line"],
     ]);
+  });
+
+  it("shows a story taken out of the line nowhere from the press on, though its run has not ended", () => {
+    expect(hand({ runs: [run("research", "d")], stopping: ["d"] })).toEqual([]);
   });
 
   // Svelte draws no list with a key in it twice, and work nobody foresaw must
@@ -95,15 +105,58 @@ describe("the ring of a page", () => {
   it("fills for one piece of work, counts several with those in line, and stands still while all wait", () => {
     expect(ringOf([])).toBeNull();
     expect(ringOf(hand({ stories: stories(1) }))).toEqual({ busy: true, count: 0, fraction: 0.4, waits: false });
-    expect(ringOf(hand({ stories: stories(2), line: { ids: ["x", "y", "z"], left: "" } }))).toEqual({ busy: true, count: 5, fraction: -1, waits: false });
+    expect(ringOf(hand({ stories: stories(2), line: [waiting("x", 1), waiting("y", 2), waiting("z", 3)] }))).toEqual({ busy: true, count: 5, fraction: -1, waits: false });
     expect(ringOf(hand({ finding: { ...finding, running: false, waiting: true } }))).toEqual({ busy: false, count: 0, fraction: -1, waits: true });
+  });
+});
+
+// The user asked on 30 December 2026 for one time left that is always there,
+// whatever is happening. The work of these tests began a minute ago.
+describe("how long the work of a page still takes", () => {
+  const usual = { research: 240_000, collect: 100_000, "find sources": 90_000, write: 30_000, polish: 80_000, dictate: 20_000 };
+  const ready = new Map([
+    ["a", 180],
+    ["b", 420],
+  ]);
+  const line = [waiting("b", 1)];
+  const waits = { ...finding, running: false, waiting: true };
+  const lab = { tests: [], running: true, stopping: false, waiting: false, done: 1, total: 4, seconds: 500, ended: null, error: "" };
+  const left = (h: Partial<InHand>) => leftOf(hand({ usual, ready, ...h }));
+
+  it("is known for a Collect, a Find, a Write, a Polish, a tryout, a model and a build", () => {
+    const collecting = { running: true } as InHand["collecting"];
+    expect({
+      collect: left({ collecting, runs: [run("collect")] }),
+      find: left({ finding, runs: [run("find sources")] }),
+      write: left({ stories: [{ ...onStory, id: "c", run: "write" }], runs: [run("write", "c")] }),
+      polish: left({ stories: [{ ...onStory, id: "c", run: "write" }], runs: [run("polish", "c")] }),
+      laboratory: left({ laboratory: lab }),
+      updates: left({ updating: { head: "Building", more: "", left: 105 } }),
+      "a run the window knows nothing of": left({ runs: [run("learn", "", "1")], usual: { learn: 200_000 } }),
+    }).toEqual({ collect: 40, find: 30, write: 4.5, polish: 20, laboratory: 500, updates: 105, "a run the window knows nothing of": 140 });
+  });
+
+  it("goes to the last story of the line, and finding sources that waits comes after it", () => {
+    expect(left({ stories: [{ ...onStory, id: "a" }], line })).toBe(420);
+    expect(left({ finding: waits, line }) - 420).toBe(90);
+    expect(left({ laboratory: { ...lab, waiting: true }, line })).toBe(920);
+  });
+
+  it("is the whole of it for what was pressed and has not begun", () => {
+    expect(left({ finding })).toBe(90);
+  });
+
+  it("is not said of work the user ends, nor of a kind that never ran", () => {
+    expect(left({ runs: [run("dictate")] })).toBe(-1);
+    expect(leftOf(hand({ finding }))).toBe(-1);
+    expect(leftOf(hand({ finding: waits }))).toBe(-1);
   });
 });
 
 describe("what ran before", () => {
   it("is the page's own, the latest first, six at most", () => {
     const ended = (name: string, id: string) => ({ ...run(name, "", id), took: 1000, outcome: "done" as const });
-    const works = { now: [], before: [ended("research", "1"), ended("find sources", "2"), ...["3", "4", "5", "6", "7", "8"].map((id) => ended("write", id))] };
+    const works = { now: [], usual: {}, before: [ended("research", "1"), ended("find sources", "2"), ...["3", "4", "5", "6", "7", "8"].map((id) => ended("write", id))] };
     expect(before(works, "today").map((w) => w.id)).toEqual(["1", "3", "4", "5", "6", "7"]);
     expect(before(works, "sources").map((w) => w.id)).toEqual(["2"]);
   });

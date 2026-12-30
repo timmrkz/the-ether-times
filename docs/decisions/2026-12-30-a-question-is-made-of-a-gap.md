@@ -111,7 +111,7 @@ round is how it is asked: beside the plan's, in the one choice there is.
 - **The sentence a question was made of never answers it,** `madeOf`, nor does one that says
   no word more, on whatever page. It lies nearest to its question of all, and the language
   model took it for 12 of the 31 answers kept with such a sentence on 29 and 30 December,
-  mostly surer than 0.98: which 17 accounts sent the transactions was answered by the line
+  mostly surer than 0.98, and such an answer is not offered to other stories either: which 17 accounts sent the transactions was answered by the line
   that 17 accounts did. This holds for the questions the language model raised too. The
   sentence stays a fact for the drafts, and the question stays open for something else. A
   few asked what their sentence says already, "When will the reviews be completed?", so the
@@ -119,8 +119,8 @@ round is how it is asked: beside the plan's, in the one choice there is.
   words is still taken at times.
 - **A question names what it is about, or it is not asked,** `state.pointed`, as the user
   asked on 30 December 2026 of "Why did it happen?": "Like anyone could ask it, but you can't
-  really expect a good answer for this." It holds for every question research raises, whoever
-  made it: it has a name, or a thing the story, its facts or the sentence it was made of tells
+  really expect a good answer for this." It holds for every question research raises, by the
+  language model or by a gap: it has a name, or a thing the story, its facts or the sentence it was made of tells
   of. Of 306 such questions kept with the briefs of 24 to 30 December it leaves out 4, each
   read by hand, and none of the 4 had an answer. Asked for a name alone, it would have left
   out 362 of 1,112, 101 of them answered, so a thing the story tells of is enough.
@@ -128,7 +128,10 @@ round is how it is asked: beside the plan's, in the one choice there is.
   stories of 29 December that asked "Why did this happen, and why now?" 2 had an answer. A
   page or a tool that says why the news happened is heard all the same, and its sentence is
   kept as the reason and told to Write. Only the web is not searched for it, and no history
-  says that it was not found. The questions of Settings stay as the user wrote them.
+  says that it was not found. The questions of Settings
+  stay as the user wrote them, and the app still asks for the day of the news and the chain of
+  a hack in fixed words. The line of research shows the question that was asked, "Why did
+  Aave retire its old market?".
 - **What fails costs only its own.** Without the embedding model the plan's stand alone,
   and where the plan did not fit, those made of gaps are asked all the same.
 

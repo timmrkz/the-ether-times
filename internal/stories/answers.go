@@ -85,7 +85,8 @@ func answersText(s store.Story, told string) string {
 	// What was picked of the pages for this news stands as an answer does, after them.
 	for _, f := range found.Facts {
 		if f.Joins == store.JoinsAdds {
-			open = append(open, store.Question{Best: f.ID, Day: found.ReadOf(f.Page).Day})
+			_, day := found.PageOf(f.Page)
+			open = append(open, store.Question{Best: f.ID, Day: day})
 		}
 	}
 	told = strings.Join(strings.Fields(told), " ")
@@ -97,7 +98,8 @@ func answersText(s store.Story, told string) string {
 			continue
 		}
 		f := found.Facts[i]
-		title, day := found.ReadOf(f.Page).Title, q.Day
+		title, _ := found.PageOf(f.Page)
+		day := q.Day
 		if f.First != nil {
 			f.Page, f.Quote, title, day = f.First.Page, f.First.Quote, f.First.Title, f.First.Day
 		}

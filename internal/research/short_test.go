@@ -132,13 +132,14 @@ func TestAStopWhileTheAnswersAreShortened(t *testing.T) {
 func TestTheReasonHasALineInBrief(t *testing.T) {
 	t.Parallel()
 	s, items, read, m, reason := eigenReason()
+	const asks = "Why does Eigen Labs close EigenDA?"
 	brief := strings.Join(strings.Fields(reason)[:3], " ")
 	run := Run{Model: m.ask, Read: read.read, Mark: marking(map[string]float64{brief: 0.9}), Questions: []string{"What exactly happened?"}}
 	res, _, err := run.Research(t.Context(), s, items)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := store.Step{What: store.StepReason, Words: reasonWords, Found: true, Answer: reason, Short: brief, Link: items[0].URL, At: res.At}
+	want := store.Step{What: store.StepReason, Words: asks, Found: true, Answer: reason, Short: brief, Link: items[0].URL, At: res.At}
 	if !slices.Equal(res.Ran[0].Steps, []store.Step{want}) {
 		t.Errorf("the run says %+v, want %+v", res.Ran[0].Steps, want)
 	}

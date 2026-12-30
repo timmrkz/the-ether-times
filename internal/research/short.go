@@ -126,7 +126,7 @@ func (st *state) toShorten() []toShorten {
 		if !ok || b.Fact != why.ID {
 			continue
 		}
-		question := reasonWords
+		question := st.whyWords()
 		q := st.reason()
 		if q != nil && q.Asked() {
 			question = q.Text

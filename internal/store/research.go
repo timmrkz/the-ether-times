@@ -384,14 +384,19 @@ type Known struct {
 // ID names the fact among all stories, in a Choice.
 func (k Known) ID() string { return fmt.Sprintf("%s/%d", k.Story, k.Fact) }
 
-// ReadOf is how the page of link was read, the zero Read for one the run never did.
-func (r *Research) ReadOf(link string) Read {
-	for _, on := range r.Trail {
-		if on.Link == link {
-			return on
+// PageOf is the title and the day of the page at link, as the run that read it kept them,
+// or as they stood with a sentence of it a question was held against: one from memory or
+// off a tool comes of no page the run read. Both are empty where neither has them.
+func (r *Research) PageOf(link string) (title string, day time.Time) {
+	if i := slices.IndexFunc(r.Trail, func(on Read) bool { return on.Link == link }); i >= 0 {
+		title, day = r.Trail[i].Title, r.Trail[i].Day
+	}
+	for _, q := range r.Questions {
+		if i := slices.IndexFunc(q.Held, func(s Sentence) bool { return s.Page == link && s.Title != "" }); title == "" && i >= 0 {
+			title, day = q.Held[i].Title, q.Held[i].Day
 		}
 	}
-	return Read{}
+	return title, day
 }
 
 // LeftOut says the drafts of the story do without f: its page is about
@@ -476,9 +481,10 @@ type Question struct {
 	// Gap says it was made of what the story leaves open, with no language model, see
 	// research.Run.gaps: GapPlace or GapName. Empty for one the model raised.
 	Gap string `json:"gap,omitempty"`
-	// Reason says it is the one every story has for why it happened, made
+	// Reason says it is the story's one question for why it happened, made
 	// by the app, asked of every page and answered only by a fact that
-	// joins the news as its reason, see Fact.Joins. It is Note too while the
+	// joins the news as its reason, see Fact.Joins. A story whose news names
+	// nothing to ask why of has none, and its pages are asked all the same. It is Note too while the
 	// user's note asks just that, so it is never asked twice.
 	Reason bool `json:"reason,omitempty"`
 	// Subject is what a question of the note is about, a name or a term
