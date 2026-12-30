@@ -22,7 +22,8 @@ type Alike struct {
 	Wider int
 	// Told is how likely the second says all that the first does. "USDC" is told by
 	// "604,095 USDC", and "604,095 USDC" isn't by "USDC", though both may be one: how
-	// much is news. The longer of two names is none.
+	// much is news. So is whose: "Tron Inc. shares" isn't told by "shares". The longer of
+	// two names is none.
 	Told float64
 }
 
@@ -47,10 +48,15 @@ func SamePlace(a, b Place, rare Rare) Alike {
 	x, y := a.said(), b.said()
 	out := x.alike(y, rare)
 	out.Told = out.Same
-	if more := x.day != nil || x.much.ok; more && out.Wider < 0 {
+	if more := x.day != nil || x.much.ok || named(x.words) && !named(y.words); more && out.Wider < 0 {
 		out.Told *= 1 - mostly
 	}
 	return out
+}
+
+// named says that somebody or something is named among words.
+func named(words []Word) bool {
+	return slices.ContainsFunc(words, func(w Word) bool { return w.Name >= maybe })
 }
 
 // alike is SamePlace of two places read, but for what is told.

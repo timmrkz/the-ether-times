@@ -90,6 +90,8 @@ func TestHowMuchAndWhichDayAreNewsAndALongerNameIsNot(t *testing.T) {
 		{"BitMine holds 6,109,405 ETH.", "6,109,405", "BitMine holds 6 million ETH.", "6 million", false, true},
 		{"It launched on 13 December.", "December", "It launched in December.", "December", false, true},
 		{"Hylo Protocol raised $5 million.", "Hylo", "Hylo raised $5 million.", "Hylo", true, true},
+		{"Tron Inc. shares fell.", "shares", "The shares fell.", "shares", false, true},
+		{"Thieves emptied the Harmony bridge.", "bridge", "Thieves emptied the bridge.", "bridge", false, true},
 		{"It raised $20 million.", "20", "It raised $30 million.", "30", false, false},
 	} {
 		a, b := placeOf(t, c.a, c.inA), placeOf(t, c.b, c.y)
