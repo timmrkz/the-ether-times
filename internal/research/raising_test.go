@@ -90,7 +90,7 @@ func TestANumberTheStoryStatesIsNotAskedFirst(t *testing.T) {
 	_, passed, _ := askingOf(t, &store.Research{}, Raising{},
 		"How many millions did Gondi lose?|3",
 		"Which auditor checked Gondi?|Trail of Bits",
-		"How many lenders were hit?|41",
+		"How many lenders did Gondi have?|41",
 		"Who runs Gondi's vault?|a team from Berlin")
 	if want := []string{"How many millions did Gondi lose?"}; !slices.Equal(passed, want) {
 		t.Errorf("passed over %q, want %q", passed, want)
@@ -139,10 +139,10 @@ func TestARepeatIsNotAskedFirst(t *testing.T) {
 // or a guess the sentence it grew from states, though the plan's guess says nothing.
 func TestWhatTheStoryAnswersIsNotAskedFirst(t *testing.T) {
 	t.Parallel()
-	others := []string{"Which auditor checked Gondi?|", "How much insurance did Gondi hold?|", "When was the contract deployed?|"}
+	others := []string{"Which auditor checked Gondi?|", "How much insurance did Gondi hold?|", "When did Gondi deploy its contract?|"}
 	for asked, fact := range map[string]string{
 		"Who bought Deribit?|":                            "Coinbase bought Deribit for $2.9 billion.",
-		"Where do its lenders keep loans?|vault contract": "Every vault is a contract of its own.",
+		"Where does Gondi keep its loans?|vault contract": "Every vault is a contract of its own.",
 	} {
 		res := &store.Research{Questions: []store.Question{{ID: 1, Text: "What exactly happened?", State: store.QuestionOpen}}, Facts: []store.Fact{{ID: 1, Quote: fact, Page: "https://news.example/other"}}}
 		_, passed, _ := askingOf(t, res, Raising{}, append([]string{asked}, others...)...)
@@ -158,12 +158,12 @@ func TestAQuestionAskedKeepsItsLinks(t *testing.T) {
 	t.Parallel()
 	const first, second = "https://a.example/1", "https://a.example/2"
 	res := &store.Research{Facts: []store.Fact{{ID: 7}}, Frontier: []store.Lead{{Link: first}, {Link: second}}}
-	st := newState(res, store.Story{ID: "s"}, nil, nil, nil)
+	st := newState(res, store.Story{ID: "s", Headline: "The vault lost its insurance"}, nil, nil, nil)
 	link := func(n int) (string, bool) { return []string{first, second}[n-1], true }
 	asks := func(text string, links ...int) raisedOne {
 		return raisedOne{Question: store.Question{Text: text, Own: true, State: store.QuestionOpen}, links: links}
 	}
-	Run{}.raise(st, []raisedOne{asks("Will anybody trust it?", 2), asks("Who runs the vault?", 1), asks("Which auditor checked it?"), asks("When was it deployed?")}, link)
+	Run{}.raise(st, []raisedOne{asks("Will anybody trust the vault?", 2), asks("Who runs the vault?", 1), asks("Which auditor checked the vault?"), asks("When did they open the vault?")}, link)
 	if len(res.Questions) != 3 || res.Questions[0].Had != 7 || !slices.Equal(res.Frontier[0].For, []int{res.Questions[0].ID}) || len(res.Frontier[1].For) != 0 {
 		t.Errorf("asked %+v, with the links %+v", res.Questions, res.Frontier)
 	}
@@ -171,7 +171,7 @@ func TestAQuestionAskedKeepsItsLinks(t *testing.T) {
 		t.Errorf("a copy has %+v", copied.Passed)
 	}
 	// With no room nothing is chosen, and what was raised is kept all the same.
-	Run{}.raise(st, []raisedOne{asks("How much insurance was there?")}, link)
+	Run{}.raise(st, []raisedOne{asks("How much insurance did the vault hold?")}, link)
 	if len(st.chose) != 1 || len(res.Passed) != 2 {
 		t.Errorf("%d choices, passed over %+v", len(st.chose), res.Passed)
 	}
@@ -181,15 +181,15 @@ func TestAQuestionAskedKeepsItsLinks(t *testing.T) {
 func TestAQuestionPassedOverCanStillBeAsked(t *testing.T) {
 	t.Parallel()
 	res := &store.Research{}
-	_, passed, first := askingOf(t, res, Raising{}, "Which auditor checked Gondi?|", "Who runs Gondi's vault?|", "How much insurance did Gondi hold?|", "When was the contract deployed?|")
-	if !slices.Equal(passed, []string{"When was the contract deployed?"}) {
+	_, passed, first := askingOf(t, res, Raising{}, "Which auditor checked Gondi?|", "Who runs Gondi's vault?|", "How much insurance did Gondi hold?|", "When did Gondi deploy its contract?|")
+	if !slices.Equal(passed, []string{"When did Gondi deploy its contract?"}) {
 		t.Fatalf("passed %q", passed)
 	}
 	for i := range res.Questions {
 		res.Questions[i].State = store.QuestionAnswered
 	}
-	own, passed, second := askingOf(t, res, Raising{}, "When was the contract deployed?|")
-	if own[len(own)-1] != "When was the contract deployed?" || len(passed) != 0 {
+	own, passed, second := askingOf(t, res, Raising{}, "When did Gondi deploy its contract?|")
+	if own[len(own)-1] != "When did Gondi deploy its contract?" || len(passed) != 0 {
 		t.Errorf("asked %q, passed %q", own, passed)
 	}
 	if first[0].Of[3] != second[0].Of[0] {
@@ -518,5 +518,15 @@ func TestTheSentenceAQuestionWasMadeOfDoesNotAnswerIt(t *testing.T) {
 				t.Error("the sentence left the file, and the drafts with it")
 			}
 		})
+	}
+}
+
+// A question that names nothing it is about could be asked of any story, so none is
+// asked, whoever raised it. A name is enough, and so is a thing the story tells of.
+func TestAQuestionThatNamesNothingIsNotAsked(t *testing.T) {
+	t.Parallel()
+	own, passed, _ := askingOf(t, &store.Research{}, Raising{}, "How much was stolen?|", "Why did this happen?|", "Who forged the signature?|", "When did it happen?|", "What is EIP-8560?|")
+	if want := []string{"Who forged the signature?", "What is EIP-8560?"}; !slices.Equal(own, want) || len(passed) != 0 {
+		t.Errorf("asked %q and passed over %q, want %q alone", own, passed, want)
 	}
 }

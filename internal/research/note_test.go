@@ -540,8 +540,8 @@ func TestANoteThatAsksWhyIsAnsweredOnlyByAReason(t *testing.T) {
 		if res, _, err = run.Research(context.Background(), s, items); err != nil {
 			t.Fatal(err)
 		}
-		if i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Reason }); i < 0 || res.Questions[i].Note || res.Questions[i].Text == asks || res.Questions[i].State == store.QuestionAside {
-			t.Errorf("once the note asks nothing the questions are %+v, want the reason the story's own again", res.Questions)
+		if i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Reason }); i >= 0 {
+			t.Errorf("once the note asks nothing the questions are %+v, want none for a reason, since the news names nothing to ask about", res.Questions)
 		}
 	}
 }

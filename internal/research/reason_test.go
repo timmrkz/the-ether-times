@@ -276,8 +276,13 @@ func TestTheReasonOfAStoryIsWhatAPageSays(t *testing.T) {
 				t.Errorf("the fact is kept as the reason %v, want %v", joins, c.kept)
 			}
 			why.At = res.At
-			if !slices.Equal(res.Ran[0].Steps, []store.Step{why}) {
-				t.Errorf("the history says %+v, want %+v", res.Ran[0].Steps, why)
+			// That it was not found is said only where the news names what to ask why of.
+			steps := []store.Step{why}
+			if !c.kept && !slices.ContainsFunc(res.Questions, func(q store.Question) bool { return q.Reason }) {
+				steps = nil
+			}
+			if !slices.Equal(res.Ran[0].Steps, steps) {
+				t.Errorf("the history says %+v, want %+v", res.Ran[0].Steps, steps)
 			}
 		})
 	}
@@ -648,7 +653,7 @@ func TestTheDaysOfANumberStayWhenTheDashboardIsDown(t *testing.T) {
 	t.Parallel()
 	const told, course, who = "Active addresses of Starknet up 78 % in a week", "One day made most of this rise.", "The account 0xde36…e537 sent most."
 	broke := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
-	it := store.Item{ID: "f", Kind: "finding", URL: "https://www.growthepie.com/fundamentals/daily-active-addresses", Title: told, At: day, Text: told + "."}
+	it := store.Item{ID: "f", Kind: "finding", URL: "https://www.growthepie.com/fundamentals/daily-active-addresses", Title: told, At: day, Text: told + ".\nActive addresses of Starknet was 78,000 on 13 December 2026."}
 	for core, want := range map[string]string{told: course, "Active addresses of Starknet up 40 % in a week": ""} {
 		s := store.Story{ID: "s", Items: []string{"f"}, Headline: told, Research: &store.Research{Core: core, Course: course, CourseDay: broke, Who: who}}
 		m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":""}` }}

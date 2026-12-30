@@ -153,7 +153,8 @@ func TestANameIsAskedForWhereTheNewsHardlyKnowsIt(t *testing.T) {
 }
 
 // Why the news happened is asked in the news' own words, and of a number by whose it is,
-// so that what is asked can be found. Another thing the posts tell is not the news.
+// so that what is asked can be found. Another thing the posts tell is not the news. Where
+// the news names nothing to ask about, nothing is asked.
 func TestWhyItHappenedNamesTheNews(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -163,17 +164,22 @@ func TestWhyItHappenedNamesTheNews(t *testing.T) {
 	}{
 		"the headline":            {headline: "Aave retired its old market", want: "Why did Aave retire its old market?"},
 		"a sentence of the posts": {headline: "Aave: goodbye to the old market", said: "Aave: goodbye to the old market\nLido raised its fee. Aave retired its old market on Monday.", want: "Why did Aave retire its old market?"},
-		"no clause of who":        {headline: "The year of hardware wallets, by experts who spoke with Kraken", want: "Why did this happen, and why now?"},
+		"no clause of who":        {headline: "The year of hardware wallets, by experts who spoke with Kraken", want: ""},
 		"a sure one first":        {headline: "Lido Refunds $9,000 to 700 Addresses After a Bug in Its Chat", said: "Lido Refunds $9,000 to 700 Addresses After a Bug in Its Chat\nLido closed the chat with the bug.", want: "Why did Lido close the chat with the bug?"},
 		"a doubted one at last":   {headline: "Lido Refunds $9,000 to 700 Addresses After a Bug in Its Chat", want: "Why does Lido refund $9,000 after a Bug in Its Chat?"},
-		"not another thing":       {headline: "Goodbye to the old market", said: "Goodbye to the old market\nLido raised its fee.", want: "Why did this happen, and why now?"},
+		"not another thing":       {headline: "Goodbye to the old market", said: "Goodbye to the old market\nLido raised its fee.", want: ""},
 		"a number":                {headline: "Fees on Ink up 24 % in a week", core: "Fees on Ink up 24 % in a week", said: "Fees on Ink up 24 % in a week\nFees on Ink was $12 million on 13 December 2026.", want: "What moved Fees on Ink?"},
+		"a number of nobody":      {headline: "Up 24 % in a week", core: "Up 24 % in a week", said: "Up 24 % in a week"},
 		"a number of one day":     {headline: "Ink enters the top 10", core: "Ink enters the top 10", day: day, said: "Ink: $294 million now, 9th of 54.", want: "What moved Ink so much on " + day.Format("2 January 2006") + "?"},
 	} {
 		st := &state{res: &store.Research{}, headline: c.headline, said: c.said, core: c.core, day: c.day}
 		st.askReason()
-		if q := st.reason(); q == nil || q.Text != c.want {
-			t.Errorf("%s: it asks %+v, want %q", name, q, c.want)
+		asked := ""
+		if q := st.reason(); q != nil {
+			asked = q.Text
+		}
+		if asked != c.want {
+			t.Errorf("%s: it asks %q, want %q", name, asked, c.want)
 		}
 	}
 }

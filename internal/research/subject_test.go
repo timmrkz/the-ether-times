@@ -937,7 +937,7 @@ func TestResearchOfAHackAsksForItsChain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Questions[0].Reason {
+		if len(res.Questions) == 0 || res.Questions[0].Reason {
 			return store.Question{}
 		}
 		return res.Questions[0]
