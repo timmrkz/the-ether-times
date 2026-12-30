@@ -520,13 +520,13 @@ func together(made, planned []raisedOne) []raisedOne {
 	return out
 }
 
-// raisedOf is what the plan raised as questions, in its order: each short, with the
-// fact it grew from, and none twice or asked before. fixed is how many research
-// questions of Settings there are to serve.
-func (st *state) raisedOf(got asked, fixed int) []raisedOne {
+// raisedOf is what the plan raised as questions, in its order: each short, with the one of
+// facts it grew from, and none twice or asked before. fixed is how many research questions
+// of Settings there are to serve.
+func (st *state) raisedOf(got asked, facts []store.Fact, fixed int) []raisedOne {
 	var out []raisedOne
 	for _, o := range got.Own[:min(len(got.Own), raisedFor*ownOpen)] {
-		from := slices.IndexFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == o.From })
+		from := slices.IndexFunc(facts, func(f store.Fact) bool { return f.ID == o.From })
 		if o.Serves < 1 || o.Serves > fixed || from < 0 {
 			continue
 		}
@@ -539,7 +539,7 @@ func (st *state) raisedOf(got asked, fixed int) []raisedOne {
 			if text == "" || st.asked(text) || slices.ContainsFunc(before, func(b raisedOne) bool { return alike(b.Text, text) }) {
 				continue
 			}
-			q := store.Question{Text: text, Serves: o.Serves, Own: true, From: o.From, Grew: st.res.Facts[from].Sentence(), Guess: oneLine(o.Guess, 300), State: store.QuestionOpen}
+			q := store.Question{Text: text, Serves: o.Serves, Own: true, From: o.From, Grew: facts[from].Sentence(), Guess: oneLine(o.Guess, 300), State: store.QuestionOpen}
 			if text != whole {
 				q.Whole = whole
 			}

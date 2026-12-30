@@ -673,11 +673,13 @@ type asked struct {
 const openAsk = `
 Go through the open questions of the file, each once. In says write the answer itself, in at most 12 words, as the facts state it: the number a question asks for, the date, the name, the way it works. In facts give the ids of the facts that state it. A fact on the same subject that does not state what is asked is no answer: that an audit is under way does not say when it ends. Where no fact states it, says is "" and facts is empty.`
 
+const planSystem = `You plan the research of a news story about Ethereum.`
+
 // planTokens is the most the plan and the check write: about 40 tokens for
 // each of up to 14 open questions, the links and the questions raised.
 const planTokens = 1600
 
-const askSystem = `You plan the research of a news story about Ethereum.` + openAsk + `
+const askSystem = planSystem + openAsk + `
 Where facts is empty, pick in links the numbered links most likely to answer the question, the closest to the source first.`
 
 // raiseAsk follows askSystem while the story has room for a question of
@@ -726,10 +728,14 @@ func (st *state) openSchema(links bool) string {
 func (st *state) askSchema(room, fixed int) string {
 	own, need := "", ""
 	if room > 0 {
-		own = `,"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"from":{"type":"integer"},"lacks":{"type":"string","maxLength":100},"text":{"type":"string"},"serves":{"type":"integer","minimum":1,"maximum":` + strconv.Itoa(max(1, fixed)) + `},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["from","lacks","text","serves","guess","links"]}}`
-		need = `,"own"`
+		own, need = `,`+ownSchema(room, fixed), `,"own"`
 	}
 	return `{"type":"object","properties":{` + st.openSchema(true) + own + `},"required":["open"` + need + `]}`
+}
+
+// ownSchema is the questions raised, see askSchema.
+func ownSchema(room, fixed int) string {
+	return `"own":{"type":"array","maxItems":` + strconv.Itoa(room) + `,"items":{"type":"object","properties":{"from":{"type":"integer"},"lacks":{"type":"string","maxLength":100},"text":{"type":"string"},"serves":{"type":"integer","minimum":1,"maximum":` + strconv.Itoa(max(1, fixed)) + `},"guess":{"type":"string"},"links":{"type":"array","maxItems":4,"items":{"type":"integer"}}},"required":["from","lacks","text","serves","guess","links"]}}`
 }
 
 // checkSystem is the last turn's, which plans nothing:
@@ -853,7 +859,7 @@ func (r Run) ask(ctx context.Context, st *state) (int, error) {
 			}
 		}
 	}
-	r.raise(st, together(r.gaps(ctx, st), st.raisedOf(got, fixed)), link)
+	r.raise(st, together(r.gaps(ctx, st), st.raisedOf(got, st.res.Facts, fixed)), link)
 	return closed, nil
 }
 

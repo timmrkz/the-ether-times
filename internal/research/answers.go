@@ -246,10 +246,6 @@ func (st *state) choiceOf(q store.Question, of []found, pick int, sure float64, 
 // pickOf has the model say which of what was found answers q, as stories.AnswerOf
 // does, news being what the story tells. It reads nothing of the run's state.
 func (r Run) pickOf(ctx context.Context, news string, q store.Question, of []found) (pick int, sure float64, err error) {
-	if r.takesIn() {
-		pick, sure = surest(of)
-		return pick, sure, nil
-	}
 	var said []string
 	for _, f := range of {
 		said = append(said, f.titled()+f.words)
@@ -270,9 +266,6 @@ func (r Run) answered(ctx context.Context, st *state, c *Counts, q store.Questio
 		return false
 	}
 	choice, held := st.choiceOf(q, of, pick, sure, r.now())
-	if r.takesIn() {
-		choice.By = store.ChosenByReader
-	}
 	return r.take(st, c, q, of, choice, held, pick)
 }
 

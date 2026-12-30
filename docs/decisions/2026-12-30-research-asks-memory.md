@@ -60,15 +60,15 @@ was read would never lead anywhere.
 
 ### 5. What a test has to build: no language model in the loop
 
-A run whose language model answers nothing has to come out with answers. That needs the
+A run whose language model reads no page has to come out with answers. That needs the
 questions to be made without it, the pages to be taken in without it, and one place that
 says which sentence answers. It is the test that says whether the change was made at all,
 `TestResearchAsksMemoryAndNoLanguageModelReadsAPage`.
 
 ## What converges
 
-The turn stays in all but the first. Pages are kept whole in all five, and the sentence is
-picked by the reading model, which points at words and can't write. Two ways of taking a
+The turn stays in all but the first. Pages are kept whole in all five, and a sentence of a
+page is the answer, never words a model wrote. Two ways of taking a
 page in exist until every Mac has the reading model, and they differ in one step.
 
 ## The decision
@@ -77,13 +77,14 @@ page in exist until every Mac has the reading model, and they differ in one step
   every link of it onto the frontier. Nobody notes it or sorts its facts.
 - **More pages.** 16 a turn and 40 a run in place of 4 and 12, fetched side by side. Which
   come first is still weighed, and none is left out for being unlikely.
-- **Questions come from gaps**, what the story leaves open in its own words, from the
-  user's note, and why the news happened, asked in the news' own words. The plan raises
-  none, and those of Settings are not asked.
-- **The reading model says which sentence answers**, `surest`: of the four closest, the
-  first it marks an answer in. Where it marks none the question has no answer.
-- **One source is a guess**, `Question.Likely`. Of 105 sentences the reading model was
-  sure of 22 were wrong, and where no answer is there it often marks one all the same. So
+- **Questions** come from the user's note, from why the news happened, asked in the news'
+  own words, from the gaps of what the story says, and once a run from the language model,
+  shown the story's own lines and no page, `Run.wonder`. Those of Settings are not asked.
+- **The language model says by a letter which sentence answers**, as before, of the few
+  that lie closest. The reading model was to do it alone and was tried first, see What was
+  tried. It marks the words in the sentence that was picked.
+- **One source is a guess**, `Question.Likely`. Of 20 answers the language model picked in
+  December 2026 two readers found 7 whole, 10 in part and 3 wrong. So
   the question stays open, research looks on, and no later story takes the answer over.
   It is closed once a second source says the same and neither has it from the other, or
   the user says it is right. Write is handed the sentence either way, word for word with
@@ -92,7 +93,7 @@ page in exist until every Mac has the reading model, and they differ in one step
 - **A reason** is found the same way. Up to three sentences go on to the check that ties
   one to the news, which is as strict as before.
 
-The language model is still asked whose work the news is, to split the user's note, for the
+The language model is still asked for questions and letters, whose work the news is, to split the user's note, for the
 sentence that ties the reason to the news and its check, and for the
 day of old news. The short answers are the words the reading model marks. Each of these goes one at a time, after this.
 
@@ -101,6 +102,30 @@ day of old news. The short answers are the words the reading model marks. Each o
       engine/reader    where in a sentence the answer stands
       internal/store   the pages, whole, and the facts that answered
 
+## What was tried
+
+100 questions of 33 stories of 28 and 29 December, on the pages research had read then,
+marked by two readers told nothing. The setup was checked by an agent, the table's later
+rows were not, and it is practice: these stories were known. Right is a whole answer by
+one reader's marks, who read all rows.
+
+| Who says which sentence answers | Given | Right | In part | Wrong |
+| --- | ---: | ---: | ---: | ---: |
+| today, what the notes of the language model tied to it | 55 | 21 | 17 | 17 |
+| the reading model alone, from 0.1 sure | 85 | 13 | 17 | 55 |
+| the reading model alone, from 0.5 sure | 34 | 9 | 8 | 17 |
+| a letter of a small language model, from 0.5 sure | 71 | 20 | 23 | 28 |
+| the same, from 0.7 sure | 60 | 20 | 20 | 20 |
+
+A right sentence stood among the eight nearest for 28. So finding it without the language
+model works about as well as its notes did, picking it does not. The letter costs one
+short ask for a question, a note cost one long ask for each page. The small model stood in
+for the Mac's larger one, which a cloud machine can't hold.
+
+Questions of gaps alone left the first two stories tried with one question each. Readers
+called 1 of 16 good for an empty place, 4 of 8 for a name and 36 of 83 of the language
+model's. So it raises some until the gaps are better.
+
 ## What follows
 
 - A run reads three times the pages, and every one of them is there for the next story.
@@ -108,9 +133,10 @@ day of old news. The short answers are the words the reading model marks. Each o
   days, as before.
 - A run has fewer facts in its file: only those that answer something. Write reads pages
   whole and is handed the answers, so it needs no more.
-- If the reading model fails in the middle of a run, the run answers nothing and says so
-  in the log. The drafts are then written from the pages alone.
+- A kept page takes about 20 KB of memory while the app runs, 5 for its text and 15 for
+  its index. 15 stories of 40 pages a day are 12 MB a day, so some 700 MB after 60 days,
+  and a question then takes over a second. It is fine for the first weeks and has to be
+  mended before two months are kept.
 - Few questions close: of 1,235 answers 46 had a second source. Most runs read all they
   may, which costs little now.
-- It was wrong if answers the reading model picks are right less often than those of the
-  language model, or if drafts lose what the noted facts gave them.
+- It was wrong if drafts lose what the noted facts gave them.

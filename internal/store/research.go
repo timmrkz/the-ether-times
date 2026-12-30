@@ -513,8 +513,8 @@ type Question struct {
 	// never names whom this one is about: the user said so, or what they said of others
 	// speaks for it. So Write is handed it like any other.
 	Goes bool `json:"goes,omitempty"`
-	// Likely says Best is a guess: one source says so, by the reading model alone, and
-	// neither a second one nor the user has. The question stays open, so research looks on,
+	// Likely says Best is a guess: one source says so, and neither a second one nor the
+	// user has. The question stays open, so research looks on,
 	// and no later question takes the answer over. Write is handed the sentence all the
 	// same, since its page says it.
 	Likely bool `json:"likely,omitempty"`

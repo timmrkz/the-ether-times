@@ -50,7 +50,7 @@ var partOf = map[string]string{
 	"the questions of the note": seekingAnswers, "the questions the facts answer": seekingAnswers, "what the archive answers": seekingAnswers,
 	"hold a question against sentences": seekingAnswers, "ask the tools": seekingAnswers,
 
-	"the plan of the next pages": planning, "the gap to search for": planning,
+	"the plan of the next pages": planning, "the questions a story raises": planning, "the gap to search for": planning,
 	"search for an open question": searchingWeb, "search the web": searchingWeb,
 
 	"the sorting of the facts": sortingFacts, "whose work the news is": sortingFacts, "the day the news of a story happened": sortingFacts,

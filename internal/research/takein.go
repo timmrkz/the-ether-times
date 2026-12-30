@@ -2,19 +2,22 @@ package research
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
+	"strings"
 
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
 // Research takes a page into memory whole and then asks memory. No language model reads
-// it: the page's own sentences are its facts, the grammar and the number space say which
-// lie near a question, and the reading model, which points at words and can't write,
-// says whether one answers it. "What we need to do is find information, map it
-// structurally in our memory model, and then just query it. And the only thing that
-// probably requires the language model is to write the drafts", the user said on 30
-// December 2026. A page noted by the language model took it 12 seconds on their Mac and
+// it: the page's own sentences are its facts, and the grammar and the number space say
+// which lie near a question. Which of those few answers it the language model says, by a
+// letter alone, since the reading model by itself was wrong too often. "What we need to
+// do is find information, map it structurally in our memory model, and then just query
+// it. And the only thing that probably requires the language model is to write the
+// drafts", the user said on 30 December 2026. A page noted by the language model took it 12 seconds on their Mac and
 // 0.4 to open, so a run read 12 and left the others unread. See
 // docs/decisions/2026-12-30-research-asks-memory.md.
 //
@@ -87,11 +90,15 @@ func wholeOf(page Page) string {
 }
 
 // askMemory asks what the story leaves open of all the run has taken in and of memory: first
-// the questions there were, then those the gaps of what is known now raise.
+// the questions there were, then those raised of what is known now.
 func (r Run) askMemory(ctx context.Context, st *state, c *Counts, t *Turn) error {
 	had, before := len(st.res.Facts), c.Again+c.Before
 	r.lookAgain(ctx, st, c, everyQuestion)
-	r.raise(st, r.gaps(ctx, st), nil)
+	raised, err := r.wonder(ctx, st, c)
+	if err != nil {
+		return err
+	}
+	r.raise(st, together(r.gaps(ctx, st), raised), func(int) (string, bool) { return "", false })
 	r.lookAgain(ctx, st, c, everyQuestion)
 	for _, f := range st.res.Facts[min(had, len(st.res.Facts)):] {
 		if i := slices.IndexFunc(st.res.Trail, func(r store.Read) bool { return r.Link == f.Page }); i >= 0 {
@@ -102,19 +109,42 @@ func (r Run) askMemory(ctx context.Context, st *state, c *Counts, t *Turn) error
 	return ctx.Err()
 }
 
+// wonder has the language model raise questions of the story's own lines, once a run. The
+// app makes its own of what those lines leave open, see Run.gaps, and is not good enough
+// at it yet: of 16 for an empty place readers called 1 good and of 8 for a name 4, of 83 of
+// the language model's 36, and alone they left a story with one question. It is shown no
+// page. One it has no fitting answer for costs the run those questions and nothing else.
+func (r Run) wonder(ctx context.Context, st *state, c *Counts) ([]raisedOne, error) {
+	room := ownOpen - st.ownOpen()
+	if c.Turns > 0 || room <= 0 {
+		return nil, nil
+	}
+	r.doing(StepPlanning, "")
+	var lines []store.Fact
+	for _, l := range firstOf(stories.Sentences(st.said), newsLines) {
+		lines = append(lines, store.Fact{ID: len(lines) + 1, Quote: l})
+	}
+	var w strings.Builder
+	st.questions(&w)
+	w.WriteString("\nFacts by id:\n")
+	listFacts(&w, lines)
+	got, err := ask[asked](ctx, r.Model, "the questions a story raises", stories.Ask{System: planSystem + fmt.Sprintf(raiseAsk, raisedFor*room), User: w.String(),
+		Schema: `{"type":"object","properties":{` + ownSchema(raisedFor*room, 1) + `},"required":["own"]}`, MaxTokens: planTokens})
+	if errors.Is(err, ErrNoFit) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	raised := st.raisedOf(got, lines, 1)
+	for i := range raised {
+		raised[i].From = 0 // a line of the story is no fact of its file
+	}
+	return raised, nil
+}
+
 // everyQuestion has lookAgain look for every question still open.
 const everyQuestion = 1 << 30
-
-// surest is the first of found that the reading model marked an answer in, in the order
-// they stand, and how sure it is of it, stories.Unsure where it marked none.
-func surest(of []found) (pick int, sure float64) {
-	for i, f := range of {
-		if _, ok := f.answer(); ok {
-			return i, f.mark.Sure
-		}
-	}
-	return stories.Unsure, 0
-}
 
 // settingsAsked is the questions of Settings the run asks, see questionsOf. Those of the
 // user are asked of every story in one wording, so none names what it is about and no
@@ -151,9 +181,8 @@ const secondLeast = 0.25
 
 // settled says the answer choice picked, f, closes its question: a second source says the
 // same and neither has it from the other, see Run.voices, the user said it is right, or
-// it was settled for the same question before. Of 105 sentences the reading model was sure
-// of 22 were wrong, and where no answer is there it often marks one all the same, so alone
-// it settles nothing.
+// it was settled for the same question before. Of 20 answers the language model picked 7
+// were whole, 10 in part and 3 wrong, so its pick alone settles nothing.
 func settled(f found, choice store.Choice) bool {
 	return f.hints[hintVoices] >= secondLeast || f.pressed == store.GradeRight || choice.By == store.ChosenByWeights
 }

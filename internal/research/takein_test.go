@@ -62,24 +62,55 @@ func drained() (store.Story, []store.Item, pages) {
 		Text: "An attacker drained Truebit's contract on Monday.", Links: []string{"https://first.example/p"}}}
 	return s, items, pages{
 		"https://first.example/p":  {Title: "Truebit", Text: truebitWhy + " Its token TRU fell 99%.", Links: []string{"https://second.example/p"}},
-		"https://second.example/p": {Title: "Truebit", Text: "Truebit has a new audit.", Links: []string{"https://third.example/p"}},
+		"https://second.example/p": {Title: "Truebit", Text: "Truebit has a new audit. " + truebitMaker, Links: []string{"https://third.example/p"}},
 		"https://third.example/p":  {Title: "Truebit", Text: truebitWho},
 	}
 }
 
+// The names of the asks a run that takes pages in makes while it reads.
 const (
-	truebitWhy = "An attacker drained Truebit's contract because a check for overflow was missing."
-	truebitWho = "The attacker of Truebit's contract was the group Lazarus."
+	picksAnswer     = "what answers a question" // for a letter, see stories.AnswerAsk
+	raisesQuestions = "the questions a story raises"
 )
 
+const (
+	truebitWhy   = "An attacker drained Truebit's contract because a check for overflow was missing."
+	truebitMaker = "Truebit was built by the firm Acme Labs."
+	truebitWho   = "The attacker of Truebit's contract was the group Lazarus."
+)
+
+// letterOf stands in for the language model where it says by a letter which sentence
+// answers a question: the one with the answer it knows, and none of the others.
+func letterOf(user string, answers map[string]string) string {
+	_, asks, _ := strings.Cut(user, "The question: ")
+	asks, _, _ = strings.Cut(asks, "\n")
+	for about, answer := range answers {
+		if strings.Contains(asks, about) {
+			return picked(user, answer)
+		}
+	}
+	return picked(user, "")
+}
+
+// standsIn is what the stand-ins of takingIn know.
+func standsIn() map[string]string {
+	return map[string]string{"Why did": "a check for overflow was missing", "Which attacker": "the group Lazarus", "Who built": "the firm Acme Labs"}
+}
+
 // takingIn is a run that takes pages into memory, with a language model that keeps the
-// names of what it was asked and answers nothing.
+// names of what else it was asked and says nothing but which sentence answers.
 func takingIn(read Read, asked *[]string) Run {
 	return Run{Read: read, Embed: alikeByWords, Now: func() time.Time { return day },
-		Mark: pointsAt(map[string]string{"Why did": "a check for overflow was missing", "Which attacker": "the group Lazarus"}),
+		Mark: pointsAt(standsIn()),
 		Model: func(_ context.Context, a stories.Ask) (string, error) {
+			if a.Name == picksAnswer {
+				return letterOf(a.User, standsIn()), nil
+			}
 			*asked = append(*asked, a.Name)
-			return "", errors.New("this model answers nothing")
+			if a.Name == raisesQuestions {
+				return `{"own":[{"from":2,"lacks":"the maker","text":"Who built Truebit?","serves":1,"guess":"","links":[]}]}`, nil
+			}
+			return "", errors.New("this model answers nothing else")
 		}}
 }
 
@@ -95,8 +126,8 @@ func TestResearchAsksMemoryAndNoLanguageModelReadsAPage(t *testing.T) {
 	atPages := -1
 	run.Told = func(Turn) { atPages = len(asked) }
 	res, c, _ := run.Research(t.Context(), s, items)
-	if atPages != 0 {
-		t.Errorf("the language model was asked %q while pages were read", asked)
+	if got := asked[:max(0, atPages)]; !slices.Equal(got, []string{raisesQuestions}) {
+		t.Errorf("the language model was asked %q while pages were read, want the story's questions alone, once", got)
 	}
 	if c.Pages != 4 || c.Taken != 4 || len(kept) != 4 {
 		t.Errorf("read %d pages and kept %d, want the item's and the three linked one from the other", c.Pages, len(kept))
@@ -116,18 +147,27 @@ func TestResearchAsksMemoryAndNoLanguageModelReadsAPage(t *testing.T) {
 	if got := answer("Which attacker"); got != truebitWho {
 		t.Errorf("who it was is answered by %q, want %q", got, truebitWho)
 	}
+	if got := answer("Who built"); got != truebitMaker {
+		t.Errorf("the question the language model raised is answered by %q, want %q", got, truebitMaker)
+	}
 	if !slices.ContainsFunc(res.Facts, func(f store.Fact) bool { return f.Quote == truebitWhy && f.Joins == store.JoinsReason }) {
 		t.Errorf("facts %+v, want the one that says why as the reason to look at", res.Facts)
 	}
 }
 
-// A sentence the reading model is not sure of answers nothing, however close it lies.
-func TestNothingAnswersWhereTheReadingModelIsSureOfNone(t *testing.T) {
+// A sentence the language model did not pick answers nothing, however close it lies and
+// however sure the reading model is of its words.
+func TestNothingAnswersThatTheLanguageModelDidNotPick(t *testing.T) {
 	t.Parallel()
 	s, items, read := drained()
 	var asked []string
 	run := takingIn(read.read, &asked)
-	run.Mark = pointsAt(nil)
+	run.Model = func(_ context.Context, a stories.Ask) (string, error) {
+		if a.Name == picksAnswer {
+			return letterOf(a.User, nil), nil
+		}
+		return "", errors.New("this model answers nothing else")
+	}
 	res, _, _ := run.Research(t.Context(), s, items)
 	for _, q := range res.Questions {
 		if q.Best > 0 || q.State == store.QuestionAnswered {

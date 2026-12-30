@@ -77,9 +77,7 @@ func OfAnother(c store.Choice) bool {
 // Unproven says the pick of c is such a sentence the language model picked. What the
 // app's own weights picked answered this very question before, so whose story it came
 // with says nothing against it.
-func Unproven(c store.Choice) bool {
-	return (c.By == store.ChosenByModel || c.By == store.ChosenByReader) && OfAnother(c)
-}
+func Unproven(c store.Choice) bool { return c.By == store.ChosenByModel && OfAnother(c) }
 
 // FromEverywhere says c is such a pick, and that nobody goes by it before the user
 // says so.
@@ -267,12 +265,9 @@ func (r Run) remembered(st *state, c *Counts, a remembering) {
 		return
 	}
 	choice, held := st.choiceOf(a.q, a.of, a.pick, a.sure, r.now())
-	switch {
-	case a.same != nil:
+	if a.same != nil {
 		choice.By = store.ChosenByWeights
 		c.Before++
-	case r.takesIn():
-		choice.By = store.ChosenByReader
 	}
 	if a.pick >= 0 && a.same == nil && !a.of[a.pick].story {
 		c.Offered++

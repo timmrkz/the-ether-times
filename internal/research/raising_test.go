@@ -210,7 +210,7 @@ func FuzzWhatAStoryRaises(f *testing.F) {
 		res := &store.Research{Facts: []store.Fact{{ID: 1, Quote: "A thief drained Gondi."}}, Questions: []store.Question{{ID: 1, Text: "What happened?", State: store.QuestionOpen}}}
 		st := &state{res: res, id: "s"}
 		for range 3 {
-			(Run{}).raise(st, st.raisedOf(got, 1), func(int) (string, bool) { return "", false })
+			(Run{}).raise(st, st.raisedOf(got, st.res.Facts, 1), func(int) (string, bool) { return "", false })
 		}
 		seen := map[int]bool{}
 		for _, q := range slices.Concat(res.Questions, res.Passed) {
