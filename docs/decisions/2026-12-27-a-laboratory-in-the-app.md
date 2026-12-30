@@ -196,17 +196,23 @@ the test out. See [its record](2026-12-28-a-story-is-written-from-its-pages.md).
 ## A test of finished drafts
 
 30 December 2026. It asks whether [research that asks memory](2026-12-30-research-asks-memory.md)
-makes better drafts. Up to ten stories of the latest three briefs, from that day on, are
-drafted twice by the user's model with the same Write: from the research the brief has, and
-from one made anew. The report carries both, in an order that tells nothing, and the user
-says which are better.
+makes better drafts. Up to 16 stories of the briefs from that day on are drafted twice by
+the user's model with the same Write: from the research the brief has, and from one made
+anew. The report carries both, in an order that tells nothing, and the user says which are
+better. An agent that did none of it checked the setup before any run.
 
 - **On a copy.** `store.Beside` holds the app's data in memory as it stood in that brief,
   and the research is the very one a press of Research starts. Nothing of it reaches the
   user's stories, the log of decisions or what the app learns.
 - **Its cases are picked, not named**, `Test.Pick`: nobody can know the stories of a brief
-  before it is made, and the test takes only those researched the old way. They are picked
-  as the app starts.
+  before it is made, and the test takes only those researched the old way.
+- **The user's own words are taken off the copy.** Write is shown them as a model of how to
+  write, and they came of the old drafts, so the new side would hold what the old one found.
+- **It runs only the new way.** Without the reading model research reads as before, and old
+  would be held against old, so the test doesn't start, and a case whose pages were not
+  taken in fails.
+- **What Write was handed is kept beside the drafts**, so a sentence of either side can be
+  held against its sources. The window is sent none of it.
 - **Nothing is searched for with Exa**, so it costs nothing. The research from before may
   have, which is for the old side.
 - **It reads the pages of today**, up to some days after the brief, which is for the new

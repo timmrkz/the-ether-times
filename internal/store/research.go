@@ -654,3 +654,9 @@ type Lead struct {
 	// For is the questions it may answer, by ID.
 	For []int `json:"for,omitempty"`
 }
+
+// TookIn says research took pages of r into memory whole, see Read.Taken, rather than
+// having the language model note them.
+func (r *Research) TookIn() bool {
+	return slices.ContainsFunc(r.Trail, func(p Read) bool { return p.Taken })
+}

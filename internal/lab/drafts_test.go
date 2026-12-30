@@ -11,8 +11,8 @@ import (
 	"ethertimes/internal/store"
 )
 
-// The test takes the stories in the latest briefs that were researched the way there was,
-// and leaves out the others.
+// The test takes the stories since its first brief that were researched the way there was,
+// each brief in its own order, and leaves out the others.
 func TestTheDraftsTestTakesStoriesResearchedBefore(t *testing.T) {
 	t.Parallel()
 	day := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
@@ -34,20 +34,21 @@ func TestTheDraftsTestTakesStoriesResearchedBefore(t *testing.T) {
 		if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
 			b.Stories = []store.Story{
 				{ID: "old", Research: found(false), Drafts: drafts},
+				{ID: "second", Research: found(false), Drafts: drafts},
 				{ID: "new", Research: found(true), Drafts: drafts},
 				{ID: "undrafted", Research: found(false)},
 				{ID: "unread", Drafts: drafts},
 				{ID: store.OwnPrefix + "typed", Research: found(false), Drafts: drafts},
 				{ID: "rejected", Research: found(false), Drafts: drafts},
 			}
-			b.Order = []string{"old", "new", "undrafted", "unread", store.OwnPrefix + "typed"}
+			b.Order = []string{"second", "old", "new", "undrafted", "unread", store.OwnPrefix + "typed"}
 			return nil
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	cases := Ready([]Test{pairs}, st)[0].Cases
-	if len(cases) != 2 || cases[0].Brief != ids[2] || cases[1].Brief != ids[1] || cases[0].Story != "old" || cases[1].Story != "old" || cases[0].No == cases[1].No {
+	if len(cases) != 4 || cases[0].Brief != ids[1] || cases[2].Brief != ids[2] || cases[0].Story != "second" || cases[1].Story != "old" || cases[0].No == cases[1].No {
 		t.Errorf("the cases are %+v", cases)
 	}
 	if again := Ready([]Test{pairs}, st)[0].Cases; again[0] != cases[0] {
@@ -55,20 +56,25 @@ func TestTheDraftsTestTakesStoriesResearchedBefore(t *testing.T) {
 	}
 }
 
+func researchedBefore(id string) store.Story {
+	return store.Story{ID: id, Drafts: []store.Draft{{Headline: "It is live"}},
+		Research: &store.Research{Facts: []store.Fact{{ID: 1, Quote: "It is live."}}, Trail: []store.Read{{Link: "https://a.example/"}}}}
+}
+
 // An outcome holds the drafts of both sides and which of them is new, and one side is not
 // always first.
 func TestTheDraftsOfBothSidesAreKept(t *testing.T) {
 	t.Parallel()
-	had, fresh := []Wording{{Headline: "Before"}}, []Wording{{Headline: "After"}}
+	had, fresh := Side{Drafts: []Wording{{Headline: "Before"}}, Asks: []string{"old"}}, Side{Drafts: []Wording{{Headline: "After"}}}
 	firsts := map[int]int{}
 	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
 		l := &Lab{Drafts: func(context.Context, Case) (Pair, error) { return Pair{Had: had, New: fresh, Pages: 7}, nil }}
-		o, err := pairs.Try(t.Context(), l, Asked{Case: Case{Story: id}, Story: store.Story{ID: id}})
-		if err != nil || o.Came != Told || o.Said != "1 before, 1 new, 7 pages" {
+		o, err := pairs.Try(t.Context(), l, Asked{Case: Case{Story: id}, Story: researchedBefore(id)})
+		if err != nil || o.Came != Told || o.Said != "Ready to compare" {
 			t.Fatalf("the outcome is %+v, %v", o, err)
 		}
-		side := map[int][]Wording{1: o.Sides.First, 2: o.Sides.Second}
-		if side[o.Sides.New][0].Headline != "After" || side[3-o.Sides.New][0].Headline != "Before" {
+		side := map[int]Side{1: o.Sides.First, 2: o.Sides.Second}
+		if side[o.Sides.New].Drafts[0].Headline != "After" || side[3-o.Sides.New].Drafts[0].Headline != "Before" || side[3-o.Sides.New].Asks[0] != "old" {
 			t.Errorf("%s: %+v names the wrong side", id, o.Sides)
 		}
 		firsts[o.Sides.New]++
@@ -77,11 +83,16 @@ func TestTheDraftsOfBothSidesAreKept(t *testing.T) {
 		t.Errorf("the new drafts stand first %d times and second %d", firsts[1], firsts[2])
 	}
 	none := &Lab{Drafts: func(context.Context, Case) (Pair, error) { return Pair{Had: had, Without: "nothing found"}, nil }}
-	if o, err := pairs.Try(t.Context(), none, Asked{}); err != nil || o.Came != Whole || o.Why != "nothing found" {
+	if o, err := pairs.Try(t.Context(), none, Asked{Story: researchedBefore("a")}); err != nil || o.Came != Whole || o.Why != "nothing found" {
 		t.Errorf("with no new drafts the outcome is %+v, %v", o, err)
 	}
 	fails := &Lab{Drafts: func(context.Context, Case) (Pair, error) { return Pair{}, errors.New("no model") }}
-	if _, err := pairs.Try(t.Context(), fails, Asked{}); err == nil {
+	if _, err := pairs.Try(t.Context(), fails, Asked{Story: researchedBefore("a")}); err == nil {
 		t.Error("a story that could not be drafted is no failure")
+	}
+	again := researchedBefore("a")
+	again.Research.Trail[0].Taken = true
+	if o, err := pairs.Try(t.Context(), fails, Asked{Story: again}); err != nil || o.Came != Gone {
+		t.Errorf("a story researched again since came to %+v, %v", o, err)
 	}
 }

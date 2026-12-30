@@ -621,7 +621,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if asked == "" {
 		user.WriteString(ownWords(s) + newsSaid(news) + anglesAsked(angles, tells, called, is))
-		return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, rest...), news: news, unstated: unstatedRule(from.String()), tied: len(tells) > 0}
+		return Ask{Name: DraftsAsk, System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{blurbsRead}, rest...), news: news, unstated: unstatedRule(from.String()), tied: len(tells) > 0}
 	}
 	from.WriteString("\n" + asked)
 	if len(pages) > 0 {
@@ -660,7 +660,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// An ask again puts what it adds before it too, see Ask.add.
 	last := "\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\n" + noteDone + "\n"
 	user.WriteString(last)
-	return Ask{Name: "the drafts of a story", System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, rest...), last: last, news: news, unstated: unstatedRule(from.String()), tied: len(tells) > 0}
+	return Ask{Name: DraftsAsk, System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: append([]yield{pagesRead, blurbsRead}, rest...), last: last, news: news, unstated: unstatedRule(from.String()), tied: len(tells) > 0}
 }
 
 // ownWords is the cards Tim wrote or had polished, as an ask for drafts shows
@@ -1796,3 +1796,7 @@ func carry(drafts []store.Draft, under []keep) []store.Draft {
 	}
 	return drafts
 }
+
+// DraftsAsk is the name of the ask that writes the drafts of a story, which the
+// Laboratory keeps beside them.
+const DraftsAsk = "the drafts of a story"

@@ -6,16 +6,20 @@ import (
 	"fmt"
 	"runtime/debug"
 	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
 
 	"ethertimes/engine"
 	"ethertimes/engine/trace"
+	"ethertimes/internal/discover"
 	"ethertimes/internal/lab"
 	"ethertimes/internal/memory"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // Laboratory is the page of the same name: the tests of this build, what came
@@ -78,6 +82,10 @@ func (l *laboratory) view(st Laboratory, kept lab.Kept) Laboratory {
 	all := 0
 	for _, t := range l.tests {
 		came := append([]lab.Outcome{}, kept.Came[t.Key]...)
+		for i := range came {
+			// The page is not to say which drafts are the new ones, and no page shows any.
+			came[i].Sides = nil
+		}
 		st.Tests = append(st.Tests, LabTest{Test: t, Cases: len(t.Cases), Came: came})
 		st.Total += len(t.Cases)
 		st.Done += len(came)
@@ -176,6 +184,9 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	if e.Model == nil {
 		return nil, errors.New("The tests need the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.
 	}
+	if e.HoldReader == nil || e.Embed == nil && e.Hold == nil {
+		return nil, errors.New("The tests need the reading model and the embedding model, which Settings fetches.") //nolint:staticcheck // shown as it is.
+	}
 	embed, stop := e.Asking()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
@@ -186,54 +197,89 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	}, nil
 }
 
-// draftedBothWays writes the drafts of the story of c from the research its brief has and
-// from one made anew, on a copy of the app's data, see istore.Store.Beside. The research is
-// the very one a press of Research starts, but for the search of the web, which costs.
-func (s *EtherTimes) draftedBothWays(ctx context.Context, c lab.Case) (lab.Pair, error) {
-	var p lab.Pair
-	id := c.Story
-	data, err := s.store.data.Beside(s.store.data.Home(c.Brief, id))
+// placing is the finder of a copy: it knows the page that would know, a dashboard's or a
+// maker's own, and searches the web for nothing, which costs.
+type placing struct{ *discover.Finder }
+
+func (placing) Seek(context.Context, stories.Model, discover.Seeking) (discover.Sought, error) {
+	return discover.Sought{}, nil
+}
+
+// beside is the app on a copy of its data as it stood in brief, see istore.Store.Beside:
+// the same models and the same reader of pages, with nobody it tells and nothing it pays.
+func (s *EtherTimes) beside(brief string) (*EtherTimes, error) {
+	data, err := s.store.data.Beside(brief)
 	if err != nil {
-		return p, err
+		return nil, err
 	}
-	brief := data.Home(c.Brief, id)
 	on := &EtherTimes{
 		store:    &store{dir: s.store.dir, files: s.store.files, data: data, keys: s.store.keys, machine: s.store.machine, standIns: s.store.standIns},
-		review:   &review.Review{Store: data, OnX: s.xOn},
 		kinds:    s.kinds,
 		pages:    s.pages,
 		askModel: s.askModel, embed: s.embed, holdEmbed: s.holdEmbed, marks: s.marks,
+		memory: &memory.Memory{Store: data},
 	}
+	if f, ok := s.seeker.(*discover.Finder); ok {
+		on.seeker = placing{&discover.Finder{Store: data, Kinds: s.kinds, Client: f.Client}}
+	}
+	on.review = &review.Review{Store: data, OnX: s.xOn, Said: on.graded}
 	on.index.Client = s.index.Client
 	on.researchTurn.room = on.modelSlots
-	on.memory = &memory.Memory{Store: data}
-	on.review.Said = on.graded
-	// drafts takes those the story has now, and leaves it with none.
-	drafts := func() (of []lab.Wording, err error) {
+	return on, nil
+}
+
+// draftedBothWays writes the drafts of the story of c from the research its brief has and
+// from one made anew, on a copy of the app. The research is the very one a press of
+// Research starts, but for the search of the web. A new side with no drafts says why in
+// Without, and the old one is kept all the same.
+func (s *EtherTimes) draftedBothWays(ctx context.Context, c lab.Case) (lab.Pair, error) {
+	var p lab.Pair
+	id := c.Story
+	on, err := s.beside(s.store.data.Home(c.Brief, id))
+	if err != nil {
+		return p, err
+	}
+	data := on.store.data
+	brief := data.Home(c.Brief, id)
+	e := on.editor()
+	model, asks := e.Model, askedFor{of: stories.DraftsAsk}
+	e.Model = func(ctx context.Context, a stories.Ask) (string, error) {
+		asks.heard(a)
+		return model(ctx, a)
+	}
+	// side takes the drafts the story has now, and leaves it with none, nor with words of
+	// the user's own, which Write would be shown and which came of the drafts before.
+	side := func() (of lab.Side, err error) {
+		of.Asks = asks.taken()
 		err = data.UpdateBrief(brief, func(b *istore.Brief) error {
 			for i := range b.Stories {
-				if b.Stories[i].ID != id {
+				st := &b.Stories[i]
+				if st.ID != id {
 					continue
 				}
-				for _, at := range b.Stories[i].Shown() {
-					d := b.Stories[i].Drafts[at]
-					of = append(of, lab.Wording{Headline: d.Headline, Blurb: d.Blurb})
+				for _, at := range st.Shown() {
+					of.Drafts = append(of.Drafts, lab.Wording{Headline: st.Drafts[at].Headline, Blurb: st.Drafts[at].Blurb})
 				}
-				b.Stories[i].Drafts, b.Stories[i].Round, b.Stories[i].Picked = nil, 0, 0
+				st.Drafts, st.Round, st.Picked = nil, 0, 0
+				st.HandEdit, st.EditOf, st.Edits, st.Mine = nil, nil, nil, false
 			}
 			return nil
 		})
 		return of, err
 	}
-	if _, err := drafts(); err != nil {
+	if _, err := side(); err != nil {
 		return p, err
 	}
-	e := on.editor()
+	story, _, err := on.storyOf(brief, id)
+	if err != nil {
+		return p, err
+	}
+	p.NoteSince = story.Found() != nil && story.Found().Note != stories.NoteKey(story.Note) && strings.TrimSpace(story.Note) != ""
 	on.before(ctx, brief, id, e)
 	if _, _, _, err := e.Redraft(ctx, brief, id, ""); err != nil {
 		return p, fmt.Errorf("the drafts from the research there was: %w", err)
 	}
-	if p.Had, err = drafts(); err != nil {
+	if p.Had, err = side(); err != nil {
 		return p, err
 	}
 	// The new research starts with nothing the one before found for this story, in any
@@ -241,21 +287,56 @@ func (s *EtherTimes) draftedBothWays(ctx context.Context, c lab.Case) (lab.Pair,
 	if err := forgetResearch(data, id); err != nil {
 		return p, err
 	}
-	if _, err := on.research(ctx, brief, id, e, workAs{research: true, trial: true}); err != nil {
-		return p, fmt.Errorf("the new research: %w", err)
+	_, failed := on.research(ctx, brief, id, e, workAs{research: true, trial: true})
+	if ctx.Err() != nil {
+		return p, ctx.Err()
 	}
-	story, _, err := on.storyOf(brief, id)
-	if err != nil {
+	if story, _, err = on.storyOf(brief, id); err != nil {
 		return p, err
 	}
 	if found := story.Found(); found != nil {
 		p.Pages = len(found.Trail)
+		if p.Pages > 0 && !found.TookIn() {
+			return p, errors.New("the new research read its pages the way there was, so there is nothing to compare")
+		}
 	}
-	if p.New, err = drafts(); err == nil && len(p.New) == 0 {
+	if p.New, err = side(); err != nil {
+		return p, err
+	}
+	if len(p.New.Drafts) == 0 {
 		p.Without = "The new research found nothing to write from"
+		if failed != nil {
+			p.Without = "The new research gave no drafts. " + failed.Error()
+		}
 	}
-	theLog.line(zerolog.InfoLevel, "laboratory").Err(err).Str("story", id).Int("drafts_before", len(p.Had)).Int("drafts_new", len(p.New)).Int("pages", p.Pages).Msg("the drafts of a story were written both ways, on a copy")
-	return p, err
+	theLog.line(zerolog.InfoLevel, "laboratory").Err(failed).Str("story", id).Int("drafts_before", len(p.Had.Drafts)).Int("drafts_new", len(p.New.Drafts)).Int("pages", p.Pages).Bool("note_since", p.NoteSince).Msg("the drafts of a story were written both ways, on a copy")
+	return p, nil
+}
+
+// askedFor is what the language model was asked under the name of, from however many
+// goroutines.
+type askedFor struct {
+	of  string
+	mu  sync.Mutex
+	all []string
+}
+
+func (f *askedFor) heard(a stories.Ask) {
+	if a.Name != f.of {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.all = append(f.all, a.User)
+}
+
+// taken is what was asked since the last call.
+func (f *askedFor) taken() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	all := f.all
+	f.all = nil
+	return all
 }
 
 // forgetResearch takes what research found and read for the story id out of every brief of

@@ -1160,8 +1160,13 @@ export interface LabOutcome {
   came: "told" | "whole" | "gone" | "failed";
   why?: string;
   ms: number;
-  // The drafts of both sides, for the report alone. No page shows them.
-  sides?: { first: LabWording[] | null; second: LabWording[] | null; new: number };
+  // The drafts of both sides, for the report alone. The Go side sends the window none.
+  sides?: { first: LabSide; second: LabSide; new: number; note_since?: boolean };
+}
+
+export interface LabSide {
+  drafts: LabWording[] | null;
+  asks: string[] | null;
 }
 
 export interface LabWording {

@@ -162,6 +162,8 @@ func TestAStoryIsDraftedBothWaysOnACopy(t *testing.T) {
 		}
 		for i := range b.Stories {
 			if b.Stories[i].ID == id {
+				b.Stories[i].HandEdit = &istore.Draft{Headline: "Words of the user's own", Blurb: "They came of the old drafts."}
+				b.Stories[i].Drafts = []istore.Draft{{Headline: "The rollup lowers its fees"}}
 				b.Stories[i].Research = &istore.Research{Core: "The rollup lowers its fees.", Questions: []istore.Question{{ID: 1, Text: "What did it read?", Own: true, State: istore.QuestionAnswered, Best: 1}},
 					Facts: []istore.Fact{{ID: 1, Quote: "The old research read this alone.", Page: "https://old.example/a"}}}
 			}
@@ -182,12 +184,8 @@ func TestAStoryIsDraftedBothWaysOnACopy(t *testing.T) {
 	}
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 		switch {
-		case strings.Contains(a.Schema, `"line"`):
-			return `{"facts":[{"line":1,"answers":[1]}],"links":[],"note":"the change itself"}`, nil
-		case strings.Contains(a.Schema, `"maker"`):
-			return `{"maker":""}`, nil
-		case strings.Contains(a.Schema, `"open"`):
-			return `{"open":[],"own":[]}`, nil
+		case strings.Contains(a.Schema, `"line"`) && strings.Contains(a.Schema, `"links"`):
+			t.Error("the language model was asked to note a page, the way there was")
 		case strings.Contains(a.Schema, `"drafts"`):
 			mu.Lock()
 			asked = append(asked, a.User)
@@ -195,24 +193,42 @@ func TestAStoryIsDraftedBothWaysOnACopy(t *testing.T) {
 		}
 		return standInModel(ctx, a)
 	}
+	s.marks = marking()
+	s.embed = func(_ context.Context, texts []string) ([][]float32, error) {
+		out := make([][]float32, len(texts))
+		for i := range out {
+			out[i] = []float32{1, 0}
+		}
+		return out, nil
+	}
 	before := filesOf(t, s.store.files)
 	p, err := s.draftedBothWays(t.Context(), lab.Case{Brief: now.Brief, Story: id})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Had) == 0 || len(p.New) == 0 || p.Pages == 0 || p.Without != "" {
+	if len(p.Had.Drafts) == 0 || len(p.New.Drafts) == 0 || p.Pages == 0 || p.Without != "" {
 		t.Errorf("the drafts came to %+v", p)
 	}
-	if len(asked) < 2 || !strings.Contains(asked[0], "The old research read this alone") || strings.Contains(asked[len(asked)-1], "The old research") || !strings.Contains(asked[len(asked)-1], "lowers the fee floor") {
-		t.Errorf("Write was handed %d asks: %v", len(asked), func() (out []bool) {
-			for _, a := range asked {
-				out = append(out, strings.Contains(a, "The old research"), strings.Contains(a, "fee floor"))
-			}
-			return
-		}())
+	if len(asked) != len(p.Had.Asks)+len(p.New.Asks) || len(p.Had.Asks) == 0 || len(p.New.Asks) == 0 {
+		t.Errorf("%d asks for drafts are kept of the old side and %d of the new, of %d", len(p.Had.Asks), len(p.New.Asks), len(asked))
+	}
+	for _, a := range p.Had.Asks {
+		if !strings.Contains(a, "The old research read this alone") || strings.Contains(a, "Words of the user's own") {
+			t.Errorf("for the old side Write was handed\n%s", a)
+		}
+	}
+	for _, a := range p.New.Asks {
+		if strings.Contains(a, "The old research") || strings.Contains(a, "Words of the user's own") || !strings.Contains(a, "lowers the fee floor") {
+			t.Errorf("for the new side Write was handed\n%s", a)
+		}
 	}
 	if after := filesOf(t, s.store.files); !maps.Equal(before, after) {
 		t.Error("the test changed the app's own files")
+	}
+	// Without the reading model the new side would be the old way once more.
+	s.marks = nil
+	if _, err := s.newLab(); err == nil || !strings.Contains(err.Error(), "reading model") {
+		t.Errorf("without the reading model the Laboratory says %v", err)
 	}
 }
 
