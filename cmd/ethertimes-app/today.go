@@ -35,6 +35,9 @@ func (s *EtherTimes) editor() *stories.Editor {
 			text, err := s.askModel(ctx, a)
 			return text, engine.Answer{}, err
 		}), s.embed, s.holdEmbed
+		if s.marks != nil {
+			e.HoldReader = func(context.Context) (stories.Read, func(), error) { return s.marks, func() {}, nil }
+		}
 		return e
 	}
 	opts := s.store.Settings().options()

@@ -263,14 +263,14 @@ func TestTheReasonOfAStoryIsWhatAPageSays(t *testing.T) {
 			}
 			var want []store.Bridge
 			if c.kept {
-				want = []store.Bridge{{Words: c.says, Page: post, Reason: true, Fact: 1}}
+				want = []store.Bridge{{Words: c.says, Page: post, Reason: true, Fact: 1, Short: inBrief(reason)}}
 			}
 			if !slices.Equal(res.Bridges, want) {
 				t.Errorf("the bridges are %+v, want %+v", res.Bridges, want)
 			}
 			why := store.Step{What: store.StepReason, Words: reasonWords}
 			if c.kept {
-				why.Found, why.Answer, why.Link = true, reason, post
+				why.Found, why.Answer, why.Short, why.Link = true, reason, inBrief(reason), post
 			}
 			if joins := res.Facts[0].Joins == store.JoinsReason; joins != c.kept {
 				t.Errorf("the fact is kept as the reason %v, want %v", joins, c.kept)

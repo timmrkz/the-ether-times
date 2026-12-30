@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -420,19 +419,6 @@ func (st *state) ofNews(text string) bool {
 		}
 	}
 	return false
-}
-
-// credited is a reason given in passing, "growth is fueled by managing
-// BlackRock's BUIDL fund".
-var credited = regexp.MustCompile(`(?i)\b(?:fuell?ed|driven|powered|facilitated|spurred|boosted|propelled) by\b|\bthanks to\b`)
-
-// credits says says gives a reason in passing that from does not: no fact
-// has those words. The fact check is sure of such a sentence, since both
-// things in it are true alone. Told to look at the tie first, it still was.
-func credits(says, from string) bool {
-	return slices.ContainsFunc(credited.FindAllString(strings.ToLower(says), -1), func(by string) bool {
-		return !strings.Contains(strings.ToLower(from), by)
-	})
 }
 
 // reads says a sentence of the model can be a reason: it states

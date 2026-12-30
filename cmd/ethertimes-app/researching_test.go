@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"ethertimes/engine"
+	"ethertimes/engine/reader"
 	"ethertimes/internal/discover"
 	"ethertimes/internal/memory"
 	"ethertimes/internal/research"
@@ -3615,6 +3616,22 @@ func TestResearchGoesByWhatCameOfOtherQuestions(t *testing.T) {
 	}
 }
 
+// marking is a reading model that is sure of each of answers where a sentence has it, and
+// of nothing in any other.
+func marking(answers ...string) stories.Read {
+	return func(_ context.Context, _ string, sentences []string) ([]reader.Mark, error) {
+		out := make([]reader.Mark, len(sentences))
+		for i, s := range sentences {
+			for _, words := range answers {
+				if at := strings.Index(s, words); at >= 0 {
+					out[i] = reader.Mark{From: at, To: at + len(words), Sure: 0.9}
+				}
+			}
+		}
+		return out, nil
+	}
+}
+
 // A note written on a story before its first Research steers it to the
 // drafts: the web is searched for what the note asks before anything else,
 // the page found is read in that run, and the drafts are asked to tell its
@@ -3666,6 +3683,12 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 				}
 				return istore.Linked{Title: "Rollup grant", Text: "The foundation pays the rollup $12 million a year."}, nil
 			}
+			// The page's sentence is tied to the question in both, and only where it
+			// is no answer is the reading model sure of no words in it.
+			s.marks = marking()
+			if by == "a page" {
+				s.marks = marking("The foundation")
+			}
 			var drafting []string
 			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 				switch {
@@ -3685,11 +3708,6 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 					return `{"maker":""}`, nil
 				case strings.Contains(a.Schema, `"open"`):
 					return `{"open":[],"own":[]}`, nil
-				case strings.Contains(a.Schema, `"asked"`):
-					if by == "a page" {
-						return `{"q1":{"from":1,"asked":"Who pays?","answer":"The foundation, $12 million a year"}}`, nil
-					}
-					return `{"q1":{"from":0,"asked":"","answer":""}}`, nil
 				case strings.Contains(a.Schema, `"drafts"`):
 					drafting = append(drafting, a.User)
 				}
@@ -3720,7 +3738,7 @@ func TestANoteWrittenBeforeResearchReachesTheDrafts(t *testing.T) {
 				t.Fatal(err)
 			}
 			says := map[string]string{"a page": "The foundation pays the rollup $12 million a year.", "a share": "Of the value held in stablecoins, Ethereum has 47 %, as DefiLlama counts it."}
-			short := map[string]string{"a page": "The foundation, $12 million a year", "a share": "Ethereum 47 % of stablecoins"}
+			short := map[string]string{"a page": "The foundation", "a share": "Ethereum 47 % of stablecoins"}
 			if got := slices.DeleteFunc(story.Research.Runs[0].Steps, func(s istore.Step) bool { return s.What != istore.StepAnswer }); len(got) != 1 || got[0].Words != asks || got[0].Found != answered || got[0].Answer != says[by] || got[0].Short != short[by] {
 				t.Errorf("the run says of the note %+v, want %q answered with %q and in brief %q", got, asks, says[by], short[by])
 			}

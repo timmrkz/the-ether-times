@@ -378,8 +378,6 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 			return fmt.Sprintf(`{"facts":[{"line":%s,"answers":[%s]}],"links":[],"note":"who runs it"}`, l[1], q[1]), nil
 		}
 		return `{"facts":[],"links":[],"note":"nothing new"}`, nil
-	case strings.Contains(a.Schema, `"asked"`):
-		return `{"q1":{"from":1,"asked":"Who runs the devnet?","answer":"The foundation, with six client teams"}}`, nil
 	case strings.Contains(a.Schema, `"line"`):
 		return `{"facts":[],"links":[],"note":"nothing new"}`, nil
 	case strings.Contains(a.Schema, `"maker"`):
@@ -444,7 +442,7 @@ func bridgeService(t *testing.T) *EtherTimes {
 	t.Helper()
 	s, _, _, _ := collectingWith(t, walkItems{})
 	s.review = &review.Review{Store: s.store.data, OnX: s.xOn, Said: s.graded}
-	s.askModel = walkModel
+	s.askModel, s.marks = walkModel, marking("The support team of the foundation")
 	// The kinds name each source and give its page, as in the app. The
 	// walk adds no source, so nothing asks the internet.
 	s.kinds = collect.Readers(http.DefaultClient)

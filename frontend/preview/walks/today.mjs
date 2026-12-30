@@ -2954,7 +2954,7 @@ try {
   const told = await researchRows();
   const ofNote = told.map(([words]) => words).join(" | ");
   expect(
-    ofNote.includes("Who runs the devnet? | The foundation, with six client teams | Who pays for the devnet? | Not found") && told.every(([, high]) => high === 24),
+    ofNote.includes("Who runs the devnet? | The support team of the foundation | Who pays for the devnet? | Not found") && told.every(([, high]) => high === 24),
     `the list says of the note ${JSON.stringify(told)}`,
   );
   // Nothing the model writes of its own over the facts is made any more, as the
@@ -2962,7 +2962,7 @@ try {
   expect(!ofNote.includes("Background for a newcomer") && !ofNote.includes("How do the facts connect?"), `the list says what is no longer made: ${JSON.stringify(told)}`);
 
   say("A click on an answer opens the whole sentence and its page in a bubble, and one on a question the words of the note it was made from, no row moves, keys pressed in it do nothing to the story, and Escape closes it alone");
-  const answer = page.locator('.pane [aria-label="Research"] .history .brief', { hasText: "The foundation, with six" });
+  const answer = page.locator('.pane [aria-label="Research"] .history .brief', { hasText: "The support team of the foundation" });
   await answer.click();
   await until(() => document.querySelector('[aria-label="The whole answer"]'));
   const bubble = await page.evaluate(() => {

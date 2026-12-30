@@ -47,7 +47,7 @@ var partOf = map[string]string{
 
 	"why the story happened": seekingReason, "find the reason": seekingReason, "ask the tools why": seekingReason,
 
-	"the questions of the note": seekingAnswers, "the questions the facts answer": seekingAnswers, "the short answers of the research": seekingAnswers, "what the archive answers": seekingAnswers,
+	"the questions of the note": seekingAnswers, "the questions the facts answer": seekingAnswers, "what the archive answers": seekingAnswers,
 	"hold a question against sentences": seekingAnswers, "ask the tools": seekingAnswers,
 
 	"the plan of the next pages": planning, "the gap to search for": planning,

@@ -333,8 +333,8 @@ type Counts struct {
 	NearFailed  bool
 	ApartFailed bool
 	Unmeasured  bool
-	// ShortFailed says a line of the history has no short answer, since the
-	// model's did not fit or said what its sentence does not.
+	// ShortFailed says the reading model could not be asked for the words of an answer,
+	// so a line of the history is the start of its sentence.
 	ShortFailed bool
 	// Dates is how many days of the facts the model was asked of, on which
 	// the news happened, none where none is old, and WhenFailed that its answer did not fit,

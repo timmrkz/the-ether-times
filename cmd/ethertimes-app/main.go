@@ -541,6 +541,8 @@ type EtherTimes struct {
 	// holdEmbed stands in for the embedding model held for many texts, nil
 	// to ask each through embed.
 	holdEmbed stories.Hold
+	// marks stands in for the reading model when a test sets it, nil for none.
+	marks stories.Read
 	// checking runs the checks of the brief, see briefing.go, and getLink
 	// stands in for the web when a test sets it.
 	checking checking

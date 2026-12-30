@@ -251,8 +251,7 @@ type Bridge struct {
 
 // Short is a question of the note with its answer, each in the few words a
 // line of the history has room for: Asked, empty where the question is as
-// short itself, and Answer, what the fact Fact answers. An answer the model
-// gave no fit line for is empty, and Fact says that it was asked for.
+// short itself, and Answer, the words of the fact Fact that answer it, or how it begins.
 type Short struct {
 	Asked  string `json:"asked,omitempty"`
 	Answer string `json:"answer,omitempty"`
