@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from "svelte";
+  import { fromAction } from "svelte/attachments";
   import { api, errorText, type DraftCard, type TagRow } from "../lib/api";
   import { cardNames, live, numberedCard, place, seconds, slots, spans, without } from "../lib/brief";
   import { chosenIn, fieldOf, keepIn } from "../lib/chosen";
@@ -19,6 +20,7 @@
   import TagPop from "./TagPop.svelte";
   import { shows } from "../lib/shows";
   import { oneLine } from "../lib/today";
+  import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import { unstated } from "../lib/unstated";
@@ -91,11 +93,15 @@
 
   // The words of the live card are put in its fields while nobody types
   // there: once as it is made, and when Undo, a pick or drafts that land
-  // changed them. A caret in the field then stands at their end.
+  // changed them. A caret in the field then stands at their end. The same
+  // words told again change nothing: cards come anew at every step of the
+  // work on a story, and what was typed and is not saved yet stays.
   function text(el: HTMLElement, words: string) {
     el.textContent = words;
     return {
       update(next: string) {
+        if (next === words) return;
+        words = next;
         if (editing !== null || el.textContent === next) return;
         el.textContent = next;
         if (document.activeElement === el) caretAtEnd(el);
@@ -178,6 +184,7 @@
   // with the switch back to its Original, as Go says it once it is kept.
   let follows = $state.raw<{ at: number; headline: string; blurb: string; seconds: number } | null>(null);
   function follow(at: number, h: string, b: string) {
+    preview.typed();
     const time = seconds(h, b);
     follows = { at, headline: headline?.textContent ?? h, blurb: blurb?.textContent ?? b, seconds: time };
     today.typing(id, { headline: h, seconds: time });
@@ -912,14 +919,12 @@
   ondragstart={(e) => !fieldOf(e.target as Node)?.isContentEditable && e.preventDefault()}
 >
   {#each cards as c, i (keyOf(c))}
-    {@const on = c.at === typed}
-    {@const was = today.before(id, c)}
-    {@const now = asTyped(c)}
+    {const on = $derived(c.at === typed)}
+    {const was = $derived(today.before(id, c))}
+    {const now = $derived(asTyped(c))}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
-      class="card"
-      class:on
-      class:marked={marked(i)}
+      class={["card", { on, marked: marked(i) }]}
       role="radio"
       aria-checked={on}
       aria-label={names[i]}
@@ -952,15 +957,15 @@
           contenteditable="plaintext-only"
           spellcheck="true"
           bind:this={headline}
-          use:text={c.headline}
-          use:tagged={inHeadline(c.headline)}
-          use:unstated={{ marks: c.unstated, text: c.headline }}
-          use:yellow={{ at: alikeIn(i).headline, text: c.headline }}
+          {@attach fromAction(text, () => c.headline)}
+          {@attach fromAction(tagged, () => inHeadline(c.headline))}
+          {@attach fromAction(unstated, () => ({ marks: c.unstated, text: c.headline }))}
+          {@attach fromAction(yellow, () => ({ at: alikeIn(i).headline, text: c.headline }))}
           oninput={changed}
           onkeydown={(e) => key(e, "headline")}
         ></span>
         <span
-          class="blurb field"
+          class={["blurb field", { grab: grip?.card === c.at && shift, grabbing: held?.moved && held.from === c.at }]}
           role="textbox"
           tabindex="0"
           aria-label="Blurb"
@@ -968,14 +973,12 @@
           contenteditable="plaintext-only"
           spellcheck="true"
           bind:this={blurb}
-          use:text={c.blurb}
-          use:tagged={inBlurb(c.blurb, c.headline)}
-          use:unstated={{ marks: c.unstated, text: c.blurb }}
-          use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
-          use:yellow={{ at: alikeIn(i).blurb, text: c.blurb }}
-          use:faded={{ at: heldIn(c), text: c.blurb }}
-          class:grab={grip?.card === c.at && shift}
-          class:grabbing={held?.moved && held.from === c.at}
+          {@attach fromAction(text, () => c.blurb)}
+          {@attach fromAction(tagged, () => inBlurb(c.blurb, c.headline))}
+          {@attach fromAction(unstated, () => ({ marks: c.unstated, text: c.blurb }))}
+          {@attach fromAction(polished, () => ({ was: was?.blurb ?? null, text: c.blurb }))}
+          {@attach fromAction(yellow, () => ({ at: alikeIn(i).blurb, text: c.blurb }))}
+          {@attach fromAction(faded, () => ({ at: heldIn(c), text: c.blurb }))}
           oninput={changed}
           onclick={(e) => !drag.dropped && clicked(e)}
           onpointermove={(e) => hovered(e, c)}
@@ -1023,20 +1026,24 @@
       {:else}
         <span
           class="headline selectable"
-          use:unstated={{ marks: c.unstated, text: c.headline }}
-          use:tagged={inHeadline(c.headline)}
-          use:yellow={{ at: alikeIn(i).headline, text: c.headline }}>{c.headline}</span
+          {@attach fromAction(unstated, () => ({ marks: c.unstated, text: c.headline }))}
+          {@attach fromAction(tagged, () => inHeadline(c.headline))}
+          {@attach fromAction(yellow, () => ({ at: alikeIn(i).headline, text: c.headline }))}>{c.headline}</span
         >
         <span
-          class="blurb selectable"
-          use:unstated={{ marks: c.unstated, text: c.blurb }}
-          use:polished={{ was: was?.blurb ?? null, text: c.blurb }}
-          use:tagged={inBlurb(c.blurb, c.headline)}
-          use:grey={{ at: known[i], text: c.blurb }}
-          use:yellow={{ at: alikeIn(i).blurb, text: c.blurb }}
-          use:faded={{ at: heldIn(c), text: c.blurb }}
-          class:grab={grip?.card === c.at && shift}
-          class:grabbing={held?.moved && held.from === c.at}
+          class={[
+            "blurb selectable",
+            {
+              grab: grip?.card === c.at && shift,
+              grabbing: held?.moved && held.from === c.at,
+            },
+          ]}
+          {@attach fromAction(unstated, () => ({ marks: c.unstated, text: c.blurb }))}
+          {@attach fromAction(polished, () => ({ was: was?.blurb ?? null, text: c.blurb }))}
+          {@attach fromAction(tagged, () => inBlurb(c.blurb, c.headline))}
+          {@attach fromAction(grey, () => ({ at: known[i], text: c.blurb }))}
+          {@attach fromAction(yellow, () => ({ at: alikeIn(i).blurb, text: c.blurb }))}
+          {@attach fromAction(faded, () => ({ at: heldIn(c), text: c.blurb }))}
           role="presentation"
           onpointermove={(e) => hovered(e, c)}
           onpointerleave={() => !held && (grip = null)}
@@ -1048,8 +1055,7 @@
         <!-- The sentence under the pointer, washed, and faded while it is
              held. -->
         <span
-          class="wash"
-          class:held={held?.moved}
+          class={["wash", { held: held?.moved }]}
           aria-hidden="true"
           style:translate="{b.x}px {b.y}px"
           style:width="{b.w}px"
@@ -1059,7 +1065,7 @@
     </div>
   {/each}
   {#each { length: cards.length > 0 ? 0 : waiting }, i (i)}
-    <div class="card waiting" class:breathing={drafting && !stopping} style:--breath-in="{i * 200}ms">
+    <div class={["card waiting", { breathing: drafting && !stopping }]} style:--breath-in="{i * 200}ms">
       <span class="wait">{drafting ? (stopping ? "Stopping" : "Writing") : "Not written yet"}</span>
     </div>
   {/each}
@@ -1076,8 +1082,7 @@
   <!-- Out of every card, a sentence shows the bin: let go of there, it
        is removed from its card. -->
   <div
-    class="lifted"
-    class:out={held.out}
+    class={["lifted", { out: held.out }]}
     data-private
     aria-hidden="true"
     style:translate="min({Math.round(held.x)}px, calc(100dvw - 100% - 2 * var(--gap))) {Math.round(held.y)}px"

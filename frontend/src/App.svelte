@@ -31,6 +31,7 @@
   import { hand } from "./lib/hand";
   import { followTheme } from "./lib/theme";
   import { today } from "./lib/today.svelte";
+  import { preview } from "./lib/preview.svelte";
   import { working } from "./lib/working.svelte";
   import { atWork, type WorkPage } from "./lib/working";
   import { laboratory } from "./lib/laboratory.svelte";
@@ -270,8 +271,12 @@
     const noUndo = onUndo((what) => {
       if (typing()) document.execCommand(what);
       else if (mailTyping.story) return;
-      else if (nav.view.name === "today" && !shell.asking) void today.step(what);
-      else if (nav.view.name === "memory" && !shell.asking && what === "undo") guiding.undo();
+      else if (shell.asking) return;
+      // Publish, waiting out its countdown, is the last thing done, on
+      // whatever page.
+      else if (what === "undo" && preview.undo()) return;
+      else if (nav.view.name === "today") void today.step(what);
+      else if (nav.view.name === "memory" && what === "undo") guiding.undo();
     });
     // The keys Today's acts have, chosen in Settings, see lib/shortcuts.ts.
     void keymap.load();
@@ -293,6 +298,7 @@
     const noNews = onSendNews((text) => toasts.say("app", text));
     // Check for Updates in the app menu shows the answer where it is kept.
     const noShowUpdates = onShowUpdates(() => nav.go({ name: "updates" }));
+    preview.closedOn();
     // The question lasts as long as the Go side waits for the second
     // press, quitAgain in quit.go.
     let asked: ReturnType<typeof setTimeout> | undefined;
@@ -306,6 +312,8 @@
     const noQuit = onQuit((what) => {
       clearTimeout(asked);
       leaving = what;
+      // On the way out nothing is sent any more.
+      if (what === "going") preview.quits();
       if (what === "ask") asked = setTimeout(() => (leaving = null), 3000);
     });
     window.addEventListener("pointerdown", handOverFocus);
@@ -346,7 +354,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <aside
     bind:this={aside}
-    class:open
+    class={{ open }}
     onpointerleave={pointerLeft}
     onfocusin={focusIn}
     onfocusout={() => reach(false)}
@@ -366,8 +374,7 @@
       {#each pages as page (page.name)}
         <div class="item">
         <button
-          class="quiet nav"
-          class:current={nav.view.name === page.name}
+          class={["quiet nav", { current: nav.view.name === page.name }]}
           aria-label={page.label}
           onclick={() => {
             nav.go({ name: page.name });
@@ -390,8 +397,7 @@
     <div class="foot">
       <div class="item">
       <button
-        class="quiet nav"
-        class:current={nav.view.name === "settings"}
+        class={["quiet nav", { current: nav.view.name === "settings" }]}
         aria-label="Settings"
         onclick={() => nav.go({ name: "settings" })}
       >
@@ -407,8 +413,7 @@
            said on 25 December 2026, so it marks nothing here, whatever
            stands out on it. -->
       <button
-        class="quiet nav"
-        class:current={nav.view.name === "performance"}
+        class={["quiet nav", { current: nav.view.name === "performance" }]}
         aria-label="Performance"
         onclick={() => nav.go({ name: "performance" })}
       >
@@ -421,8 +426,7 @@
       {#if laboratory.now?.tests.length}
         <div class="item">
         <button
-          class="quiet nav"
-          class:current={nav.view.name === "laboratory"}
+          class={["quiet nav", { current: nav.view.name === "laboratory" }]}
           aria-label="Laboratory"
           onclick={() => nav.go({ name: "laboratory" })}
         >
@@ -438,7 +442,7 @@
       <!-- Report a Problem, in a window of its own, one at a time, so a
            person can talk about a problem while going through it here.
            Lit while that window is open. -->
-      <button class="quiet nav bugs" class:current={reporting.open} aria-label="Bugs" onclick={() => api.openReport("bugs").catch(() => {})}>
+      <button class={["quiet nav bugs", { current: reporting.open }]} aria-label="Bugs" onclick={() => api.openReport("bugs").catch(() => {})}>
         <Icon name="report" />
         <span class="label">Bugs</span>
       </button>
@@ -448,8 +452,7 @@
            head of the Updates page, with the whole version. -->
       <div class="item">
       <button
-        class="quiet nav"
-        class:current={nav.view.name === "updates"}
+        class={["quiet nav", { current: nav.view.name === "updates" }]}
         aria-label="Updates"
         onclick={() => nav.go({ name: "updates" })}
       >
@@ -509,7 +512,12 @@
       role="status"
       onpointerdown={stayOpen}
     >
-      <p>{leaving === "ask" ? `Press ${quitKey} again to quit` : "Quitting"}</p>
+      <!-- Publish pressed a moment ago has sent nothing while it can be
+           taken back, and quitting sends nothing, see lib/preview.svelte.ts.
+           Closing the window then asks here too, see quit.go. -->
+      <p>
+        {leaving === "ask" ? `Press ${quitKey} again to quit` : "Quitting"}{#if leaving === "ask" && preview.held}<span>The brief has not gone out yet</span>{/if}
+      </p>
     </div>
   {/if}
 
@@ -544,6 +552,15 @@
     background: var(--ink-0);
     font-size: var(--size-l);
     font-weight: 600;
+    text-align: center;
+  }
+
+  .leaving span {
+    display: block;
+    margin-top: 4px;
+    font-size: var(--size-m);
+    font-weight: 400;
+    color: var(--muted);
   }
 
   /* The rail keeps its own column, so nothing of the page ever hides

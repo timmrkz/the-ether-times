@@ -89,7 +89,7 @@
       <td class="muted"><span class="lines" data-private>{r.from}</span></td>
       <td class="muted"><ValuePill of="kind" value={kindOf(r)} bind:typed /></td>
       <td class="muted num">{lastCollected(r.asked, now)}</td>
-      <td class:good={r.answered} class:muted={!r.answered && !r.elsewhere}><ValuePill of="answer" value={answerOf(r)} bind:typed /></td>
+      <td class={{ good: r.answered, muted: !r.answered && !r.elsewhere }}><ValuePill of="answer" value={answerOf(r)} bind:typed /></td>
     {/snippet}
     {#snippet under(r)}
       {#if r.failed}

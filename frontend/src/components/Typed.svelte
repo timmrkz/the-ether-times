@@ -116,8 +116,7 @@
 <!-- With Cmd held the press is the link's, so it puts no caret here. -->
 <input
   bind:this={field}
-  class="typed"
-  class:leads={!!open}
+  class={["typed", { leads: !!open }]}
   type="text"
   spellcheck="false"
   autocomplete="off"

@@ -71,7 +71,7 @@
             <span class="name">{l.name}</span>
             <div class="runs">
               {#each l.bars as b (b.key)}
-                <button class="item bar-of" class:kept={b.kept} data-says={b.says} data-log="Run of {l.name}" aria-label={b.says} style:--from={b.from} style:--to={b.to} onclick={() => onopen(b.key)}></button>
+                <button class={["item bar-of", { kept: b.kept }]} data-says={b.says} data-log="Run of {l.name}" aria-label={b.says} style:--from={b.from} style:--to={b.to} onclick={() => onopen(b.key)}></button>
               {/each}
             </div>
           </div>
@@ -84,7 +84,7 @@
         </div>
         <div class="row-of">
           <div class="hours num muted" aria-hidden="true">
-            {#each drawing.hours as h (h.at)}<span class:end={h.at > 0.95} style:--at={h.at}>{h.says}</span>{/each}
+            {#each drawing.hours as h (h.at)}<span class={{ end: h.at > 0.95 }} style:--at={h.at}>{h.says}</span>{/each}
           </div>
         </div>
       </div>

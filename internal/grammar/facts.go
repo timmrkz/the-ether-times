@@ -114,6 +114,38 @@ func (m *Model) Ask(question string) (Fact, bool) {
 	return f[0], true
 }
 
+// Left is the numbers and the times of sentence that none of its facts hold, a time as one
+// word. A sentence with something left says more than its facts, so two sentences with the
+// same facts need not say the same: "12 of the 20 banks closed" can lose the 12.
+func Left(sentence string, facts []Fact) []Word {
+	held := map[int]bool{}
+	for _, f := range facts {
+		for _, p := range f.Places {
+			for _, w := range slices.Concat(p.Amount, p.Words) {
+				held[w.From] = true
+			}
+		}
+	}
+	var out []Word
+	for w := range slices.Chunk(words(sentence), MostWords) {
+		all := times(plainWords(w))
+		for i := 0; i < len(w); i++ {
+			x := stretch{from: i, to: i + 1}
+			if time, ok := inTime(all, i); ok {
+				x = time
+			} else if c := strings.TrimLeft(w[i].text, "~+-.") + " "; (c[0] < '0' || c[0] > '9') && !countsTime(w[i].text) {
+				continue
+			}
+			if !slices.ContainsFunc(w[x.from:x.to], func(p word) bool { return held[p.from] }) {
+				from, to := w[x.from].from, w[x.to-1].to
+				out = append(out, Word{Text: sentence[from:to], From: from, To: to})
+			}
+			i = x.to - 1
+		}
+	}
+	return out
+}
+
 // claim is a fact by the places of its words in the sentence.
 type claim struct {
 	act    Act

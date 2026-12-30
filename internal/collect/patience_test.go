@@ -91,7 +91,9 @@ func TestASiteThatHangsIsGivenUpAndAskedAgainNextTime(t *testing.T) {
 // wait for.
 func TestWhatIsWaitedFor(t *testing.T) {
 	past := whole(time.Second, time.Second, time.Second)
-	hung := append(slices.Clone(past), store.Collection{Error: errHung.Error(), Hung: true, Took: 9 * time.Second})
+	gaveUp := store.Collection{Error: errHung.Error(), Hung: true, Took: 9 * time.Second}
+	hung := append(slices.Clone(past), gaveUp)
+	failed := slices.Repeat([]store.Collection{{Error: "no connection", Took: 30 * time.Second}}, store.KeptCollections)
 	for name, c := range map[string]struct {
 		health []store.Collection
 		kind   Kind
@@ -113,31 +115,37 @@ func TestWhatIsWaitedFor(t *testing.T) {
 		"given up last time":               {health: hung, took: time.Minute},
 		"read whole since":                 {health: append(slices.Clone(hung), past[0]), took: 2 * time.Second, want: true},
 		"a history filled in its room":     {health: []store.Collection{past[0], past[0], {Took: 20 * time.Second, Filled: 19 * time.Second}}, took: 2 * time.Second, want: true},
+		"ten failed reads":                 {health: failed, took: time.Second, want: true},
+		"dead, and others take longer":     {health: failed, took: 900 * time.Millisecond},
+		"dead, and given up last time":     {health: append(slices.Clone(failed[1:]), gaveUp), took: time.Second, want: true},
+		"given up ten times":               {health: slices.Repeat([]store.Collection{gaveUp}, store.KeptCollections), took: time.Minute},
+		"too new to be dead":               {health: failed[:2], took: time.Minute},
+		"one whole read of ten":            {health: append(slices.Clone(failed[1:]), past[0]), took: time.Minute},
+		"dead and paid":                    {health: failed, kind: Kind{Paid: "x"}, took: time.Minute},
 		"asked again":                      {health: past, took: time.Minute, again: true},
 		"a paid kind":                      {health: past, kind: Kind{Paid: "x"}, took: time.Minute},
 		"a site walked":                    {health: past, kind: Kind{Walks: true}, took: time.Minute},
 	} {
 		st, clk := open(t)
-		round := 2
-		if c.waits {
-			round = 3
-		}
-		if c.beside {
-			round = 3
+		slow := store.Source{ID: 2, Health: whole(10*time.Second, 10*time.Second, 10*time.Second)}
+		src, quick := store.Source{ID: 1, Health: c.health}, store.Source{ID: 3, Health: past}
+		round := []store.Source{src, quick}
+		if c.waits || c.beside {
+			round = append(round, slow)
 		}
 		try := 0
 		if c.again {
 			try = 1
 		}
 		p := newPatience(&Collector{Store: st}, round, try)
-		ctx, stop := p.begin(context.Background(), store.Source{ID: 1, Health: c.health}, c.kind)
+		ctx, stop := p.begin(context.Background(), src, c.kind)
 		var other context.Context
 		if c.beside {
-			o, stopOther := p.begin(context.Background(), store.Source{ID: 2, Health: whole(10*time.Second, 10*time.Second, 10*time.Second)}, Kind{})
+			o, stopOther := p.begin(context.Background(), slow, Kind{})
 			other = o
 			defer stopOther()
 		}
-		_, read := p.begin(context.Background(), store.Source{ID: 3, Health: past}, Kind{})
+		_, read := p.begin(context.Background(), quick, Kind{})
 		clk.move(c.took)
 		read()
 		p.done(context.Background())
@@ -148,5 +156,29 @@ func TestWhatIsWaitedFor(t *testing.T) {
 			t.Errorf("%s: the other source was %v, want the two given up together or not at all", name, context.Cause(other))
 		}
 		stop()
+	}
+	// Beside nothing whose time is known, a dead source is waited for: it may
+	// be the only one there is.
+	st, _ := open(t)
+	alone := store.Source{ID: 1, Health: failed}
+	ctx, stop := newPatience(&Collector{Store: st}, []store.Source{alone}, 0).begin(context.Background(), alone, Kind{})
+	defer stop()
+	if context.Cause(ctx) != nil {
+		t.Errorf("a dead source alone in its round was given up on: %v", context.Cause(ctx))
+	}
+}
+
+// A dead source keeps no time free for the others either. On 29 December 2026
+// one forum's reads of 30 s gave Kraken a room of 24 s to fill, 7 and 13 s
+// longer than any other source of the two Collects had to be read.
+func TestAFailedReadGivesNobodyRoom(t *testing.T) {
+	failed := slices.Repeat([]store.Collection{{Error: "no connection", Took: 30 * time.Second}}, store.KeptCollections)
+	round := []store.Source{
+		{ID: 1, Address: "https://dead.example", Health: failed},
+		{ID: 2, Address: "https://www.kraken.com", Health: whole(time.Second, time.Second, time.Second)},
+		{ID: 3, Address: "https://ethresear.ch", Health: append(whole(4*time.Second, 4*time.Second, 4*time.Second), failed[:6]...)},
+	}
+	if r := rooms(round); r[2] != 4*time.Second {
+		t.Errorf("the room beside a dead source is %s, want the 4 s of the slowest one read whole", r[2])
 	}
 }

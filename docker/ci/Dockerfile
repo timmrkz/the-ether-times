@@ -17,13 +17,13 @@
 # The images below are pinned to a digest, so the same file always means
 # the same image. Moving them is a change to this file, which builds anew,
 # and Dependabot moves them once a week, see .github/dependabot.yml.
-FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS go
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS go
 
 # Node, the one pin of it. Every job that needs Node takes this version,
 # see .github/actions/node, and make builds the interface only with its
 # major. Dependabot moves it within the major. Lent to the walks' machine
 # below for the steps that install Playwright's browser, and nowhere else.
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS node
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS node
 
 # golangci-lint, the one pin of it, which make lint runs. The Makefile
 # reads its version from this line, and Dependabot moves it. Only its one
@@ -31,7 +31,7 @@ FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e63
 # the same program as the release on GitHub, and is the smaller one.
 FROM golangci/golangci-lint:v2.16.0-alpine@sha256:6f57a3cf4ec1cfcfc6d7f17eaf42b139372d760baa4b4ef11323d72d0be28ad5 AS golangci
 
-FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac AS base
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS base
 
 # Every package comes from Ubuntu's archive of the day the image is
 # built. The image is built once for each sum of this file and kept in
@@ -109,12 +109,12 @@ RUN --mount=type=bind,from=golangci,source=/usr/bin/golangci-lint,target=/tmp/go
 	install -D /tmp/golangci-lint "/opt/ci-tools/golangci-lint-$version/golangci-lint"
 RUN tmp=$(mktemp -d) && cd "$tmp" && \
 	fetch() { curl -sSfL --retry 3 --retry-all-errors -o "$1" "$2" && echo "$3  $1" | sha256sum -c -; } && \
-	fetch osv-scanner https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64 \
-		8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494 && \
+	fetch osv-scanner https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64 \
+		57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f && \
 	fetch sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 \
 		dcf27991f0c4becbc631087df6bb7459ebd9a87cbf7d92d5fbd4c77a7ba61293 && \
 	install -D -m 644 sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 /opt/ci-tools/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 && \
-	install -D osv-scanner /opt/ci-tools/osv-scanner-2.8.0/osv-scanner && \
+	install -D osv-scanner /opt/ci-tools/osv-scanner-2.8.1/osv-scanner && \
 	cd / && rm -rf "$tmp"
 
 # The walks' machine is the first one above, without the checkers, with

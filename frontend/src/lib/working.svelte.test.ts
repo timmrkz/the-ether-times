@@ -9,6 +9,7 @@ vi.mock("./collecting.svelte", () => ({ collecting: part("collect") }));
 vi.mock("./finding.svelte", () => ({ finding: part("find") }));
 vi.mock("./laboratory.svelte", () => ({ laboratory: part("laboratory") }));
 vi.mock("./downloads.svelte", () => ({ models: { state: null } }));
+vi.mock("./preview.svelte", () => ({ preview: { held: null, undo: () => pressed.push("undo") } }));
 vi.mock("./updates.svelte", () => ({ updates: { shown: null }, standing: () => ({ mark: "" }) }));
 vi.mock("./today.svelte", () => ({
   today: {
@@ -34,8 +35,9 @@ describe("a row of the panel", () => {
     working.stop(work({ stop: "laboratory" }));
     working.stop(work({ stop: "research", story: "s1" }));
     working.stop(work({ stop: "draft", story: "s2" }));
+    working.stop(work({ stop: "publish" }));
     working.stop(work({}));
-    expect(pressed).toEqual(["collect", "find", "laboratory", "ask research s1", "ask draft s2"]);
+    expect(pressed).toEqual(["collect", "find", "laboratory", "ask research s1", "ask draft s2", "undo"]);
   });
 
   test("goes to its page, and to its story in the list the story is in", () => {

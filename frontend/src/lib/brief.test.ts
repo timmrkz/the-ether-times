@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import type { DraftCard, Finding, Preview, PreviewThread } from "./api";
 // The cases Go's internal/review reads too, so both count and name alike.
 import shared from "../../../internal/review/testdata/typed.json";
-import { cardNames, cashtagsHold, joined, numberedCard, place, spans, without, sentences, slots, taken, failedStories, failing, later, live, meter, out, paneChecks, places, placeWords, postWords, publishWords, seconds, sendWords, socialWords, stepWords, testWords, threadState, wentWords } from "./brief";
+import { cardNames, cashtagsHold, joined, numberedCard, place, spans, without, sentences, slots, taken, live, meter, out, paneChecks, places, publishWords, seconds, sendWords, shareOut, socialWords, stepWords, testWords, threadState, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "", unstated: [], was: null });
 
@@ -60,7 +60,9 @@ describe("the brief", () => {
   test("says how far publishing went", () => {
     expect(publishWords("", "", false)).toBe("Publish");
     expect(publishWords("draft", "", false)).toBe("Publish");
-    expect(publishWords("draft", "", true)).toBe("Publishing");
+    expect(publishWords("draft", "", true)).toBe("Sending");
+    // Ghost has the email, and posts are still to come.
+    expect(publishWords("sent", "https://x", true)).toBe("Sending");
     expect(publishWords("scheduled", "", false)).toBe("Scheduled");
     expect(publishWords("sent", "https://x", false)).toBe("Sent");
     expect(publishWords("sending", "https://x", false, true)).toBe("Stopped");
@@ -72,12 +74,6 @@ describe("the brief", () => {
   // A brief copied for Substack is never out, since only Substack
   // knows whether it went, and the box names the places switched on.
   test("names the places and keeps a copied brief open", () => {
-    expect(placeWords({ ghost: true, substack: false })).toBe("Ghost");
-    expect(placeWords({ ghost: true, substack: true })).toBe("Ghost and Substack");
-    expect(placeWords({ ghost: false, substack: true })).toBe("Substack");
-    expect(placeWords({ ghost: true, substack: false, x: true })).toBe("Ghost and X");
-    expect(placeWords({ ghost: true, substack: true, x: true })).toBe("Ghost, Substack and X");
-    expect(placeWords({ ghost: true, substack: false, x: true, farcaster: true })).toBe("Ghost, X and Farcaster");
     expect(socialWords({ ghost: true, substack: false, x: true, farcaster: true })).toBe("X and Farcaster");
     expect(socialWords({ ghost: true, substack: false, farcaster: true })).toBe("Farcaster");
     expect(socialWords({ ghost: true, substack: true })).toBe("");
@@ -92,9 +88,6 @@ describe("the brief", () => {
     expect(sendWords(new Date(2026, 11, 11, 13, 0).toISOString(), now)).toBe("today at 13:00");
     expect(sendWords(new Date(2026, 11, 12, 13, 0).toISOString(), now)).toBe("tomorrow at 13:00");
     expect(sendWords(new Date(2026, 11, 14, 13, 0).toISOString(), now)).toBe("Monday 14 December at 13:00");
-    expect(sendWords(new Date(2026, 11, 14, 13, 0).toISOString(), now, true)).toBe("Monday at 13:00");
-    expect(sendWords(new Date(2026, 11, 21, 13, 0).toISOString(), now, true)).toBe("Monday 21 December at 13:00");
-    expect(sendWords(new Date(2026, 11, 12, 13, 0).toISOString(), now, true)).toBe("tomorrow at 13:00");
     expect(sendWords("0001-01-01T00:00:00Z", now)).toBe("");
     expect(wentWords("sent", new Date(2026, 11, 11, 9, 48).toISOString(), now)).toBe("Sent today at 09:48");
     // The head of the preview and Publish's title say the whole date,
@@ -102,8 +95,6 @@ describe("the brief", () => {
     expect(wentWords("sent", new Date(2026, 11, 10, 19, 48).toISOString(), now)).toBe("Sent Thursday 10 December at 19:48");
     expect(wentWords("scheduled", new Date(2026, 11, 14, 13, 0).toISOString(), now)).toBe("Scheduled Monday 14 December at 13:00");
     expect(wentWords("sent", undefined, now)).toBe("Sent");
-    expect(later(new Date(2026, 11, 11, 13, 0).toISOString(), now)).toBe(true);
-    expect(later(new Date(2026, 11, 11, 9, 0).toISOString(), now)).toBe(false);
   });
 
   // A test that never came said "Test sent", on 25 and 26 December 2026.
@@ -115,45 +106,10 @@ describe("the brief", () => {
     expect(testWords({ ...test, status: "unheard" })).toBe("Test of 21:50 went out, nothing heard from editor@example.org");
   });
 
-  test("tells the checks that failed from those still running", () => {
-    const p = {
-      findings: [
-        { kind: "links", says: "a link answers 404" },
-        { kind: "links", says: "", waiting: true },
-      ],
-    } as Preview;
-    const f = failing(p);
-    expect(f.failed.map((x) => x.says)).toEqual(["a link answers 404"]);
-    expect(f.waiting.map((x) => x.kind)).toEqual(["links"]);
-    expect(failing(null)).toEqual({ failed: [], waiting: [] });
-  });
-
-  test("lists the checks that failed one line for each story, the brief's own first", () => {
-    const failed = [
-      { kind: "links", story: "a", headline: "Fork date set", says: "@client: it answers 404 Not Found" },
-      { kind: "length", story: "a", headline: "Fork date set", says: "52 words" },
-      { kind: "links", story: "a", headline: "Fork date set", says: "https://a.example/y answers 500" },
-      { kind: "drafts", story: "b", headline: "Rollups cut fees", says: "" },
-      { kind: "length", says: "9 stories, Settings asks for 4 to 8" },
-      { kind: "length", says: "130 seconds to read, Settings allows 90" },
-    ] as Finding[];
-    expect(failedStories(failed)).toEqual([
-      { headline: "The brief", wrong: "9 stories, Settings asks for 4 to 8" },
-      { headline: "The brief", wrong: "130 seconds to read, Settings allows 90" },
-      {
-        headline: "Fork date set",
-        wrong: "A link does not work, Length",
-      },
-      { headline: "Rollups cut fees", wrong: "No wording yet" },
-    ]);
-    expect(failedStories([])).toEqual([]);
-  });
-
   // A story of Tim's own is told only what can go wrong with it, a link
-  // that does not work, not that it has no wording or source yet.
-  test("a story of your own is not told it has no wording or source yet", () => {
+  // that does not work, not that it has no source yet.
+  test("a story of your own is not told it has no source yet", () => {
     const checks: Finding[] = [
-      { kind: "drafts", story: "own-1", says: "" },
       { kind: "credits", story: "own-1", says: "" },
       { kind: "links", story: "own-1", says: "https://example.org: 404" },
     ];
@@ -168,34 +124,18 @@ describe("the brief", () => {
     expect(paneChecks([over], false)).toEqual([]);
     expect(cashtagsHold({ step: "", findings: [over] as Finding[] } as Preview)).toBe(true);
     expect(cashtagsHold({ step: "email copied", findings: [over] as Finding[] } as Preview)).toBe(false);
-    expect(cashtagsHold({ step: "", findings: [{ kind: "length", says: "" }] as Finding[] } as Preview)).toBe(false);
+    expect(cashtagsHold({ step: "", findings: [{ kind: "words", says: "" }] as Finding[] } as Preview)).toBe(false);
     expect(cashtagsHold(null)).toBe(false);
   });
 
-  // No story's pane says it has no wording yet, the cards waiting for
-  // its drafts do, nor that a check is still running, which flashed
+  // No story's pane says that a check is still running, which flashed
   // under the cards as the main source changed.
   test("a pane is told only what was found wrong", () => {
     const checks: Finding[] = [
-      { kind: "drafts", story: "a", says: "" },
       { kind: "links", story: "a", says: "Not checked yet", waiting: true },
       { kind: "links", story: "a", says: "example.org: 404" },
     ];
-    expect(paneChecks(checks, false)).toEqual([checks[2]]);
-  });
-
-  // Each story that fails says what is wrong with it on one line, its
-  // checks together.
-  test("says each story's failed checks on one line", () => {
-    const failed = [
-      { kind: "credits", story: "a", headline: "Aztec releases app building skill", says: "" },
-      { kind: "drafts", story: "a", headline: "Aztec releases app building skill", says: "" },
-      { kind: "drafts", story: "b", headline: "Fork date set", says: "" },
-    ] as Finding[];
-    expect(failedStories(failed)).toEqual([
-      { headline: "Aztec releases app building skill", wrong: "No source to link, No wording yet" },
-      { headline: "Fork date set", wrong: "No wording yet" },
-    ]);
+    expect(paneChecks(checks, false)).toEqual([checks[1]]);
   });
 });
 
@@ -247,17 +187,17 @@ describe("the brief's thread", () => {
     expect(threadState([thread(9, 9), cast(0)])).toMatchObject({ words: "Not on Farcaster yet", network: "Farcaster", stopped: false });
   });
 
-  // Post the rest posts every thread left, so its box names them all, the
-  // account on X, casts on Farcaster, and only what is left of a thread
-  // partly out.
-  test("the box of Post the rest names every thread left", () => {
-    const cast = { ...thread(0, 3), network: "Farcaster" };
-    expect(postWords([thread(0, 9), cast], "ethertimes")).toEqual({
-      title: "Post the brief on X and Farcaster?",
-      text: "The brief goes on X as @ethertimes, a thread of 9 posts, and on Farcaster, a thread of 3 casts. It cannot be taken back.",
-    });
-    expect(postWords([thread(9, 9), cast], "")).toEqual({ title: "Post the brief on Farcaster?", text: "The brief goes on Farcaster, a thread of 3 casts. It cannot be taken back." });
-    expect(postWords([thread(5, 9)], "ethertimes").text).toBe("The brief goes on X as @ethertimes, the last 4 posts of its thread. It cannot be taken back.");
+  // The rule on Publish fills with what is out, the email one step and each
+  // post one, and is never full while a post is still to come.
+  test("how much of a brief on its way is out", () => {
+    const on = (step: Preview["step"], threads: PreviewThread[], no_email = false) => shareOut({ step, threads, no_email } as Preview);
+    expect(on("sending", [])).toBe(-1);
+    expect(shareOut(null)).toBe(-1);
+    expect(on("sending", [thread(0, 9)])).toBe(0);
+    expect(on("sent", [thread(4, 9)])).toBe(0.5);
+    expect(on("sending", [thread(9, 9)])).toBe(0.9);
+    expect(on("sent", [thread(9, 9), { ...thread(4, 5), network: "Farcaster" }])).toBeCloseTo(14 / 15);
+    expect(on("sent", [thread(4, 8)], true)).toBe(0.5);
   });
 
   // Once the brief is out, the panel under the time it went out lists

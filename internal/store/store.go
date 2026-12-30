@@ -342,6 +342,8 @@ type Store struct {
 	// writes counts the writes of each brief while the app runs, see
 	// Writes, under briefs.
 	writes map[string]uint64
+	// links is what Links gave of each brief, under briefs.
+	links map[string][]Choice
 	// held is the briefs Publish is sending, which take no act, see
 	// Hold, each with what is closed once it is released. It is kept only in memory: a send cut off by a quit is no
 	// send in hand when the app starts again.

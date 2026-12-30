@@ -24,10 +24,7 @@
 
 {#if t?.brief}
   <button
-    class="meter num"
-    class:quiet={look === "numbers"}
-    class:pill={look === "pill"}
-    class:over={reading.over}
+    class={["meter num", { quiet: look === "numbers", pill: look === "pill", over: reading.over }]}
     aria-label="Reading time {reading.words}, as {look === 'pill' ? 'a pill' : 'numbers'}. Switch the look"
     onclick={swap}
     >{reading.words}{#if look === "pill"}<span class="rule-frame" aria-hidden="true"

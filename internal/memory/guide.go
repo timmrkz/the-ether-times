@@ -681,27 +681,34 @@ func (m *Memory) ToldIn(id string) (string, error) {
 	return byStory(told)[id].Brief, err
 }
 
-// Briefs is every brief, the oldest first, see store.Briefs.
-func (m *Memory) Briefs() ([]string, error) { return m.Store.Briefs() }
+// Settled is what was chosen for every brief with what the user pressed over it:
+// what they say answers, goes on or belongs is the one chosen, by them, and what
+// they say does not is chosen no more. Whoever learns from a choice, or goes by
+// it, reads it here. What they say of a sentence a tool gave holds for the tool
+// too, so their presses on Answers teach whom to go by as well, see
+// research.AsksOf. The presses are of when it was made, so the log is read once
+// however many briefs are asked of.
+type Settled struct {
+	in     *store.Store
+	graded map[store.Press]int
+}
 
-// Choices is what was chosen for brief with what the user pressed over it: what
-// they say answers, goes on or belongs is the one chosen, by them, and what they
-// say does not is chosen no more. Whoever learns from a choice, or goes by it,
-// reads it here. What they say of a sentence a tool gave holds for the tool too, so
-// their presses on Answers teach whom to go by as well, see research.AsksOf.
-func (m *Memory) Choices(brief string) ([]store.Choice, error) {
-	chosen, err := m.Store.Choices(brief)
-	if err != nil {
-		return nil, err
-	}
+// Settled is what was chosen with the presses that stand now.
+func (m *Memory) Settled() (Settled, error) {
 	graded, err := m.graded()
-	if err != nil || len(graded) == 0 {
-		return chosen, err
-	}
+	return Settled{m.Store, graded}, err
+}
+
+// Briefs is every brief, the oldest first, see store.Briefs.
+func (s Settled) Briefs() ([]string, error) { return s.in.Briefs() }
+
+// Choices is what was chosen for brief.
+func (s Settled) Choices(brief string) ([]store.Choice, error) {
+	chosen, err := s.in.Choices(brief)
 	for i, c := range chosen {
-		chosen[i] = settled(c, graded)
+		chosen[i] = settled(c, s.graded)
 	}
-	return chosen, nil
+	return chosen, err
 }
 
 // settled is c with what the user pressed over it, a choice among what the tools

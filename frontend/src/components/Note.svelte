@@ -219,7 +219,7 @@
 <div class="note" {inert}>
   <textarea
     bind:this={field}
-    class:tall
+    class={{ tall }}
     aria-label={label}
     rows="3"
     readonly={value === null || waits}
