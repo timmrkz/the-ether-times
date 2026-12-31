@@ -272,8 +272,9 @@
     const noAcknowledgements = onAcknowledgements(() => nav.go({ name: "acknowledgements" }));
     // Undo and Redo in the Edit menu. A field being typed in answers them
     // itself, or Cmd+Z in it would do nothing. Otherwise on Today they take
-    // back the last act on a story and do it again, as Z and Shift Z do,
-    // see the spec's decision log. While a story is typed into in the
+    // back the last act on a story and do it again, see the spec's decision
+    // log. The menu is the one way there: Z alone does nothing anywhere, as
+    // Tim asked on 31 December 2026. While a story is typed into in the
     // email, whose frame is all this page sees, the frame answers them,
     // see BriefPreview.svelte.
     const noUndo = onUndo((what) => {

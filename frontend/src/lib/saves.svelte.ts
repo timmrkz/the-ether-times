@@ -1,7 +1,7 @@
 // The one line every save of what is typed on Today stands in: a card,
 // the email, the subject and a note. The saves go one after the other,
 // each field is logged after its last, and every act waits for the line
-// to its end, so the log has what was typed before the act and Z takes
+// to its end, so the log has what was typed before the act and Cmd+Z takes
 // back the act.
 //
 // Words that could not be saved are not let go of. They stay here, whole,

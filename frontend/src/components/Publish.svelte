@@ -8,7 +8,7 @@
   // A press does it, and can be taken back for five seconds, as Gmail does
   // with an email and as Tim asked on 29 December 2026 in place of a box
   // that asked first: the button says Undo meanwhile, its time running down
-  // along its foot, and Z takes it back too. Nothing is sent before that
+  // along its foot, and Cmd+Z takes it back too. Nothing is sent before that
   // time is over, not to a social network either. Then it says Sending, its
   // rule running until the email and every post are out and it filled to its
   // end, and then Sent. The

@@ -13,7 +13,10 @@
 // undone.
 //
 // A key the Mac keeps the same way in every app, Escape, Return, Tab, the
-// arrows, Cmd+Z, is listed beside them in Settings and never changes.
+// arrows, is listed beside them in Settings and never changes. Undo and
+// Redo are such keys and no acts here: Cmd+Z and Cmd+Y, which the Edit menu
+// takes, see onUndo in lib/api.ts. Z alone does nothing anywhere in the
+// app, as Tim asked on 31 December 2026.
 
 export type Act =
   | "next"
@@ -37,11 +40,9 @@ export type Act =
   | "note"
   | "link"
   | "up"
-  | "down"
-  | "undo"
-  | "redo";
+  | "down";
 
-export type Area = "News list" | "Details page" | "History";
+export type Area = "News list" | "Details page";
 
 export type Shortcut = {
   act: Act;
@@ -80,11 +81,9 @@ export const SHORTCUTS: Shortcut[] = [
   { act: "link", area: "Details page", name: "Fix the main source's link", key: "cmd+k" },
   { act: "up", area: "Details page", name: "Move story up", key: "shift+k" },
   { act: "down", area: "Details page", name: "Move story down", key: "shift+j" },
-  { act: "undo", area: "History", name: "Undo", key: "z", also: ["⌘ Z"] },
-  { act: "redo", area: "History", name: "Redo", key: "shift+z", also: ["⌘ Y"] },
 ];
 
-export const AREAS: Area[] = ["News list", "Details page", "History"];
+export const AREAS: Area[] = ["News list", "Details page"];
 
 // The number keys, 1 to 9, pick the draft of that number in the story
 // open, as Tim asked on 15 December 2026: 2 puts Draft 2 into the brief.
@@ -109,6 +108,8 @@ export function numbered(e: Pressed): number | null {
 // The keys every Mac uses the same way, in Settings beside the shortcuts.
 // They never change, so a person who knows a Mac finds them where they are.
 export const FIXED: { name: string; keys: string[] }[] = [
+  { name: "Undo", keys: ["⌘ Z"] },
+  { name: "Redo", keys: ["⌘ Y"] },
   { name: "Leave a field", keys: ["Esc"] },
   { name: "Empty the search", keys: ["Esc"] },
   { name: "Close story or email", keys: ["Esc"] },

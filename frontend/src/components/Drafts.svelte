@@ -489,7 +489,7 @@
   // one of its sentences or after the last, as Tim's own wording, Yours,
   // as he asked on 20 December 2026: he picks the draft that reads best
   // and takes the sentences he wants from the others, in the order he
-  // wants them. Z takes it back, as it takes back what he typed. Held,
+  // wants them. Cmd+Z takes it back, as it takes back what he typed. Held,
   // it stays in its place, faded, while a copy of it
   // follows the hand, as a source's pill does, and over the picked card
   // a caret stands where it would go, as macOS shows where dragged text
@@ -503,7 +503,7 @@
   // of in the card it moves there. Any sentence, of any card, let go of
   // outside every card is removed from its card: the copy that follows
   // the hand shows the bin while it would be, and fades where it is let
-  // go of, so the sentence is seen going. Z brings it back, as it takes
+  // go of, so the sentence is seen going. Cmd+Z brings it back, as it takes
   // back any edit. The keyboard stays in
   // the field it was in: a sentence moved there is selected, as macOS
   // selects text dragged within a field, the caret stands where one was
@@ -514,7 +514,7 @@
   // A title is held the same way, as Tim asked on 30 December 2026, and
   // let go of anywhere on another card it takes the place of that card's
   // title, as a sentence of another draft goes in: the card is Yours, the
-  // draft it came from keeps its own, and Z brings the old one back. The
+  // draft it came from keeps its own, and Cmd+Z brings the old one back. The
   // title it would replace is washed meanwhile, since text dropped on text
   // that is marked replaces it. A draft always has a title, so one let go
   // of anywhere else goes back to where it was, and no bin shows.
@@ -870,7 +870,7 @@
   }
 
   // keep puts a blurb or a headline in the picked card's field and keeps
-  // it, with the other as it stands, as Tim's edit, which Z takes back.
+  // it, with the other as it stands, as Tim's edit, which Cmd+Z takes back.
   // What was typed is kept with it, so leaving the field later keeps
   // nothing again. It says whether the keyboard was in the blurb.
   function keep(to: Partial<Wording>): boolean {

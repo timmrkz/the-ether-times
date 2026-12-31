@@ -13,7 +13,7 @@
 // It waits only on what the page shows, never on the clock.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { iconStands, launch, lineEnds } from "../walk-browser.mjs";
+import { iconStands, launch, lineEnds, menuPress } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -32,6 +32,8 @@ async function press(key) {
   await page.keyboard.press(key);
   await settled();
 }
+const undo = () => menuPress(page, "undo").then(settled);
+const redo = () => menuPress(page, "redo").then(settled);
 // Collect is in the head of Today's list, where the walk presses it.
 async function collect() {
   await page.locator(".today .bar").getByRole("button", { name: "Collect", exact: true }).click();
@@ -226,7 +228,7 @@ try {
   expect(Math.abs(spaced.middle) <= 0.5, `the number of a break is ${spaced.middle} px off its middle`);
   expect(spaced.whole, "a break or its line stands between two pixels");
 
-  say("A story dragged down the brief past a break moves the rows past it, the breaks staying after the 2nd and the 4th row, the row that crosses one the same row all the while, and Z takes the move back");
+  say("A story dragged down the brief past a break moves the rows past it, the breaks staying after the 2nd and the 4th row, the row that crosses one the same row all the while, and Cmd+Z takes the move back");
   const before = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
   // The third row, the first under the break at 2, marked, so the walk
   // sees whether it is the same element once the drag moves it over.
@@ -249,7 +251,7 @@ try {
   await until((order) => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent).join("|") === order.join("|"), moved);
   expect((await piles()) === "2 |2| 2 |4| 1", `once let go of the brief reads ${await piles()}`);
   expect(await page.evaluate(() => document.querySelectorAll(".today .rows .row")[1]?.dataset.walked === "kept"), "the row that crossed the break was made again");
-  await press("z");
+  await undo();
   await until((order) => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent).join("|") === order.join("|"), before);
   await page.locator('.today .tabs [data-tab="left out"]').click();
   await until(() => document.querySelector('.today .tabs [data-tab="left out"]')?.getAttribute("aria-pressed") === "true");
@@ -259,7 +261,7 @@ try {
   await countTo("Stories, at most", 12);
   await until(() => !document.querySelector(".today .rows .break"));
 
-  say("With the email open, a story dragged in the brief and Z taking it back read nothing again: the email comes in its new order, and back, as the Go side tells it, issue 225");
+  say("With the email open, a story dragged in the brief and Cmd+Z taking it back read nothing again: the email comes in its new order, and back, as the Go side tells it, issue 225");
   const inOrder = (html, a, b) => html.indexOf(a) >= 0 && html.indexOf(b) >= 0 && html.indexOf(a) < html.indexOf(b);
   const firstTwo = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].slice(0, 2).map((h) => h.textContent.trim()));
   expect(inOrder(await email(), firstTwo[0], firstTwo[1]), `the email does not have ${JSON.stringify(firstTwo)} in the order of the rows`);
@@ -275,14 +277,14 @@ try {
     const html = document.body.innerHTML;
     return html.indexOf(b) >= 0 && html.indexOf(b) < html.indexOf(a);
   }, firstTwo);
-  await press("z");
+  await undo();
   await mailShows(([a, b]) => {
     const html = document.body.innerHTML;
     return html.indexOf(a) >= 0 && html.indexOf(a) < html.indexOf(b);
   }, firstTwo);
   await settled();
   const readAgain = await page.evaluate((from) => window.__calls.slice(from).map((c) => c.name), askedFrom);
-  expect(!readAgain.includes("Preview") && !readAgain.includes("Today"), `the window read again after the move and Z: ${JSON.stringify(readAgain)}`);
+  expect(!readAgain.includes("Preview") && !readAgain.includes("Today"), `the window read again after the move and Cmd+Z: ${JSON.stringify(readAgain)}`);
 
   say("The head of the preview starts with Publish, the reading time beside it as numbers alone, and a click on them makes them a pill whose foot is the bar, kept, and back again");
   const head = () =>
@@ -570,8 +572,8 @@ try {
   const actsUndone = await page.evaluate((n) => window.__calls.slice(n).filter((c) => ["UndoAct", "RedoAct"].includes(c.name)).map((c) => c.name), undoFrom);
   expect(actsUndone.length === 0, `Undo in the email asked ${actsUndone.join(", ")}`);
   // The first story typed into and taken back, then the second.
-  await press("z");
-  await press("z");
+  await undo();
+  await undo();
   await mailShows((h) => document.querySelectorAll("h3")[1]?.textContent === h, `${secondWas}, more`);
   await settled();
 
@@ -580,7 +582,7 @@ try {
   await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, `${secondWas}, more`);
   await settled();
 
-  say("P goes to the page of the story typed into, whose card holds the words as his own, P comes back to the email scrolled to where it was, and Z takes the typing back in the email as one act");
+  say("P goes to the page of the story typed into, whose card holds the words as his own, P comes back to the email scrolled to where it was, and Cmd+Z takes the typing back in the email as one act");
   await page.setViewportSize({ width: 1280, height: 420 });
   // The email is scrolled once its frame is low enough for it, and P is
   // pressed once the app has heard where to. Either one skipped leaves the
@@ -599,12 +601,12 @@ try {
   expect(await page.evaluate(() => document.querySelector(".pane .card.on .blurb").textContent.endsWith(" Typed here.")), "the card does not hold the blurb typed in the email");
   await press("p");
   await mailShows(() => !!document.querySelector("h3[data-field]") && scrollY === 60);
-  await press("z");
+  await undo();
   await mailShows((h) => document.querySelectorAll("h3")[1]?.textContent === h && !document.body.textContent.includes("Typed here."), secondWas);
-  expect((await (await mail()).evaluate(() => scrollY)) === 60, "Z scrolled the email away from where it was");
+  expect((await (await mail()).evaluate(() => scrollY)) === 60, "Cmd+Z scrolled the email away from where it was");
   await page.setViewportSize({ width: 1280, height: 800 });
   await settled();
-  expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Z the email does not read as before");
+  expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Cmd+Z the email does not read as before");
 
   say("Straight from one story on to the next, the caret and every word typed stay while the first is kept and the email read again, on the same page of the frame, and Cmd and N keeps the words before the new story");
   const firstHead = frame.locator('h3[data-field="headline"]').nth(0);
@@ -637,19 +639,19 @@ try {
   const actsAsked = await page.evaluate((n) => window.__calls.slice(n).filter((c) => ["EditEmail", "EditDone", "AddStory"].includes(c.name)).map((c) => c.name), onFrom);
   expect(actsAsked.slice(-3).join() === "EditEmail,EditDone,AddStory" && actsAsked.filter((n) => n === "EditDone").length === 2, `Cmd and N in the email asked ${actsAsked.join(", ")}`);
   // Escape in the empty New story takes it back by itself and brings the
-  // email back, so Z has the words of the two stories to take back.
+  // email back, so Cmd+Z has the words of the two stories to take back.
   await page.keyboard.press("Escape");
   await page.getByRole("region", { name: "Preview", exact: true }).waitFor();
   await until((n) => window.__calls.slice(n).some((c) => c.name === "LeaveStory"), onFrom);
   for (let i = 0; i < 2; i++) {
-    await press("z");
+    await undo();
     await settled();
   }
   await mailShows((h) => document.querySelectorAll("h3[data-field]")[1]?.textContent === h, secondWas);
   await settled();
-  expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Z twice the email does not read as before");
+  expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Cmd+Z twice the email does not read as before");
 
-  say("Words typed in the email once new drafts landed under the caret stand on a card of their own over the new drafts, as those typed into a card do, issue 510, and Z takes back the words, the drafts and the press. While Write runs Publish cannot be pressed and Send a test can, as Tim asked on 25 December 2026");
+  say("Words typed in the email once new drafts landed under the caret stand on a card of their own over the new drafts, as those typed into a card do, issue 510, and Cmd+Z takes back the words, the drafts and the press. While Write runs Publish cannot be pressed and Send a test can, as Tim asked on 25 December 2026");
   await fetch(new URL("/model/hold-again", url), { method: "POST" });
   await page.locator(".today .rows .row", { hasText: secondWas }).click();
   await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, secondWas);
@@ -677,10 +679,10 @@ try {
   const overNew = await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join());
   expect(overNew === "Yours,Draft 1,Draft 2", `typed in the email as drafts landed, the cards are ${overNew}`);
   await press("p");
-  for (let i = 0; i < 3; i++) await press("z");
+  for (let i = 0; i < 3; i++) await undo();
   await mailShows((h) => document.querySelectorAll("h3[data-field]")[1]?.textContent === h, secondWas);
   await settled();
-  expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Z the email does not read as before the drafts landed");
+  expect(JSON.stringify(await emailLines()) === JSON.stringify(atRest), "after Cmd+Z the email does not read as before the drafts landed");
 
   say("In the dark theme the email is drawn dark on the dark pane, as Mail draws one, and light again in the light theme, its words in the app's ink, since the email names no colour of its own");
   const theme = () =>
@@ -848,7 +850,7 @@ try {
     });
   const askedToPublish = () => page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").length);
 
-  say("Publish asks nothing: it turns to Undo in the frame of the press, its time running down along the foot of both halves under the pointer, and a click on it, a Z or a double click never sends, as Tim asked on 29 December 2026");
+  say("Publish asks nothing: it turns to Undo in the frame of the press, its time running down along the foot of both halves under the pointer, and a click on it, Cmd+Z or a double click never sends, as Tim asked on 29 December 2026");
   const publish = page.locator(".pane .head .split > button:not(.flip)");
   const undone = () => page.evaluate(() => window.__calls.filter((c) => c.name === "UndoAct").length);
   const undoneBefore = await undone();
@@ -867,14 +869,14 @@ try {
   await wordIs("Publish");
   expect((await undoFoot()).left === null, "the time runs on after Undo");
   await passes(6);
-  // The second click of a double click is no Undo, and Z is one.
+  // The second click of a double click is no Undo, and Cmd+Z is one.
   await publish.dblclick();
   await wordIs("Undo");
   await page.mouse.move(700, 300);
-  await press("z");
+  await undo();
   await wordIs("Publish");
   await passes(6);
-  expect((await askedToPublish()) === 0 && (await undone()) === undoneBefore, "a Publish taken back was sent, or Z took back an act too");
+  expect((await askedToPublish()) === 0 && (await undone()) === undoneBefore, "a Publish taken back was sent, or Cmd+Z took back an act too");
   // Cmd+Q asks, and says that nothing went out.
   await publish.click();
   await wordIs("Undo");
@@ -897,8 +899,8 @@ try {
     await wordIs("Publish");
     await page.keyboard.press("Escape");
     await settled();
-    // The typing is an act, and Z takes it back as ever.
-    await press("z");
+    // The typing is an act, and Cmd+Z takes it back as ever.
+    await undo();
   }
   // On a story's card, where Publish is out of sight, a toast says it.
   await publish.click();
@@ -909,7 +911,7 @@ try {
   await until(() => document.querySelector(".toast")?.textContent.includes("You changed the brief before it went out"));
   await page.keyboard.press("Escape");
   await settled();
-  await press("z");
+  await undo();
   await page.locator(".toasts .toast").first().getByRole("button", { name: "Close" }).click();
   await until(() => !document.querySelector(".toasts .toast"));
   await settled();
@@ -1053,8 +1055,8 @@ try {
   const logged = await page.evaluate(() => window.__calls.filter((c) => c.name === "EditDone").slice(-2).map((c) => c.args[1] === ""));
   expect(logged.join() === "false,true", `the story and the subject were logged as ${JSON.stringify(logged)}`);
   // Both taken back, for the steps after.
-  await press("z");
-  await press("z");
+  await undo();
+  await undo();
   await mailShows((w) => document.querySelector('[data-field="blurb"]')?.textContent === w, blurbBefore);
 
   // X connected in Settings, the post after the first refused once.
@@ -1087,11 +1089,11 @@ try {
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.tagName !== "IFRAME");
   await settled();
-  await press("z");
+  await undo();
   await lineIs(`${minutesNow} min read`);
   await setLine("");
 
-  say("A story's cashtags are blue as its tags are, in its headline and its blurb, and those past the one X takes in a post red, on the card and in the email: Publish cannot be pressed while one is, nothing in the words is changed, and Z makes it good again, as Tim asked on 21 December 2026");
+  say("A story's cashtags are blue as its tags are, in its headline and its blurb, and those past the one X takes in a post red, on the card and in the email: Publish cannot be pressed while one is, nothing in the words is changed, and Cmd+Z makes it good again, as Tim asked on 21 December 2026");
   const lit = (name) => page.evaluate((name) => [...(CSS.highlights.get(name) ?? [])].map((r) => r.toString()).join(" "), name);
   await page.locator(".today .rows .row").first().click();
   await until(() => !!document.querySelector(".pane .card.on .blurb") && !document.querySelector(".pane iframe.email"));
@@ -1149,10 +1151,10 @@ try {
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.tagName !== "IFRAME");
   await settled();
-  await press("z");
+  await undo();
   await colours("$OP|$ETH");
   await press("p");
-  await press("z");
+  await undo();
   await press("p");
   await until(() => document.querySelector(".pane .head .split > button")?.disabled === false);
   await mailShows(() => CSS.highlights.get("tag")?.size === 0 && CSS.highlights.get("tag-out")?.size === 0);
@@ -1381,7 +1383,7 @@ try {
   const acts = await page.evaluate(() => window.__calls.length);
   await press("d");
   await press("x");
-  await press("z");
+  await undo();
   const after = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name), acts);
   expect(!after.some((n) => /^(Accept|Reject|Reopen|TakeIn|UndoAct)$/.test(n)), `keys acted on a sent brief: ${after.join(", ")}`);
   await press("Meta+3");
@@ -1418,7 +1420,7 @@ try {
   );
   await press("p");
 
-  say("A story the sent brief did not send is still queued from Rejected, by Q, the Queue button and a drag, taken back by Q again and Z, with nothing else on its pane, and Brief's tab takes no drop");
+  say("A story the sent brief did not send is still queued from Rejected, by Q, the Queue button and a drag, taken back by Q again and Cmd+Z, with nothing else on its pane, and Brief's tab takes no drop");
   // Tim's report of 15 December 2026, 23:58: he found a story in Rejected
   // after Publish and could not queue it for the next day.
   const tab = (g) => page.locator(`.today [data-tab="${g}"]`);
@@ -1445,10 +1447,10 @@ try {
   await open("left out");
   await press("q");
   await queuedIs(queuedBefore + 1);
-  // Z takes back what was done after Publish, and Shift Z does it again.
-  await press("z");
+  // Cmd+Z takes back what was done after Publish, and Cmd+Y does it again.
+  await undo();
   await queuedIs(queuedBefore);
-  await press("Shift+Z");
+  await redo();
   await queuedIs(queuedBefore + 1);
   // Dragged, as Tim tried: from Queued onto Rejected and back onto
   // Queued, and Brief's tab takes no drop.
@@ -1573,8 +1575,8 @@ try {
   expect(onEarlier.length >= 3 && ran.length === 0, `the brief before showed marks running in ${ran.length} of ${onEarlier.length} frames: ${JSON.stringify(ran[0])}`);
   await fetch(new URL("/model/release", url), { method: "POST" });
   await settled();
-  // Z takes back the drafted story's place in Queued, as the walk found it.
-  await press("z");
+  // Cmd+Z takes back the drafted story's place in Queued, as the walk found it.
+  await undo();
   await queuedIs(queuedHere);
   // The pane stays on the story, which stayed in Queued, and is closed
   // here, so its carried note is logged on this brief while it is the
@@ -2003,7 +2005,7 @@ try {
   await low.evaluate((style) => style.remove());
   await page.setViewportSize(wide);
 
-  say("The plus at the foot of what research did connects a story of another day: it says so only under the hand, its search opens over the middle of the pane, as wide as the buttons and the cards, finds a headline by pieces of its words, and takes every key, as Tim chose on 27 December 2026. Z takes the connecting back and Shift Z does it again");
+  say("The plus at the foot of what research did connects a story of another day: it says so only under the hand, its search opens over the middle of the pane, as wide as the buttons and the cards, finds a headline by pieces of its words, and takes every key, as Tim chose on 27 December 2026. Cmd+Z takes the connecting back and Cmd+Y does it again");
   const log = '.pane [aria-label="Research"]';
   const toldRows = () => page.evaluate((log) => [...document.querySelectorAll(`${log} .told .page`)].map((p) => p.textContent.trim()), log);
   const toldAre = (n) => until((q) => document.querySelectorAll(`${q.log} .told .page`).length === q.n, { log, n });
@@ -2041,9 +2043,9 @@ try {
   await page.keyboard.press("Enter");
   await toldAre(2);
   expect((await toldRows()).includes(found), `the story connected is not in the line, ${JSON.stringify(await toldRows())}`);
-  await press("z");
+  await undo();
   await toldAre(1);
-  await press("Shift+Z");
+  await redo();
   await toldAre(2);
   const connectActs = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name).filter((n) => ["Connect", "Disconnect", "Reject", "Accept", "UndoAct", "RedoAct"].includes(n)), actsFrom);
   expect(connectActs.join() === "Connect,UndoAct,RedoAct", `connecting a story made ${connectActs}`);
@@ -2080,9 +2082,9 @@ try {
   await until(() => document.querySelectorAll(".connect .hit").length === 1);
   await page.keyboard.press("Enter");
   await toldAre(1);
-  await press("z");
+  await undo();
   await toldAre(0);
-  await press("Shift+Z");
+  await redo();
   await toldAre(1);
   await page.locator(".pane .head .back").click();
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
@@ -2149,7 +2151,7 @@ try {
   await settled();
 
   say("Publish goes from Sending to Sent only once the email and every post are out, its line filled to the end, its strokes ran off and the line went, as the user asked on 30 December 2026");
-  await press("z");
+  await undo();
   await page.evaluate(() => fetch("/x/connect", { method: "POST", body: "0" }).then(() => fetch("/x/hold", { method: "POST" })));
   await press("Escape");
   await press("p");

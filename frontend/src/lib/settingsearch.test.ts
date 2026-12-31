@@ -98,8 +98,8 @@ describe("search", () => {
   });
 
   it("finds shortcuts by the area of the app they stand under", () => {
-    expect(shows("history")).toEqual(["shortcuts: undo redo"]);
-    expect(shows("mac defaults")[0]).toMatch(/^shortcuts: fixed:Leave a field/);
+    expect(shows("details page")[0]).toMatch(/^shortcuts: done /);
+    expect(shows("mac defaults")[0]).toMatch(/^shortcuts: fixed:Undo fixed:Redo fixed:Leave a field/);
   });
 
   it("counts an area with no rows that shows as one setting", () => {

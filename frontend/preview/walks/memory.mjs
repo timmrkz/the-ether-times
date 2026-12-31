@@ -11,7 +11,7 @@
 // It waits only on what the page shows, never on the clock.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launch } from "../walk-browser.mjs";
+import { launch, menuPress } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -74,7 +74,7 @@ try {
   expect((await chosen()) === "Right", `with words marked ${await chosen()} is chosen`);
   await page.keyboard.press("Enter");
   await card("When does it open again?");
-  await page.keyboard.press("z");
+  await menuPress(page, "undo");
   await marked.getByText("bridge", { exact: true }).waitFor();
   await here.getByText("You marked the answer.").waitFor();
   await page.keyboard.press("Escape");
@@ -85,7 +85,11 @@ try {
   await page.keyboard.press("b");
   await card("When does it open again?");
   await here.getByText("Last card: Bad question.").waitFor();
+  // Z alone does nothing, as Tim asked on 31 December 2026: a press the page
+  // answers at once, so the card after it is the same one.
   await page.keyboard.press("z");
+  await here.getByText("Last card: Bad question.").waitFor();
+  await menuPress(page, "undo");
   await card("Who paid the users back?");
 
   say("Two to the left with H and Return says Wrong, and the next card starts in the middle, its buttons where they were");
@@ -100,8 +104,8 @@ try {
   expect((await chosen()) === "Leave it", `the next card starts on ${await chosen()}`);
   expect(JSON.stringify(await at()) === JSON.stringify(stood), "the five buttons moved from one card to the next");
 
-  say("Z brings the last card back on what was said of it, and the arrows and a click answer too");
-  await page.keyboard.press("z");
+  say("Cmd+Z brings the last card back on what was said of it, and the arrows and a click answer too");
+  await menuPress(page, "undo");
   await card("Who paid the users back?");
   expect((await chosen()) === "Wrong", `the card came back on ${await chosen()}`);
   await page.keyboard.press("Enter");

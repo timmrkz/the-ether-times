@@ -151,7 +151,7 @@
   // of its own, as Tim asked on 15 December 2026: grouping joins
   // generously, and he splits what it joined wrong. Let go over a tab it
   // goes to that list, as a story does, and over none to the top of
-  // Rejected. Z puts it back. The main pill goes the same way, and the next
+  // Rejected. Cmd+Z puts it back. The main pill goes the same way, and the next
   // source leads. Over the tabs, beside the line, a source meant for
   // Rejected became the main one, and the main one could not be dragged at
   // all, which the user called a complete disaster on 29 December 2026. The
@@ -238,7 +238,7 @@
   // turns the row into a field with the link in it, selected. Return
   // saves it as typed, and Escape, or a click away, leaves it as it was.
   // Whatever link is given takes the place of the main source's link,
-  // and the source keeps its place, see review.FixLink. Z takes it back.
+  // and the source keeps its place, see review.FixLink. Cmd+Z takes it back.
   // Only the main source is fixed: another is made the main one first.
   // Adding a source of his own Tim left for later. What
   // is no link is said at the field, in red, and nothing is saved.
