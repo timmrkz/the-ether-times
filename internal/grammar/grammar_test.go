@@ -1,7 +1,9 @@
 package grammar
 
 import (
+	"fmt"
 	"math"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -368,6 +370,8 @@ func TestASentenceIsTakenApartIntoFacts(t *testing.T) {
 		"A year-long outage hit Ink.":                         {"hit | doer: year-long outage | object: Ink"},
 		// The word that is the verb reads as several things too.
 		"The attack exploits human address verification.": {"exploits | doer: attack | object: human address verification"},
+		// What hangs on the comma put in after a time keeps its place, and its name.
+		"Monday John Donovan from Argghhh! has put out a excellent slide show.": {"put out | : John Donovan | from: Argghhh | object: excellent slide show | : Monday"},
 		// Nothing is said here.
 		"Portfolio Management - Global Liquidity": nil,
 	} {
@@ -703,7 +707,7 @@ func TestTheKindIsLearnedFromTheAnswers(t *testing.T) {
 }
 
 func FuzzFacts(f *testing.F) {
-	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $", "What happened to Aave?", "What did Aave do?", "sign extension |", "Built by Aave, Morpho is a rollup network that uses a proof system to compress data."} {
+	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $", "What happened to Aave?", "What did Aave do?", "sign extension |", "Built by Aave, Morpho is a rollup network that uses a proof system to compress data.", "Monday afternoon kicked-off with an ice cream social.", "5:30 p.m.-8:30 a.m.", "the a must today As Friday , sold"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -741,6 +745,92 @@ func FuzzFacts(f *testing.F) {
 				if all := p.Kinds.Amount + p.Kinds.Day + p.Kinds.Name + p.Kinds.Thing; math.Abs(all-1) > 1e-6 {
 					t.Fatalf("%q: the kinds of place %d sum to %f", s, i, all)
 				}
+			}
+		}
+	})
+}
+
+// broken says what is wrong with a tree, "" for nothing. A word that hangs on itself,
+// whatever number of words lie between, is walked without an end, and a stack that runs
+// over ends the app and not only the work. All hang on one word in the end, the root.
+func (t *tree) broken() string {
+	roots := 0
+	for i, head := range t.heads {
+		if head < 0 {
+			if roots++; roots > 1 || t.labels[i] != "root" {
+				return fmt.Sprintf("%q hangs on nothing as %q", t.words[i], t.labels[i])
+			}
+		}
+		for h, n := head, 0; h >= 0 && n < len(t.heads); h, n = t.heads[h], n+1 {
+			if h == i {
+				return fmt.Sprintf("%q hangs on itself", t.words[i])
+			}
+		}
+	}
+	return ""
+}
+
+// readings are the trees a sentence is read by: the first, and one for each close choice
+// of the parser, turned.
+func readings(w []string) []*tree {
+	k := &taker{}
+	out := []*tree{weights().read(w, k)}
+	for _, c := range k.close(near, turns) {
+		out = append(out, weights().read(w, &taker{turned: c}))
+	}
+	return out
+}
+
+// A time is read as one word, with an "on" or a comma put in beside it, and what the
+// parser hung on that word has to find its place in the sentence as it was written.
+func TestATimeLeavesTheTreeOfASentenceWhole(t *testing.T) {
+	for _, text := range []string{
+		"Saturday 12 May League One B Kick-off 12.30pm",
+		"5:30 p.m.-8:30 a.m.",
+		"Monday afternoon kicked-off with an ice cream social.", // in its second readings
+		"Tuesday morning lifted-off with a new upgrade.",
+		"Out now yesterday as planned.", // the "on" put in is what all of it hangs on
+	} {
+		w := plainWords(words(text))
+		for _, tr := range readings(w) {
+			if wrong := tr.broken(); wrong != "" {
+				t.Errorf("%s: %s, %v", text, wrong, tr.heads)
+			}
+		}
+	}
+}
+
+// The times of a sentence are put back into whatever tree the parser made of the rest.
+// The trees drawn by lot stand for those that weights taught again could make.
+func FuzzTimes(f *testing.F) {
+	for i, s := range []string{"Saturday 12 May League One B Kick-off 12.30pm", "5:30 p.m.-8:30 a.m.", "In May banks struck, as of March 3, 2025, a deal Friday at 10:15 UTC.", "The May 2 exploit cost Aave $20 million Monday", "Out now yesterday as planned."} {
+		f.Add(s, uint64(i))
+	}
+	f.Fuzz(func(t *testing.T, s string, lot uint64) {
+		w := plainWords(words(s))
+		for _, tr := range readings(w) {
+			if wrong := tr.broken(); wrong != "" {
+				t.Fatalf("%q: %s, %v", s, wrong, tr.heads)
+			}
+		}
+
+		all, k := times(w), &taker{}
+		short, from := folded(w, all)
+		read, named, draw := weights().parse(short, k), k.named, rand.New(rand.NewPCG(lot, 0))
+		for range 20 {
+			st := newState(short, read.tags)
+			for may := st.valid(); may != [moves]bool{}; may = st.valid() {
+				if m := draw.IntN(moves); may[m] {
+					st.do(m)
+				}
+			}
+			for i := range short {
+				if read.heads[i] = st.h[i]; st.h[i] == len(short) {
+					read.heads[i], read.labels[i] = none, "root"
+				}
+			}
+			if wrong := unfolded(grow(read), w, all, from, &taker{named: named}).broken(); wrong != "" {
+				t.Fatalf("%q: %s in a tree drawn by lot", s, wrong)
 			}
 		}
 	})

@@ -68,6 +68,7 @@ func TestAnAccountsNameIsWhatAStorySays(t *testing.T) {
 		{"Al", "Al", ""},
 		{"OpenZeppelin | Security", "OpenZeppelin | Security", "OpenZeppelin"},
 		{"a\x00b\u200bc", "abc", "abc"},
+		{"𝗛𝗮𝘆𝗱𝗲𝗻 𝗔𝗱𝗮𝗺𝘀", "Hayden Adams", "Hayden Adams"},
 		{"", "", ""},
 	} {
 		if got := AccountName(c.name); got != c.plain {

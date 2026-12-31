@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"ethertimes/engine/runes"
 	"ethertimes/internal/store"
 )
 
@@ -276,8 +277,9 @@ func counts(before, n, after string, point bool) bool {
 // it, one a line, "" for none. A draft with a made-up number is kept
 // and the number marked on its card, never left out, since what is
 // next to it is often what Tim keeps, as he asked on 20 December 2026.
+// A note keeps the bold letters it was pasted with, so they are read here.
 func unstatedRule(from string) func(d store.Draft) string {
-	pool := amounts(from)
+	pool := amounts(runes.Unstyled(from))
 	return func(d store.Draft) string {
 		var out []string
 		for _, text := range []string{d.Headline, d.Blurb} {
