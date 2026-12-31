@@ -377,9 +377,9 @@
   // How far publishing got, and once the brief went out, when, which
   // Publish no longer says on the button, see Publish.svelte. While Publish
   // says Sending it is not out yet, so Sent never stands beside that, as
-  // the posts go out after the email. Post the rest came after it, so the
-  // time stays beside Posting to the end of its line.
-  const leaving = $derived((preview.going && !preview.thread) || (!!preview.finishing && preview.finishing !== "Posting"));
+  // the posts go out after the email.
+  let publish = $state<Publish>();
+  const leaving = $derived((preview.going && !preview.thread) || !!publish?.sending());
   const went = $derived(
     !p?.step || p.stopped || leaving ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
   );
@@ -505,7 +505,7 @@
        as Tim asked on 15 December 2026, then the reading time beside it,
        and after them how far publishing got. No title: the pane shows
        the preview, which Tim found said nothing, 12 December 2026. -->
-  <Publish />
+  <Publish bind:this={publish} />
   <ReadingTime />
   {#if opens}
     <span class="status told-in">

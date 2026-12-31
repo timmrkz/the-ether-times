@@ -20,6 +20,8 @@ export type FindView = {
   busy: boolean;
   // How far the run came, -1 while that is not known yet.
   fraction: number;
+  // The last run was stopped or failed, so its rule does not fill.
+  cut?: boolean;
   status: string;
   // What the line cannot say in a few words, behind its info mark: why
   // Exa was not asked, why a way in failed, what the count of stories
@@ -92,13 +94,13 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
       info: "Find has the language model read every site before it suggests one, so with none it asks nothing. Settings fetches the model.",
     };
   }
-  if (last.error) return { button: "Find", press: "find", busy: false, fraction: -1, status: `Failed ${when}`, info: `${last.error}.` };
+  if (last.error) return { button: "Find", press: "find", busy: false, fraction: -1, cut: true, status: `Failed ${when}`, info: `${last.error}.` };
   // How many searches the money bought is said with what was found, so
   // a run that cost something and found nothing says what it paid for,
   // as Tim asked on 13 December 2026.
   const bought = last.searched ? ` from ${last.searched === 1 ? "1 search" : `${last.searched} searches`}` : "";
   if (last.stopped) {
-    return { button: "Continue", press: "find", busy: false, fraction: -1, status: `Stopped, ${found(last.suggested).toLowerCase()}${bought}${cost}`, info: "" };
+    return { button: "Continue", press: "find", busy: false, fraction: -1, cut: true, status: `Stopped, ${found(last.suggested).toLowerCase()}${bought}${cost}`, info: "" };
   }
   // A run with nothing new to ask says so, not None found, which read as
   // a search of the whole web that came back empty, as Tim found on 12

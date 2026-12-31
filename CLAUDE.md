@@ -657,7 +657,10 @@ messages, pull request text, code comments and chat replies.
   is not a new animation, it is one of these in a new place. The rule
   comes and goes eased, never in one frame: its waiting strokes come in
   from the left and run out to the right, and as work comes out of
-  waiting they run off before what is done slides in. Everything on the
+  waiting they run off before what is done slides in. Work ends one way on
+  every button, as the user asked on 31 December 2026: what is done fills to
+  the end, the strokes on their way run off, the line fades, and only then
+  the button says what comes next, `lib/buttonwork.svelte.ts`. Everything on the
   rule only ever moves forward, never past where the work stands and
   back. Nothing pulses, shimmers or bounces, but for three things the user
   asked for. One is the dot in the rail on a page with work running,

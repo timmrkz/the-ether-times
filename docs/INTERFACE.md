@@ -172,14 +172,23 @@ are not.
   the user how far one step was and never how long the whole run would
   take, and equal shares raced through reading and crawled through
   judging. See `wholeRun` in `lib/rule.ts`.
-- Work whose last step ends it never shows full, since the rule is
-  turned off in the step that fills it. Publish went from four fifths to
-  Sent at once, found by the user. A button that says what it did once
-  the work is over keeps its word and its rule, hands it 1, and goes on
-  when the rule says `ondrained`. What is done reaches the end first, and
-  then the rule ends as everywhere: the strokes on their way run off to
-  the right, no new one comes in, and then the line fades. It turned solid ink and slid off
-  whole before, which looked wrong to the user. See `finishing` in `lib/preview.svelte.ts`.
+- The last step of a piece of work fills its rule and ends the work at
+  once, so a button that reads its word from its state goes to its last
+  word with its rule cut short. Publish did at four fifths, and Collect,
+  Research, Write and Updates did where nobody saw it. Work in a button
+  goes through `ButtonWork` in `lib/buttonwork.svelte.ts`, the one
+  sequence there is: the work ends, the button keeps what it showed, what
+  is done reaches the end, the strokes on their way run off to the right,
+  the line fades, and only then the button says what comes next. Work
+  stopped or failed ends from where it stands, and work whose length
+  nobody knew has only its strokes to run off. `buttonwork.svelte.test.ts`
+  fails on a button that goes its own way.
+- The end of the rule asks the browser what still moves,
+  `getAnimations`, and goes on once that has ended. It waited for
+  `transitionend` first, which never comes for a transition that had no way
+  to go or was cut short, and then the button kept its word for good.
+- A full rule once turned solid ink and slid off whole. It looked wrong to
+  the user, and a full rule ends as every other does.
 - An element taken off the page in the middle of a CSS transition gets
   `transitioncancel` after its component is gone. A handler that then reads the component's `$derived` state
   warns `derived_inert`. A handler reads plain copies of what it needs,

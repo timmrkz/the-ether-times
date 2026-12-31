@@ -751,6 +751,8 @@ try {
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "a test published");
 
   say("One click on the icon turns the button over to Publish and its paper plane at once, with no list, as Tim asked on 21 December 2026, issue 418, another click turns it back, the icon stays under the pointer as the words change length, and it is kept: the app opened again still publishes");
+  // The test sent, its rule ends first, and then the button takes a click.
+  await until(() => !document.querySelector(".pane .head .split .flip").disabled);
   // Read in the frame of the click, the word, what the icon says and that
   // nothing opened over the app.
   const turned = () =>
@@ -1248,14 +1250,14 @@ try {
   await page.locator(".pane .head .split > button").click();
   const frames = await page.evaluate(() => window.__frames);
   expect(frames.every((f) => f === "Posting 0 0"), `after Post the rest the button says, has moved by and has icons ${frames.join(", ")}, want Posting 0 0`);
-  const lineWent = await lineEnds(page);
+  const lineWent = await lineEnds(page, ".pane .head .split");
   await page.evaluate(() => window.__release("PostAgain"));
   await until(() => window.__calls.some((c) => c.name === "PostAgain"));
   const order = await page.evaluate(() => window.__calls.filter((c) => c.name === "RewordPost" || c.name === "PostAgain").map((c) => `${c.name} ${c.args?.[2] ?? ""}`));
   expect(order.at(-2) === "RewordPost A headline X takes at last. Every operator has to act on it." && order.at(-1) === "PostAgain ", `the Go side was asked ${order.join(", ")}`);
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() !== "Posting");
   const ends = await lineWent();
-  expect(ends === "whole, gone, Send a test", `the line of Posting and the button went ${ends || "nowhere"}`);
+  expect(ends === "whole, fades, Send a test", `the line of Posting and the button went ${ends || "nowhere"}`);
   // The test sent before still says its time after the brief's.
   await until(() => /^Sent today at \d\d:\d\d( · Test of \d\d:\d\d on its way to editor@example\.org)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Send a test");

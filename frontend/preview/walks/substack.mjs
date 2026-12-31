@@ -280,7 +280,7 @@ try {
   await until(() => document.querySelector(".pane .mail .copy")?.getAttribute("aria-label") === "Copied");
   expect((await called("CopyEmail")) === 1, "Copy the email was not asked once");
 
-  say("Publish marks the brief sent once its five seconds are over, and Undo in them marks nothing. Its line stands whole and its strokes run off before the button says Sent and the time stands beside it, the same way as Publish, as Tim asked on 30 December 2026");
+  say("Publish marks the brief sent once its five seconds are over, and Undo in them marks nothing. Its strokes run off and its line goes before the button says Sent and the time stands beside it, the same way as Publish, as Tim asked on 30 December 2026");
   const publish = page.locator(".pane .head .split > button");
   const wordIs = (want) => until((want) => document.querySelector(".pane .head .split > button")?.textContent.trim() === want, want);
   await publish.click();
@@ -297,11 +297,11 @@ try {
   await page.evaluate(() => window.__hold("MarkSent"));
   await page.clock.runFor(5000);
   await wordIs("Marking");
-  const heard = await lineEnds(page);
+  const heard = await lineEnds(page, ".pane .head .split");
   await page.evaluate(() => window.__release("MarkSent"));
   await until(() => document.querySelector(".pane .head .status")?.textContent.startsWith("Sent"));
   const ends = await heard();
-  expect(ends === "whole, gone, Sent", `the line of Marking and the button went ${ends || "nowhere"}`);
+  expect(ends === "waiting, fades, Sent", `the line of Marking and the button went ${ends || "nowhere"}`);
   expect((await called("Publish")) === 0 && (await called("TestEmail")) === 0, "something went through Ghost");
   expect((await page.locator(".pane .copy").count()) === 2, "a brief that went out cannot be copied any more");
   // Without its page found on the feed, and on no network, the brief is

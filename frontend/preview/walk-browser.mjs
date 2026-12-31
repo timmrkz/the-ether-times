@@ -28,25 +28,28 @@ export function iconStands(page, split) {
   }, split);
 }
 
-// lineEnds listens to the split button in the preview's head from here on,
-// and says what became of its line and its words, in order: "whole" as the
-// strokes run off a line that reached the end, "short" as they run off one
-// that did not, "gone" once it faded, and every new word. It hears the
-// browser's own events, so a frame that comes late changes nothing.
-export async function lineEnds(page) {
-  await page.evaluate(() => {
+// lineEnds listens to the button at selector, the first or the one at, from
+// here on, and says what
+// became of its line and its words, in order: "whole" as the strokes run off
+// a line that reached the end, "short" as they run off one that did not,
+// "waiting" as they run off one whose length nobody knew, "fades" as it goes
+// after them, and every new word. It hears the browser's own events, so a frame
+// that comes late changes nothing.
+export async function lineEnds(page, selector, at = 0) {
+  await page.evaluate(([selector, at]) => {
     const heard = (window.__lineWent = []);
-    const split = document.querySelector(".pane .head .split");
-    const word = () => split.querySelector("button:not(.flip)")?.textContent.trim();
+    const button = [...document.querySelectorAll(selector)][at];
+    const word = () => (button.matches(".split") ? button.querySelector("button:not(.flip)") : button)?.textContent.trim();
     let last = word();
-    split.addEventListener("transitionstart", (e) => {
-      const line = e.propertyName === "transform" && e.target.matches(".inside.going") && e.target.parentElement;
-      if (line) heard.push(line.offsetWidth === line.offsetParent.clientWidth ? "whole" : "short");
+    button.addEventListener("transitionstart", (e) => {
+      if (e.propertyName === "opacity" && e.target.matches(".rule-frame.fading")) heard.push("fades");
+      if (e.propertyName !== "transform" || !e.target.matches(".going")) return;
+      const line = e.target.parentElement;
+      heard.push(e.target.matches(".ahead") ? "waiting" : line.offsetWidth === line.offsetParent.clientWidth ? "whole" : "short");
     });
-    split.addEventListener("transitionend", (e) => e.propertyName === "opacity" && e.target.matches(".rule-frame.ending") && heard.push("gone"), { capture: true });
     new MutationObserver(() => {
       if (word() !== last) heard.push((last = word()));
-    }).observe(split, { subtree: true, childList: true, characterData: true });
-  });
+    }).observe(button, { subtree: true, childList: true, characterData: true });
+  }, [selector, at]);
   return () => page.evaluate(() => window.__lineWent.join(", "));
 }

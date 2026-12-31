@@ -9,6 +9,7 @@
   import { Drag, tabAt, type Hand } from "../lib/drag.svelte";
   import { onePress } from "../lib/press";
   import { toasts } from "../lib/toast.svelte";
+  import { ButtonWork } from "../lib/buttonwork.svelte";
   import Drafts from "./Drafts.svelte";
   import Failed from "./Failed.svelte";
   import Icon from "./Icon.svelte";
@@ -103,6 +104,15 @@
   // step at work, Writing among them.
   const researchWord = $derived(!researching ? "Research" : stopping ? "Stopping" : place ? inLine(place) : "Researching");
   const draftWord = $derived(redrafting ? (stopping ? "Stopping" : polishing ? "Polishing" : "Writing") : polishing ? "Polish" : "Write");
+  // The two go back to what a press does next once their rule has ended, see
+  // lib/buttonwork.svelte.ts. Waiting in line nothing runs yet.
+  const researched = new ButtonWork(() => ({
+    busy: researching && !place,
+    fraction: today.researchDone(id),
+    cut: today.cut.includes(id),
+    face: { word: researchWord, place },
+  }));
+  const drafted = new ButtonWork(() => ({ busy: redrafting, fraction: today.draftDone(id), cut: today.cut.includes(id), face: { word: draftWord, aim } }));
   // A brief that went out stays on Today, read only, as Tim chose on 11
   // December 2026, and so does an earlier one chosen by the arrows or the calendar.
   // Its pane is the one the story had before it was sent, every draft, the
@@ -403,10 +413,11 @@
          place in place of its icon, as Tim asked on 17 December 2026. -->
     <Held on={!readOnly && !researching}>
       {#snippet children(held)}
-        <button data-log={researchWord} disabled={held || readOnly || redrafting || stopping || empty} onclick={onePress(research)}
-          >{#if place}<span class={["place num", { two: place > 9 }]} aria-hidden="true">{place}</span>{:else}<Icon name="research" />{/if}<span
-            class="word">{researchWord}</span
-          ><Rule on={researching && !place} fraction={today.researchDone(id)} /></button
+        {const face = $derived(researched.face)}
+        <button data-log={face.word} disabled={held || readOnly || redrafting || stopping || empty || researched.finishing} onclick={onePress(research)}
+          >{#if face.place}<span class={["place num", { two: face.place > 9 }]} aria-hidden="true">{face.place}</span>{:else}<Icon name="research" />{/if}<span
+            class="word">{face.word}</span
+          ><Rule {...researched.rule} /></button
         >
       {/snippet}
     </Held>
@@ -414,14 +425,13 @@
       {#snippet children(held)}
         <Split
           options={draftAims}
-          value={aim}
+          value={drafted.face.aim}
           onpick={(v) => (aims = { ...aims, [`${id}:${polishes}`]: v })}
-          disabled={held || readOnly || redrafting || researching || stopping || empty}
-          on={redrafting}
-          fraction={today.draftDone(id)}
+          disabled={held || readOnly || redrafting || researching || stopping || empty || drafted.finishing}
+          rule={drafted.rule}
         >
-          <button data-log={draftWord} disabled={held || readOnly || researching || stopping || empty} onclick={onePress(redraft)}
-            ><span class="word">{draftWord}</span></button
+          <button data-log={drafted.face.word} disabled={held || readOnly || researching || stopping || empty || drafted.finishing} onclick={onePress(redraft)}
+            ><span class="word">{drafted.face.word}</span></button
           >
         </Split>
       {/snippet}

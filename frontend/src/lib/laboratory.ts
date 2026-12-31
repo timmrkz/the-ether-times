@@ -13,6 +13,8 @@ export type LabView = {
   busy: boolean;
   // How far the run came, by its cases.
   fraction: number;
+  // The last run was stopped or failed, so its rule does not fill.
+  cut?: boolean;
   status: string;
   // What the line cannot say in a few words, behind its info mark.
   info: string;
@@ -30,7 +32,7 @@ export function labView(l: Laboratory, now: Date = new Date()): LabView {
     if (l.stopping) return { button: "Stopping", press: "", busy: true, fraction, status: "Stopping", info: "" };
     return { button: "Running", press: "stop", busy: true, fraction, status: l.waiting ? `${at}, waiting behind research` : `${at}, ${about(l.seconds)} left`, info: "" };
   }
-  const idle = { press: "start", busy: false, fraction: -1 } as const;
+  const idle = { press: "start", busy: false, fraction: -1, cut: !!l.error || l.done < l.total } as const;
   const costs = [...new Set(l.tests.map((t) => t.costs))].join(" ").replace(/\.$/, "").toLowerCase();
   const info = l.error || sending;
   if (l.error) return { ...idle, button: l.done && l.done < l.total ? "Continue" : "Run the tests", status: "Did not run", info };

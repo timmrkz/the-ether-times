@@ -78,6 +78,12 @@ class TodayState {
   // The stories whose Research or Write Tim stopped, until the work has
   // ended, which their button says, Stopping, from the click on.
   stopping = $state<string[]>([]);
+  // The stories whose last Research or Write was stopped or failed, whose
+  // rule does not fill as it ends, see lib/buttonwork.svelte.ts.
+  cut = $state<string[]>([]);
+  private cuts(id: string, cut: boolean) {
+    if (this.cut.includes(id) !== cut) this.cut = cut ? [...this.cut, id] : this.cut.filter((s) => s !== id);
+  }
   // room is how many researches run at once, as the Go side last said.
   room = $state(1);
   // The stories whose research the Go side says is done, while the press
@@ -705,15 +711,17 @@ class TodayState {
   async redraft(id: string, asked: string, polish = false) {
     if (this.redrafting.includes(id) || this.readOnly || setup.refuses("today")) return;
     this.redrafting = [...this.redrafting, id];
+    this.cuts(id, false);
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };
     try {
-      if (await this.unsaved(polish ? "nothing was polished" : "nothing was written", id)) return;
+      if (await this.unsaved(polish ? "nothing was polished" : "nothing was written", id)) return this.cuts(id, true);
       // Its note as it was saved, with the words that were still being
       // written down as Write was pressed.
       const note = this.story?.id === id ? this.story.note : asked;
       this.take(polish ? await api.polish(id) : await api.redraft(id, note));
     } catch (e) {
+      this.cuts(id, true);
       toasts.say("today", errorText(e), { report: true });
     } finally {
       this.redrafting = this.redrafting.filter((r) => r !== id);
@@ -750,12 +758,14 @@ class TodayState {
     const place = placeAtPress(this.researching, id, this.room);
     if (place > 0) this.heardOf = { ...this.heardOf, places: { ...this.heardOf.places, [id]: place } };
     this.pressed = [...this.pressed, id];
+    this.cuts(id, false);
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };
     try {
-      if (await this.unsaved("nothing was researched", id)) return;
+      if (await this.unsaved("nothing was researched", id)) return this.cuts(id, true);
       this.take(await api.research(id));
     } catch (e) {
+      this.cuts(id, true);
       toasts.say("today", errorText(e), { report: true });
     } finally {
       this.pressed = this.pressed.filter((r) => r !== id);
@@ -798,6 +808,8 @@ class TodayState {
     this.heardOf = heardResearch(this.heardOf, this.pressed, r);
     if (r.done && this.pressed.includes(r.story)) this.over = [...this.over, r.story];
     if (r.done && !this.pressed.includes(r.story)) this.stopping = this.stopping.filter((s) => s !== r.story);
+    if (!r.done && !this.stopping.includes(r.story)) this.cuts(r.story, false);
+    else if (r.error) this.cuts(r.story, true);
     if (r.done && r.error) toasts.say("today", r.error, { report: true });
   }
 
@@ -808,9 +820,11 @@ class TodayState {
   async stop(id: string) {
     if (this.stopping.includes(id)) return;
     this.stopping = [...this.stopping, id];
+    this.cuts(id, true);
     try {
       await api.stopStory(id);
     } catch (e) {
+      this.cuts(id, false);
       this.stopping = this.stopping.filter((s) => s !== id);
       toasts.say("today", errorText(e), { report: true });
     }

@@ -38,8 +38,8 @@
   // see BriefPreview.svelte. With Ghost off it is Mark sent, done once the
   // brief went out on Substack. With neither on, it posts the brief on
   // the social networks alone, now, as Tim chose on 19 December 2026.
-  import { onDestroy } from "svelte";
   import Split from "./Split.svelte";
+  import { ButtonWork } from "../lib/buttonwork.svelte";
   import { cashtagsHold, out, publishWords, socialWords } from "../lib/brief";
   import { works } from "../lib/collecting";
   import { collecting } from "../lib/collecting.svelte";
@@ -109,45 +109,53 @@
   // What the button may be turned over to. A thread that stopped, or was
   // never posted, is one button until it is out, so it is never hidden
   // behind Send a test, and Posting stands where Post the rest was pressed.
-  const sides = $derived(!places.ghost || missed || thread || preview.finishing === "Posting" ? [] : aims);
+  const sides = $derived(!places.ghost || missed || thread ? [] : aims);
   const canPublish = $derived(!!t?.brief && !preview.going && !gone && !noPlace && !held && !tagsHold && (earlierCopied || (!working && (t?.in_brief.length ?? 0) > 0)));
   // What the word half says of the brief, for the log too.
   const word = $derived(
     held ? "Undo" : preview.marking ? "Marking" : publishWords(step, link, preview.going, !!preview.now?.stopped && preview.now.brief === t?.brief),
   );
-  // The brief on its way, with its line along the foot of the button. All
-  // of it out, the button keeps its word until the line filled and ran off,
-  // see finishing in lib/preview.svelte.ts.
-  const running = $derived(thread ? thread.posting : !testing && preview.going);
-  const says = $derived(preview.finishing || word);
-  $effect.pre(() => {
-    if (running) preview.drawing(thread ? "Posting" : word);
-    else if (!preview.finishing) preview.drawn();
-  });
-  onDestroy(() => preview.drawn());
+  // Which button it is, and what it says. It keeps both once all is out,
+  // until its rule has ended, see lib/buttonwork.svelte.ts.
+  const kind = $derived(missed ? "missed" : thread && !held ? "thread" : testing ? "test" : "publish");
+  const says = $derived(
+    { missed: "Not sent", thread: thread?.posting ? "Posting" : "Post the rest", test: preview.testing ? "Sending a test" : "Send a test", publish: word }[kind],
+  );
+  const work = new ButtonWork(() => ({
+    busy: thread ? thread.posting : testing ? preview.testing : preview.going,
+    fraction: thread ? thread.posted / thread.total : testing ? -1 : preview.share,
+    cut: !!thread || step !== "sent" || !!preview.now?.stopped,
+    of: t?.brief,
+    face: { kind, says, sides },
+  }));
+  const face = $derived(work.face);
+  // sending says the brief is still on its way for whoever reads the
+  // button, so its time does not stand beside Sending yet, see
+  // BriefPreview.svelte. Post the rest came after the brief went out.
+  export function sending(): boolean {
+    return work.finishing && face.kind === "publish";
+  }
   $effect(() => shows("Publish", `turned to ${testing ? "Send a test" : "Publish"}`));
-  $effect(() => shows("Publish's word", says));
+  $effect(() => shows("Publish's word", face.says));
 </script>
 
 <Split
-  options={sides}
+  options={face.sides}
   value={preview.to}
   onpick={(v) => preview.aim(v === "all" ? "all" : "test")}
-  disabled={!t?.brief || !!held || preview.publishing || preview.marking || preview.testing || !!preview.finishing}
+  disabled={!t?.brief || !!held || preview.publishing || preview.marking || preview.testing || work.finishing}
   drain={held ? undoLasts : 0}
   spent={held ? (Date.now() - held.at) / 1000 : 0}
-  on={running || !!preview.finishing || (testing && preview.testing)}
-  fraction={preview.finishing ? 1 : thread ? (thread.posting ? thread.posted / thread.total : -1) : testing ? -1 : preview.share}
-  ondrained={() => preview.drawn()}
+  rule={work.rule}
 >
-  {#if missed}
-    <button data-log="Not sent" disabled>Not sent</button>
-  {:else if thread && !held}
+  {#if face.kind === "missed"}
+    <button data-log="Not sent" disabled>{face.says}</button>
+  {:else if face.kind === "thread"}
     <!-- What is left of the brief's thread on X, posted where it
          stopped, or a thread never posted. -->
-    <button data-log="Post the rest" disabled={thread.posting} onclick={onePress(postAgain)}>{thread.posting ? "Posting" : "Post the rest"}</button>
-  {:else if testing && !preview.finishing}
-    <button data-log="Send a test" disabled={preview.testing || !t?.brief} onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}</button>
+    <button data-log="Post the rest" disabled={thread?.posting || work.finishing} onclick={onePress(postAgain)}>{face.says}</button>
+  {:else if face.kind === "test"}
+    <button data-log="Send a test" disabled={preview.testing || work.finishing || !t?.brief} onclick={() => preview.test()}>{face.says}</button>
   {:else}
     <!-- Sent, the brief stays on Today, read only, and Publish gives way
          to how it went out, as Tim picked on 11 December 2026, see
@@ -155,6 +163,6 @@
          Tim asked on 12 December 2026: on the button it squeezed the
          search. One button from Publish to Sent, so the keyboard on it
          stays for Undo. -->
-    <button data-log={held ? "Undo Publish" : "Publish"} disabled={!held && !canPublish} onclick={onePress(held ? () => preview.undo() : publish)}>{says}</button>
+    <button data-log={held ? "Undo Publish" : "Publish"} disabled={!held && !canPublish} onclick={onePress(held ? () => preview.undo() : publish)}>{face.says}</button>
   {/if}
 </Split>

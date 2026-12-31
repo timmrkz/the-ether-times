@@ -291,38 +291,6 @@ describe("Publish, taken back or on its way", () => {
     expect(preview.going).toBe(false);
   });
 
-  // The last post fills the line and ends going in the same step, so the
-  // line went at four fifths and the word turned to Sent, Tim found on 30
-  // December 2026.
-  test("all out, the button keeps its word until its line ran to the end, and says Sent only then", () => {
-    const x = (out: number, more: object = {}) => ({ network: "X", posting: out < 2, posts: [{ posted: out > 0 }, { posted: out > 1 }], ...more });
-    show({ step: "sent", threads: [x(1)] });
-    preview.drawing("Sending");
-    expect(preview.finishing).toBe("");
-    show({ step: "sent", threads: [x(2)] });
-    expect([preview.going, preview.finishing]).toEqual([false, "Sending"]);
-    // Another brief looked at meanwhile keeps nothing.
-    go.shown.now = { brief: "c" };
-    expect(preview.finishing).toBe("");
-    go.shown.now = { brief: "b" };
-    preview.drawn();
-    expect(preview.finishing).toBe("");
-    // An email with no post runs to its end too.
-    preview.drawing("Sending");
-    show({ step: "sent" });
-    expect(preview.finishing).toBe("Sending");
-    // What stopped, failed or was never drawn has no end to run to.
-    show({ step: "sent", threads: [x(1, { posting: false, failed: "X is over capacity" })] });
-    expect(preview.finishing).toBe("");
-    show({ step: "sent", stopped: true });
-    expect(preview.finishing).toBe("");
-    show();
-    expect(preview.finishing).toBe("");
-    preview.drawn();
-    show({ step: "sent" });
-    expect(preview.finishing).toBe("");
-  });
-
   test("words that could not be saved, or too many cashtags, end the countdown at once", async () => {
     go.lost = true;
     await press("publish");
