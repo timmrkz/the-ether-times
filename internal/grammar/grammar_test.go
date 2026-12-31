@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"math"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -703,7 +704,7 @@ func TestTheKindIsLearnedFromTheAnswers(t *testing.T) {
 }
 
 func FuzzFacts(f *testing.F) {
-	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $", "What happened to Aave?", "What did Aave do?", "sign extension |", "Built by Aave, Morpho is a rollup network that uses a proof system to compress data."} {
+	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $", "What happened to Aave?", "What did Aave do?", "sign extension |", "Built by Aave, Morpho is a rollup network that uses a proof system to compress data.", "Monday afternoon kicked-off with an ice cream social.", "5:30 p.m.-8:30 a.m."} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -741,6 +742,85 @@ func FuzzFacts(f *testing.F) {
 				if all := p.Kinds.Amount + p.Kinds.Day + p.Kinds.Name + p.Kinds.Thing; math.Abs(all-1) > 1e-6 {
 					t.Fatalf("%q: the kinds of place %d sum to %f", s, i, all)
 				}
+			}
+		}
+	})
+}
+
+// round is a word that hangs on itself, whatever number of words lie between, or none.
+// What walks such a tree never comes to an end, and a stack that runs over ends the app
+// and not only the work.
+func (t *tree) round() int {
+	for i := range t.heads {
+		for h, n := t.heads[i], 0; h >= 0 && n < len(t.heads); h, n = t.heads[h], n+1 {
+			if h == i {
+				return i
+			}
+		}
+	}
+	return none
+}
+
+// readings are the trees a sentence is read by: the first, and one for each close choice
+// of the parser, turned.
+func readings(w []string) []*tree {
+	k := &taker{}
+	out := []*tree{weights().read(w, k)}
+	for _, c := range k.close(near, turns) {
+		out = append(out, weights().read(w, &taker{turned: c}))
+	}
+	return out
+}
+
+// A time is read as one word, with an "on" or a comma put in beside it, and what the
+// parser hung on that word has to find its place in the sentence as it was written.
+func TestNoWordHangsOnItselfAroundATime(t *testing.T) {
+	for _, text := range []string{
+		"Saturday 12 May League One B Kick-off 12.30pm",
+		"5:30 p.m.-8:30 a.m.",
+		"Monday afternoon kicked-off with an ice cream social.", // in its second readings
+		"Tuesday morning lifted-off with a new upgrade.",
+	} {
+		w := plainWords(words(text))
+		for _, tr := range readings(w) {
+			if i := tr.round(); i >= 0 {
+				t.Errorf("%s: %q hangs on itself, %v", text, w[i], tr.heads)
+			}
+		}
+	}
+}
+
+// The times of a sentence are put back into whatever tree the parser made of the rest.
+// The trees drawn by lot stand for those that weights taught again could make.
+func FuzzTimes(f *testing.F) {
+	for i, s := range []string{"Saturday 12 May League One B Kick-off 12.30pm", "5:30 p.m.-8:30 a.m.", "In May banks struck, as of March 3, 2025, a deal Friday at 10:15 UTC.", "The May 2 exploit cost Aave $20 million Monday"} {
+		f.Add(s, uint64(i))
+	}
+	f.Fuzz(func(t *testing.T, s string, lot uint64) {
+		w := plainWords(words(s))
+		for _, tr := range readings(w) {
+			if i := tr.round(); i >= 0 {
+				t.Fatalf("%q: %q hangs on itself, %v", s, w[i], tr.heads)
+			}
+		}
+
+		all, k := times(w), &taker{}
+		short, from := folded(w, all)
+		read, named, draw := weights().parse(short, k), k.named, rand.New(rand.NewPCG(lot, 0))
+		for range 20 {
+			st := newState(short, read.tags)
+			for may := st.valid(); may != [moves]bool{}; may = st.valid() {
+				if m := draw.IntN(moves); may[m] {
+					st.do(m)
+				}
+			}
+			for i := range short {
+				if read.heads[i] = st.h[i]; st.h[i] == len(short) {
+					read.heads[i] = none
+				}
+			}
+			if i := unfolded(grow(read), w, all, from, &taker{named: named}).round(); i >= 0 {
+				t.Fatalf("%q: %q hangs on itself in a tree drawn by lot", s, w[i])
 			}
 		}
 	})

@@ -263,14 +263,12 @@ func unfolded(t *tree, w []string, all []stretch, from []int, k *taker) *tree {
 			continue
 		}
 		s.tags[j], s.labels[j], s.past[j], named[j] = t.tags[i], t.labels[i], t.past[i], k.named[i]
-		if s.heads[j] = none; t.heads[i] >= 0 {
-			up := from[t.heads[i]]
-			for h := t.heads[i]; up < 0; h++ {
-				up = from[h] // it hangs on the "on" put before that time
-			}
-			if up != j {
-				s.heads[j] = up
-			}
+		h := t.heads[i]
+		for h >= 0 && from[h] < 0 {
+			h = t.heads[h] // it hangs on the "on" or the comma put in at a time
+		}
+		if s.heads[j] = none; h >= 0 {
+			s.heads[j] = from[h]
 		}
 	}
 	for _, x := range all {
