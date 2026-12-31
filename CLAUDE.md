@@ -481,7 +481,9 @@ messages, pull request text, code comments and chat replies.
   failed or what a count means. Nothing is said in hover alone: it is on
   screen or behind a mark. `frontend/src/components/hover.test.ts` fails
   on a new `title`, a frame's own too, and allows only the head of
-  `Confirm.svelte` and `Bar.svelte`, which they draw.
+  `Confirm.svelte` and `Bar.svelte`, which they draw. The Mac's own check
+  of grammar is the one exception, as the session that built it chose: why
+  a line is under a sentence is said by macOS there and nowhere else.
 - **A button fits the words it shows.** It is as wide as its words and
   `--control-pad` on either side, from `frontend/src/app.css`, never a
   width of its own. When its words change, Check again to Checking, its

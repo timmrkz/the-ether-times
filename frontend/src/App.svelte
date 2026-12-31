@@ -36,6 +36,7 @@
   import { working } from "./lib/working.svelte";
   import { atWork, type WorkPage } from "./lib/working";
   import { laboratory } from "./lib/laboratory.svelte";
+  import { spelling } from "./lib/spelling.svelte";
   import { tags } from "./lib/tags.svelte";
   import { guiding } from "./lib/guiding.svelte";
 
@@ -290,6 +291,8 @@
     // The tags, for the drafts on Today and their @ list, see
     // lib/tags.svelte.ts.
     void tags.load();
+    // Whether the words typed are checked, see lib/spelling.svelte.ts.
+    void spelling.load();
     // Bugs is lit while the report window is open, see bugs.go.
     const noReport = reporting.listen();
     // Where updates stand, heard from the start for the dot on Updates and

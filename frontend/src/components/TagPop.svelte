@@ -153,7 +153,7 @@
       {/each}
       <label class={["row paste", { on: i === active }]}>
         <Icon name="plus" />
-        <input bind:this={field} bind:value={pasted} placeholder="Paste a profile link" aria-label="Paste a profile link" onfocus={() => (active = i)} onkeydown={fieldKey} />
+        <input bind:this={field} bind:value={pasted} spellcheck="false" placeholder="Paste a profile link" aria-label="Paste a profile link" onfocus={() => (active = i)} onkeydown={fieldKey} />
       </label>
     {:else}
       <button

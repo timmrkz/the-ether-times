@@ -3,6 +3,7 @@
   import { errorText } from "../lib/api";
   import { Dictate } from "../lib/dictate.svelte";
   import { afterRest } from "../lib/rest";
+  import { spelling } from "../lib/spelling.svelte";
   import { Undo } from "../lib/undo";
   import { toasts } from "../lib/toast.svelte";
   import DictateButton from "./Dictate.svelte";
@@ -224,7 +225,7 @@
     rows="3"
     readonly={value === null || waits}
     placeholder={d.listening ? "" : placeholder}
-    spellcheck="true"
+    spellcheck={spelling.on}
     oninput={() => d.typed(text)}
     onbeforeinput={(e) => d.editing(e)}
     onkeydown={key}

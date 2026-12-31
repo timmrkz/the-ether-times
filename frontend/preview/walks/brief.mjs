@@ -146,6 +146,31 @@ try {
   const asked = await page.evaluate((from) => window.__calls.slice(from).map((c) => c.name), beforeCap);
   expect(!asked.some((n) => ["Accept", "TakeIn", "Reject", "Queue", "Reopen", "Place", "UndoAct", "RedoAct"].includes(n)), `Today asked ${asked.join(", ")} to show the new cap`);
 
+  say("Check spelling and grammar, turned off in Settings, takes the check off the subject, the email, the drafts and the note at once, with no restart, as Tim asked on 30 December 2026, and turned on again it brings it back");
+  const turnSpelling = async (on) => {
+    await page.mouse.move(4, 120);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.mouse.move(700, 300);
+    await page.getByRole("switch", { name: "Check spelling and grammar", exact: true, checked: !on }).click();
+    await page.getByRole("switch", { name: "Check spelling and grammar", exact: true, checked: on }).waitFor();
+    await settled();
+    await page.mouse.move(4, 120);
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await page.mouse.move(700, 300);
+  };
+  const fieldsAre = (labels) =>
+    until((labels) => [...document.querySelectorAll('.pane input[aria-label="Subject"], .pane textarea, .pane [contenteditable]')].map((f) => `${f.getAttribute("aria-label")} ${f.spellcheck}`).join() === labels, labels);
+  const mailIs = (on) => mailShows((on) => document.querySelectorAll("h3[data-field]").length === 5 && [...document.querySelectorAll("[data-field]")].every((f) => f.spellcheck === on), on);
+  for (const on of [false, true]) {
+    await turnSpelling(on);
+    await fieldsAre(`Subject ${on}`);
+    await mailIs(on);
+    await page.locator(".today .rows .row").first().click();
+    await fieldsAre(`Headline ${on},Blurb ${on},Note ${on}`);
+    await press("p");
+    await mailIs(on);
+  }
+
   say("Stories, at least and at most, changed in Settings break the brief's list into cards after them, each break a line with its number in the middle and the gap above and under it, and only on Brief");
   const countTo = async (name, n) => {
     await page.mouse.move(4, 120);

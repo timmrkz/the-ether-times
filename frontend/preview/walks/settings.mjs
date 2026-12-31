@@ -103,6 +103,24 @@ try {
   await until(() => document.querySelector(".today .empty h1")?.textContent === "No stories yet");
   await open();
 
+  say("Only the texts are checked for spelling as they are typed, never a key, a shortcut, a link, a name or the search");
+  const checkedAre = (labels) => until((labels) => [...document.querySelectorAll("input:not([type=number], [type=password]), textarea")].filter((f) => f.spellcheck).map((f) => f.getAttribute("aria-label")).sort().join() === labels, labels);
+  const texts = "Editorial brief,Footer,Heading at the top,Line under the heading,Reader knows,Research questions,Subject,Writing style";
+  await checkedAre(texts);
+
+  say("Check spelling and grammar turned off leaves no text checked, there at once, after a restart, and in the report window, and turned on again they are");
+  const spelling = (on) => page.getByRole("switch", { name: "Check spelling and grammar", exact: true, checked: on });
+  await spelling(true).click();
+  await spelling(false).waitFor();
+  await checkedAre("");
+  await page.goto(new URL("/?window=report", url).href);
+  await page.evaluate(() => window.__listening);
+  await until(() => document.querySelector('textarea[aria-label="What happened"]')?.spellcheck === false);
+  await open();
+  await checkedAre("");
+  await spelling(false).click();
+  await checkedAre(texts);
+
   say("With a key missing that the app does no work without, the dot on Settings in the sidebar is red, and Collect takes no press and says what to set up, which leads to its row in Settings, as Tim asked on 30 December 2026, when the reading model was missing and only Settings knew");
   const settingsDot = page.locator('aside button[aria-label="Settings"] .dot');
   expect(((await settingsDot.getAttribute("class")) ?? "").split(" ").includes("err"), `the dot on Settings is ${await settingsDot.getAttribute("class")}`);

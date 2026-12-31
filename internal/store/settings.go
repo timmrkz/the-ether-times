@@ -88,6 +88,10 @@ const (
 	GhostTestTo      = "ghost_test_to"
 	SubstackAddress  = "substack_address"
 	FarcasterChannel = "farcaster_channel"
+	// CheckSpelling is whether the Mac checks the spelling and the grammar
+	// of the words typed in the app, as Tim asked on 30 December 2026. The
+	// window reads it, see frontend/src/lib/spelling.svelte.ts.
+	CheckSpelling = "check_spelling"
 	// LinksProfile is the Profile Path of the browser profile links open
 	// in. It is kept as Data.LinksOpen, its browser and its folder.
 	LinksProfile = "links_profile"
@@ -165,6 +169,7 @@ var Defaults = []Default{
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
 	{"reading_seconds", "90", "The longest the brief may take to read, in seconds", GroupBrief},
 	{"blurb_words", "40", "How many words a blurb has, from 10 to 80. The language model writes to it and keeps every draft, a little shorter or longer. Your own edits are never held to it", GroupBrief},
+	{CheckSpelling, "true", "The Mac puts a line under a misspelled word and a wrong sentence as you type, in drafts, in the email, in notes and wherever else you write. It never changes a word by itself, and a right click on the word offers others", GroupBrief},
 	{PublishGhost, "false", "Publish puts the brief on your Ghost site and emails every subscriber. A test email goes out the same way to the one subscriber in Send tests to alone, with Test of before its subject, and the preview says whether it was delivered", GroupPublish},
 	{GhostAddress, `""`, "The address of your Ghost Admin, like theethertimes.ghost.io. Type your own domain and the app finds the ghost.io address behind it", GroupPublish},
 	{GhostTestTo, `""`, "The address a test email goes to. It has to subscribe to your site, since a test goes out as the brief does. Empty for the one on your own profile in Ghost", GroupPublish},

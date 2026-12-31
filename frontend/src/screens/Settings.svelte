@@ -56,6 +56,7 @@
   import Marked from "../components/Marked.svelte";
   import SearchField from "../components/SearchField.svelte";
   import { marksOf, search, shortcutRows, type SearchArea } from "../lib/settingsearch";
+  import { spelling } from "../lib/spelling.svelte";
   import { giveSought } from "../lib/sought";
   import { pageKey } from "../lib/pagekey";
 
@@ -151,6 +152,7 @@
   async function readEditor() {
     try {
       [editor, budgets] = await Promise.all([api.editorSettings(), api.budgets()]);
+      spelling.read(editor);
     } catch (err) {
       if (editor.length === 0) unread.editor = sentence(errorText(err));
       else problem = sentence(errorText(err));
@@ -333,6 +335,7 @@
     masthead: "Heading at the top",
     dateline: "Line under the heading",
     footer: "Footer",
+    check_spelling: "Check spelling and grammar",
     links_profile: "Links open in",
   };
   const nameOf = (s: EditorSetting) => names[s.key] ?? s.key;
@@ -747,6 +750,7 @@
                 <input
                   class="line"
                   type="text"
+                  spellcheck={spelling.on && s.key !== "links_profile"}
                   {@attach fromAction(holds, () => s)}
                   aria-label={nameOf(s)}
                   placeholder={s.key === "links_profile" ? "Paste the Profile Path from chrome://version" : undefined}
@@ -757,14 +761,18 @@
                   rows="5"
                   {@attach fromAction(holds, () => s)}
                   aria-label={nameOf(s)}
+                  spellcheck={spelling.on && s.key !== "house_words"}
                   oninput={(e) => change(s, e.currentTarget.value)}
                 ></textarea>
               {/if}
             </div>
-            {#if !long(s) && !line(s)}
+            {#if s.kind === "switch"}
+              <Switch on={s.value === true} label={nameOf(s)} onturn={(v) => save(s, String(v))} />
+            {:else if !long(s) && !line(s)}
               <input
                 class="num"
                 type={s.kind === "number" ? "number" : "text"}
+                spellcheck="false"
                 min={s.min}
                 {@attach fromAction(holds, () => s)}
                 aria-label={nameOf(s)}
@@ -924,6 +932,7 @@
                 <input
                   class="line"
                   type="text"
+                  spellcheck="false"
                   {@attach fromAction(holds, () => f)}
                   aria-label={nameOf(f)}
                   placeholder={nameOf(f)}

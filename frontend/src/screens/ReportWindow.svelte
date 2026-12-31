@@ -6,6 +6,7 @@
   import Report from "./Report.svelte";
   import Toasts from "../components/Toasts.svelte";
   import { titleBar } from "../lib/chrome.svelte";
+  import { spelling } from "../lib/spelling.svelte";
   import { followTheme } from "../lib/theme";
 
   // The report window, which Bugs in the sidebar opens, one at a time:
@@ -17,6 +18,7 @@
     // since they also bring back what Clear took.
     const noChrome = titleBar.follow("report");
     const noTheme = followTheme();
+    void spelling.load();
     return () => {
       noChrome();
       noTheme();

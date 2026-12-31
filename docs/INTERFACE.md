@@ -293,6 +293,22 @@ second Escape closed the story, with every walk in Chromium green.
 `caretLeaves` in `lib/keys.ts` takes the caret away with the keyboard,
 however it leaves.
 
+WebKit puts no line under a misspelled word in an app that does not ask,
+whatever the page's `spellcheck` says, so "halfed" stood in a headline
+unmarked. The app asks in `spelling_darwin.go`, for spelling and for
+grammar, and asks it not to correct words by itself. Every field says
+whether it is checked, `spellcheck`, and `spelling.test.ts` fails on one
+that does not: `spelling.on` for words written to be read, no for a link, a
+name, a key or a search. `lib/spelling.svelte.ts` holds Check spelling and
+grammar of Settings, so turning that over needs no restart. The same choice in
+the menu of a right click holds until the app closes, so Settings never says
+on where nothing is checked. WebKit checks what is typed and the sentence the caret
+leaves, never a whole draft nobody touched. The lines stand on the words of
+the page, so they go once these are drawn anew, in the email as a field is
+left and on a card as its story is opened again. The line under grammar
+tells its reason in the system's tooltip, the one the app
+opens, since WebKit has no other place for it.
+
 New story under Today's list stayed in sight after the pointer had left
 it, as WebKit on a Mac takes no move of the pointer while another app is
 in front, so what the pointer was on when the app went to the back keeps
