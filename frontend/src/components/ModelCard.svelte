@@ -16,6 +16,7 @@
   import type { ModelKind, ModelRow } from "../lib/api";
   import type { Install } from "../lib/install.svelte";
   import type { Line, ModelOption } from "../lib/standing";
+  import { ButtonWork } from "../lib/buttonwork.svelte";
   import { onePress } from "../lib/press";
   import Rule from "./Rule.svelte";
   import Icon from "./Icon.svelte";
@@ -29,7 +30,7 @@
     head,
     // The line under it, and how the choice stands, which the mark before
     // it and the frame round the list both show.
-    line,
+    line: told,
     install,
     // Download, where the one chosen is not here: what it does. Left out
     // while there is nothing to fetch.
@@ -73,6 +74,18 @@
   // stay folded until somebody wants some of it back.
   let open = $state(false);
 
+  // Cancel, and what the card says beside it, stay until its rule has ended,
+  // see lib/buttonwork.svelte.ts. A download that came whole is no longer
+  // told of, and one that stopped or failed is.
+  const work = new ButtonWork(() => ({
+    busy: !!install.running || install.starting,
+    fraction: install.running ? install.fraction : -1,
+    cut: !!install.download || !!install.failed,
+    face: { line: told, running: !!install.running, says: install.running ? (install.cancelling ? "Cancelling" : "Cancel") : install.starting ? "Starting" : "Download" },
+  }));
+  const face = $derived(work.face);
+  const line = $derived(face.line);
+
   const plural = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "model" : "models"}`;
 </script>
 
@@ -93,23 +106,23 @@
       >
       <Choices choices={pick.options.map((o) => o.label)} chosen={pick.options.find((o) => o.value === pick.value)?.label} />
     </div>
-    {#if install.running}
+    {#if face.running}
       <!-- Cancel stands where Download was, so the second click of a
            double click on Download lands on it and is no press, see
            lib/press.ts. -->
       <button
         class="act"
         disabled={install.cancelling}
-        onclick={onePress(() => oncancel())}
+        onclick={onePress(() => work.finishing || oncancel())}
       >
-        {install.cancelling ? "Cancelling" : "Cancel"}
+        {face.says}
         <!-- The download is the rule along the foot of the one control
              that can do something about it, filling as it comes in. -->
-        <Rule fraction={install.fraction} />
+        <Rule {...work.rule} />
       </button>
     {:else if download}
-      <button class="act" disabled={install.starting} onclick={download.onclick}
-        >{install.starting ? "Starting" : "Download"}<Rule on={install.starting} /></button
+      <button class="act" disabled={install.starting || work.finishing} onclick={download.onclick}
+        >{face.says}<Rule {...work.rule} /></button
       >
     {/if}
     <Pick

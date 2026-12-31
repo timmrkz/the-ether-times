@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { follow, gone, leaving, moving, reach, stepOf, wholeRun } from "./rule";
+import { follow, leaving, reach, stepOf, wholeRun } from "./rule";
 
 const ruleSource = Object.values(
   import.meta.glob("../components/Rule.svelte", { query: "?raw", import: "default", eager: true }),
@@ -8,41 +8,14 @@ const ruleSource = Object.values(
 describe("the rule of work in hand", () => {
   test("keeps one lap while work grows, and fills it", () => {
     const see = follow();
-    const a = see(0.2);
-    const b = see(0.6);
-    const c = see(1);
-    expect([a.phase, b.phase, c.phase]).toEqual(["working", "working", "full"]);
-    expect(new Set([a.lap, b.lap, c.lap]).size).toBe(1);
-  });
-
-  test("is gone once its lap drained, and back for the next work", () => {
-    const see = follow();
-    see(0.5);
-    const full = see(1);
-    expect(gone(full, full.lap)).toBe(true);
-    // Work starting over is a new lap, so the rule is there again.
+    const laps = [0.2, 0.6, 1].map((share) => see(share));
+    expect(laps.map((l) => l.phase)).toEqual(["working", "working", "working"]);
+    expect(new Set(laps.map((l) => l.lap)).size).toBe(1);
+    // Work starting over is a new lap, and so is what comes after waiting.
     const again = see(0.2);
-    expect(gone(again, full.lap)).toBe(false);
-    expect(again.lap).not.toBe(full.lap);
-  });
-
-  test("comes back after waiting, even straight to full", () => {
-    const see = follow();
-    const first = see(1);
+    expect(again.lap).not.toBe(laps[2].lap);
     see(-1);
-    const second = see(1);
-    expect(second.lap).not.toBe(first.lap);
-    expect(gone(second, first.lap)).toBe(false);
-  });
-
-  test("moves its strokes only while there is work and motion is welcome", () => {
-    const see = follow();
-    expect(moving(see(-1), -1, false)).toBe(true);
-    expect(moving(see(0.4), -1, false)).toBe(true);
-    expect(moving(see(0.4), -1, true)).toBe(false);
-    const full = see(1);
-    expect(moving(full, -1, false)).toBe(false);
-    expect(moving(full, full.lap, false)).toBe(false);
+    expect(see(1).lap).not.toBe(again.lap);
   });
 
   test("shows begun work at once: the head at the start, all of it at the end", () => {
@@ -110,7 +83,8 @@ describe("the rule of work in hand", () => {
 
   // Collect goes back to -1 the moment its run ends, as the rule is
   // turned off. What is done stays where it stood and fades with the
-  // line, and a full rule drains to its end, never gone in one frame.
+  // line, never gone in one frame, and work that got to its end is handed
+  // 1, so it fills first, whatever it stood at.
   test("keeps what is done as it runs out", () => {
     const see = follow();
     see(-1, false);
@@ -118,8 +92,7 @@ describe("the rule of work in hand", () => {
     const ending = see(-1, false);
     expect(ending).toMatchObject({ phase: "working", share: 0.83, lap: working.lap });
     expect(leaving(ending, -1, false)).toBe(false);
-    const full = see(1, true);
-    expect(see(-1, false)).toMatchObject({ phase: "full", share: 1, lap: full.lap });
+    expect(see(1, false)).toMatchObject({ phase: "working", share: 1, lap: working.lap });
   });
 
   test("still lets strokes leave that waited while it was on", () => {
@@ -144,6 +117,31 @@ describe("the rule of work in hand", () => {
   test("never holds the button it is in once the button goes", () => {
     expect(ruleSource).not.toMatch(/\b(transition|in|out):[A-Za-z]/);
     expect(ruleSource).toMatch(/@starting-style/);
+  });
+
+  // A setting read once would go on drawing strokes that cannot move, with
+  // Reduce Motion turned on while the rule is up.
+  test("follows Reduce Motion while it is on the page", () => {
+    expect(ruleSource).toMatch(/const still = \$derived\(prefersReducedMotion\.current\)/);
+  });
+
+  // Strokes sent off in the frame they came began where they were going,
+  // so nothing moved, nothing ended and the rule showed strokes for good.
+  test("strokes sent off in the frame they came still cross the rule", () => {
+    const [leave, start] = [/\n  \.ahead\.going,/, /@starting-style \{\s*\.ahead\.going \{\s*transform: translateX\(-100%\)/].map((r) => ruleSource.search(r));
+    expect(leave).toBeGreaterThan(0);
+    // The start only counts after the rule it starts, both being as strong.
+    expect(start).toBeGreaterThan(leave);
+  });
+
+  // Full, it turned white and slid off whole, which looked wrong to Tim on
+  // 31 December 2026. A rule ends one way, full or not: its strokes run
+  // off to the right and the line fades, each once the one before is over.
+  test("ends one way, full or not", () => {
+    expect(ruleSource).toMatch(/\.ahead\.going,\s*\.inside\.going \{\s*transform: translateX\(100%\)/);
+    const steps = [...ruleSource.matchAll(/stands\("(\w+)"\)/g)].map((m) => m[1]);
+    expect(steps.slice(-3)).toEqual(["width", "transform", "opacity"]);
+    expect(ruleSource.match(/background: var\(--text\)/g)).toHaveLength(1);
   });
 
   // What is done slid in past where the work stood and came back, which

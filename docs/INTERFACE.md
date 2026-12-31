@@ -146,7 +146,7 @@ are not.
   user sees it at once. A place that shows work puts `Rule` in the
   button the work was started from, and `Count` on its numbers.
 - What is done on the rule is the artboard's 22 % of the ink, `--done`,
-  with a hard edge, and solid ink once it is full. It starts at the
+  with a hard edge, full or not. It starts at the
   rule's head, `--rule-head`, a tenth of the way along and never inside
   a corner, so begun work shows at once. A 20 GB model one percent in
   was under a pixel of a Cancel button.
@@ -172,13 +172,33 @@ are not.
   the user how far one step was and never how long the whole run would
   take, and equal shares raced through reading and crawled through
   judging. See `wholeRun` in `lib/rule.ts`.
+- The last step of a piece of work fills its rule and ends the work at
+  once, so a button that reads its word from its state goes to its last
+  word with its rule cut short. Publish did at four fifths, and Collect,
+  Research, Write and Updates did where nobody saw it. Work in a button
+  goes through `ButtonWork` in `lib/buttonwork.svelte.ts`, the one
+  sequence there is: the work ends, the button keeps what it showed, what
+  is done reaches the end, the strokes on their way run off to the right,
+  the line fades, and only then the button says what comes next. Work
+  stopped or failed ends from where it stands, and work whose length
+  nobody knew has only its strokes to run off. A press of the button or its
+  key does nothing until then, and a button that took a press while it
+  worked is not disabled for it, since it would let go of the keyboard. With
+  no rule on the page nothing would say it ended, so the work is over at
+  once. `buttonwork.svelte.test.ts` fails on a rule that goes its own way.
+- The end of the rule asks the browser what still moves,
+  `getAnimations`, and goes on once that has ended. It waited for
+  `transitionend` first, which never comes for a transition that had no way
+  to go or was cut short, and then the button kept its word for good.
+- A full rule once turned solid ink and slid off whole. It looked wrong to
+  the user, and a full rule ends as every other does.
 - An element taken off the page in the middle of a CSS transition gets
   `transitioncancel` after its component is gone. A handler that then reads the component's `$derived` state
   warns `derived_inert`. A handler reads plain copies of what it needs,
   kept up to date in an `$effect.pre`, see `Rule.svelte`.
 - The rule comes and goes eased, never in one frame: the waiting strokes
   come in from the left and run out to the right, and the line fades in,
-  and out late. A button that stays after its work holds its rule with
+  and out once they are gone. A button that stays after its work holds its rule with
   `on`, so the rule runs out inside it, and a button that gives way to
   another takes its rule with it at once. Global Svelte transitions did
   this first, and a transition going out kept its whole button on screen

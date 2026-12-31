@@ -657,7 +657,10 @@ messages, pull request text, code comments and chat replies.
   is not a new animation, it is one of these in a new place. The rule
   comes and goes eased, never in one frame: its waiting strokes come in
   from the left and run out to the right, and as work comes out of
-  waiting they run off before what is done slides in. Everything on the
+  waiting they run off before what is done slides in. Work ends one way on
+  every button, as the user asked on 31 December 2026: what is done fills to
+  the end, the strokes on their way run off, the line fades, and only then
+  the button says what comes next, `lib/buttonwork.svelte.ts`. Everything on the
   rule only ever moves forward, never past where the work stands and
   back. Nothing pulses, shimmers or bounces, but for three things the user
   asked for. One is the dot in the rail on a page with work running,
@@ -844,7 +847,8 @@ messages, pull request text, code comments and chat replies.
   brief take it back too, and nothing leaves
   the app before they are over, nor when the app quits in them. Then it says
   Sending, its rule running until the email and every post are out, and then
-  Sent, as they asked on 29 December 2026. Mark sent and Post the rest of a
+  Sent, as they asked on 29 December 2026, but only once the rule is full and
+  its strokes ran off to the right, as they asked the days after. Mark sent and Post the rest of a
   thread never posted wait the same way. Nothing beside the button says
   what a check of the brief found, as they asked on 30 December 2026: a
   link that does not work is said in its story's pane. It goes to every

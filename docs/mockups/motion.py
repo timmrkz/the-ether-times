@@ -75,7 +75,7 @@ progress = (
     + block("Rule, waiting", card("ethresear.ch", "Waiting", waiting_bar),
             "A window onto a longer loop with five strokes. Two or three show at a time. They are drawn together, ride merged, then one shoots out and the other falls back.")
     + block("Rule, working", card("Simulations", "{{steps}}", working_bar),
-            "The line grows when work lands, in uneven steps. The same strokes swing inside the part that is done. Full, it turns solid and drains off to the right.")
+            "The line grows when work lands, in uneven steps. The same strokes swing inside the part that is done. Full, the strokes still on their way run off to the right and the line fades.")
     + block("Ring", rings,
             "The arc grows and shrinks while the ring turns on another clock. Once the length is known it fills, then closes into a check.")
     + block("Count", count_line,

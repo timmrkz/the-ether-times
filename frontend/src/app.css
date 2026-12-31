@@ -34,8 +34,7 @@
   --btn: #ffffff;
   --btn-line: #d5d5d0;
   --on-ink: #ffffff;
-  /* What is done of work whose length is known, on the rule, before it is
-     all done and turns solid ink. */
+  /* What is done of work whose length is known, on the rule. */
   --done: rgba(17, 18, 20, 0.22);
   /* What lies over the app for a moment, a list, a bubble, a toast or a
      box: a surface a step above everything under it, lighter in both

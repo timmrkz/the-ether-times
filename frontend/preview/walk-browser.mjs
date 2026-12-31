@@ -27,3 +27,29 @@ export function iconStands(page, split) {
     return `${icon.left < word.left ? "left" : "right"} ${icon.left} ${icon.right}`;
   }, split);
 }
+
+// lineEnds listens to the button at selector, the first or the one at, from
+// here on, and says what
+// became of its line and its words, in order: "whole" as the strokes run off
+// a line that reached the end, "short" as they run off one that did not,
+// "waiting" as they run off one whose length nobody knew, "fades" as it goes
+// after them, and every new word. It hears the browser's own events, so a frame
+// that comes late changes nothing.
+export async function lineEnds(page, selector, at = 0) {
+  await page.evaluate(([selector, at]) => {
+    const heard = (window.__lineWent = []);
+    const button = [...document.querySelectorAll(selector)][at];
+    const word = () => (button.matches(".split") ? button.querySelector("button:not(.flip)") : button)?.textContent.trim();
+    let last = word();
+    button.addEventListener("transitionstart", (e) => {
+      if (e.propertyName === "opacity" && e.target.matches(".rule-frame.fading")) heard.push("fades");
+      if (e.propertyName !== "transform" || !e.target.matches(".going")) return;
+      const line = e.target.parentElement;
+      heard.push(e.target.matches(".ahead") ? "waiting" : line.offsetWidth === line.offsetParent.clientWidth ? "whole" : "short");
+    });
+    new MutationObserver(() => {
+      if (word() !== last) heard.push((last = word()));
+    }).observe(button, { subtree: true, childList: true, characterData: true });
+  }, [selector, at]);
+  return () => page.evaluate(() => window.__lineWent.join(", "));
+}

@@ -13,7 +13,7 @@
 // It waits only on what the page shows, never on the clock.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { iconStands, launch } from "../walk-browser.mjs";
+import { iconStands, launch, lineEnds } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -751,6 +751,8 @@ try {
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "a test published");
 
   say("One click on the icon turns the button over to Publish and its paper plane at once, with no list, as Tim asked on 21 December 2026, issue 418, another click turns it back, the icon stays under the pointer as the words change length, and it is kept: the app opened again still publishes");
+  // The test sent, its rule ends first, and then the button takes a click.
+  await until(() => !document.querySelector(".pane .head .split .flip").disabled);
   // Read in the frame of the click, the word, what the icon says and that
   // nothing opened over the app.
   const turned = () =>
@@ -817,7 +819,7 @@ try {
       const fill = left?.getBoundingClientRect();
       const line = left?.parentElement.getBoundingClientRect();
       const button = split.getBoundingClientRect();
-      return { left: left ? (fill.right - line.left) / line.width : null, whole: line ? Math.abs(line.width - button.width) < 1.5 : null, runs: !!split.querySelector(".rule-frame:not(.rundown):not(.ending)") };
+      return { left: left ? (fill.right - line.left) / line.width : null, whole: line ? Math.abs(line.width - button.width) < 1.5 : null, runs: !!split.querySelector(".rule-frame:not(.rundown):not(.fading)") };
     });
   const askedToPublish = () => page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").length);
 
@@ -941,6 +943,15 @@ try {
     }),
     preview[0],
   );
+  // Sending takes no press to its last frame, though the brief may be
+  // published again at once: a press then started it anew.
+  await page.evaluate(() => {
+    window.__sending = [];
+    const button = document.querySelector(".pane .head .split > button:not(.flip)");
+    new MutationObserver(() => {
+      if (button.textContent.trim() === "Sending") window.__sending.push(button.disabled);
+    }).observe(document.querySelector(".pane .head"), { subtree: true, childList: true, characterData: true, attributes: true });
+  });
   await passes(5);
   await until(() => document.querySelector(".toast")?.textContent.includes("changed since you pressed Publish"));
   await until(() => document.querySelector(".pane .subject input")?.value === "A title changed meanwhile");
@@ -948,6 +959,9 @@ try {
     await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").every((c) => c.failed)),
     "a changed brief was published",
   );
+  await wordIs("Publish");
+  const takesNone = await page.evaluate(() => window.__sending);
+  expect(takesNone.length > 0 && takesNone.every(Boolean), `Sending took a press: ${takesNone.join()}`);
 
   say("Words typed that cannot be saved, as on a full disk, stay where they stand, in the email and on the card, and Publish sends nothing without them and says where they are, issue 571: the next press saves them");
   const toastSays = (words) => until((w) => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes(w)), words);
@@ -1135,7 +1149,7 @@ try {
       const split = document.querySelector(".pane .head .split");
       const beside = document.querySelector(".pane .head .status")?.textContent ?? "";
       if (split?.querySelector("button:not(.flip)").textContent.trim() === "Sending" && /Sent|Sending/.test(beside)) window.__beside = beside.trim();
-      const now = split && [split.querySelector("button:not(.flip)").textContent.trim(), split.querySelector(".rundown") ? "time" : split.querySelector(".rule-frame:not(.ending)") ? "work" : "rest"].join(" ");
+      const now = split && [split.querySelector("button:not(.flip)").textContent.trim(), split.querySelector(".rundown") ? "time" : split.querySelector(".rule-frame") ? "work" : "rest"].join(" ");
       if (now && window.__foot.at(-1) !== now) window.__foot.push(now);
     };
     read();
@@ -1203,7 +1217,7 @@ try {
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".panel.thread"));
 
-  say("Post the rest, pressed while the field is dictated into, ends the dictation and waits for its last words, never posting half of what was said, and says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. The button stays one button that starts where it was pressed, with no icon half until the thread is out");
+  say("Post the rest, pressed while the field is dictated into, ends the dictation and waits for its last words, never posting half of what was said, and says Posting in the frame it is pressed, posts what is missing, and the head goes back to the time alone, Publish to Sent. The button stays one button that starts where it was pressed, with no icon half until the thread is out. Its line stands whole and its strokes run off before the word changes, as Tim asked on 30 December 2026 of one cut short at four fifths");
   await page.evaluate(() => localStorage.setItem("send-to", "test"));
   await page.reload();
   await page.locator(".today .rows .row").first().waitFor();
@@ -1248,10 +1262,14 @@ try {
   await page.locator(".pane .head .split > button").click();
   const frames = await page.evaluate(() => window.__frames);
   expect(frames.every((f) => f === "Posting 0 0"), `after Post the rest the button says, has moved by and has icons ${frames.join(", ")}, want Posting 0 0`);
+  const lineWent = await lineEnds(page, ".pane .head .split");
   await page.evaluate(() => window.__release("PostAgain"));
   await until(() => window.__calls.some((c) => c.name === "PostAgain"));
   const order = await page.evaluate(() => window.__calls.filter((c) => c.name === "RewordPost" || c.name === "PostAgain").map((c) => `${c.name} ${c.args?.[2] ?? ""}`));
   expect(order.at(-2) === "RewordPost A headline X takes at last. Every operator has to act on it." && order.at(-1) === "PostAgain ", `the Go side was asked ${order.join(", ")}`);
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() !== "Posting");
+  const ends = await lineWent();
+  expect(ends === "whole, fades, Send a test", `the line of Posting and the button went ${ends || "nowhere"}`);
   // The test sent before still says its time after the brief's.
   await until(() => /^Sent today at \d\d:\d\d( · Test of \d\d:\d\d on its way to editor@example\.org)?$/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Send a test");
@@ -2104,6 +2122,30 @@ try {
   expect(beside.gap === 8 && beside.level && beside.colour === beside.red, `why stands ${JSON.stringify(beside)} from the name`);
   await page.keyboard.press("Escape");
   await settled();
+
+  say("Publish goes from Sending to Sent only once the email and every post are out, its line filled to the end, its strokes ran off and the line went, as the user asked on 30 December 2026");
+  await press("z");
+  await page.evaluate(() => fetch("/x/connect", { method: "POST", body: "0" }).then(() => fetch("/x/hold", { method: "POST" })));
+  await press("Escape");
+  await press("p");
+  await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
+  await page.locator(".pane .head .flip").click();
+  await wordIs("Publish");
+  await until(() => document.querySelector(".pane .head .split > button")?.disabled === false);
+  await publish.click();
+  await wordIs("Undo");
+  await settled();
+  await page.evaluate(() => window.__hold("Publish"));
+  await passes(5);
+  await wordIs("Sending");
+  await page.evaluate(() => window.__release("Publish"));
+  // The email is out and no post is, so the line is filled in part.
+  await until(() => document.querySelector(".pane .head .split .done")?.offsetWidth > 0);
+  const sentHeard = await lineEnds(page, ".pane .head .split");
+  await page.evaluate(() => fetch("/x/release", { method: "POST" }));
+  await wordIs("Sent");
+  const sentEnds = await sentHeard();
+  expect(sentEnds === "whole, fades, Sent", `the line of Sending and the button went ${sentEnds || "nowhere"}`);
 
   // The one Publish refused on purpose, for the brief that changed, is
   // the walk's own doing, and so is the thread on X opened with no

@@ -12,6 +12,7 @@
   // Updates in the app menu. See docs/UPDATES.md.
   import { onDestroy, onMount } from "svelte";
   import { api, errorText } from "../lib/api";
+  import { ButtonWork } from "../lib/buttonwork.svelte";
   import Failed from "../components/Failed.svelte";
   import Icon from "../components/Icon.svelte";
   import Info from "../components/Info.svelte";
@@ -156,12 +157,6 @@
 
   const short = (commit: string) => commit.slice(0, 7);
 
-  // Where things stand, in the words of the line under the build, with
-  // the mark the sidebar's dot is made from.
-  const standing = $derived(standingOf(update, { working, now }));
-  // The dot before that line, the one Updates wears in the sidebar.
-  const dot = $derived(updatesDot(update));
-
   // What the system said when a check did not get through.
   const detail = $derived(update?.phase === "failed" ? update.detail : "");
 
@@ -178,6 +173,39 @@
   // too, as far as that build is, under a Check that can still be pressed.
   const atGitHub = $derived(buildShare(update));
   const share = $derived(downloading && update && update.total > 0 ? update.written / update.total : atGitHub);
+  // The button that says what to do next, Relaunch once a build is ready,
+  // which stands there once the rule has ended, see lib/buttonwork.svelte.ts.
+  const ready = $derived(update?.phase === "ready");
+  const work = new ButtonWork(() => ({
+    busy: restarting || looking || downloading || building || atGitHub >= 0,
+    fraction: ready ? -1 : share,
+    cut: !ready,
+    face: {
+      update,
+      ready,
+      says: ready
+        ? restarting
+          ? "Relaunching"
+          : "Relaunch"
+        : building
+          ? "Building"
+          : downloading
+            ? "Downloading"
+            : looking
+              ? "Checking"
+              : update?.phase === "failed"
+                ? "Retry"
+                : "Check",
+    },
+  }));
+  const face = $derived(work.face);
+
+  // Where things stand, in the words of the line under the build, with
+  // the mark the sidebar's dot is made from. It goes with the button, so the
+  // build is never ready beside Downloading.
+  const standing = $derived(standingOf(face.update, { working, now }));
+  // The dot before that line, the one Updates wears in the sidebar.
+  const dot = $derived(updatesDot(face.update));
 
   onMount(() => {
     // The app listens from its start, see App.svelte. Opening the page
@@ -253,26 +281,15 @@
             options={ways}
             value={update.mode === "build" ? "build" : "github"}
             onpick={pickMode}
-            disabled={restarting}
-            on={restarting || looking || downloading || building || atGitHub >= 0}
-            fraction={update.phase === "ready" ? -1 : share}
+            disabled={restarting || work.finishing}
+            rule={work.rule}
           >
-            {#if update.phase === "ready"}
-              <button class={{ primary: ways.length === 0 }} onclick={install} disabled={restarting || !!working}
-                >{restarting ? "Relaunching" : "Relaunch"}</button
+            {#if face.ready}
+              <button class={{ primary: ways.length === 0 }} onclick={install} disabled={restarting || !!working || work.finishing}
+                >{face.says}</button
               >
             {:else}
-              <button onclick={check} disabled={looking || downloading || building}
-                >{building
-                  ? "Building"
-                  : downloading
-                    ? "Downloading"
-                    : looking
-                      ? "Checking"
-                      : update.phase === "failed"
-                        ? "Retry"
-                        : "Check"}</button
-              >
+              <button onclick={check} disabled={looking || downloading || building || work.finishing}>{face.says}</button>
             {/if}
           </Split>
         {/if}

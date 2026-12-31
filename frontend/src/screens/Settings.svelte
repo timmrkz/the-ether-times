@@ -38,6 +38,7 @@
   import { setup } from "../lib/setup.svelte";
   import { afterRest } from "../lib/rest";
   import { keyLine } from "../lib/apikeys";
+  import { ButtonWork } from "../lib/buttonwork.svelte";
   import { onePress } from "../lib/press";
   import { sentence } from "../lib/steps";
   import { toasts } from "../lib/toast.svelte";
@@ -70,29 +71,40 @@
   let refused = $state<Record<string, string>>({});
   let removingKey = $state<KeyState | null>(null);
 
-  async function readKeys() {
+  // read is told in the step the keys are, so what a row says and the work
+  // that ended change as one.
+  async function readKeys(read?: () => void) {
     try {
       keys = await api.keys();
     } catch (err) {
       if (keys.length === 0) unread.keys = sentence(errorText(err));
       else problem = sentence(errorText(err));
+    } finally {
+      read?.();
     }
   }
 
+  // How the row of a key stands: the key, and what it warns about.
+  const rowOf = (k: KeyState) => ({ k, need: setup.of(k.kind) });
+  type KeyRow = ReturnType<typeof rowOf>;
+
   // The key being saved, whose Save says Saving with the rule along its
-  // foot until it is.
-  let savingKey = $state("");
+  // foot until it is. Its row stands as it was when Save was pressed until
+  // that rule has ended, and says Saved only then, see
+  // lib/buttonwork.svelte.ts. The Go side tells of the saved key before the
+  // call is back.
+  let savingKey = $state.raw<KeyRow | null>(null);
   async function saveKey(k: KeyState) {
+    if (savingKey) return;
     refused[k.kind] = "";
-    savingKey = k.kind;
+    savingKey = rowOf(k);
     try {
       await api.saveKey(k.kind, typed[k.kind] ?? "");
       typed[k.kind] = "";
     } catch (err) {
       refused[k.kind] = sentence(errorText(err));
     }
-    await readKeys();
-    savingKey = "";
+    await readKeys(() => (savingKey = null));
   }
 
   // The sign-in to X under way: Connect says Connecting with the rule
@@ -101,23 +113,22 @@
   // meanwhile shows it too, and pressed covers the frames before it says
   // so, since a click shows at once. The second click of a double click
   // is no press again, see lib/press.ts.
-  let pressed = $state(false);
-  const connecting = (k: KeyState) => pressed || !!k.connecting;
+  let pressed = $state.raw<KeyRow | null>(null);
+  const connecting = (k: KeyState) => pressed?.k.kind === k.kind || !!k.connecting;
   async function connectX(k: KeyState) {
     if (connecting(k)) {
       void api.cancelConnectX();
       return;
     }
     refused[k.kind] = "";
-    pressed = true;
+    pressed = rowOf(k);
     try {
       await api.connectX(typed[k.kind] ?? "");
       typed[k.kind] = "";
     } catch (err) {
       refused[k.kind] = sentence(errorText(err));
     }
-    await readKeys();
-    pressed = false;
+    await readKeys(() => (pressed = null));
   }
 
   async function removeKey(k: KeyState) {
@@ -561,7 +572,7 @@
   const spentLine = (b: (typeof budgets)[number]) => `${dollars(b.spent_micros)} spent this month`;
   const placeLine = (p: (typeof places)[number]) => p.busy || placeNeeds(p) || p.readyText;
   // What the row of a key says: why it is needed while it is, see setup.go.
-  const keySays = (k: KeyState) => (k.saved ? keyLine(k) : (setup.of(k.kind)?.why ?? keyLine(k)));
+  const keySays = ({ k, need }: KeyRow) => (k.saved ? keyLine(k) : (need?.why ?? keyLine(k)));
   const logName = $derived(
     `${plural(appLog.files, "file", "files")}, ${size(appLog.bytes) || "empty"}, ${plural(appLog.lines, "line", "lines")}`,
   );
@@ -586,7 +597,7 @@
   // a shortcut are found by themselves. An area or a row drawn by hand
   // below needs its entry here, under the id its markup asks found about.
   const areas = $derived<SearchArea[]>([
-    { id: "keys", head: "Keys", note: plain(keysNote), rows: keys.map((k) => ({ id: k.kind, name: k.title, line: keySays(k) })) },
+    { id: "keys", head: "Keys", note: plain(keysNote), rows: keys.map((k) => ({ id: k.kind, name: k.title, line: keySays(rowOf(k)) })) },
     {
       id: "budgets",
       head: "Budgets",
@@ -767,9 +778,9 @@
   {/if}
 {/snippet}
 
-{#snippet connect(k: KeyState, missing: boolean)}
-  <button class="act" disabled={!connecting(k) && missing} onclick={onePress(() => connectX(k))}
-    >{connecting(k) ? "Connecting" : "Connect"}<Rule on={connecting(k)} /></button
+{#snippet connect(k: KeyState, work: ButtonWork<{ says: string }>, missing: boolean)}
+  <button class="act" disabled={!connecting(k) && !work.finishing && missing} onclick={onePress(() => work.finishing || connectX(k))}
+    >{work.face.says}<Rule {...work.rule} /></button
   >
 {/snippet}
 
@@ -796,8 +807,14 @@
     <div class={["group asks", { gone: !found.area("keys") }]}>
       {@render head("keys", "Keys", "About the keys", keysNote)}
       <div class="card">
-        {#each keys.filter((k) => found.row("keys", k.kind)) as k (k.kind)}
-          {const need = $derived(setup.of(k.kind))}
+        {#each keys.filter((k) => found.row("keys", k.kind)) as now (now.kind)}
+          {const busy = $derived([savingKey, pressed].find((row) => row?.k.kind === now.kind))}
+          {const work = new ButtonWork(() => ({
+            busy: !!busy || !!now.connecting,
+            face: { ...(busy ?? rowOf(now)), says: now.connect ? (connecting(now) ? "Connecting" : "Connect") : busy ? "Saving" : "Save" },
+          }))}
+          {const k = $derived(work.face.k)}
+          {const need = $derived(work.face.need)}
           <div class="item">
             <span class={["mark", need ? need.state : { ok: k.saved }]} aria-hidden="true">
               {#if need}<Icon name="warn" />{:else if k.saved}<Icon name="check" />{:else}<span
@@ -809,11 +826,11 @@
               {#if refused[k.kind] || k.failed}
                 <span class="small error selectable">{refused[k.kind] || k.failed}</span>
               {:else}
-                <span class={["small line", { muted: !need, warn: need?.state === "warn", error: need?.state === "err" }]}><Marked text={keySays(k)} kind="line" /></span>
+                <span class={["small line", { muted: !need, warn: need?.state === "warn", error: need?.state === "err" }]}><Marked text={keySays(work.face)} kind="line" /></span>
               {/if}
             </div>
             {#if k.saved}
-              {#if k.again}{@render connect(k, false)}{/if}
+              {#if k.again}{@render connect(k, work, false)}{/if}
               <button
                 class="quiet danger bin"
                 aria-label="Remove the {k.title}"
@@ -831,9 +848,9 @@
                 spellcheck="false"
                 autocomplete="off"
                 bind:value={typed[k.kind]}
-                onkeydown={(e) => e.key === "Enter" && !connecting(k) && connectX(k)}
+                onkeydown={(e) => e.key === "Enter" && !connecting(k) && !work.finishing && connectX(k)}
               />
-              {@render connect(k, !typed[k.kind]?.trim())}
+              {@render connect(k, work, !typed[k.kind]?.trim())}
             {:else}
               <input
                 type="password"
@@ -841,10 +858,10 @@
                 placeholder="Paste the key"
                 aria-label={k.title}
                 bind:value={typed[k.kind]}
-                onkeydown={(e) => e.key === "Enter" && saveKey(k)}
+                onkeydown={(e) => e.key === "Enter" && !work.finishing && saveKey(k)}
               />
-              <button class="act" disabled={!typed[k.kind]?.trim() || savingKey === k.kind} onclick={() => saveKey(k)}
-                >{savingKey === k.kind ? "Saving" : "Save"}<Rule on={savingKey === k.kind} /></button
+              <button class="act" disabled={!typed[k.kind]?.trim() || !!savingKey || work.finishing} onclick={() => saveKey(k)}
+                >{work.face.says}<Rule {...work.rule} /></button
               >
             {/if}
           </div>
