@@ -181,8 +181,11 @@ are not.
   is done reaches the end, the strokes on their way run off to the right,
   the line fades, and only then the button says what comes next. Work
   stopped or failed ends from where it stands, and work whose length
-  nobody knew has only its strokes to run off. `buttonwork.svelte.test.ts`
-  fails on a button that goes its own way.
+  nobody knew has only its strokes to run off. A press of the button or its
+  key does nothing until then, and a button that took a press while it
+  worked is not disabled for it, since it would let go of the keyboard. With
+  no rule on the page nothing would say it ended, so the work is over at
+  once. `buttonwork.svelte.test.ts` fails on a rule that goes its own way.
 - The end of the rule asks the browser what still moves,
   `getAnimations`, and goes on once that has ended. It waited for
   `transitionend` first, which never comes for a transition that had no way

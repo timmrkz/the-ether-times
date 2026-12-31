@@ -24,6 +24,11 @@
   // see lib/buttonwork.svelte.ts.
   const work = new ButtonWork(() => ({ busy: view.busy, fraction: view.fraction, cut: view.cut, face: view }));
   const face = $derived(work.face);
+  // A press while the rule ends does nothing, and leaves the button on, so
+  // the keyboard stays on it.
+  function press() {
+    if (!work.finishing) onpress();
+  }
 </script>
 
 {#if line}
@@ -35,7 +40,7 @@
        first started, see lib/press.ts. -->
   <Held on={face.press !== "stop" && !face.busy}>
     {#snippet children(held)}
-      <button disabled={held || !face.press || work.finishing} onclick={onePress(onpress)}>{face.button}<Rule {...work.rule} /></button>
+      <button disabled={held || !face.press} onclick={onePress(press)}>{face.button}<Rule {...work.rule} /></button>
     {/snippet}
   </Held>
 {/if}

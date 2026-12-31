@@ -7,6 +7,7 @@
   // and Report opens Report a Problem with what failed in it. Both are
   // named for the log, since a story's pane is private.
   import { api } from "../lib/api";
+  import { ButtonWork } from "../lib/buttonwork.svelte";
   import { reporting } from "../lib/reporting.svelte";
   import Empty from "./Empty.svelte";
   import Rule from "./Rule.svelte";
@@ -21,10 +22,11 @@
     await again();
     trying = false;
   }
+  const work = new ButtonWork(() => ({ busy: trying, face: trying ? "Trying again" : "Try again" }));
 </script>
 
 <Empty {head} line={why}>
-  <button data-log="Try again" disabled={trying} onclick={retry}>{trying ? "Trying again" : "Try again"}<Rule on={trying} /></button>
+  <button data-log="Try again" disabled={trying || work.finishing} onclick={retry}>{work.face}<Rule {...work.rule} /></button>
   {#if report}
     <button data-log="Report" disabled={reporting.open} onclick={() => api.reportAbout(`${report}. ${why}`).catch(() => {})}>Report</button>
   {/if}

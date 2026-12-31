@@ -301,6 +301,8 @@ type xPosts struct {
 	// stopAt answers the post after stopAt posts with an error of X's,
 	// once, 0 for never.
 	stopAt int
+	// taken holds each post until it is let go, none for never.
+	taken *gate
 }
 
 func (p *xPosts) server(t *testing.T) *httptest.Server {
@@ -350,6 +352,9 @@ func (p *xPosts) server(t *testing.T) *httptest.Server {
 			} `json:"reply"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
+		if p.taken != nil && p.taken.wait(r.Context()) != nil {
+			return
+		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		if p.stopAt > 0 && len(p.posts) == p.stopAt {

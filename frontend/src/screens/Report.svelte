@@ -22,6 +22,7 @@
   import DictateButton from "../components/Dictate.svelte";
   import { Undo } from "../lib/undo";
   import { afterRest } from "../lib/rest";
+  import { ButtonWork } from "../lib/buttonwork.svelte";
   import { onePress } from "../lib/press";
 
   // Report a Problem, in the window Bugs in the sidebar opens: what the
@@ -35,6 +36,7 @@
 
   let what = $state("");
   let making = $state(false);
+  const work = new ButtonWork(() => ({ busy: making, face: making ? "Making" : "Report" }));
   // Why a report could not be made, or pictures attached. It is a toast
   // over the window: beside the buttons it wrapped over
   // three lines and stood where nothing else was about it. Each time is
@@ -478,9 +480,9 @@
       >
         Clear
       </button>
-      <button bind:this={report} class="act primary report" onclick={onePress(make)} disabled={making || d.listening || attaching}>
-        {making ? "Making" : "Report"}
-        <Rule on={making} />
+      <button bind:this={report} class="act primary report" onclick={onePress(make)} disabled={making || work.finishing || d.listening || attaching}>
+        {work.face}
+        <Rule {...work.rule} />
       </button>
     </div>
   </div>

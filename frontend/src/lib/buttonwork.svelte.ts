@@ -36,9 +36,11 @@ export type Work<Face> = {
 
 // kept is the work a button still has to finish once its state says now: the
 // work as it last ran, until its rule has ended or the button turned to
-// something else.
-export function kept<Face>(last: Work<Face> | null, now: Work<Face>): Work<Face> | null {
-  return now.busy ? now : last?.of === now.of ? last : null;
+// something else. With no rule on the page, up, nothing would ever say that
+// it ended, so work that is over then is over at once.
+export function kept<Face>(last: Work<Face> | null, now: Work<Face>, up = true): Work<Face> | null {
+  if (now.busy) return now;
+  return up && last?.of === now.of ? last : null;
 }
 
 // Shown is what the button shows of the work: finishing while the work is
@@ -60,6 +62,16 @@ export class ButtonWork<Face> {
   // Whether it runs, for a rule that goes with its button, when nothing
   // worked out from state is to be read any more, see INTERFACE.md.
   #busy = false;
+  // How many of its rules are on the page: none while the button is not
+  // there, as where a card has nothing to download.
+  #rules = 0;
+  #ended = () => {
+    if (!this.#busy) this.#last = null;
+  };
+  #onpage = (there: boolean) => {
+    this.#rules += there ? 1 : -1;
+    if (this.#rules === 0) this.#ended();
+  };
 
   readonly finishing = $derived(this.#shown.finishing);
   readonly face = $derived(this.#shown.face);
@@ -67,9 +79,8 @@ export class ButtonWork<Face> {
   readonly rule = $derived({
     on: this.#shown.on,
     fraction: this.#shown.fraction,
-    onended: () => {
-      if (!this.#busy) this.#last = null;
-    },
+    onended: this.#ended,
+    onpage: this.#onpage,
   });
 
   // Made while the component with the button is set up, which is where its
@@ -79,7 +90,7 @@ export class ButtonWork<Face> {
     $effect.pre(() => {
       const now = this.#now;
       this.#busy = now.busy;
-      untrack(() => (this.#last = kept(this.#last, now)));
+      untrack(() => (this.#last = kept(this.#last, now, this.#rules > 0)));
     });
   }
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import { onFrame } from "../lib/frames";
   import { follow, leaving, reach } from "../lib/rule";
@@ -20,7 +20,7 @@
   //            set of strokes swings inside what is done, never ahead of
   //            it
   //   ending   on turned false: what is done reaches where the work came
-  //            to, the end when it is handed 1, then the strokes still on
+  //            to, quicker, the end when it is handed 1, then the strokes still on
   //            their way run off to the right, quickly, then the line
   //            fades, and then it says onended, see end below
   //
@@ -43,10 +43,14 @@
     fraction = -1,
     on = true,
     onended,
+    onpage,
   }: {
     fraction?: number;
     on?: boolean;
     onended?: () => void;
+    // Told as the rule comes onto the page and as it leaves it, since one
+    // that is gone says no onended.
+    onpage?: (there: boolean) => void;
   } = $props();
 
   // Followed while the rule is up, so no stroke is drawn that cannot move.
@@ -136,9 +140,13 @@
     } else if (untrack(() => stage) === "on") untrack(() => void end());
   });
   // Taken off the page with what held it, it has no end left to draw.
-  onDestroy(() => {
-    turn++;
-    onended?.();
+  onMount(() => {
+    const tell = onpage;
+    tell?.(true);
+    return () => {
+      turn++;
+      tell?.(false);
+    };
   });
   const runsOff = $derived(stage === "off" || stage === "fading");
 
@@ -190,7 +198,7 @@
     {:else}
       {#key shown.lap}
         <span
-          class={["done", { entering }]}
+          class={["done", { entering, last: !on }]}
           style="width: {width}"
           {@attach arm}
           ontransitionend={moved}
@@ -284,5 +292,11 @@
      follows the work as above. */
   .done.entering {
     transition-duration: 480ms;
+  }
+
+  /* The last piece, once the work is over, is quick, since the button waits
+     for it. */
+  .done.last {
+    transition-duration: 280ms;
   }
 </style>

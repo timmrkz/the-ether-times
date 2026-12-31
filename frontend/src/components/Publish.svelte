@@ -163,6 +163,6 @@
          Tim asked on 12 December 2026: on the button it squeezed the
          search. One button from Publish to Sent, so the keyboard on it
          stays for Undo. -->
-    <button data-log={held ? "Undo Publish" : "Publish"} disabled={!held && !canPublish} onclick={onePress(held ? () => preview.undo() : publish)}>{face.says}</button>
+    <button data-log={held ? "Undo Publish" : "Publish"} disabled={!held && (!canPublish || work.finishing)} onclick={onePress(held ? () => preview.undo() : publish)}>{face.says}</button>
   {/if}
 </Split>

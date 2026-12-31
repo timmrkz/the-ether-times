@@ -64,6 +64,16 @@ describe("the work behind a button", () => {
     expect(b.is(rest)).toEqual(["Collecting", false, 1]);
   });
 
+  // Download pressed, another model chosen while it said Starting, and the
+  // start failed: with no rule left to say it ended, the button said
+  // Starting for good.
+  test("whose rule is not on the page has nothing to finish either", () => {
+    const work = { busy: true, face: "Starting" };
+    expect(kept(work, { busy: false, face: "Download" }, false)).toBe(null);
+    expect(kept(work, { busy: false, face: "Download" }, true)).toBe(work);
+    expect(kept(null, work, false)).toBe(work);
+  });
+
   test("turned to something else, or never seen at work, has nothing to finish", () => {
     const b = button({ ...rest, of: "today" });
     b.is({ busy: true, fraction: 0.5, of: "today", face: "Sending" });
@@ -75,13 +85,12 @@ describe("the work behind a button", () => {
 
 // "And then actually doing the same with the collect button and wherever else
 // it's broken", Tim on 31 December 2026. So a new button with work goes this
-// way too, or says here why it has no last word to wait with.
+// way too, or its rule stands here with why it has no last word to wait with.
 const noLastWord: Record<string, string> = {
-  "Dictate.svelte": "an icon, which says nothing",
-  "Report.svelte": "the paperclip says nothing, and the window closes on a report made",
-  "Failed.svelte": "goes with what failed",
-  "ModelList.svelte": "goes with the row's Download",
-  "Settings.svelte": "Save and Connect go with the field they stand beside",
+  "Dictate.svelte <Rule on={d.listening || d.hearing || writing} />": "an icon, which says nothing",
+  "Report.svelte <Rule on={attaching} />": "the paperclip, which says nothing",
+  "ModelList.svelte <Rule fraction={share(mine)} />": "every model listed is on this Mac, so no row has a Download",
+  "ModelList.svelte <Rule on={asked === model.name} />": "the same",
 };
 
 test("every button with work shows its rule this way", () => {
@@ -89,7 +98,7 @@ test("every button with work shows its rule this way", () => {
   const own = Object.entries(files).flatMap(([path, source]) => {
     const name = path.split("/").pop()!;
     const rules = source.match(/<Rule\b[^>]*>|<Split\b[\s\S]*?\n\s*>/g) ?? [];
-    return rules.some((r) => !/\{\.\.\.(\w+\.)?rule\}|rule=\{\w+\.rule\}/.test(r)) ? [name] : [];
+    return rules.filter((r) => !/\{\.\.\.(\w+\.)?rule\}|rule=\{\w+\.rule\}/.test(r)).map((r) => `${name} ${r}`);
   });
   expect(own.sort()).toEqual(Object.keys(noLastWord).sort());
 });

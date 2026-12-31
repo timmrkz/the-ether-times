@@ -112,8 +112,8 @@
            lib/press.ts. -->
       <button
         class="act"
-        disabled={install.cancelling || work.finishing}
-        onclick={onePress(() => oncancel())}
+        disabled={install.cancelling}
+        onclick={onePress(() => work.finishing || oncancel())}
       >
         {face.says}
         <!-- The download is the rule along the foot of the one control

@@ -322,9 +322,10 @@
   // change, as W does, see the spec's Redraft.
   let drafts = $state<Drafts>();
   // Pressed again while it drafts, it asks whether to stop, as Tim asked
-  // on 16 December 2026.
+  // on 16 December 2026. While the button still says the work that just
+  // ended, a press of it or its key does nothing, and so for Research.
   export function redraft() {
-    if (!row || empty || researching) return;
+    if (!row || empty || researching || drafted.finishing) return;
     if (redrafting) return today.askStop(id, "draft");
     void today.redraft(id, polishing ? "" : (note?.words() ?? ""), polishing);
   }
@@ -333,7 +334,7 @@
   // Pressed again it stops, see pressResearch, as a press on the story's
   // mark in a list does.
   export function research() {
-    if (row && !empty) today.pressResearch(id);
+    if (row && !empty && !researched.finishing) today.pressResearch(id);
   }
   // edit puts the keyboard in the picked draft, as E does.
   export function edit() {
@@ -414,7 +415,7 @@
     <Held on={!readOnly && !researching}>
       {#snippet children(held)}
         {const face = $derived(researched.face)}
-        <button data-log={face.word} disabled={held || readOnly || redrafting || stopping || empty || researched.finishing} onclick={onePress(research)}
+        <button data-log={face.word} disabled={held || readOnly || redrafting || stopping || empty} onclick={onePress(research)}
           >{#if face.place}<span class={["place num", { two: face.place > 9 }]} aria-hidden="true">{face.place}</span>{:else}<Icon name="research" />{/if}<span
             class="word">{face.word}</span
           ><Rule {...researched.rule} /></button
@@ -430,7 +431,7 @@
           disabled={held || readOnly || redrafting || researching || stopping || empty || drafted.finishing}
           rule={drafted.rule}
         >
-          <button data-log={drafted.face.word} disabled={held || readOnly || researching || stopping || empty || drafted.finishing} onclick={onePress(redraft)}
+          <button data-log={drafted.face.word} disabled={held || readOnly || researching || stopping || empty} onclick={onePress(redraft)}
             ><span class="word">{drafted.face.word}</span></button
           >
         </Split>

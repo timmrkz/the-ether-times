@@ -992,15 +992,20 @@ func TestWalks(t *testing.T) {
 			})
 			// X connected in Settings, stood in for by a server that takes
 			// posts and refuses the one after the number of posts the walk
-			// sends, once, as X refuses one now and then.
+			// sends, once, as X refuses one now and then. POST /x/hold keeps
+			// each post waiting until POST /x/release.
+			taken := &gate{}
+			mux.HandleFunc("POST /x/hold", func(http.ResponseWriter, *http.Request) { taken.hold(false, false) })
+			mux.HandleFunc("POST /x/release", func(http.ResponseWriter, *http.Request) { taken.release() })
 			mux.HandleFunc("POST /x/connect", func(w http.ResponseWriter, r *http.Request) {
 				var stop int
 				if err := json.NewDecoder(r.Body).Decode(&stop); err != nil {
 					http.Error(w, err.Error(), http.StatusBadRequest)
 					return
 				}
-				posts := &xPosts{stopAt: stop}
+				posts := &xPosts{stopAt: stop, taken: taken}
 				srv := posts.server(t)
+				t.Cleanup(taken.release)
 				s.xSign.x = &x.X{Client: srv.Client(), Base: srv.URL, Now: testClock}
 				saved := x.Saved{ClientID: "client-id", Access: "good", Refresh: "refresh-0", Account: "ethertimes", Expires: testNow.Add(time.Hour)}
 				if err := s.store.keys.Keep(keys.XPosting, saved.Text()); err != nil {

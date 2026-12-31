@@ -14,7 +14,7 @@
 //   node preview/walks/settings.mjs http://127.0.0.1:PORT
 //
 // It waits only on what the page shows, never on the clock.
-import { launch } from "../walk-browser.mjs";
+import { launch, lineEnds } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -127,18 +127,34 @@ try {
   say("A key that cannot be one is refused at its field with why, said as a sentence, and nothing is saved");
   const exa = page.getByRole("textbox", { name: "Exa API key", exact: true });
   expect((await keySays("Exa API key")) === "Not saved. Research searches the web with it.", `the Exa key says ${await keySays("Exa API key")} before one is saved`);
+  // How the line and the words of Save go once the key is answered, which is
+  // held on its way so the line is heard from its beginning.
+  const exaRow = page.locator(".settings .item", { has: exa });
+  const saveEnds = async (press) => {
+    await page.evaluate(() => window.__hold("SaveKey"));
+    await press();
+    await until(() => [...document.querySelectorAll(".settings .item button")].some((b) => b.textContent.trim() === "Saving"));
+    const at = await page.evaluate(() => [...document.querySelectorAll(".settings .item button.act")].findIndex((b) => b.textContent.trim() === "Saving"));
+    const heard = await lineEnds(page, ".settings .item button.act", at);
+    await page.evaluate(() => window.__release("SaveKey"));
+    return heard;
+  };
   await exa.fill("not a key");
-  await exa.press("Enter");
+  const refusedEnds = await saveEnds(() => exa.press("Enter"));
   await until(() => window.__calls.some((c) => c.name === "SaveKey" && c.failed));
   await until(() => [...document.querySelectorAll(".settings .item")].some((r) => r.querySelector(".head")?.textContent === "Exa API key" && r.querySelector(".error")?.textContent.startsWith("That does not look like the Exa API key")));
+  await exaRow.getByRole("button", { name: "Save", exact: true }).waitFor();
+  expect((await refusedEnds()) === "waiting, fades, Save", `the line of a key refused and its Save went ${await refusedEnds()}`);
 
   say("A key saved says Saved, its field gives way to its bin, and the key is never shown again, after a restart too");
   const secret = "exa-walk-5f1c2b9e";
   await exa.fill(secret);
-  await page.locator(".settings .item", { has: exa }).getByRole("button", { name: "Save", exact: true }).click();
+  // Its row says Saved only once the line of Save has gone.
+  const savedEnds = await saveEnds(() => exaRow.getByRole("button", { name: "Save", exact: true }).click());
   await until(() => [...document.querySelectorAll(".settings .item")].some((r) => r.querySelector(".head")?.textContent === "Exa API key" && r.querySelector(".words .small")?.textContent.trim() === "Saved"));
   const shown = async () =>
     page.evaluate((secret) => document.body.innerText.includes(secret) || [...document.querySelectorAll("input")].some((i) => i.value.includes(secret)), secret);
+  expect((await savedEnds()) === "waiting, fades", `the line of a key saved went ${await savedEnds()}`);
   expect(!(await shown()), "the saved key shows on Settings");
   expect((await exa.count()) === 0, "the field of a saved key is still there");
   await open();

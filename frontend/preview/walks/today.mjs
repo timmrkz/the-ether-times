@@ -3071,6 +3071,8 @@ try {
   // Presses R with the model held, puts the keyboard in the card picked,
   // types into it, and lets the drafts land.
   const landOn = async (typed) => {
+    // W does what its button says, nothing while that still says Writing.
+    await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() !== "Writing");
     await fetch(new URL("/model/hold", url), { method: "POST" });
     await page.keyboard.press("w");
     await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Writing");
