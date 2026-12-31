@@ -1,0 +1,1668 @@
+What the parser learned, made with model.bin by the package teach. Nobody edits it.
+
+For each thing it can choose, the 25 hints that speak for it the most, 127 the strongest.
+model.bin holds 1257360 hints in all.
+
+What kind a word is
+===================
+
+NOUN
+  100  word cable
+   93  word number
+   91  word token
+   90  word time
+   86  word parent
+   86  word company
+   81  word family
+   80  ending ment
+   78  word-after and
+   78  ending cian
+   77  word-before its
+   77  word media
+   75  word water
+   75  word part
+   75  word developer
+   73  word table
+   72  word night
+   72  word thing
+   72  word mining
+   72  word wolves
+   71  word money
+   71  word client
+   71  word talent
+   71  word person
+   71  ending 0s
+
+PROPN
+   86  word anchorage
+   85  shape XxXx, first-of-sentence n
+   85  word tally
+   83  word octant
+   82  always
+   82  word fidelity
+   81  word france
+   79  word university, word-after of
+   79  ending jing
+   75  word liquity
+   74  word-after corporation
+   73  word compound
+   73  word congress
+   72  word fireblocks
+   72  word britain
+   72  word binance
+   71  word virtuals
+   71  second-word-after inc
+   71  word nethermind
+   70  word seattle
+   69  word merchanting
+   69  ending sday
+   69  ending land
+   69  word-after foundation
+   67  word eisenhower
+
+VERB
+  127  ending ed
+  100  word found
+   90  ending came
+   83  second-word-before let
+   82  ending tood
+   80  word enable
+   76  word implement
+   75  word is, word-after there
+   75  word-before there
+   75  word began
+   74  ending ught
+   74  word remember
+   74  word known
+   73  word fight
+   73  ending ing
+   73  word including
+   72  word existing
+   72  word-after its
+   72  word leading
+   71  word using
+   71  ending held
+   71  ending fers
+   70  word sent
+   70  ending iven
+   70  word-after down
+
+AUX
+  123  word might
+  109  word being
+   95  ending are
+   95  word are
+   92  word will
+   85  word were
+   85  ending will
+   84  ending ould
+   82  ending eing
+   80  ending uld
+   78  ending been
+   78  word been
+   77  ending were
+   73  word was
+   73  ending was
+   73  ending was
+   71  ending can
+   71  word can
+   69  word is
+   69  ending is
+   69  ending is
+   66  word does
+   66  second-word-after been
+   65  word must
+   65  ending must
+
+ADJ
+  127  word other
+  121  ending ous
+  110  word most, word-after of
+  109  word certain
+  107  word outstanding
+  100  ending ic
+   96  word great
+   94  ending al
+   94  ending sive
+   94  ending ful
+   91  word german
+   89  word interesting
+   89  word sure
+   89  word little
+   89  word large
+   88  word grand
+   88  word online
+   87  word private
+   87  word worth
+   86  word lower
+   86  word independent
+   85  ending less
+   85  word many
+   85  word black
+   84  word greater
+
+ADV
+  127  ending ly
+  113  word later
+  110  word even
+  108  word very
+  103  word again
+  102  word still
+   94  word just
+   92  word sometimes
+   92  word about, word-after 0
+   91  word always
+   90  word already
+   87  ending here
+   84  ending when
+   84  word when
+   83  word then
+   82  ending now
+   82  word now
+   82  word instead
+   80  word over, word-after $
+   79  word as, word-after well
+   78  ending ever
+   77  ending ften
+   77  word often
+   76  word well
+   75  word further
+
+ADP
+  127  word under
+  127  word during
+  123  word because, word-after of
+  118  word through
+  107  word over
+   95  word between
+   90  word around
+   87  word out, word-after of
+   84  word with
+   82  ending ween
+   79  word towards
+   77  word since
+   77  word across
+   76  word toward
+   76  word per
+   76  ending per
+   76  ending from
+   76  word from
+   75  ending at
+   75  word at
+   75  ending at
+   74  word after
+   72  ending fter
+   72  ending for
+   72  word for
+
+DET
+  127  word each
+  127  word another
+  105  word some
+   99  word every
+   93  word all
+   93  ending all
+   84  word the
+   84  ending the
+   75  word those
+   74  ending an
+   74  word an
+   74  ending an
+   71  ending hese
+   71  word these
+   69  word any
+   69  ending any
+   64  ending some
+   58  word what
+   58  word quite, word-after a
+   57  ending a
+   57  ending a
+   57  word a
+   57  ending a
+   56  ending the
+   55  word this
+
+PRON
+  106  word there
+  100  word something
+   96  word her
+   96  ending her
+   96  ending hing
+   95  ending its
+   95  word whose
+   95  word its
+   92  word everything
+   91  word mine
+   86  word nothing
+   85  ending your
+   85  word our
+   85  word their
+   85  ending our
+   85  word your
+   83  ending hose
+   80  ending-after uld
+   79  ending yone
+   79  word anything
+   78  ending his
+   78  word his
+   78  word themselves
+   75  word what
+   75  ending his
+
+NUM
+  103  word eight
+   89  word four
+   84  shape 0-0-0, first-of-sentence n
+   84  shape 0-0, first-of-sentence n
+   82  ending lion
+   80  word nine
+   73  ending five
+   73  word five
+   73  ending one
+   73  word one
+   71  ending four
+   71  ending ii
+   69  ending teen
+   69  word three
+   67  ending hree
+   62  word ten
+   62  ending ten
+   61  word million
+   59  always
+   59  shape -0, first-of-sentence n
+   59  word-after million
+   58  ending nine
+   57  ending two
+   57  word two
+   54  ending ty
+
+PUNCT
+   86  shape -, first-of-sentence n
+   57  shape -, first-of-sentence y
+   49  word /, word-after 0
+   44  word -, first-word he
+   38  second-word-before '
+   38  kind-before PROPN, kind-before-that PUNCT
+   35  ending ..
+   35  shape-after x, shape -
+   35  second-word-before say
+   33  shape-after X, shape -
+   33  second-word-after season
+   32  ending --
+   29  shape-after </s>, shape -
+   29  shape-after Xx, shape -
+   29  ending (
+   29  ending (
+   29  word (
+   29  second-word-after '
+   29  ending (
+   28  ending )
+   28  ending )
+   28  word )
+   28  ending )
+   27  kind-before NOUN, kind-before-that PUNCT
+   27  word ', first-word when
+
+PART
+   91  ending not
+   91  word not
+   71  ending not
+   65  shape-after x, shape x
+   55  word to, word-after bring
+   55  word-after bring
+   50  ending-after ify
+   50  shape -x, first-of-sentence n
+   49  ending 't
+   49  ending n't
+   49  second-word-after its
+   49  ending n't
+   49  word n't
+   48  word to
+   48  ending to
+   48  ending to
+   47  ending-after end
+   47  ending-after act
+   45  word nt
+   45  ending nt
+   45  ending nt
+   45  ending-after ect
+   44  second-word-after my
+   43  word-before wanted
+   43  ending-after ain
+
+CCONJ
+   96  word and
+   96  ending and
+   92  word either
+   58  word but
+   58  ending but
+   57  word or
+   57  ending or
+   57  ending or
+   52  ending but
+   49  ending both
+   49  word both
+   48  ending nor
+   48  word nor
+   44  word both, word-after the
+   43  word neither
+   40  ending or
+   39  word plus
+   35  second-word-after and
+   35  word yet
+   35  second-word-after united
+   35  ending yet
+   35  ending &
+   35  ending &
+   35  word &
+   35  ending yet
+
+SCONJ
+  119  word whether
+  111  ending-after ing
+   94  word while
+   93  word because
+   87  second-word-after being
+   86  word unless
+   84  word-after whether
+   80  word although
+   74  ending fter
+   74  word after
+   74  ending hile
+   73  word before
+   70  ending ause
+   67  word since
+   67  ending if
+   67  word if
+   67  ending if
+   67  ending if
+   65  word that
+   65  ending that
+   64  word as, word-after possible
+   63  word-after how
+   62  word so, word-after that
+   59  word that, word-after the
+   57  ending use
+
+SYM
+   53  kind-before NUM, ending -, ending-after 0
+   43  shape -, first-of-sentence n
+   38  word -, word-after 0
+   35  word-before am, word -
+   34  second-word-after record
+   32  shape -, first-of-sentence y
+   31  ending $
+   31  kind-before <s>, ending ..., ending-after s>
+   31  ending $
+   31  word $
+   31  shape-after -, shape -
+   31  ending-after :00
+   31  ending $
+   28  shape-after 0-0, shape -
+   28  word –, word-after 0
+   27  kind-before NUM, ending -, ending-after 30
+   27  ending %
+   27  ending %
+   27  word %
+   27  ending %
+   27  second-word-before some
+   26  second-word-before $
+   25  second-word-after year
+   25  ending /
+   25  ending /
+
+INTJ
+   87  word please
+   42  word no, word-after .
+   40  word yes
+   40  ending yes
+   40  ending ease
+   39  ending mm
+   37  ending yes
+   35  word well
+   35  word no, word-after ,
+   35  ending lol
+   35  word lol
+   35  ending lol
+   34  ending well
+   34  second-word-after i
+   33  word like
+   33  second-word-after can
+   32  ending ah
+   32  ending mmm
+   29  word hi
+   29  word like, word-after 0
+   29  ending hi
+   29  kind-before PUNCT, word well
+   29  ending hi
+   28  word hey
+   28  ending hey
+
+X
+   56  word ever
+   55  ending-after doc
+   50  kind-before X
+   49  second-word-before <<
+   43  kind-before X, kind-before-that X
+   42  second-word-after >>
+   39  second-word-before file
+   34  word mid
+   34  ending mid
+   34  second-word-before only
+   34  second-word-before 1e
+   33  word-before a, word non
+   32  word-before over
+   32  ending nron
+   32  word mid, word-after -
+   32  second-word-after war
+   31  kind-before DET, ending mid, ending-after -
+   31  second-word-after go
+   31  word day, word-after business
+   31  word-before first, word ever
+   31  word to, first-word none
+   30  second-word-after political
+   29  word-before feed, word back
+   29  word al, word-after .
+   28  word-before e, word mail
+
+What hangs on what, one move after the other
+============================================
+
+shift: go on to the next word
+  127  top-leftkind PUNCT, top-second-leftkind AUX, topkind NOUN
+  127  nextkind AUX, secondkind ADV, thirdkind VERB
+  127  nextkind PUNCT, secondkind NUM, thirdkind PUNCT
+  127  topkind PRON, nextkind NOUN, next-leftkind CCONJ
+  127  next-leftkind CCONJ, next-second-leftkind SCONJ, nextkind VERB
+  127  second -, secondkind PUNCT
+  127  nextkind NOUN, secondkind NOUN
+  127  top-leftkind ADV, top-second-leftkind AUX, topkind VERB
+  127  underkind NOUN, top-left (, topkind PROPN, nextkind PUNCT
+  127  underkind NOUN, top-left (, topkind NOUN, nextkind PUNCT
+  127  topkind VERB, nextkind VERB, next-leftkind PART
+  127  topkind NOUN, nextkind VERB, next-leftkind PRON
+  127  topkind NUM, next pm, nextkind NOUN
+  127  next-left of, next $
+  127  next-left of, next 0
+  127  next-left of, next year
+  127  topkind ADJ, nextkind NOUN, next-leftkind ADP
+  127  top-leftkind PROPN, top-second-leftkind AUX, topkind NOUN
+  127  topkind VERB
+  127  underkind PROPN, top-left (, topkind PROPN, nextkind PUNCT
+  127  next-leftkind PUNCT, next-second-leftkind DET, nextkind NOUN
+  127  next-left of, next time
+  127  topkind PROPN, nextkind PROPN, next-leftkind CCONJ
+  127  top-leftkind NOUN, top-second-leftkind AUX, topkind PROPN
+  127  nextkind AUX, secondkind PART, thirdkind VERB
+
+right: the top hangs on the word under it
+  127  under such, top-left <n>, top as
+  127  underkind NOUN, top ", nextkind VERB
+  127  topkind PUNCT, nextkind VERB, next-leftkind AUX
+  127  underkind VERB, under-leftkind SCONJ, topkind PUNCT
+  127  next-leftkind NOUN, next-second-leftkind AUX, nextkind NOUN
+  127  under according, top to
+  127  top -, apart 1
+  127  under such, top as
+  127  under according, top-left <n>, topkind ADP
+  127  underkind NUM, topkind NUM, under-apart 2
+  127  deepkind <n>, underkind ADV, topkind PUNCT
+  127  topkind PUNCT, nextkind VERB, next-leftkind PROPN
+  127  topkind NOUN, nextkind VERB, next-leftkind CCONJ
+  127  nextkind PUNCT, secondkind PROPN, thirdkind AUX
+  127  top -, topkind PUNCT, nextkind NOUN
+  127  under as, top-left <n>, topkind ADP
+  127  next-leftkind PROPN, next-second-leftkind AUX, nextkind NOUN
+  127  next-leftkind PUNCT, next-second-leftkind CCONJ, nextkind VERB
+  127  top-leftkind CCONJ, top-second-leftkind <n>, topkind NOUN
+  127  nextkind PUNCT, secondkind PROPN, thirdkind VERB
+  127  under according, top-left <n>, top to
+  127  underkind NOUN, top ", nextkind NOUN
+  127  under due, top-left <n>, top to
+  127  under due, top to
+  127  topkind PUNCT, nextkind NOUN, next-leftkind AUX
+
+left: the top hangs on the next word
+  127  topkind NOUN, nextkind NOUN, apart 1
+  127  topkind PROPN, nextkind NOUN, apart 1
+  127  topkind PUNCT, nextkind VERB, next-leftkind CCONJ
+  127  topkind AUX, nextkind NOUN, next-leftkind ADP
+  127  underkind VERB, under-rightkind PUNCT, topkind NOUN
+  127  nextkind AUX, secondkind PART, thirdkind PUNCT
+  127  top -, apart 3
+  127  topkind DET, nextkind PROPN, secondkind PART
+  127  topkind AUX, nextkind PROPN, next-leftkind ADP
+  127  nextkind NUM, secondkind PUNCT, thirdkind NUM
+  127  next-leftkind PUNCT, next-second-leftkind AUX, nextkind NOUN
+  127  underkind ADJ, topkind CCONJ, nextkind NOUN, secondkind NOUN
+  127  topkind PUNCT, nextkind NOUN, next-leftkind ADP, secondkind NOUN
+  127  next-leftkind PROPN, next-second-leftkind AUX, nextkind NOUN
+  127  topkind PROPN, nextkind PROPN, apart 1
+  127  topkind PUNCT, nextkind NOUN, next-leftkind ADP
+  127  underkind PROPN, top ,, nextkind NOUN
+  127  topkind DET, nextkind NOUN, next-leftkind <n>, secondkind PART
+  127  next-leftkind CCONJ, next-second-leftkind NOUN, nextkind NOUN
+  126  topkind PUNCT, nextkind ADJ, next-leftkind CCONJ
+  126  topkind NOUN, nextkind NOUN, next-leftkind AUX
+  125  nextkind AUX, secondkind PUNCT, thirdkind <r>
+  124  topkind DET, nextkind PROPN, next-leftkind <n>, secondkind PART
+  124  topkind NOUN, top-rightkind PART, nextkind NOUN
+  124  next-leftkind PART, next-second-leftkind ADP, nextkind PROPN
+
+As what a word hangs on the one over it
+=======================================
+
+root
+   46  over <r>
+   46  overkind <r>
+   16  always
+
+punct
+   69  kind PUNCT
+   42  word ,
+   30  word –
+   29  word .
+   27  word "
+   25  first-word he, kind SYM, overkind NUM
+   25  kind PUNCT, overkind NUM, kind-over-that PROPN
+   24  word -
+   23  word (
+   22  word –, kind SYM, overkind NUM, small-word -
+   21  word '
+   21  word )
+   20  word :
+   18  kind PUNCT, overkind PROPN, kind-before PUNCT, kind-after -
+   18  word /
+   17  first-word in, kind SYM, overkind NUM
+   17  kind PROPN, overkind PROPN, kind-before PROPN, kind-after PUNCT
+   17  kind-before PROPN, kind PUNCT, kind-after NUM, overkind NUM
+   16  ending /, overkind NOUN, side r
+   16  word ', kind PART, overkind PROPN, small-word -
+   16  word /, overkind NOUN, side r
+   15  kind PUNCT, overkind NOUN, kind-over-that PROPN
+   15  first-word how, kind PUNCT, overkind NUM
+   15  word-after </s>, kind PUNCT, overkind VERB
+   15  word ", kind NOUN, overkind NOUN, small-word -
+
+flat
+  108  kind PROPN, overkind PROPN, apart 1, side r
+   84  kind NUM, overkind NOUN, apart 1, side r
+   82  kind NUM, overkind PROPN, apart 1, side r
+   71  word-before ., kind PROPN, overkind PROPN
+   63  word-before -, kind PROPN, overkind PROPN
+   62  word-before -, kind NUM, overkind PROPN
+   59  kind NOUN, overkind PROPN, apart 1, side r
+   55  word-before ", kind PROPN, overkind PROPN
+   52  word-before -, kind NUM, overkind NOUN
+   52  kind NOUN, overkind NOUN, apart 1, side r
+   51  kind PROPN, overkind NOUN, apart 1, side r
+   46  kind-before PUNCT, kind PROPN, kind-after AUX, overkind PROPN
+   45  kind PROPN, overkind PROPN, sister-before al, side r
+   44  kind NUM, overkind NUM, sister-before –, side r
+   42  kind PROPN, overkind PROPN, apart 2, side r
+   41  kind-before PROPN, kind PROPN, kind-after VERB, overkind PROPN
+   41  word-before ), kind PROPN, overkind PROPN
+   41  word-after is, kind PROPN, overkind PROPN
+   40  word-before -, kind NOUN, overkind PROPN
+   40  kind NUM, overkind NOUN, sister-before fiscal, side r
+   38  kind PROPN, overkind PROPN, small-word -, side r
+   37  word-before ), kind NUM, overkind NUM
+   35  first-word he, kind NUM, overkind NUM
+   35  kind PROPN, overkind PROPN, sister-before -, side r
+   35  over clause
+
+amod
+   76  ending ted, overkind NOUN, side l
+   68  ending sed, overkind NOUN, side l
+   62  ending ned, overkind NOUN, side l
+   62  ending red, overkind NOUN, side l
+   57  ending zed, overkind NOUN, side l
+   52  kind ADJ, overkind NOUN, sister-before the, side l
+   51  ending nal, overkind NOUN, side l
+   51  ending led, overkind NOUN, side l
+   51  ending ded, overkind NOUN, side l
+   49  kind ADJ, overkind NOUN, apart 1, side r
+   48  kind ADJ, overkind VERB, sister-before the, side l
+   47  ending ous, overkind NOUN, side l
+   46  ending ied, overkind NOUN, side l
+   46  ending cal, overkind NOUN, side l
+   45  ending ted, overkind PROPN, side l
+   45  ending ial, overkind NOUN, side l
+   45  ending ual, overkind NOUN, side l
+   44  ending ced, overkind NOUN, side l
+   43  ending hed, overkind NOUN, side l
+   41  ending ged, overkind NOUN, side l
+   41  kind ADJ, overkind NUM, apart 1, side l
+   40  ending tic, overkind NOUN, side l
+   40  ending ked, overkind NOUN, side l
+   40  ending ved, overkind NOUN, side l
+   39  ending ble, overkind NOUN, side l
+
+nsubj
+  127  kind NOUN, overkind VERB, sister-before there, side r
+  105  kind NOUN, overkind VERB, small-word -, side l
+   89  kind PROPN, overkind VERB, small-word -, side l
+   86  kind NOUN, overkind ADJ, small-word -, side l
+   85  kind NOUN, overkind NOUN, small-word -, side l
+   85  kind PRON, overkind VERB, sister-before there, side r
+   83  word-after has, kind NOUN, overkind VERB
+   72  word-after has, kind PRON, overkind VERB
+   71  word-after have, kind NOUN, overkind VERB
+   71  kind PROPN, overkind VERB, things-beside 0, side l
+   70  kind PROPN, overkind NOUN, kind-before -, kind-after AUX
+   70  kind NOUN, overkind VERB, things-beside 0, side l
+   69  kind PRON, overkind VERB, apart 1, side l
+   64  kind NOUN, overkind NOUN, kind-before AUX, kind-after PUNCT
+   64  word-after had, kind PROPN, overkind VERB
+   64  word-after has, kind PROPN, overkind VERB
+   63  word-after had, kind NOUN, overkind VERB
+   63  word-after is, kind NOUN, overkind NOUN
+   63  kind PROPN, overkind NOUN, kind-before SCONJ, kind-after AUX
+   63  over-ending ing, kind PROPN, side l
+   62  kind NOUN, overkind PROPN, small-word -, side l
+   61  kind PRON, overkind VERB, things-beside 0, side l
+   61  kind PRON, overkind VERB, small-word -, side l
+   60  word he
+   60  over-ending ing, kind PRON, side l
+
+parataxis
+   91  kind VERB, overkind VERB, small-word so, side r
+   76  kind VERB, overkind ADJ, small-word so, side r
+   71  kind VERB, overkind VERB, small-word however, side r
+   65  word-before (, kind VERB, overkind VERB
+   59  kind VERB, overkind NOUN, small-word so, side r
+   55  word-after ), kind NOUN, overkind VERB
+   52  word-before (, kind PROPN, overkind PROPN
+   46  word-after 's, kind VERB, overkind VERB
+   45  kind VERB, overkind VERB, kind-before VERB, kind-after PUNCT
+   45  kind NOUN, overkind VERB, small-word was, side r
+   45  kind VERB, overkind VERB, small-word then, side r
+   44  kind ADJ, overkind VERB, small-word so, side r
+   44  kind VERB, overkind VERB, apart 5+, side r
+   43  kind ADJ, overkind VERB, apart 5+, side r
+   42  word guess
+   42  word-before (, kind NOUN, overkind NOUN
+   41  kind VERB, overkind NOUN, kind-over-that <r>
+   41  kind VERB, overkind VERB, sister-before up, side r
+   39  word-before please, kind VERB, overkind VERB
+   39  kind VERB, overkind PROPN, kind-over-that <r>
+   36  word-before (, kind VERB, overkind NOUN
+   36  kind NOUN, overkind VERB, kind-before VERB, kind-after -
+   35  kind NOUN, overkind NOUN, kind-over-that <r>
+   35  kind NOUN, overkind VERB, small-word is, side r
+   35  kind NOUN, overkind VERB, small-word so, side r
+
+obj
+  127  kind PROPN, overkind VERB, small-word -, side r
+  127  kind NOUN, overkind VERB, small-word -, side r
+  101  kind NOUN, overkind VERB, kind-before -, kind-after PART
+   99  kind PRON, overkind VERB, kind-before -, kind-after PART
+   88  kind NOUN, overkind VERB, small-word only, side r
+   82  word-after does, kind PRON, overkind VERB
+   80  kind PRON, overkind VERB, small-word -, side r
+   78  word-after did, kind NOUN, overkind VERB
+   77  word-after do, kind PRON, overkind VERB
+   77  word-after did, kind PRON, overkind VERB
+   69  kind PROPN, overkind VERB, kind-before -, kind-after AUX
+   69  kind SYM, overkind VERB, small-word -, side r
+   65  word-before what, kind NOUN, overkind VERB
+   62  kind NOUN, overkind VERB, kind-before ADP, kind-after NOUN
+   62  kind-before VERB, kind PRON, kind-after ADP, overkind VERB
+   60  over-ending ing, kind NOUN, side l
+   60  kind VERB, overkind VERB, small-word -, side r
+   58  kind NOUN, overkind VERB, things-beside 0, side r
+   58  kind NOUN, overkind VERB, kind-before ADV, kind-after PROPN
+   56  kind ADJ, overkind VERB, small-word -, side r
+   55  kind PRON, overkind VERB, apart 1, side r
+   54  over-ending ing, kind NOUN, side r
+   54  kind NUM, overkind VERB, small-word -, side r
+   54  over-ending ing, kind PROPN, side r
+   52  kind-before ADJ, kind NOUN, kind-after AUX, overkind VERB
+
+det
+   66  word the
+   53  word a
+   42  kind DET, overkind NOUN, small-word -, side l
+   39  word an
+   35  word this
+   30  ending hat, overkind NOUN, side l
+   30  word a, overkind NOUN, side l
+   30  ending a, overkind NOUN, side l
+   29  word what
+   29  word another
+   28  kind PRON, overkind VERB, apart 1, side l
+   28  kind DET, overkind NOUN, apart 1, side l
+   27  word which
+   27  kind-before ADP, kind PRON, kind-after NOUN, overkind NOUN
+   26  kind DET, overkind NUM, apart 1, side l
+   25  kind DET, overkind PROPN, apart 1, side l
+   25  word no
+   25  word any
+   25  word both, kind CCONJ, overkind NOUN, small-word -
+   24  kind DET, overkind NOUN, kind-before ADP, kind-after ADJ
+   24  word this, overkind NOUN, side l
+   23  kind-before ADP, kind DET, kind-after NOUN, overkind NOUN
+   23  word this, kind PRON, overkind NOUN, small-word -
+   23  word an, overkind NOUN, side l
+   23  word what, overkind NOUN, side l
+
+appos
+   85  kind NOUN, overkind PROPN, small-word -, side r
+   83  word-before (, kind PROPN, overkind PROPN
+   81  word-before :, kind NOUN, overkind NOUN
+   79  word-before (, kind NUM, overkind PROPN
+   74  word-before (, kind NUM, overkind NOUN
+   73  word-before (, kind NOUN, overkind PROPN
+   71  kind-before ADV, kind PROPN, kind-after PUNCT, overkind NOUN
+   67  word-before (, kind NOUN, overkind NOUN
+   66  kind PROPN, overkind PROPN, small-word formerly, side r
+   65  kind PROPN, overkind NOUN, small-word -, side r
+   62  kind PROPN, overkind PROPN, small-word now, side r
+   61  kind-before PUNCT, kind NUM, kind-after ADP, overkind NOUN
+   61  word-after ), kind NOUN, overkind NOUN
+   61  word-after ), kind NOUN, overkind PROPN
+   58  word-before :, kind PROPN, overkind NOUN
+   58  kind-before PUNCT, kind PROPN, kind-after VERB, overkind PROPN
+   55  kind-before ADV, kind NOUN, kind-after PUNCT, overkind NOUN
+   52  kind-before PUNCT, kind SYM, kind-after NUM, overkind SYM
+   52  kind NOUN, overkind PROPN, small-word then, side r
+   51  kind-before PUNCT, kind SYM, kind-after NUM, overkind NOUN
+   50  over-ending day, kind NUM, side r
+   49  kind NOUN, overkind NOUN, small-word especially, side r
+   48  kind PROPN, overkind PROPN, small-word -, side r
+   48  kind-before PUNCT, kind NOUN, kind-after ADP, overkind PROPN
+   48  kind NOUN, overkind NOUN, small-word -, side r
+
+case
+   79  word including
+   70  word-after as, kind ADJ, overkind NOUN
+   64  word according
+   56  word-after to, kind ADJ, overkind NOUN
+   55  word regarding
+   54  word in
+   52  word following
+   51  word-after on, kind VERB, overkind NOUN
+   50  kind ADP, overkind VERB, kind-before -, kind-after DET
+   49  word prior
+   49  word for
+   48  kind-before NOUN, kind ADJ, kind-after ADP, overkind NOUN
+   47  word 's
+   47  word due
+   44  kind SCONJ, overkind NOUN, kind-before -, kind-after DET
+   44  word by
+   43  kind ADP, overkind NOUN, kind-before -, kind-after DET
+   43  word such
+   42  word based
+   42  word regarding, overkind NOUN, side l
+   42  kind ADP, overkind NOUN, small-word -, side l
+   40  word concerning
+   39  word from
+   39  word with
+   38  word of
+
+nmod
+  118  word-before including, kind NOUN, overkind NOUN
+  117  kind NOUN, overkind NOUN, small-word of, side r
+   91  word-before including, kind PROPN, overkind NOUN
+   86  kind NOUN, overkind NOUN, small-word in, side r
+   85  kind PROPN, overkind PROPN, small-word of, side r
+   85  kind PROPN, overkind NOUN, small-word of, side r
+   81  kind NOUN, overkind NOUN, small-word for, side r
+   76  kind NOUN, overkind NOUN, small-word with, side r
+   74  kind NOUN, overkind NOUN, small-word from, side r
+   74  word-before regarding, kind NOUN, overkind NOUN
+   74  kind NOUN, overkind ADJ, small-word of, side r
+   74  kind NOUN, overkind NOUN, small-word on, side r
+   72  word-before as, kind NOUN, overkind NOUN
+   72  word-before -, kind NUM, overkind NUM
+   69  kind NOUN, overkind NOUN, small-word between, side r
+   69  word-before as, kind PROPN, overkind NOUN
+   68  kind NOUN, overkind PROPN, small-word of, side r
+   66  kind VERB, overkind NOUN, small-word of, side r
+   62  kind PROPN, overkind NOUN, small-word in, side r
+   59  kind NOUN, overkind NOUN, small-word behind, side r
+   59  kind NUM, overkind NUM, sister-before ,, side r
+   58  kind NUM, overkind NOUN, small-word of, side r
+   58  word-before –, kind NUM, overkind NUM
+   58  kind NOUN, overkind NOUN, small-word to, side r
+   56  kind NOUN, overkind NOUN, small-word among, side r
+
+aux
+  127  over-ending ing, kind AUX, side l
+  112  word-after being, kind AUX, overkind VERB
+   71  word-after to, kind AUX, overkind VERB
+   64  kind AUX, overkind VERB, small-word -, side l
+   63  word would
+   55  word does
+   53  word has
+   52  word will
+   50  word had
+   49  word did
+   49  word have
+   49  kind AUX, overkind VERB, kind-before NOUN, kind-after AUX
+   48  word can
+   48  kind-before NOUN, kind AUX, kind-after AUX, overkind VERB
+   48  ending uld, overkind VERB, side l
+   46  word might
+   44  word may
+   44  word 've
+   44  word having
+   43  word must
+   39  word having, overkind VERB, side l
+   38  word-after to, kind AUX, overkind NOUN
+   37  kind AUX, overkind VERB, kind-before PROPN, kind-after PART
+   37  word should
+   35  word-after being, kind AUX, overkind ADJ
+
+iobj
+   72  over told
+   67  over gave
+   64  over allow
+   62  kind NOUN, overkind VERB, small-word -, side r
+   61  over giving
+   59  over allowed
+   58  over ask
+   56  over asked
+   55  kind PRON, overkind VERB, apart 1, side r
+   54  over give
+   53  word-after the, kind PRON, overkind VERB
+   51  kind NOUN, overkind VERB, sister-before which, side r
+   51  kind-before VERB, kind PROPN, kind-after DET, overkind VERB
+   50  word-after that, kind PRON, overkind VERB
+   48  first-word what, kind PRON, overkind VERB
+   48  over tell
+   48  kind NOUN, overkind VERB, kind-before AUX, kind-after NOUN
+   47  kind NOUN, overkind VERB, kind-before PRON, kind-after VERB
+   46  over trust
+   46  word-after a, kind NOUN, overkind VERB
+   46  kind-before VERB, kind PRON, kind-after PART, overkind VERB
+   45  first-word what, kind NOUN, overkind VERB
+   45  over gives
+   45  word-after of, kind PRON, overkind VERB
+   45  kind NOUN, overkind VERB, kind-before ADV, kind-after NOUN
+
+obl
+   96  kind NOUN, overkind VERB, small-word in, side r
+   91  kind NOUN, overkind VERB, small-word at, side r
+   90  kind NOUN, overkind VERB, small-word for, side r
+   85  kind NOUN, overkind VERB, small-word as, side r
+   85  kind NOUN, overkind VERB, small-word from, side r
+   80  kind NOUN, overkind VERB, small-word with, side r
+   79  kind NOUN, overkind VERB, small-word on, side r
+   79  kind NOUN, overkind VERB, small-word in, side l
+   78  kind NOUN, overkind VERB, small-word into, side r
+   76  kind PROPN, overkind VERB, small-word in, side r
+   74  word-before following, kind NOUN, overkind VERB
+   72  first-word following, kind NOUN, overkind VERB
+   72  kind NOUN, overkind VERB, small-word after, side r
+   71  first-word according, kind PROPN, overkind VERB
+   70  kind NOUN, overkind VERB, small-word about, side r
+   68  ending day, overkind VERB, side r
+   66  kind NOUN, overkind VERB, small-word at, side l
+   65  kind-before <s>, kind PRON, kind-after AUX, overkind VERB
+   64  kind NOUN, overkind VERB, small-word over, side r
+   63  word-after -, kind NOUN, overkind VERB
+   62  kind NOUN, overkind VERB, small-word for, side l
+   62  kind NOUN, overkind VERB, small-word during, side r
+   62  kind NOUN, overkind VERB, small-word through, side r
+   61  word-after -, kind NOUN, overkind ADJ
+   60  kind NOUN, overkind VERB, small-word on, side l
+
+mark
+   62  word-after be, kind PART, overkind NOUN
+   56  word if
+   53  kind PART, overkind NOUN, kind-before -, kind-after AUX
+   48  word-after order, kind ADP, overkind VERB
+   48  kind PRON, overkind VERB, kind-over-that VERB
+   47  kind ADP, overkind VERB, kind-before -, kind-after PART
+   45  word while
+   43  kind SCONJ, overkind NOUN, apart 5+, side l
+   41  word-after being, kind SCONJ, overkind NOUN
+   40  word-after what, kind ADP, overkind VERB
+   39  word that
+   39  word that, kind PRON, overkind VERB, small-word -
+   39  kind SCONJ, overkind VERB, small-word -, side l
+   39  over-ending ing, kind ADP, side l
+   38  over-ending ing, kind SCONJ, side l
+   37  word to
+   36  word although
+   36  kind PRON, overkind VERB, things-beside 2, side l
+   36  kind SCONJ, overkind NOUN, kind-before -, kind-after AUX
+   35  word-after how, kind ADP, overkind NOUN
+   35  word due
+   33  kind SCONJ
+   33  kind ADP, overkind VERB, kind-over-that VERB
+   33  word after, overkind VERB, side l
+   31  word than
+
+acl
+   89  kind NOUN, overkind NOUN, small-word was, side r
+   82  kind NOUN, overkind NOUN, small-word that, side r
+   74  kind NOUN, overkind NOUN, small-word are, side r
+   73  kind NOUN, overkind NOUN, small-word is, side r
+   68  kind NOUN, overkind PROPN, small-word was, side r
+   66  word-before which, kind VERB, overkind NOUN
+   65  kind NOUN, overkind NOUN, small-word were, side r
+   63  word-before that, kind VERB, overkind NOUN
+   61  kind NOUN, overkind PROPN, small-word is, side r
+   59  word-before who, kind VERB, overkind NOUN
+   55  kind VERB, overkind NOUN, small-word where, side r
+   49  word-before which, kind VERB, overkind PROPN
+   47  kind NOUN, overkind NOUN, small-word being, side r
+   45  small-word to, over place, kind VERB
+   43  word-before that, kind ADJ, overkind NOUN
+   41  kind ADJ, overkind NOUN, small-word was, side r
+   41  kind VERB, overkind NOUN, apart 1, side r
+   40  word-before should, kind VERB, overkind NOUN
+   39  kind PROPN, overkind NOUN, small-word was, side r
+   38  kind ADJ, overkind NOUN, small-word are, side r
+   38  kind NOUN, overkind NOUN, small-word where, side r
+   38  ending led, overkind NOUN, side r
+   38  kind-before AUX, kind ADJ, kind-after ADP, overkind NOUN
+   37  word-before who, kind VERB, overkind PROPN
+   37  ending ing, overkind NOUN, side r
+
+ccomp
+  111  kind NOUN, overkind VERB, small-word that, side r
+  101  kind VERB, overkind VERB, small-word that, side r
+   92  kind ADJ, overkind VERB, small-word that, side r
+   90  kind VERB, overkind VERB, small-word how, side r
+   74  kind VERB, overkind ADJ, small-word that, side r
+   70  kind NOUN, overkind VERB, small-word was, side r
+   61  kind VERB, overkind VERB, small-word whether, side r
+   60  over say
+   60  over says
+   58  over said
+   58  kind PROPN, overkind VERB, small-word that, side r
+   54  over stated
+   53  over think
+   53  over told
+   51  over saying
+   49  over suggest
+   47  kind ADJ, overkind VERB, small-word was, side r
+   46  small-word if, over see, kind VERB
+   46  kind PRON, overkind VERB, small-word that, side r
+   45  kind VERB, overkind VERB, things-beside 0, side r
+   45  kind VERB, overkind VERB, kind-before PART, kind-after -
+   44  kind NOUN, overkind VERB, small-word is, side r
+   44  first-word ", kind VERB, overkind VERB
+   44  over sure
+   43  kind VERB, overkind VERB, small-word had, side r
+
+compound
+   63  kind-before PROPN, kind NUM, kind-after NOUN, overkind NOUN
+   59  kind NOUN, overkind NOUN, apart 1, side l
+   58  kind NOUN, overkind VERB, kind-before ADJ, kind-after -
+   56  kind NOUN, overkind VERB, kind-before -, kind-after -
+   56  kind NOUN, overkind VERB, sister-before the, side l
+   55  kind-before ADP, kind NOUN, kind-after PUNCT, overkind VERB
+   54  kind PROPN, overkind VERB, sister-before the, side l
+   54  word-after -, kind NOUN, overkind VERB
+   54  kind NOUN, overkind VERB, apart 1, side l
+   54  kind NOUN, overkind NOUN, side l
+   52  kind PROPN, overkind NOUN, apart 1, side l
+   50  kind ADP, overkind VERB, apart 1, side r
+   50  kind PROPN, overkind NOUN, sister-before the, side l
+   50  kind PROPN, overkind PROPN, apart 1, side l
+   48  word-after -, kind NOUN, overkind NOUN
+   46  kind NUM, overkind NUM, kind-before -, kind-after -
+   45  kind NUM, overkind NOUN, sister-before the, side l
+   45  ending off, overkind VERB, side r
+   45  word off, overkind VERB, side r
+   45  kind NOUN, overkind NOUN, sister-before the, side l
+   44  word off
+   44  kind NOUN, overkind VERB, sister-before a, side l
+   43  kind PROPN, overkind PROPN, sister-before the, side l
+   43  kind NOUN, overkind NOUN, kind-before DET, kind-after -
+   43  over-ending ion, kind NUM, side l
+
+nummod
+  127  kind NUM, overkind PROPN, sister-before on, side r
+   40  over-ending ors, kind NUM, side l
+   37  kind NUM, overkind NUM, kind-before ADP, kind-after NOUN
+   35  kind NUM, overkind NOUN, apart 2, side l
+   34  kind-before VERB, kind NUM, kind-after NOUN, overkind NOUN
+   34  kind NUM, overkind NUM, kind-before PUNCT, kind-after PUNCT
+   34  word million
+   34  kind-before PUNCT, kind NUM, kind-after NUM, overkind NUM
+   33  kind NUM, overkind SYM, apart 1, side r
+   33  word-after year, kind NUM, overkind NOUN
+   33  kind NUM, overkind NOUN, kind-over-that NUM
+   33  kind NUM, overkind NOUN, apart 1, side l
+   33  over-ending les, kind NUM, side l
+   32  word-after month, kind NUM, overkind NOUN
+   32  word five
+   32  kind NUM, overkind NOUN, side l
+   31  word-before $, kind NUM, overkind SYM
+   31  over-ending ses, kind NUM, side l
+   31  small-word -, over $, kind NUM
+   30  over-ending nds, kind NUM, side l
+   30  word-after –, kind NUM, overkind NOUN
+   30  kind NOUN, overkind SYM, apart 2, side r
+   30  word four
+   30  word two
+   30  over-ending rts, kind NUM, side l
+
+nsubj:pass
+  123  kind NOUN, overkind VERB, kind-before -, kind-after AUX
+  114  kind NOUN, overkind VERB, kind-before NOUN, kind-after AUX
+  112  over-ending ted, kind NOUN, side l
+  106  kind NOUN, overkind VERB, sister-before were, side l
+  103  kind PROPN, overkind VERB, kind-before -, kind-after AUX
+  102  over-ending ded, kind NOUN, side l
+  101  over-ending ned, kind NOUN, side l
+  101  over-ending sed, kind NOUN, side l
+  100  word-after was, kind PROPN, overkind VERB
+   97  over-ending led, kind NOUN, side l
+   95  kind NOUN, overkind VERB, sister-before are, side l
+   95  kind NOUN, overkind VERB, sister-before is, side l
+   94  kind NOUN, overkind VERB, kind-before PROPN, kind-after AUX
+   94  over-ending red, kind NOUN, side l
+   92  kind PROPN, overkind VERB, kind-before NUM, kind-after AUX
+   92  over-ending ced, kind NOUN, side l
+   87  over-ending ved, kind NOUN, side l
+   86  over-ending ked, kind NOUN, side l
+   85  kind NOUN, overkind VERB, kind-before SCONJ, kind-after AUX
+   85  word-after is, kind PROPN, overkind VERB
+   85  over-ending med, kind NOUN, side l
+   84  kind NOUN, overkind VERB, sister-before was, side l
+   83  kind PROPN, overkind VERB, sister-before were, side l
+   82  kind PRON, overkind VERB, kind-before -, kind-after AUX
+   82  over-ending ted, kind PRON, side l
+
+aux:pass
+   61  over-ending ted, kind AUX, side l
+   58  over-ending led, kind AUX, side l
+   57  over-ending sed, kind AUX, side l
+   56  over-ending red, kind AUX, side l
+   52  over-ending ded, kind AUX, side l
+   51  kind AUX, overkind VERB, apart 1, side l
+   49  over-ending ned, kind AUX, side l
+   48  over-ending ked, kind AUX, side l
+   45  over-ending ced, kind AUX, side l
+   43  over-ending wed, kind AUX, side l
+   40  over-ending ped, kind AUX, side l
+   39  over-ending zed, kind AUX, side l
+   39  word being
+   38  word is, kind AUX, overkind VERB, small-word -
+   38  word-before what, kind AUX, overkind VERB
+   36  word-after not, kind AUX, overkind VERB
+   35  word was, kind AUX, overkind VERB, small-word -
+   35  word being, overkind VERB, side l
+   35  word getting
+   34  over-ending hed, kind AUX, side l
+   34  over-ending ved, kind AUX, side l
+   34  over-ending ied, kind AUX, side l
+   34  over-ending med, kind AUX, side l
+   33  word were, kind AUX, overkind VERB, small-word -
+   33  word was, overkind VERB, side l
+
+obl:agent
+  127  kind PROPN, overkind VERB, small-word by, side r
+  127  kind NOUN, overkind VERB, small-word by, side r
+   73  word-after were, kind PRON, overkind VERB
+   63  kind ADJ, overkind VERB, small-word by, side r
+   62  kind-before NOUN, kind PROPN, kind-after PROPN, overkind VERB
+   57  word-before which, kind NOUN, overkind VERB
+   57  word-after are, kind PRON, overkind VERB
+   56  over-ending ted, kind NOUN, side r
+   52  word-after was, kind PRON, overkind VERB
+   52  kind PRON, overkind VERB, things-beside 1, side l
+   52  kind PRON, overkind VERB, small-word by, side r
+   52  word-before by, kind PRON, overkind VERB
+   51  kind VERB, overkind VERB, small-word by, side r
+   49  kind NUM, overkind VERB, small-word by, side r
+   46  over-ending red, kind PRON, side l
+   46  kind NOUN, overkind VERB, kind-before AUX, kind-after NOUN
+   45  kind-before <s>, kind PRON, kind-after AUX, overkind VERB
+   44  over-ending ked, kind NOUN, side r
+   44  word-after is, kind PRON, overkind VERB
+   42  kind PROPN, overkind VERB, sister-before was, side r
+   42  kind NOUN, overkind VERB, kind-before -, kind-after AUX
+   41  over-ending red, kind NOUN, side r
+   41  over managed
+   40  kind-before PROPN, kind NOUN, kind-after PUNCT, overkind VERB
+   40  kind NOUN, overkind VERB, sister-before was, side r
+
+cop
+   63  word was
+   62  word is
+   58  kind AUX, overkind VERB, kind-before NOUN, kind-after SCONJ
+   55  word be
+   54  word are
+   53  word been
+   53  word being
+   52  word were
+   51  kind-before NOUN, kind AUX, kind-after SCONJ, overkind VERB
+   49  word 's
+   47  word-after that, kind AUX, overkind VERB
+   45  kind AUX, overkind VERB, kind-before PRON, kind-after SCONJ
+   41  word am
+   40  kind AUX, overkind VERB, sister-before all, side l
+   35  word-after to, kind AUX, overkind VERB
+   35  first-word what, kind AUX, overkind PRON
+   33  word-after how, kind AUX, overkind VERB
+   33  word-after involved, kind AUX, overkind VERB
+   33  kind AUX, overkind VERB, sister-before question, side l
+   33  kind-before PRON, kind AUX, kind-after SCONJ, overkind VERB
+   32  word s
+   30  kind AUX, overkind VERB, sister-before thing, side l
+   29  kind-before VERB, kind AUX, kind-after VERB, overkind VERB
+   29  word-after very, kind AUX, overkind ADJ
+   29  over-ending ate, kind AUX, side l
+
+advmod
+   69  kind ADV, overkind VERB, small-word -, side r
+   61  word-after than, kind ADJ, overkind NOUN
+   55  word-after course, kind ADP, overkind VERB
+   54  word n't
+   52  ending lly, overkind VERB, side l
+   51  kind ADV, overkind VERB, small-word -, side l
+   50  word only
+   49  kind ADV, overkind NOUN, apart 1, side r
+   47  kind-before ADV, kind ADV, kind-after PUNCT, overkind VERB
+   47  word just
+   46  kind ADV
+   45  kind DET, overkind VERB, apart 1, side l
+   45  word later
+   44  word less
+   43  word not
+   43  ending lly, overkind NOUN, side l
+   42  word now
+   42  word where, overkind VERB, side l
+   41  word again
+   40  kind ADV, overkind NOUN, kind-before -, kind-after ADP
+   40  kind ADV, overkind ADJ, small-word -, side r
+   40  ending tly, overkind NOUN, side l
+   40  kind ADV, overkind NOUN, small-word -, side r
+   39  word even
+   39  ending lly, overkind VERB, side r
+
+xcomp
+  111  kind NOUN, overkind VERB, small-word to, side r
+  109  kind VERB, overkind VERB, small-word to, side r
+   87  kind ADJ, overkind VERB, small-word to, side r
+   84  kind VERB, overkind VERB, apart 1, side r
+   82  over become
+   81  over became
+   78  over becoming
+   76  kind VERB, overkind VERB, small-word not, side r
+   75  over considered
+   64  over becomes
+   64  over making
+   62  word-before -, kind VERB, overkind VERB
+   60  kind PROPN, overkind VERB, small-word to, side r
+   59  kind VERB, overkind ADJ, small-word to, side r
+   57  kind VERB, overkind VERB, small-word being, side r
+   56  kind VERB, overkind VERB, apart 2, side r
+   55  over expected
+   53  over remains
+   53  kind ADJ, overkind VERB, apart 1, side r
+   51  over called
+   51  small-word to, over allow, kind VERB
+   51  over remain
+   50  over supposed
+   49  kind NOUN, over considered, side r
+   48  kind NOUN, over becoming, side r
+
+nmod:poss
+  127  word-after 's, kind NOUN, overkind NOUN
+  127  word-after 's, kind PROPN, overkind NOUN
+  116  word-after 's, kind PROPN, overkind PROPN
+   82  word-after ', kind NOUN, overkind NOUN
+   81  word-after 's, kind NOUN, overkind PROPN
+   75  word-after s, kind NOUN, overkind NOUN
+   75  word-after ', kind PROPN, overkind NOUN
+   68  word-after ', kind PROPN, overkind PROPN
+   61  kind-before DET, kind NOUN, kind-after PART, overkind NOUN
+   61  kind-before ADP, kind PROPN, kind-after PART, overkind NOUN
+   60  word its
+   58  word-after 's, kind PRON, overkind NOUN
+   57  word his
+   54  word my
+   53  word their
+   53  word-after 's, kind PROPN, overkind VERB
+   52  kind-before PROPN, kind PROPN, kind-after PART, overkind NOUN
+   52  kind-before DET, kind PROPN, kind-after PART, overkind PROPN
+   49  word our
+   49  word-after 's, kind NOUN, overkind VERB
+   47  word-after 's, kind PROPN, overkind ADJ
+   47  kind-before ADP, kind PROPN, kind-after PROPN, overkind NOUN
+   45  kind PROPN, overkind PROPN, apart 4, side l
+   45  kind-before PRON, kind NOUN, kind-after PART, overkind NOUN
+   45  kind-before DET, kind PROPN, kind-after PART, overkind NOUN
+
+cc
+   57  word and
+   51  word /
+   49  word rather
+   44  word but
+   35  word &
+   34  word-after well, kind ADV, overkind NOUN
+   34  word +
+   33  word or
+   32  word-after than, kind ADV, overkind NOUN
+   31  word-after well, kind ADV, overkind VERB
+   31  kind CCONJ
+   31  word as
+   31  word-after well, kind ADV, overkind PROPN
+   30  word-after than, kind ADV, overkind VERB
+   29  first-word with, kind SYM, overkind NUM
+   25  word both
+   24  word plus
+   24  ending her, overkind VERB, side l
+   23  kind CCONJ, overkind VERB, sister-before -, side l
+   23  word as, kind ADV, overkind NOUN, small-word -
+   23  kind CCONJ, overkind VERB, sisters-before 0, side l
+   23  kind-before NOUN, kind ADV, kind-after ADV, overkind VERB
+   21  kind-before NOUN, kind SYM, kind-after NOUN, overkind NOUN
+   21  word yet
+   20  kind ADV, overkind VERB, sister-before ,, side l
+
+conj
+  127  word-before and, kind PROPN, overkind PROPN
+  127  word-before or, kind VERB, overkind VERB
+  127  word-before and, kind NOUN, overkind NOUN
+  127  word-before and, kind VERB, overkind VERB
+  125  word-before and, kind NOUN, overkind VERB
+  122  word-before and, kind VERB, overkind NOUN
+  117  word-before or, kind NOUN, overkind NOUN
+  113  word-before and, kind PROPN, overkind NOUN
+  113  kind PROPN, overkind PROPN, small-word not, side r
+  112  word-before &, kind PROPN, overkind PROPN
+  102  kind NOUN, overkind NOUN, small-word rather, side r
+   98  word-before and, kind NUM, overkind NUM
+   97  word-before and, kind NOUN, overkind PROPN
+   91  word-before /, kind NOUN, overkind NOUN
+   86  word-before and, kind ADJ, overkind VERB
+   83  kind NOUN, overkind NOUN, small-word not, side r
+   80  word-before and, kind ADJ, overkind NOUN
+   79  word-before but, kind VERB, overkind VERB
+   79  kind NOUN, overkind NOUN, small-word as, side r
+   78  word-before or, kind PROPN, overkind PROPN
+   78  kind NOUN, overkind VERB, small-word was, side r
+   76  word-before /, kind VERB, overkind VERB
+   76  word-before and, kind VERB, overkind ADJ
+   74  kind NOUN, overkind NOUN, small-word -, side r
+   74  kind PROPN, overkind PROPN, kind-before ADP, kind-after PROPN
+
+advcl
+  127  kind VERB, overkind VERB, small-word when, side r
+  122  kind VERB, overkind VERB, small-word as, side r
+  120  kind VERB, overkind VERB, small-word after, side r
+  119  kind VERB, overkind VERB, small-word because, side r
+  111  kind VERB, overkind VERB, small-word while, side r
+  110  kind VERB, overkind VERB, small-word before, side r
+  110  kind VERB, overkind VERB, small-word like, side r
+  104  kind VERB, overkind VERB, small-word since, side r
+   98  kind VERB, overkind VERB, small-word until, side r
+   97  ending ing, overkind VERB, side r
+   96  kind NOUN, overkind VERB, small-word while, side r
+   95  kind VERB, overkind VERB, small-word though, side r
+   95  kind VERB, overkind VERB, small-word although, side r
+   95  kind VERB, overkind VERB, small-word if, side r
+   94  kind NOUN, overkind VERB, small-word if, side l
+   85  kind VERB, overkind NOUN, small-word when, side r
+   83  kind VERB, overkind VERB, small-word even, side r
+   83  kind VERB, overkind ADJ, small-word as, side r
+   81  kind VERB, overkind VERB, small-word if, side l
+   79  kind VERB, overkind ADJ, small-word when, side r
+   76  word-before which, kind VERB, overkind VERB
+   75  kind ADJ, overkind VERB, small-word when, side r
+   75  kind NOUN, overkind VERB, small-word when, side r
+   73  word-before ,, kind VERB, overkind VERB
+   70  kind VERB, overkind VERB, small-word unless, side r
+
+expl
+   93  word there
+   83  word there, kind PRON, overkind VERB, small-word -
+   77  word it
+   63  kind PRON, overkind VERB, things-beside 0, side l
+   55  word there, overkind VERB, side l
+   55  ending ere, overkind VERB, side l
+   52  word-after is, kind PRON, overkind VERB
+   47  kind PRON, overkind VERB, apart 1, side l
+   46  kind PRON, overkind ADJ, apart 2, side l
+   45  word-after is, kind PRON, overkind ADJ
+   44  kind PRON, overkind VERB, kind-over-that <r>
+   43  word-after will, kind PRON, overkind ADJ
+   42  kind PRON, overkind VERB, kind-before PRON, kind-after ADJ
+   42  over are
+   40  word it, kind PRON, overkind ADJ, small-word -
+   38  kind-before VERB, kind PRON, kind-after ADJ, overkind VERB
+   37  over-ending are, kind PRON, side l
+   37  kind PRON, overkind VERB, kind-before AUX, kind-after VERB
+   37  kind-before NOUN, kind PRON, kind-after VERB, overkind VERB
+   36  over-ending ing, kind PRON, side l
+   35  small-word -, over are, kind PRON
+   35  word it, over take
+   34  kind-before NOUN, kind PRON, kind-after AUX, overkind VERB
+   33  kind PRON, overkind VERB, kind-before -, kind-after AUX
+   33  word their
+
+fixed
+   44  over as
+   30  kind ADP, overkind ADP, apart 1, side r
+   25  word to, over according, small-word -, side r
+   25  over according
+   25  word to, over according
+   25  over such
+   23  over so
+   22  over due
+   22  over-ending ing, kind ADP, side r
+   21  word of
+   21  over rather
+   20  kind ADP, over according, side r
+   20  small-word -, over according, kind ADP
+   20  word-before according, kind ADP, overkind VERB
+   19  word case
+   19  kind ADP, overkind NOUN, sister-before -, side r
+   19  word to
+   19  word-before each, kind ADJ, overkind DET
+   19  kind ADJ, overkind DET, apart 1, side r
+   19  kind ADP, overkind NOUN, sisters-before 0, side r
+   19  kind ADP, overkind NOUN, kind-before -, kind-after -
+   18  word that
+   18  word than, overkind ADJ, side r
+   18  over instead
+   18  over prior
+
+csubj
+   63  kind VERB, overkind ADJ, sister-before it, side r
+   56  ending ing, overkind VERB, side l
+   51  first-word it, kind VERB, overkind VERB
+   50  word-before to, kind VERB, overkind ADJ
+   48  first-word it, kind VERB, overkind ADJ
+   47  kind VERB, overkind VERB, small-word that, side r
+   46  kind VERB, overkind VERB, sister-before it, side r
+   44  kind VERB, overkind ADJ, small-word for, side r
+   42  kind VERB, overkind ADJ, small-word that, side r
+   42  ending ing, overkind NOUN, side l
+   41  kind VERB, overkind VERB, things-beside 0, side l
+   40  kind NOUN, overkind VERB, small-word that, side r
+   39  first-word it, kind VERB, overkind NOUN
+   38  ending ing, overkind ADJ, side l
+   38  small-word to, over take, kind VERB
+   35  kind VERB, overkind VERB, apart 4, side l
+   35  over possible
+   34  kind VERB, overkind ADJ, sister-before is, side r
+   34  kind VERB, overkind NOUN, apart 5+, side l
+   34  kind VERB, overkind NOUN, kind-before -, kind-after AUX
+   33  kind VERB, overkind ADJ, sister-before s, side r
+   32  over takes
+   31  over appears
+   31  kind VERB, over appears, side r
+   31  over revealed
+
+orphan
+   22  over others
+   22  kind NOUN, over others, side r
+   18  over-ending ers, kind NOUN, side r
+   16  word-after ., kind NOUN, overkind NOUN
+   15  word-after ,, kind NOUN, overkind SYM
+   14  word urinals, overkind NOUN, side r
+   14  small-word as, over others, kind NOUN
+   14  kind NOUN, overkind NOUN, small-word by, side r
+   14  word urinals, kind NOUN, overkind NOUN, small-word as
+   14  ending als, overkind NOUN, side r
+   14  kind-before ADJ, kind NOUN, kind-after PUNCT, overkind NOUN
+   14  kind NOUN, overkind SYM, sisters-before 3, side r
+   14  word urinals
+   14  word meat
+   14  word urinals, over others
+   14  word-before as, kind NOUN, overkind NOUN
+   14  word urinals, over others, small-word as, side r
+   13  word zipped, overkind NOUN, side r
+   13  kind VERB, overkind AUX, kind-before PRON, kind-after -
+   13  kind NOUN, overkind NOUN, kind-before PUNCT, kind-after -
+   13  word zipped, over pants
+   13  word zipped, over pants, small-word -, side r
+   13  over pants
+   13  kind-before NOUN, kind NOUN, kind-after PUNCT, overkind SYM
+   13  word zipped
+
+vocative
+   46  kind PROPN, overkind VERB, kind-before -, kind-after INTJ
+   37  kind-before <s>, kind PROPN, kind-after PUNCT, overkind VERB
+   35  word-before <s>, kind PROPN, overkind VERB
+   33  over thanks
+   33  kind PROPN, overkind VERB, sister-before you, side r
+   30  over thank
+   29  kind PROPN, overkind NOUN, kind-before -, kind-after PRON
+   27  word guys
+   26  kind PROPN, overkind VERB, kind-before -, kind-after PRON
+   24  word-before ,, kind NOUN, overkind VERB
+   22  word-before hey, kind NOUN, overkind VERB
+   22  first-word hey, kind NOUN, overkind VERB
+   22  word-after ., kind PROPN, overkind NOUN
+   22  kind-before INTJ, kind PRON, kind-after PUNCT, overkind VERB
+   22  kind PROPN, overkind NOUN, kind-over-that <r>
+   22  word-after ...., kind PRON, overkind VERB
+   21  over take
+   21  kind-before <s>, kind PROPN, kind-after PUNCT, overkind ADJ
+   20  first-word you, kind NOUN, overkind VERB
+   20  over-ending ent, kind PROPN, side l
+   20  kind-before PUNCT, kind PROPN, kind-after PUNCT, overkind VERB
+   19  word-before ,, kind PROPN, overkind NOUN
+   19  word dad, overkind VERB, side r
+   19  word everyone, kind PRON, overkind VERB, small-word -
+   19  kind NOUN, overkind VERB, things-beside 2, side r
+
+discourse
+   53  word-after ., kind NUM, overkind VERB
+   49  kind-before <s>, kind NUM, kind-after PUNCT, overkind VERB
+   44  word-after ), kind NUM, overkind VERB
+   38  first-word 0, kind NUM, overkind VERB
+   38  word thanks
+   37  word :)
+   36  kind INTJ
+   35  word-after ., kind NUM, overkind NOUN
+   34  kind-before <s>, kind NUM, kind-after PUNCT, overkind NOUN
+   32  word-after ), kind NUM, overkind ADJ
+   29  word-after ), kind NUM, overkind NOUN
+   29  kind-before PUNCT, kind NUM, kind-after PUNCT, overkind VERB
+   29  kind-before PUNCT, kind NUM, kind-after PUNCT, overkind NOUN
+   26  word p.s.
+   25  kind-before <s>, kind NUM, kind-after PUNCT, overkind PROPN
+   24  kind INTJ, overkind VERB, small-word -, side l
+   24  word well
+   24  kind-before <s>, kind NOUN, kind-after PUNCT, overkind VERB
+   23  kind-before <s>, kind NUM, kind-after PUNCT, overkind ADJ
+   23  word-after ., kind NUM, overkind PROPN
+   22  word-after </s>, kind SYM, overkind VERB
+   22  kind-before PUNCT, kind NOUN, kind-after PUNCT, overkind NOUN
+   22  word-before <s>, kind NUM, overkind PROPN
+   22  word b
+   21  first-word 0, kind NUM, overkind NOUN
+
+list
+   48  kind NUM, overkind PROPN, kind-over-that <r>
+   40  kind PROPN, overkind PROPN, small-word -, side r
+   39  kind NOUN, overkind PROPN, kind-over-that <r>
+   38  kind NUM, overkind PROPN, small-word -, side r
+   33  kind PROPN, overkind PROPN, kind-over-that <r>
+   33  kind NUM, overkind NUM, apart 1, side r
+   33  word-after :, kind NOUN, overkind PROPN
+   32  word-before ,, kind NOUN, overkind NOUN
+   31  first-word 0, kind NOUN, overkind PROPN
+   31  kind NOUN, overkind PROPN, things-beside 5+, side r
+   29  first-word groups, kind NOUN, overkind NOUN
+   29  ending com, overkind PROPN, side r
+   29  first-word if, kind NOUN, overkind NOUN
+   28  kind NUM, overkind NUM, kind-over-that <r>
+   26  word-before 0, kind PROPN, overkind PROPN
+   26  kind-before PROPN, kind NUM, kind-after PROPN, overkind PROPN
+   26  over-ending rie, kind NOUN, side r
+   25  kind NUM, overkind PROPN, kind-before PROPN, kind-after NUM
+   25  kind NOUN, overkind NOUN, things-beside 4, side r
+   24  over post
+   23  over-ending 001, kind NUM, side r
+   23  word-after >, kind PROPN, overkind PROPN
+   23  kind NUM, overkind PROPN, things-beside 5+, side r
+   23  kind PROPN, overkind PROPN, kind-before NOUN, kind-after NUM
+   23  kind NOUN, overkind NOUN, kind-before PUNCT, kind-after -
+
+dislocated
+   18  word epm
+   18  ending epm, overkind VERB, side l
+   18  word epm, overkind VERB, side l
+   16  over dealt
+   16  word epm, over dealt, small-word -, side l
+   16  word epm, over dealt
+   15  word veteran, kind NOUN, overkind VERB, small-word -
+   15  word veteran, over said, small-word -, side l
+   15  word veteran
+   15  ending ran, overkind VERB, side l
+   15  word veteran, overkind VERB, side l
+   15  word epm, kind NOUN, overkind VERB, small-word -
+   15  word veteran, over said
+   15  first-word epm, kind NOUN, overkind VERB
+   13  small-word -, over dealt, kind NOUN
+   13  kind-before DET, kind NOUN, kind-after PRON, overkind VERB
+   13  kind NOUN, over dealt, side l
+   13  kind NOUN, overkind VERB, kind-before -, kind-after PROPN
+   13  over-ending alt, kind NOUN, side l
+   12  word price, over double, small-word -, side l
+   12  word price, over double
+   12  over-ending aid, kind NOUN, side l
+   11  ending ral, overkind VERB, side l
+   11  word general, over took, small-word -, side l
+   11  over took
+
+reparandum
+   34  word-after the, kind DET, overkind NOUN
+   28  kind-before PRON, kind AUX, kind-after AUX, overkind VERB
+   23  word-before long, kind AUX, overkind VERB
+   23  kind PRON, overkind VERB, sister-before have, side l
+   23  kind AUX, overkind VERB, sister-before long, side l
+   22  first-word when, kind PRON, overkind VERB
+   22  kind NOUN, overkind VERB, apart 4, side l
+   21  kind DET, overkind NOUN, kind-before DET, kind-after DET
+   21  word-before ,, kind PRON, overkind VERB
+   21  kind-before DET, kind DET, kind-after DET, overkind NOUN
+   19  word-before with, kind DET, overkind NOUN
+   19  over give
+   19  kind DET, overkind NOUN, sister-before with, side l
+   18  kind PRON, overkind VERB, kind-before VERB, kind-after AUX
+   18  word a
+   18  word-after that, kind DET, overkind NOUN
+   17  word it, over 's, small-word -, side l
+   17  kind-before CCONJ, kind DET, kind-after DET, overkind NOUN
+   17  kind DET, overkind NOUN, kind-before -, kind-after DET
+   17  word it, over 's
+   17  first-word it, kind PRON, overkind AUX
+   17  kind DET, overkind NOUN, apart 3, side l
+   16  word-after 'll, kind PRON, overkind VERB
+   16  word-before slow, kind NUM, overkind NUM
+   16  over-ending ive, kind AUX, side l
+
+goeswith
+   28  kind X, overkind PROPN, kind-over-that <r>
+   23  kind X, overkind NOUN, apart 1, side r
+   19  kind ADP, overkind ADP, kind-over-that NOUN
+   17  word day
+   16  over mid
+   15  over compaq.com
+   15  kind X
+   15  over t
+   14  word-after </s>, kind X, overkind PROPN
+   13  over over
+   13  kind PROPN, overkind PROPN, kind-before -, kind-after X
+   13  kind-before NOUN, kind X, kind-after ADP, overkind NOUN
+   13  kind-before PROPN, kind PROPN, kind-after X, overkind PROPN
+   12  word to, over in, small-word -, side r
+   12  word to, over in
+   12  kind X, overkind ADJ, small-word -, side r
+   11  always
+   11  over for
+   11  word for, over there
+   11  word for, over there, small-word -, side r
+   11  word day, over mid, small-word -, side r
+   11  over in
+   11  kind X, overkind ADJ, apart 1, side r
+   11  word one
+   11  word day, over mid
+
+dep
+   16  kind ADP, overkind NOUN, sister-before the, side r
+   13  kind ADP, overkind NOUN, kind-before DET, kind-after VERB
+   13  word-after want, kind ADP, overkind NOUN
+   10  word technology, over hoax
+   10  word-after &, kind NOUN, overkind NOUN
+   10  over hoax
+   10  over-ending oax, kind NOUN, side r
+   10  kind NOUN, overkind NOUN, sister-before church, side r
+   10  kind NOUN, over hoax, side r
+   10  kind NOUN, overkind NOUN, kind-before NOUN, kind-after VERB
+   10  ending ogy, overkind NOUN, side r
+   10  first-word moon, kind NOUN, overkind NOUN
+   10  word technology
+   10  word technology, over hoax, small-word -, side r
+   10  kind-before PUNCT, kind NOUN, kind-after CCONJ, overkind NOUN
+   10  word technology, overkind NOUN, side r
+   10  small-word -, over hoax, kind NOUN
+   10  word technology, kind NOUN, overkind NOUN, small-word -
+   10  word-before =, kind NOUN, overkind NOUN
+    9  ending ood, overkind AUX, side r
+    9  word good
+    9  word good, overkind AUX, side r
+    9  word good, over does
+    9  kind-before NOUN, kind ADP, kind-after VERB, overkind NOUN
+    9  first-word in, kind ADP, overkind NOUN
+
+Whether a verb stands in its past form
+======================================
+
+no
+   76  ending eed
+   57  ending ing
+   48  ending-before uld
+   47  word weaken
+   46  ending hold
+   45  ending es
+   45  second-word-before do
+   44  word embed
+   42  ending pen
+   39  word-before can
+   39  ending-before can
+   38  ending ight
+   38  ending sten
+   37  ending ing, kind-before AUX
+   36  word-before will
+   36  ending need
+   36  word need
+   36  word sound
+   36  ending-before ill
+   35  always
+   34  second-word-before can
+   34  ending mbed
+   33  ending ts
+   33  ending ceed
+   33  second-word-before would
+
+yes
+  127  ending ed
+   64  ending gave
+   60  ending ught
+   58  ending id
+   57  ending ew
+   52  ending came
+   51  ending oke
+   50  ending tten
+   50  ending rote
+   48  ending en
+   48  ending took
+   47  word ate
+   47  second-word-before has
+   47  ending ate
+   46  ending orn
+   46  ending told
+   46  second-word-before have
+   46  ending wn
+   46  word told
+   45  ending lt
+   45  ending one
+   44  word sent
+   44  word-before have
+   44  ending ung
+   43  word gave

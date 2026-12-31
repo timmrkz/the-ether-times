@@ -4,9 +4,8 @@
 // A lap is one run of work on the rule: a new lap begins when the share
 // falls, which is work starting over, and when work comes out of waiting.
 // Each lap has a part of its own that is done, so what is done never
-// slides back. A lap that fills drains off once, and then the rule is
-// gone, until the next lap or until it waits again.
-export type Phase = "waiting" | "working" | "full";
+// slides back.
+export type Phase = "waiting" | "working";
 
 export interface Shown {
   phase: Phase;
@@ -29,19 +28,20 @@ export interface Shown {
 // never what was done, found by Tim on 14 December 2026.
 //
 // The same button goes back to -1 the moment its run ends. So a rule
-// turned off keeps drawing the last share it was given while on, and
-// what is done fades out with the line, and a drain that began runs to
-// its end, rather than blinking out in one frame.
+// turned off keeps drawing the last share it was given while on, rather
+// than blinking out in one frame. Handed 1 as it is turned off, the work
+// got to its end, and what is done reaches it first, see finishing in
+// lib/buttonwork.svelte.ts.
 export function follow(): (fraction: number, on?: boolean) => Shown {
   let last: number | undefined;
   let lap = 0;
   let waited = false;
   let drawn: number | undefined;
-  const phase = (share: number): Phase => (share < 0 ? "waiting" : share >= 1 ? "full" : "working");
+  const phase = (share: number): Phase => (share < 0 ? "waiting" : "working");
   return (fraction, on = true) => {
     if (!on) {
       last = undefined;
-      const share = drawn ?? fraction;
+      const share = fraction >= 1 ? 1 : (drawn ?? fraction);
       return { phase: phase(share), lap, waited, share };
     }
     if (fraction >= 0 && (last === undefined || last < 0 || fraction < last)) {
@@ -52,18 +52,6 @@ export function follow(): (fraction: number, on?: boolean) => Shown {
     drawn = fraction;
     return { phase: phase(fraction), lap, waited, share: fraction };
   };
-}
-
-// Whether the rule is gone: the lap that drained, for as long as it is
-// full.
-export function gone(shown: Shown, drained: number): boolean {
-  return shown.phase === "full" && shown.lap === drained;
-}
-
-// Whether the strokes have anything to do: not while the rule is full,
-// gone or still.
-export function moving(shown: Shown, drained: number, still: boolean): boolean {
-  return !still && shown.phase !== "full" && !gone(shown, drained);
 }
 
 // Whether the strokes that waited are on their way out to the right: work

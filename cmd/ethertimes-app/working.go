@@ -31,6 +31,7 @@ var (
 	jobWrite       = job{"write"}
 	jobPolish      = job{"polish"}
 	jobWords       = job{"check the user's words"}
+	jobAnswers     = job{"mark the answers"}
 	jobFindSources = job{"find sources"}
 	jobDictate     = job{"dictate"}
 	jobLaboratory  = job{"laboratory"}

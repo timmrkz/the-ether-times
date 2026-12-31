@@ -36,7 +36,11 @@ class CollectingState {
     const press = this.view.press;
     if (!press) return;
     this.now = pressed(this.now, press);
-    (press === "stop" ? api.stopCollecting() : api.collect()).catch((e) => toasts.say("collect", errorText(e), { report: true }));
+    const asked = this.now;
+    // One Go did not take, since something is still to be set up, leaves the
+    // button at rest.
+    const went = press === "stop" ? api.stopCollecting() : api.collect().then((c) => void (!c.running && this.now === asked && (this.now = c)));
+    went.catch((e) => toasts.say("collect", errorText(e), { report: true }));
   }
 }
 

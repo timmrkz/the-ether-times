@@ -31,7 +31,11 @@ Settings, once, into `~/.ethertimes/models`, and says what each costs to
 fetch before anything starts. The embedding model, 639 MB, which groups
 items by meaning and sets aside the items not about crypto, is fetched the same way into
 `~/.ethertimes/models/embedding`, a folder of its own, so the language
-model is still the only model file in the models folder. A download nobody agreed to is a download
+model is still the only model file in the models folder. The reading model, 133 MB, which
+marks the words of a sentence that answer a question, goes into
+`~/.ethertimes/models/reading` the same way. Its maker publishes no file llama-server
+reads, so the app checks the maker's by its SHA-256, makes one of 68 MB of it, and
+checks that too, see `engine/reader/gguf.go`. A download nobody agreed to is a download
 nobody wanted.
 
 The language model comes with a helper, 462 MB, in
@@ -223,3 +227,6 @@ in `internal/appbuild/bundle.go`.
   stops it painting white behind the page. Each is asked for by name, and
   the log says when a WebKit no longer has it. That is fine outside the
   App Store, which refuses an app that calls WebKit's own API.
+  Beside them it registers values for three of WebKit's settings by their
+  names, in `cmd/ethertimes-app/spelling_darwin.go`, which put a line under
+  a misspelled word and a wrong sentence.

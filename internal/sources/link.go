@@ -10,6 +10,7 @@ import (
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+	"golang.org/x/net/publicsuffix"
 
 	"ethertimes/internal/store"
 )
@@ -195,4 +196,61 @@ func LinksOut(s string, page *url.URL, most int) []string {
 		}
 	}
 	return out
+}
+
+// SiteOf is the one name of the site of a link on the web, "" for an
+// address that is none: its host, and on a host where many authors each
+// have a site of their own under a path, see manyHere, the author's path
+// too, so one author's feed is not taken for all of them.
+func SiteOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return ""
+	}
+	host := Site(u.Host)
+	if !manyHere[host] {
+		return host
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	// Medium names a feed /feed/@author, and the author's posts
+	// /@author/a-post.
+	if len(parts) > 1 && parts[0] == "feed" {
+		parts = parts[1:]
+	}
+	if parts[0] == "" {
+		return host
+	}
+	return host + "/" + strings.ToLower(parts[0])
+}
+
+// NameOf is the name the site of a link goes by, "coinbase" for blog.coinbase.com and
+// "bbc" for bbc.co.uk, and on a host of many authors the author's: "lido" for
+// medium.com/@lido and for lido.substack.com. Empty where SiteOf is.
+func NameOf(address string) string {
+	host, author, many := strings.Cut(SiteOf(address), "/")
+	if many {
+		return author
+	}
+	domain, err := publicsuffix.EffectiveTLDPlusOne(host)
+	if err != nil {
+		return host
+	}
+	if of, sub := strings.CutSuffix(host, "."+domain); sub && manyHere[domain] {
+		return of
+	}
+	suffix, _ := publicsuffix.PublicSuffix(domain)
+	return strings.TrimSuffix(domain, "."+suffix)
+}
+
+// manyHere are the hosts where each author's site is a path of its own,
+// mirror.xyz/author or medium.com/@author, rather than a host of its own.
+var manyHere = map[string]bool{
+	"mirror.xyz":    true,
+	"paragraph.com": true,
+	"paragraph.xyz": true,
+	"medium.com":    true,
+	"hackmd.io":     true,
+	"substack.com":  true,
+	"dev.to":        true,
+	"hashnode.com":  true,
 }

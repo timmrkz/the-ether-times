@@ -19,7 +19,7 @@ func taughtOf(t *testing.T, n int, far bool) *world {
 		var chosen []store.Choice
 		for i := range n {
 			near := 0.8 - 0.2*float64(i%2)
-			chosen = append(chosen, store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(brief, store.Question{ID: i}), Of: []string{"x", "y"}, Way: trustWay[store.ChoiceAnswers],
+			chosen = append(chosen, store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(brief, store.Question{ID: i}), Of: []string{"x", "y"}, Way: 1,
 				Hints: [][]float64{{near, 0.5, 0}, {0.4, 0.1, 0}}, Best: 1, Sure: 0.8, By: store.ChosenByModel})
 		}
 		if err := w.Store.AddChoices(brief, chosen); err != nil {
@@ -44,7 +44,7 @@ func taughtOf(t *testing.T, n int, far bool) *world {
 func TestTheUserTeachesWhenToGoByAPick(t *testing.T) {
 	t.Parallel()
 	pick := func(near float64) store.Choice {
-		return store.Choice{Kind: store.ChoiceAnswers, About: "new?1", Of: []string{"a"}, Way: trustWay[store.ChoiceAnswers], Hints: [][]float64{{near, 0.5, 0}}, Best: 1, Sure: 0.8, By: store.ChosenByModel}
+		return store.Choice{Kind: store.ChoiceAnswers, About: "new?1", Of: []string{"a"}, Way: 1, Hints: [][]float64{{near, 0.5, 0}}, Best: 1, Sure: 0.8, By: store.ChosenByModel}
 	}
 	for name, c := range map[string]struct {
 		each    int
@@ -88,7 +88,7 @@ func TestChanceTeachesNothing(t *testing.T) {
 			brief := w.day(told{id: fmt.Sprintf("s%d", w.days), words: "A bridge was drained"})
 			var chosen []store.Choice
 			for i := range 12 {
-				chosen = append(chosen, store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(brief, store.Question{ID: i}), Of: []string{"x"}, Way: trustWay[store.ChoiceAnswers],
+				chosen = append(chosen, store.Choice{Kind: store.ChoiceAnswers, About: store.AskedOf(brief, store.Question{ID: i}), Of: []string{"x"}, Way: 1,
 					Hints: [][]float64{{0.4 + 0.5*dice.Float64(), dice.Float64(), float64(dice.IntN(2))}}, Best: 1, Sure: 0.5 + dice.Float64()/2, By: store.ChosenByModel})
 			}
 			if err := w.Store.AddChoices(brief, chosen); err != nil {
@@ -154,5 +154,21 @@ func TestADoubtedPickWaitsForTheUser(t *testing.T) {
 	}
 	if r := readingOf(store.Choice{Kind: store.ChoiceGoesOn, About: "s", Of: []string{"a", "b"}, Best: 1, Doubted: true}); r.Story != "s" || len(r.Of) != 0 || r.On != "" {
 		t.Errorf("a doubted link says %+v", r)
+	}
+}
+
+// What the user taught of the model's picks leaves an answer the very same question had
+// before in use, though another story brought it, until they say otherwise of those too.
+func TestTheSameQuestionsAnswerIsGoneByOnceTheUserTaught(t *testing.T) {
+	t.Parallel()
+	trust, err := taughtOf(t, 20, true).Trust(store.ChoiceAnswers)
+	if err != nil || !trust.Learned {
+		t.Fatalf("nothing was learned: %+v, %v", trust, err)
+	}
+	for same, doubted := range map[float64]bool{0.95: false, 0: true} {
+		c := store.Choice{Kind: store.ChoiceAnswers, About: "new?1", Of: []string{"a"}, Way: 5, Hints: [][]float64{{0.62, 0.5, 0, 0, 0, 0, 0, 0.5, same}}, Best: 1, Sure: 0.8, By: store.ChosenByWeights}
+		if got := trust.Doubts(c); got != doubted {
+			t.Errorf("of a question the same for %v it doubts the answer: %v, after %+v", same, got, trust)
+		}
 	}
 }

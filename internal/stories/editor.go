@@ -227,6 +227,9 @@ type Editor struct {
 	// Hold starts the embedding model for the texts of a whole Collect or a
 	// whole research, see Asking, nil to ask each through Embed.
 	Hold Hold
+	// HoldReader starts the reading model for the questions of a whole research, see
+	// Reading, nil when there is none.
+	HoldReader func(ctx context.Context) (Read, func(), error)
 }
 
 // settings are what the editor reads of Settings for one run.
@@ -497,7 +500,7 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 		return groupWork{}, err
 	}
 	open := opened(&seen, m.event, store.WorkedOn(acts))
-	said, err := e.settle(ctx, &seen, m.event, aside, open)
+	said, err := e.settle(ctx, &seen, before, m.event, aside, open, named)
 	if ctx.Err() != nil {
 		return groupWork{}, ctx.Err()
 	}
@@ -508,56 +511,79 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) (groupWork, er
 		open = nil
 	}
 	g := plannedApart(&seen, named, m.event, aside, said, open)
-	back := retold(&seen, before, m.event)
+	back := retold(&seen, before, m.event, said)
+	// The marks are asked about before the brief is held, of the stories as grouping
+	// leaves them.
+	was := shape(&seen)
+	_, _ = groupInto(&seen, g, aside, named)
+	yes, err := e.agreed(ctx, &seen, before, back, named)
+	if ctx.Err() != nil {
+		return groupWork{}, ctx.Err()
+	}
+	if err != nil {
+		r.NoSame = err.Error()
+	}
 	err = e.update(ctx, id, func(b *store.Brief) error {
-		if shape(b) != shape(&seen) {
+		if shape(b) != was {
 			aside = setAside(b, m)
 			g = plannedApart(b, named, m.event, aside, said, stillOpen(b, m.event, open))
-			back = retold(b, before, m.event)
+			back = retold(b, before, m.event, said)
+			yes = yes.both(back)
 		}
 		r.Moved = g.Moved
-		takeOut(b, g.Moved)
-		Apply(b, g.Joinings)
-		for _, j := range g.Joins {
-			if Join(b, j.Into, j.Story, named) {
-				r.Joins = append(r.Joins, j)
-			}
-		}
-		// After the stories grouping made, so FreeID sees their IDs: an
-		// item set aside with the link of an item about crypto would take
-		// the ID of that item's story, and the item with it.
-		r.Aside = putAside(b, aside)
+		r.Joins, r.Aside = groupInto(b, g, aside, named)
 		// Last, once the stories are whole.
-		r.Again = markAgain(b, before, back, named, len(m.event) > 0)
+		r.Again = markAgain(b, before, yes, named, len(m.event) > 0)
 		return nil
 	})
 	return groupWork{points: m.event, before: before, back: back}, err
 }
 
+// groupInto puts g into b, and each item of aside still in no story in one of its own. It
+// says which stories it joined and how many items it set aside.
+func groupInto(b *store.Brief, g Grouping, aside, named map[string]bool) (joins []Joined, apart int) {
+	takeOut(b, g.Moved)
+	Apply(b, g.Joinings)
+	for _, j := range g.Joins {
+		if Join(b, j.Into, j.Story, named) {
+			joins = append(joins, j)
+		}
+	}
+	// After the stories grouping made, so FreeID sees their IDs: an
+	// item set aside with the link of an item about crypto would take
+	// the ID of that item's story, and the item with it.
+	return joins, putAside(b, aside)
+}
+
 // settle has the pairs of posts in doubt settled that no story of b surely holds
 // together: a new post beside any other, two of two stories, which grouping may
-// join, and two of one of open, which is grouped again, see opened. It gives nil when
+// join, and two of one of open, which is grouped again, see opened. A post beside
+// one the stories of before told is settled with them, see toldPairs. It gives nil when
 // nothing could be settled, and then no story is grouped again: without what was
 // settled, the ties that made a wrong story would make it once more.
-func (e *Editor) settle(ctx context.Context, b *store.Brief, points map[string][]float32, aside map[string]bool, open map[string][]string) (map[[2]string]bool, error) {
+func (e *Editor) settle(ctx context.Context, b *store.Brief, before []earlier, points map[string][]float32, aside map[string]bool, open map[string][]string, named map[string]bool) (map[[2]string]bool, error) {
 	if e.Same == nil {
 		return nil, nil
 	}
-	story, out := map[string]string{}, map[string]bool{}
+	story, out, passed := map[string]string{}, map[string]bool{}, map[string]bool{}
 	for id := range aside {
 		out[id] = true
 	}
-	for _, s := range b.Stories {
+	for i := range b.Stories {
+		s := &b.Stories[i]
 		for _, id := range s.Items {
 			story[id] = s.ID
 			out[id] = out[id] || s.Aside
+			passed[id] = !markable(b, s, named)
 		}
 	}
 	items := b.Items
+	keyed := keyTies(items)
 	pairs := doubted(items, meantFor(b, points), func(i, j int) bool {
 		a, c := items[i].ID, items[j].ID
-		return !out[a] && !out[c] && (story[a] == "" || story[a] != story[c] || open[story[a]] != nil)
+		return !keyed[i][j] && !out[a] && !out[c] && (story[a] == "" || story[a] != story[c] || open[story[a]] != nil)
 	})
+	pairs = append(pairs, toldPairs(b, before, points, func(id string) bool { return !out[id] && !passed[id] })...)
 	said, err := e.Same(ctx, b.ID, pairs)
 	if said == nil && err == nil {
 		said = map[[2]string]bool{}
@@ -751,8 +777,19 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, seen groupW
 	// The news of a recent brief is told again by what a story tells,
 	// which is known only now. A run stopped before this leaves it to the
 	// next Collect's grouping.
+	now, err := e.Store.Brief(id)
+	if err != nil {
+		return err
+	}
+	yes, err := e.agreed(ctx, &now, seen.before, seen.back, named)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		r.NoSame = err.Error()
+	}
 	return e.update(ctx, id, func(b *store.Brief) error {
-		r.Again = markAgain(b, seen.before, seen.back, named, len(seen.points) > 0)
+		r.Again = markAgain(b, seen.before, yes, named, len(seen.points) > 0)
 		return nil
 	})
 }

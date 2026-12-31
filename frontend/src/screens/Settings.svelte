@@ -20,7 +20,6 @@
     removeModelRow,
     memorySize,
     size,
-    embeddingRow,
     speechRow,
     onAppLog,
     onKeys,
@@ -30,12 +29,16 @@
     type LogStatus,
   } from "../lib/api";
   import { Install } from "../lib/install.svelte";
-  import { embeddingOptions, embeddingStanding, languageOptions, languageStanding, speechOptions, speechStanding } from "../lib/standing";
+  import { Small } from "../lib/smallmodel.svelte";
+  import { languageOptions, languageStanding, speechOptions, speechStanding } from "../lib/standing";
   import { models } from "../lib/downloads.svelte";
   import { shownFolder, shownPath } from "../lib/paths";
   import { reporting } from "../lib/reporting.svelte";
+  import { nav } from "../lib/state.svelte";
+  import { setup } from "../lib/setup.svelte";
   import { afterRest } from "../lib/rest";
   import { keyLine } from "../lib/apikeys";
+  import { ButtonWork } from "../lib/buttonwork.svelte";
   import { onePress } from "../lib/press";
   import { sentence } from "../lib/steps";
   import { toasts } from "../lib/toast.svelte";
@@ -53,6 +56,7 @@
   import Marked from "../components/Marked.svelte";
   import SearchField from "../components/SearchField.svelte";
   import { marksOf, search, shortcutRows, type SearchArea } from "../lib/settingsearch";
+  import { spelling } from "../lib/spelling.svelte";
   import { giveSought } from "../lib/sought";
   import { pageKey } from "../lib/pagekey";
 
@@ -68,29 +72,40 @@
   let refused = $state<Record<string, string>>({});
   let removingKey = $state<KeyState | null>(null);
 
-  async function readKeys() {
+  // read is told in the step the keys are, so what a row says and the work
+  // that ended change as one.
+  async function readKeys(read?: () => void) {
     try {
       keys = await api.keys();
     } catch (err) {
       if (keys.length === 0) unread.keys = sentence(errorText(err));
       else problem = sentence(errorText(err));
+    } finally {
+      read?.();
     }
   }
 
+  // How the row of a key stands: the key, and what it warns about.
+  const rowOf = (k: KeyState) => ({ k, need: setup.of(k.kind) });
+  type KeyRow = ReturnType<typeof rowOf>;
+
   // The key being saved, whose Save says Saving with the rule along its
-  // foot until it is.
-  let savingKey = $state("");
+  // foot until it is. Its row stands as it was when Save was pressed until
+  // that rule has ended, and says Saved only then, see
+  // lib/buttonwork.svelte.ts. The Go side tells of the saved key before the
+  // call is back.
+  let savingKey = $state.raw<KeyRow | null>(null);
   async function saveKey(k: KeyState) {
+    if (savingKey) return;
     refused[k.kind] = "";
-    savingKey = k.kind;
+    savingKey = rowOf(k);
     try {
       await api.saveKey(k.kind, typed[k.kind] ?? "");
       typed[k.kind] = "";
     } catch (err) {
       refused[k.kind] = sentence(errorText(err));
     }
-    await readKeys();
-    savingKey = "";
+    await readKeys(() => (savingKey = null));
   }
 
   // The sign-in to X under way: Connect says Connecting with the rule
@@ -99,23 +114,22 @@
   // meanwhile shows it too, and pressed covers the frames before it says
   // so, since a click shows at once. The second click of a double click
   // is no press again, see lib/press.ts.
-  let pressed = $state(false);
-  const connecting = (k: KeyState) => pressed || !!k.connecting;
+  let pressed = $state.raw<KeyRow | null>(null);
+  const connecting = (k: KeyState) => pressed?.k.kind === k.kind || !!k.connecting;
   async function connectX(k: KeyState) {
     if (connecting(k)) {
       void api.cancelConnectX();
       return;
     }
     refused[k.kind] = "";
-    pressed = true;
+    pressed = rowOf(k);
     try {
       await api.connectX(typed[k.kind] ?? "");
       typed[k.kind] = "";
     } catch (err) {
       refused[k.kind] = sentence(errorText(err));
     }
-    await readKeys();
-    pressed = false;
+    await readKeys(() => (pressed = null));
   }
 
   async function removeKey(k: KeyState) {
@@ -138,6 +152,7 @@
   async function readEditor() {
     try {
       [editor, budgets] = await Promise.all([api.editorSettings(), api.budgets()]);
+      spelling.read(editor);
     } catch (err) {
       if (editor.length === 0) unread.editor = sentence(errorText(err));
       else problem = sentence(errorText(err));
@@ -160,11 +175,16 @@
   // on 18 December 2026: its switch, what it sends, whether it is ready,
   // and the settings of its own, right on the tile. Publish goes to
   // every place switched on.
+  // Whether each is ready, and what it needs, the Go side says, see
+  // placeSetups in setup.go. An address in its field that was not refused is
+  // as good as saved, and with one refused it needs its address still.
+  const placeNeeds = (p: (typeof places)[number]) => {
+    const stands = setup.place(p.on?.key ?? "");
+    const typed = typedNow[p.address];
+    if (fieldError[p.address] || typed?.trim() === "") return "Needs its address";
+    return (typed ? stands?.typed : stands?.needs) ?? "";
+  };
   const xKey = $derived(keys.find((k) => k.kind === "x-posting"));
-  const ghostToken = $derived(keys.some((k) => k.kind === "ghost" && k.saved));
-  // addressTyped says a place's address is in its field, saved or not yet,
-  // and was not refused.
-  const addressTyped = (key: string) => (typedNow[key] ?? String(settingOf(key)?.value ?? "")).trim() !== "" && !fieldError[key];
   const fieldsOf = (...keys: string[]) => keys.map(settingOf).filter((s) => s !== undefined);
   const places = $derived([
     {
@@ -172,9 +192,8 @@
       on: settingOf("publish_ghost"),
       what: "Emails every subscriber",
       busy: seeking ? "Checking the address" : "",
-      ready: ghostToken && addressTyped("ghost_address"),
       readyText: "Ready",
-      needs: ghostToken ? "Needs its address" : addressTyped("ghost_address") ? "Needs its token, under Keys" : "Needs its address, and its token under Keys",
+      address: "ghost_address",
       fields: fieldsOf("ghost_address", "ghost_test_to"),
     },
     {
@@ -182,9 +201,8 @@
       on: settingOf("publish_substack"),
       what: "Emails your Substack readers, by copy and paste",
       busy: "",
-      ready: addressTyped("substack_address"),
       readyText: "Ready",
-      needs: "Needs its address",
+      address: "substack_address",
       fields: fieldsOf("substack_address"),
     },
     {
@@ -192,9 +210,8 @@
       on: settingOf("publish_x"),
       what: "Posts the brief as a thread, a post for each story",
       busy: "",
-      ready: !!xKey?.saved,
       readyText: xKey ? keyLine(xKey) : "",
-      needs: "Needs connecting, under Keys",
+      address: "",
       fields: [],
     },
     {
@@ -203,9 +220,8 @@
       on: settingOf("publish_farcaster"),
       what: "Casts the brief as a thread, a cast for each story",
       busy: "",
-      ready: keys.some((k) => k.kind === "neynar" && k.saved) && keys.some((k) => k.kind === "farcaster-signer" && k.saved),
       readyText: "Ready",
-      needs: "Needs the Neynar key and its signer, under Keys",
+      address: "",
       fields: fieldsOf("farcaster_channel"),
     },
   ]);
@@ -319,6 +335,7 @@
     masthead: "Heading at the top",
     dateline: "Line under the heading",
     footer: "Footer",
+    check_spelling: "Check spelling and grammar",
     links_profile: "Links open in",
   };
   const nameOf = (s: EditorSetting) => names[s.key] ?? s.key;
@@ -433,25 +450,19 @@
   const speechRows = $derived(speech.filter((m) => m.installed).map(speechRow));
   const speechRoom = $derived(size(speech.filter((m) => m.installed).reduce((sum, m) => sum + m.unpacked, 0)));
 
-  // The embedding model, in the shape of the speech model: one model,
-  // Download beside it while it is not here, folded under it once it is.
-  const embedding = $derived(known?.embedding ?? []);
-  const embeddingModel = $derived(embedding[0]);
-  const embeddingInstall = new Install("embedding");
-  function downloadEmbedding() {
-    const m = embeddingModel;
-    if (m && !m.installed) embeddingInstall.start(() => api.installEmbeddingModel(m.name));
-  }
-  const embeddingLine = $derived(
-    embeddingStanding(embeddingModel, {
-      progress: embeddingInstall.running,
-      running: !!embeddingInstall.running,
-      starting: embeddingInstall.starting,
-      failed: embeddingInstall.failed,
-    }),
+  // The embedding model and the reading model, one of each kind.
+  const embedding = new Small(
+    { kind: "embedding", does: "Groups by meaning too." },
+    () => known?.embedding ?? [],
+    api.installEmbeddingModel,
+    api.removeEmbeddingModel,
   );
-  const embeddingRows = $derived(embedding.filter((m) => m.installed).map(embeddingRow));
-  const embeddingRoom = $derived(size(embedding.filter((m) => m.installed).reduce((sum, m) => sum + m.download, 0)));
+  const reading = new Small(
+    { kind: "reading", does: "Marks what answers a question." },
+    () => known?.reading ?? [],
+    api.installReadingModel,
+    api.removeReadingModel,
+  );
 
   // The theme, a choice of the view, see lib/theme.ts.
   let theme = $state<Theme>(readTheme());
@@ -501,6 +512,10 @@
   // lib/settingsearch.ts. What the info marks explain is searched too, so
   // each is written here once, as words, and drawn from these.
   let sought = $state("");
+  // A place that opens the page at one setting has it searched for.
+  $effect(() => {
+    if (nav.view.name === "settings" && nav.view.sought) sought = nav.view.sought;
+  });
   let field = $state<HTMLInputElement>();
   let here = $state<HTMLElement>();
 
@@ -533,7 +548,14 @@
   ]);
   const embeddingNote = $derived<Part[]>([
     {
-      text: "A small model on this Mac that says which items tell the same news in other words, so Collect groups them into one story, and which are not about crypto at all, so they wait at the foot of Rejected unjudged. Without it, stories are grouped by their links, names and words alone, and nothing is set aside. It is downloaded once from its source into ",
+      text: "A small model on this Mac that says which items tell the same news in other words, so Collect groups them into one story, and which are not about crypto at all, so they wait at the foot of Rejected unjudged. Nothing is collected without it. It is downloaded once from its source into ",
+    },
+    { text: modelsFolder, bold: true },
+    { text: "." },
+  ]);
+  const readingNote = $derived<Part[]>([
+    {
+      text: "A very small model on this Mac that marks the words of a sentence that answer a question of research. It can't write, and what it marks is where research looks first, never an answer by itself. Nothing is collected or researched without it. It is downloaded once from its source into ",
     },
     { text: modelsFolder, bold: true },
     { text: "." },
@@ -551,7 +573,9 @@
   // The lines under names that more than one place reads: the row that
   // draws them, and the search.
   const spentLine = (b: (typeof budgets)[number]) => `${dollars(b.spent_micros)} spent this month`;
-  const placeLine = (p: (typeof places)[number]) => p.busy || (p.ready ? p.readyText : p.needs);
+  const placeLine = (p: (typeof places)[number]) => p.busy || placeNeeds(p) || p.readyText;
+  // What the row of a key says: why it is needed while it is, see setup.go.
+  const keySays = ({ k, need }: KeyRow) => (k.saved ? keyLine(k) : (need?.why ?? keyLine(k)));
   const logName = $derived(
     `${plural(appLog.files, "file", "files")}, ${size(appLog.bytes) || "empty"}, ${plural(appLog.lines, "line", "lines")}`,
   );
@@ -576,7 +600,7 @@
   // a shortcut are found by themselves. An area or a row drawn by hand
   // below needs its entry here, under the id its markup asks found about.
   const areas = $derived<SearchArea[]>([
-    { id: "keys", head: "Keys", note: plain(keysNote), rows: keys.map((k) => ({ id: k.kind, name: k.title, line: keyLine(k) })) },
+    { id: "keys", head: "Keys", note: plain(keysNote), rows: keys.map((k) => ({ id: k.kind, name: k.title, line: keySays(rowOf(k)) })) },
     {
       id: "budgets",
       head: "Budgets",
@@ -614,7 +638,13 @@
       id: "embedding",
       head: "Embedding model",
       note: plain(embeddingNote),
-      rows: [{ id: "model", name: "Group with", choices: embeddingOptions(embedding).map((o) => o.label), chosen: embeddingModel?.title, line: embeddingLine.text }],
+      rows: [{ id: "model", name: "Group with", choices: embedding.options.map((o) => o.label), chosen: embedding.model?.title, line: embedding.line.text }],
+    },
+    {
+      id: "reading",
+      head: "Reading model",
+      note: plain(readingNote),
+      rows: [{ id: "model", name: "Read with", choices: reading.options.map((o) => o.label), chosen: reading.model?.title, line: reading.line.text }],
     },
     {
       id: "speech",
@@ -671,6 +701,27 @@
 {/snippet}
 
 <!-- An area of settings the store keeps, a row for each. -->
+{#snippet small(one: Small, words: string, removeSays: string)}
+  <ModelCard
+    head={words}
+    line={one.line}
+    install={one.install}
+    download={one.model && !one.model.installed ? { onclick: one.download } : undefined}
+    oncancel={() => one.install.cancel((why) => (problem = why))}
+    pick={{ value: one.model?.name ?? "", options: one.options, label: words, placeholder: "Choose a model" }}
+    rows={one.rows}
+    room={one.room}
+    list={{
+      kind: one.said.kind,
+      oninstall: one.fetch,
+      oncancel: () => api.cancelDownload(one.said.kind),
+      onchange: modelsChanged,
+      onremove: one.remove,
+      removeSays,
+    }}
+  />
+{/snippet}
+
 {#snippet settingsOf(g: SettingsGroup)}
   {const rows = $derived(group(g.name).filter((s) => found.row(g.name, s.key)))}
   {#if rows.length && found.area(g.name)}
@@ -699,6 +750,7 @@
                 <input
                   class="line"
                   type="text"
+                  spellcheck={spelling.on && s.key !== "links_profile"}
                   {@attach fromAction(holds, () => s)}
                   aria-label={nameOf(s)}
                   placeholder={s.key === "links_profile" ? "Paste the Profile Path from chrome://version" : undefined}
@@ -709,14 +761,18 @@
                   rows="5"
                   {@attach fromAction(holds, () => s)}
                   aria-label={nameOf(s)}
+                  spellcheck={spelling.on && s.key !== "house_words"}
                   oninput={(e) => change(s, e.currentTarget.value)}
                 ></textarea>
               {/if}
             </div>
-            {#if !long(s) && !line(s)}
+            {#if s.kind === "switch"}
+              <Switch on={s.value === true} label={nameOf(s)} onturn={(v) => save(s, String(v))} />
+            {:else if !long(s) && !line(s)}
               <input
                 class="num"
                 type={s.kind === "number" ? "number" : "text"}
+                spellcheck="false"
                 min={s.min}
                 {@attach fromAction(holds, () => s)}
                 aria-label={nameOf(s)}
@@ -730,9 +786,9 @@
   {/if}
 {/snippet}
 
-{#snippet connect(k: KeyState, missing: boolean)}
-  <button class="act" disabled={!connecting(k) && missing} onclick={onePress(() => connectX(k))}
-    >{connecting(k) ? "Connecting" : "Connect"}<Rule on={connecting(k)} /></button
+{#snippet connect(k: KeyState, work: ButtonWork<{ says: string }>, missing: boolean)}
+  <button class="act" disabled={!connecting(k) && !work.finishing && missing} onclick={onePress(() => work.finishing || connectX(k))}
+    >{work.face.says}<Rule {...work.rule} /></button
   >
 {/snippet}
 
@@ -759,10 +815,17 @@
     <div class={["group asks", { gone: !found.area("keys") }]}>
       {@render head("keys", "Keys", "About the keys", keysNote)}
       <div class="card">
-        {#each keys.filter((k) => found.row("keys", k.kind)) as k (k.kind)}
+        {#each keys.filter((k) => found.row("keys", k.kind)) as now (now.kind)}
+          {const busy = $derived([savingKey, pressed].find((row) => row?.k.kind === now.kind))}
+          {const work = new ButtonWork(() => ({
+            busy: !!busy || !!now.connecting,
+            face: { ...(busy ?? rowOf(now)), says: now.connect ? (connecting(now) ? "Connecting" : "Connect") : busy ? "Saving" : "Save" },
+          }))}
+          {const k = $derived(work.face.k)}
+          {const need = $derived(work.face.need)}
           <div class="item">
-            <span class={["mark", { ok: k.saved }]} aria-hidden="true">
-              {#if k.saved}<Icon name="check" />{:else}<span
+            <span class={["mark", need ? need.state : { ok: k.saved }]} aria-hidden="true">
+              {#if need}<Icon name="warn" />{:else if k.saved}<Icon name="check" />{:else}<span
                   class="dot off"
                 ></span>{/if}
             </span>
@@ -771,11 +834,11 @@
               {#if refused[k.kind] || k.failed}
                 <span class="small error selectable">{refused[k.kind] || k.failed}</span>
               {:else}
-                <span class="small muted line"><Marked text={keyLine(k)} kind="line" /></span>
+                <span class={["small line", { muted: !need, warn: need?.state === "warn", error: need?.state === "err" }]}><Marked text={keySays(work.face)} kind="line" /></span>
               {/if}
             </div>
             {#if k.saved}
-              {#if k.again}{@render connect(k, false)}{/if}
+              {#if k.again}{@render connect(k, work, false)}{/if}
               <button
                 class="quiet danger bin"
                 aria-label="Remove the {k.title}"
@@ -793,9 +856,9 @@
                 spellcheck="false"
                 autocomplete="off"
                 bind:value={typed[k.kind]}
-                onkeydown={(e) => e.key === "Enter" && !connecting(k) && connectX(k)}
+                onkeydown={(e) => e.key === "Enter" && !connecting(k) && !work.finishing && connectX(k)}
               />
-              {@render connect(k, !typed[k.kind]?.trim())}
+              {@render connect(k, work, !typed[k.kind]?.trim())}
             {:else}
               <input
                 type="password"
@@ -803,10 +866,10 @@
                 placeholder="Paste the key"
                 aria-label={k.title}
                 bind:value={typed[k.kind]}
-                onkeydown={(e) => e.key === "Enter" && saveKey(k)}
+                onkeydown={(e) => e.key === "Enter" && !work.finishing && saveKey(k)}
               />
-              <button class="act" disabled={!typed[k.kind]?.trim() || savingKey === k.kind} onclick={() => saveKey(k)}
-                >{savingKey === k.kind ? "Saving" : "Save"}<Rule on={savingKey === k.kind} /></button
+              <button class="act" disabled={!typed[k.kind]?.trim() || !!savingKey || work.finishing} onclick={() => saveKey(k)}
+                >{work.face.says}<Rule {...work.rule} /></button
               >
             {/if}
           </div>
@@ -848,6 +911,7 @@
         <div class="places">
           {#each places.filter((p) => found.row("publish", p.name) || p.fields.some((f) => found.row("publish", f.key))) as p (p.name)}
             {const on = $derived(p.on?.value === true)}
+            {const need = $derived(placeNeeds(p) ? setup.of(p.on?.key ?? "") : undefined)}
             <!-- What the place does is behind the info mark after its
                  name, which shows while the pointer is on its tile. -->
             <div class={["place asks", { off: !on }]}>
@@ -862,12 +926,13 @@
                 <Switch {on} label="Publish to {p.name}" onturn={(v) => p.on && save(p.on, String(v))} />
               </div>
               <span class="small muted"><Marked text={p.what} /></span>
-              <span class={["small", { muted: p.busy, ok: !p.busy && p.ready, warn: !p.busy && !p.ready }]}><Marked text={placeLine(p)} kind="line" /></span>
+              <span class={["small", { muted: p.busy || (!need && (!on || !!placeNeeds(p))), ok: !p.busy && on && !placeNeeds(p), warn: !p.busy && !!need }]}><Marked text={placeLine(p)} kind="line" /></span>
               {#if p.on && fieldError[p.on.key]}<span class="small error">{fieldError[p.on.key]}</span>{/if}
               {#each p.fields as f (f.key)}
                 <input
                   class="line"
                   type="text"
+                  spellcheck="false"
                   {@attach fromAction(holds, () => f)}
                   aria-label={nameOf(f)}
                   placeholder={nameOf(f)}
@@ -912,14 +977,15 @@
           onremove: removeModelRow,
         }}
       >
-        {#if known && !known.hasServer}
+        {const server = $derived(setup.of("llama-server"))}
+        {#if server}
           <!-- A model is the answer and llama-server is what runs it, so
                one without the other judges nothing. -->
           <div class="item">
-            <span class="mark err" aria-hidden="true"><Icon name="warn" /></span>
+            <span class={["mark", server.state]} aria-hidden="true"><Icon name="warn" /></span>
             <div class="words">
-              <span class="head">llama-server</span>
-              <span class="small error line">Missing. Installing the app again brings it back.</span>
+              <span class="head">{server.name}</span>
+              <span class="small error line">{server.why}</span>
             </div>
           </div>
         {/if}
@@ -928,30 +994,12 @@
 
     <div class={["group asks", { gone: !found.area("embedding") }]}>
       {@render head("embedding", "Embedding model", "About the embedding model", embeddingNote)}
-      <ModelCard
-       
-        head="Group with"
-        line={embeddingLine}
-        install={embeddingInstall}
-        download={embeddingModel && !embeddingModel.installed ? { onclick: downloadEmbedding } : undefined}
-        oncancel={() => embeddingInstall.cancel((why) => (problem = why))}
-        pick={{
-          value: embeddingModel?.name ?? "",
-          options: embeddingOptions(embedding),
-          label: "Group with",
-          placeholder: "Choose a model",
-        }}
-        rows={embeddingRows}
-        room={embeddingRoom}
-        list={{
-          kind: "embedding",
-          oninstall: api.installEmbeddingModel,
-          oncancel: () => api.cancelDownload("embedding"),
-          onchange: modelsChanged,
-          onremove: api.removeEmbeddingModel,
-          removeSays: "Stories are then grouped by their links, names and words alone.",
-        }}
-      />
+      {@render small(embedding, "Group with", "Nothing is collected until it is back.")}
+    </div>
+
+    <div class={["group asks", { gone: !found.area("reading") }]}>
+      {@render head("reading", "Reading model", "About the reading model", readingNote)}
+      {@render small(reading, "Read with", "Nothing is collected or researched until it is back.")}
     </div>
 
     <div class={["group asks", { gone: !found.area("speech") }]}>

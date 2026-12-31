@@ -285,7 +285,7 @@ func (o offPeg) claim(page string) *claim {
 		// A day closes at its end.
 		to = to.AddDate(0, 0, 1)
 	}
-	return &claim{gecko: geckoOf(page), to: to, before: 1, after: o.close, least: o.least, unit: PricePeg}
+	return &claim{gecko: geckoOf(page), to: to, before: 1, after: o.close, least: o.least, unit: PricePeg, daily: !o.hourly}
 }
 
 // item is the close as a finding of the coin of the series ser on the
@@ -298,15 +298,17 @@ func (o offPeg) item(ser series, venue string, daily store.Series) store.Item {
 		when = "in the hour to " + o.at.Format("15:04") + " UTC on " + o.at.Format("2 January 2006")
 	}
 	share := fmt.Sprintf("%.2f %%", 100*math.Abs(o.off()))
-	return o.finding(ser, daily,
+	var p parts
+	return o.finding(ser, daily, &p,
 		fmt.Sprintf("%s at %s, %s %s its dollar peg", ser.Name, pricePeg(o.close), share, o.way()),
-		fmt.Sprintf("%s closed at %s on %s %s, %s %s the dollar it is held at.", ser.Name, pricePeg(o.close), venue, when, share, o.way()))
+		fmt.Sprintf("%s closed at %s on %s %s, %s %s the dollar it is held at.", ser.Name, p.of(ser.About, ser.Name+" on "+venue).on(pricePeg(o.close), o.at, 0), venue, when, share, o.way()))
 }
 
-// finding is the close as a finding of ser that says title and text, and
+// finding is the close as a finding of ser that says title and text, whose
+// numbers are those of p, and
 // after it how rare it is, keeping the days of daily up to the day before
 // it.
-func (o offPeg) finding(ser series, daily store.Series, title, text string) store.Item {
+func (o offPeg) finding(ser series, daily store.Series, p *parts, title, text string) store.Item {
 	end := len(daily.Values)
 	for end > 0 && !daily.Day(end-1).Before(day(o.at)) {
 		end--
@@ -325,6 +327,8 @@ func (o offPeg) finding(ser series, daily store.Series, title, text string) stor
 		Text:   text,
 		Kind:   "finding",
 		Stands: o.stands(),
+
+		Given: p.numbers,
 	}
 	if len(kept.Values) > 0 {
 		it.Series = &kept

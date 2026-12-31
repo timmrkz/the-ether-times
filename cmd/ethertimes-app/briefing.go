@@ -105,6 +105,9 @@ func (s *EtherTimes) draft(id, asked string, polish bool) (review.Today, error) 
 	if brief == "" {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
+	if err := s.missing(); err != nil {
+		return review.Today{}, err
+	}
 	// The story takes its place among those worked on the moment Write
 	// is pressed, in the list it is in, see review.Work. The window is
 	// told at once, without afterAct, and the drafting after an act

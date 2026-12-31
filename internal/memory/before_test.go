@@ -12,17 +12,17 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// knower answers which story one goes on from as reader does, and picks the
+// knower answers which story one goes on from as linker does, and picks the
 // sentence that holds needs, or none.
 type knower struct {
-	reader
+	linker
 	needs string
 	read  []string
 }
 
 func (k *knower) model(ctx context.Context, a stories.Ask) (string, error) {
 	if a.Name != "what was known before" {
-		return k.reader.model(ctx, a)
+		return k.linker.model(ctx, a)
 	}
 	_, list, _ := strings.Cut(a.User, "The sentences:\n")
 	k.read = strings.Split(list, "\n")[:len(a.Choices)-1]
@@ -99,7 +99,7 @@ func TestAStoryIsHandedWhatWasKnownBefore(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	k := &knower{reader: reader{on: map[string]string{end.words: vote.words}}, needs: "lost its keys"}
+	k := &knower{linker: linker{on: map[string]string{end.words: vote.words}}, needs: "lost its keys"}
 	got := w.before(k, second, end)
 	want := store.Known{Brief: first, Story: "vote", Fact: 1, Quote: "The vote was opened after the bridge lost its keys.", Page: pageOf("vote"), Day: published}
 	if !got.Asked || ids(got.From) != "vote" || ids(got.Line) != "vote" || got.Known == nil || *got.Known != want {
@@ -135,7 +135,7 @@ func TestALinkMakesTheNextStoryEasierToPlace(t *testing.T) {
 	if err := w.Store.AddPages(first, "vote", []store.ResearchPage{{Link: pageOf("vote"), Text: "Holders of Acme vote on the bridge."}}); err != nil {
 		t.Fatal(err)
 	}
-	k := &knower{reader: reader{on: map[string]string{end.words: vote.words, third.words: end.words}}, needs: "lost its keys"}
+	k := &knower{linker: linker{on: map[string]string{end.words: vote.words, third.words: end.words}}, needs: "lost its keys"}
 	w.before(k, second, end)
 	got := w.before(k, last, third)
 	if ids(got.From) != "end" || ids(got.Line) != "end vote" || got.Known == nil || got.Known.Story != "vote" {
@@ -161,11 +161,11 @@ func TestNothingIsHandedOnWithoutAnAnswer(t *testing.T) {
 	w = newWorld(t)
 	w.day(vote)
 	second = w.day(end)
-	if got := w.before(&knower{reader: reader{unfit: end.words}}, second, end); got.Asked || len(got.From) != 0 {
+	if got := w.before(&knower{linker: linker{unfit: end.words}}, second, end); got.Asked || len(got.From) != 0 {
 		t.Errorf("after an answer that does not fit it is %+v", got)
 	}
 	gone := errors.New("the model is gone")
-	k := &knower{reader: reader{fails: gone}}
+	k := &knower{linker: linker{fails: gone}}
 	if _, err := w.Before(t.Context(), points, k.model, store.Told{Brief: second, Story: "end", Headline: end.words}, func() time.Time { return noon }); !errors.Is(err, gone) {
 		t.Errorf("a model that is gone says %v", err)
 	}

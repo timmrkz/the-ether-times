@@ -13,7 +13,7 @@
 // It waits only on what the page shows, never on the clock.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launch } from "../walk-browser.mjs";
+import { launch, lineEnds } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -133,7 +133,7 @@ try {
   expect((await ghostSays()).includes("Needs its address, and its token under Keys"), `Ghost's tile says ${await ghostSays()}`);
   const ghostAddress = page.getByRole("textbox", { name: "Ghost address", exact: true });
   await ghostAddress.fill("https://theethertimes.ghost.io/ghost/#/settings");
-  expect((await ghostSays()).includes("Needs its token, under Keys"), `with its address typed Ghost's tile says ${await ghostSays()}`);
+  await until(() => [...document.querySelectorAll(".place")].some((p) => p.querySelector('[aria-label="Publish to Ghost"]') && p.textContent.includes("Needs its token, under Keys")));
   await ghostAddress.blur();
   await until(() => document.querySelector('input[aria-label="Ghost address"]')?.value === "theethertimes.ghost.io");
 
@@ -223,6 +223,9 @@ try {
   await page.evaluate(() => window.__hold("SetEditorSetting"));
   await page.getByRole("textbox", { name: "Substack address", exact: true }).fill("theethertimes.substack.com");
   expect((await substackSays()).includes("Ready"), "Substack's tile does not say Ready as its address is typed");
+  await page.getByRole("textbox", { name: "Substack address", exact: true }).fill("");
+  expect((await substackSays()).includes("Needs its address"), "Substack's tile says Ready with its address cleared");
+  await page.getByRole("textbox", { name: "Substack address", exact: true }).fill("theethertimes.substack.com");
   await page.evaluate(() => window.__release("SetEditorSetting"));
   await until(() => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[0] === "substack_address" && !c.failed));
   await settled();
@@ -277,7 +280,7 @@ try {
   await until(() => document.querySelector(".pane .mail .copy")?.getAttribute("aria-label") === "Copied");
   expect((await called("CopyEmail")) === 1, "Copy the email was not asked once");
 
-  say("Publish marks the brief sent once its five seconds are over, and Undo in them marks nothing");
+  say("Publish marks the brief sent once its five seconds are over, and Undo in them marks nothing. Its strokes run off and its line goes before the button says Sent and the time stands beside it, the same way as Publish, as Tim asked on 30 December 2026");
   const publish = page.locator(".pane .head .split > button");
   const wordIs = (want) => until((want) => document.querySelector(".pane .head .split > button")?.textContent.trim() === want, want);
   await publish.click();
@@ -290,8 +293,15 @@ try {
   await wordIs("Undo");
   await settled();
   expect((await called("MarkSent")) === 0, "the brief was marked sent before its time was over");
+  // Held on its way, so the line is heard from its beginning.
+  await page.evaluate(() => window.__hold("MarkSent"));
   await page.clock.runFor(5000);
+  await wordIs("Marking");
+  const heard = await lineEnds(page, ".pane .head .split");
+  await page.evaluate(() => window.__release("MarkSent"));
   await until(() => document.querySelector(".pane .head .status")?.textContent.startsWith("Sent"));
+  const ends = await heard();
+  expect(ends === "waiting, fades, Sent", `the line of Marking and the button went ${ends || "nowhere"}`);
   expect((await called("Publish")) === 0 && (await called("TestEmail")) === 0, "something went through Ghost");
   expect((await page.locator(".pane .copy").count()) === 2, "a brief that went out cannot be copied any more");
   // Without its page found on the feed, and on no network, the brief is

@@ -25,11 +25,13 @@ const presses = (n: number): string => `${n} ${n === 1 ? "press" : "presses"}`;
 
 // How far the lessons are, in a word or two, and in a sentence.
 export function lessonsSaid(l: MemoryLearnt): string {
+  if (l.kind === "marks") return "";
   if (l.used) return "Lessons in use";
   return l.lessons < l.needs ? `${l.lessons} of ${l.needs} lessons` : `${l.lessons} lessons`;
 }
 
 function lessonsTold(l: MemoryLearnt): string {
+  if (l.kind === "marks") return "";
   const beside = `On picks it had not seen it is right ${l.right} of ${l.tried} times with them, and ${l.start} without.`;
   if (l.used) return `What it learned is in use. ${beside}`;
   if (l.tried > 0) return `What it learned is not in use, since it has to win by more than luck. ${beside}`;
@@ -37,7 +39,11 @@ function lessonsTold(l: MemoryLearnt): string {
 }
 
 const intro = (l: MemoryLearnt): string =>
-  l.kind === "asks"
+  l.kind === "worth asking"
+    ? "Each story raises more questions than research asks, and the app picks. Of those it asked and has an answer or your word on, how many were worth it: the answer was new to the story. One the story answered already was not. One nobody had an answer to is left out, since that makes it no bad question. Your Bad question and your presses on its answer count most."
+    : l.kind === "marks"
+      ? "An answer is marked in its sentence on Answers. Of those you marked yourself or said Right to, how many the app had marked by itself. They teach it nothing yet."
+    : l.kind === "asks"
     ? "To answer a question, research also looks a chain, an app or an address up itself, with tools. Your presses on what they said, on Answers, teach which tool to go by. Of those questions, how many the app had right by itself."
     : "Of what you said something of, how much the app had right by itself. It asks you first what it doubts most, so of all its picks more are right.";
 
@@ -46,13 +52,17 @@ const modelsToo: Partial<Record<MemoryLearnt["kind"], string>> = {
   asks: " Here the language model's answers are lessons too, and yours stand over them.",
 };
 
-const tabOf = (kind: MemoryLearnt["kind"]): string => (kind === "asks" ? "Tools" : guidedOf(kind).tab);
+const tabOf = (kind: MemoryLearnt["kind"]): string => (kind === "asks" ? "Tools" : kind === "marks" ? "Marked words" : kind === "worth asking" ? "Questions" : guidedOf(kind).tab);
+
+// What the number of a card counts, and of a bar of it.
+const counted = (kind: MemoryLearnt["kind"]): { card: string; bar: string } => (kind === "worth asking" ? { card: "worth asking", bar: "worth asking" } : { card: "right by itself", bar: "right" });
 
 // The tile of Overview for how often the app was right by itself, over every kind. A
-// press on what a tool said is one on Answers too, so the tools are left out. The number
-// over a bar is a share in percent, since 23 of 30 is wider than a bar.
+// press on what a tool said is one on Answers too, and so is a mark, so both are left
+// out, and what came of a question is nobody's word on a pick. The number over a bar is
+// a share in percent, since 23 of 30 is wider than a bar.
 export function rightTile(all: MemoryLearnt[]): { value: string; sub: string; bars: { share: number; says: string; label: string }[] } {
-  const asked = all.filter((l) => l.kind !== "asks");
+  const asked = all.filter((l) => l.kind !== "asks" && l.kind !== "marks" && l.kind !== "worth asking");
   const briefs = briefsOf(asked);
   const sum = (of: { of: number; same: number }[]) => of.reduce((n, j) => ({ of: n.of + j.of, same: n.same + j.same }), { of: 0, same: 0 });
   const whole = sum(asked.flatMap((l) => l.judged));
@@ -67,11 +77,13 @@ export function rightTile(all: MemoryLearnt[]): { value: string; sub: string; ba
   };
 }
 
-// The tile of Overview for how far the lessons are, a row a kind.
+// The tile of Overview for how far the lessons are, a row a kind. Marked words are the
+// user's to give or not, so no row waits for them there.
 export function lessonsTile(all: MemoryLearnt[]): { value: string; rows: { label: string; says: string; share: number }[] } {
+  const kinds = all.filter((l) => l.kind !== "marks");
   return {
-    value: `${all.filter((l) => l.used).length} of ${all.length}`,
-    rows: all.map((l) => ({ label: tabOf(l.kind), says: l.used ? "in use" : l.lessons < l.needs ? `${l.lessons} of ${l.needs}` : `${l.lessons}`, share: l.used ? 1 : Math.min(1, l.lessons / (l.needs || 1)) })),
+    value: `${kinds.filter((l) => l.used).length} of ${kinds.length}`,
+    rows: kinds.map((l) => ({ label: tabOf(l.kind), says: l.used ? "in use" : l.lessons < l.needs ? `${l.lessons} of ${l.needs}` : `${l.lessons}`, share: l.used ? 1 : Math.min(1, l.lessons / (l.needs || 1)) })),
   };
 }
 
@@ -86,13 +98,13 @@ export function learntCards(all: MemoryLearnt[], briefs: string[], at: number): 
       kind: l.kind,
       label: tab,
       value: n ? `${same} of ${n}` : "None",
-      sub: n ? "right by itself" : none,
+      sub: n ? counted(l.kind).card : l.kind === "worth asking" ? "counted once a story raised some" : none,
       corner: lessonsSaid(l),
       bars: briefs.map((brief) => {
         const j = l.judged.find((j) => j.brief === brief);
-        return { share: j ? j.same / j.of : 0, says: j ? `${j.same}/${j.of}` : "", label: `${tab}, brief of ${dayOfBrief(brief)}: ${j ? `${j.same} of ${j.of} right` : "none"}` };
+        return { share: j ? j.same / j.of : 0, says: j ? `${j.same}/${j.of}` : "", label: `${tab}, brief of ${dayOfBrief(brief)}: ${j ? `${j.same} of ${j.of} ${counted(l.kind).bar}` : "none"}` };
       }),
-      about: `${intro(l)} ${lessonsTold(l)}${modelsToo[l.kind] ?? ""}`,
+      about: `${intro(l)} ${lessonsTold(l)}${modelsToo[l.kind] ?? ""}`.trim(),
     };
   });
 }

@@ -315,6 +315,8 @@ What the steps are, each inside the one before it:
   itself, their place among the ten closest, how close and whether a name is shared.
 - **write**, **polish** and **check the user's words**: read a page, write
   the drafts, check the facts.
+- **mark the answers**: opening Memory has the reading model mark the answers of cards
+  from before the app had it: start the reading model, ask it.
 - **find sources**, `after` a collection or not, then begun once its turn
   behind the research came: follow the trails, search
   where stories started, ask the sites, read what was found.
@@ -325,7 +327,9 @@ What the steps are, each inside the one before it:
   prompt, with the `tokens` it read and those `kept` from the ask before,
   and write the answer. What is left of an ask is the server getting to
   it. One that was stopped or failed has the first word it wrote as the
-  line between the two, so its reading holds that rest too. The embedding model says start and ask, with how many `texts`.
+  line between the two, so its reading holds that rest too. The embedding model says start and ask, with how many `texts`,
+  and the reading model with how many `sentences`. A research with no reading model on this Mac
+  says so in the app's log, a warning at each, with `downloading` when it is on its way.
 - **open the app** is each start of it, from macOS starting its program to
   Today being on the screen, `updated` on the first start of a build: start
   the program, set up the app, load the page, and draw the window, from the
@@ -454,6 +458,11 @@ the line that ends the work, or its fault is only found by reading the file.
   it, or 5 seconds after the start at the latest, which has a line of its
   own. macOS may count the transparent window as covered, and then a
   start also says that the app went out of sight and came back.
+- **The words typed**, `window`: once at each start on a Mac, whether the
+  system checks their `spelling` and `grammar`, and whether it `corrects`
+  them by itself. No grammar, or correcting, is what the user picked in the
+  menu of a right click. Check spelling and grammar of Settings turns the
+  check off in the page, and is said as its press.
 - **The store**, `store`: a brief that is damaged, by
   its id, and how many lines of the decision log are passed over and the
   number of the first. Never what the file holds.

@@ -17,6 +17,9 @@ export type CollectView = {
   // came, -1 when not known.
   busy: boolean;
   fraction: number;
+  // The last one was stopped or failed, so its rule does not fill, see
+  // lib/buttonwork.svelte.ts.
+  cut?: boolean;
   // Where things stand, in a few words beside the button, and what those
   // words cannot say, behind the info mark at their end: why the last
   // collection failed, or what the language model left for next time.
@@ -120,6 +123,7 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
       press: "collect",
       busy: false,
       fraction: -1,
+      cut: true,
       status: `Stopped, ${items(last.found).toLowerCase()}`,
       info: "",
       failed,
@@ -137,6 +141,7 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
     press: "collect",
     busy: false,
     fraction: -1,
+    cut: !!last.error,
     status: last.error ? `Failed ${when}` : `${items(last.found)} ${when}`,
     info: last.error
       ? `${last.error}.`

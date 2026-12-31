@@ -11,7 +11,7 @@
 // says what it expects and waits for the page to show it.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { iconStands, launch } from "../walk-browser.mjs";
+import { iconStands, launch, lineEnds } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -266,8 +266,13 @@ try {
   await page.locator(".today .bar .acts").waitFor();
   await page.mouse.move(700, 300);
   await ring.waitFor({ state: "hidden" });
+  // The run over, its rule fills, its strokes run off and its line fades, and
+  // only then the button says Collect, as Tim asked on 31 December 2026.
+  const collectWent = await lineEnds(page, ".today .bar .acts button");
   await fetch(new URL("/model/release", url), { method: "POST" });
   await pulsingIs(false);
+  await until(() => document.querySelector(".today .bar .acts button")?.textContent.trim() === "Collect");
+  expect(/(^|, )whole, fades, Collect$/.test(await collectWent()), `the line of Collect and the button went ${await collectWent()}`);
   await countIs("left out", 6);
   await countIs("brief", 0);
   await countIs("queued", 0);
@@ -635,6 +640,10 @@ try {
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
   await page.locator(".pane .head button", { hasText: "Done" }).click();
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
+
+  say("A headline, a blurb and a note are checked for spelling as they are typed, and the search is not");
+  const checked = await page.evaluate(() => [...document.querySelectorAll("input, textarea, [contenteditable]")].filter((f) => f.spellcheck).map((f) => f.getAttribute("aria-label")));
+  expect(checked.join() === "Headline,Blurb,Note", `checked for spelling are ${checked}`);
 
   say("D toggles Done as the button does, also right after a click on it, and the space bar does nothing at all, as Tim asked on 23 December 2026");
   const beforeSpace = await page.evaluate(() => window.__calls.length);
@@ -2936,7 +2945,11 @@ try {
   const mineCards = await cardsNow();
   expect(mineCards.length === 2, `before R there are ${mineCards.length} cards, want yours and one more to see stay`);
   // The button says what it will do, the icon of that beside it.
-  const drafts = () => page.evaluate(() => document.querySelector(".pane .head .split > button").textContent.trim());
+  // Its rule over, since the button says what a press does only then.
+  const drafts = async () => {
+    await until(() => !document.querySelector(".pane .head .split .rule-frame"));
+    return page.evaluate(() => document.querySelector(".pane .head .split > button").textContent.trim());
+  };
   // Read once the icon before has rolled out.
   const draftIcon = async () => {
     await until(() => document.querySelectorAll(".pane .head .flip svg").length === 1);
@@ -3054,9 +3067,12 @@ try {
     window.__marking = new MutationObserver(note);
     window.__marking.observe(document.querySelector(".today .rows"), { subtree: true, attributes: true, childList: true });
   });
+  const writeWent = await lineEnds(page, ".pane .head .split");
   await press("w");
   await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
   expect(await page.evaluate(() => window.__calls.some((c) => c.name === "Redraft" && c.args?.[1] === "shorter")), "Redraft was not asked with the note");
+  await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Write");
+  expect(/^Writing, .*fades, Write$/.test(await writeWent()), `the line of Write and the button went ${await writeWent()}`);
 
   say("Its mark showed the drafting, filled, gave its little bounce, and is at rest again");
   await until(() => window.__mark.at(-1) === "rest");
@@ -3074,10 +3090,12 @@ try {
   await briefIs(first);
 
   say("S researches the story open, its button says Researching meanwhile, it drafts the story from what research found as its note asks, though it has drafts, and Z takes those drafts back");
+  const researchWent = await lineEnds(page, ".pane .head > button", 2);
   await press("r");
   await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
   expect(await page.evaluate(() => window.__calls.some((c) => c.name === "Research")), "Research was not asked");
   await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Research" && !b.disabled));
+  expect(/^Researching, .*whole, fades, Research$/.test(await researchWent()), `the line of Research and the button went ${await researchWent()}`);
   await press("z");
   await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
   // Z again takes back its place among the stories worked on.
@@ -3129,6 +3147,9 @@ try {
     ofNote.includes("Who runs the devnet? | The foundation, with six client teams | Who pays for the devnet? | Not found") && told.every(([, high]) => high === 24),
     `the list says of the note ${JSON.stringify(told)}`,
   );
+  // The headline names something, so why it happened was asked in its words, and
+  // the walk's model finds no reason.
+  expect(ofNote.includes("Why do Execution clients ship their fork-ready releases? | Not found"), `the list says of the reason ${JSON.stringify(told)}`);
   // Nothing the model writes of its own over the facts is made any more, as the
   // user chose on 28 December 2026, so the list has no row of it.
   expect(!ofNote.includes("Background for a newcomer") && !ofNote.includes("How do the facts connect?"), `the list says what is no longer made: ${JSON.stringify(told)}`);
@@ -3214,6 +3235,8 @@ try {
   // Presses R with the model held, puts the keyboard in the card picked,
   // types into it, and lets the drafts land.
   const landOn = async (typed) => {
+    // W does what its button says, nothing while that still says Writing.
+    await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() !== "Writing");
     await fetch(new URL("/model/hold", url), { method: "POST" });
     await page.keyboard.press("w");
     await until(() => document.querySelector(".pane .head .split > button")?.textContent.trim() === "Writing");
@@ -3502,8 +3525,11 @@ try {
   );
   const researchStop = await stopFrames("Research");
   expect(researchStop.every((w) => w === "Stopping"), `after Stop Research said ${researchStop.join()}, want Stopping from the frame of the click`);
+  // Stopped, its rule fills no further and ends from where it stands.
+  const stopWent = await lineEnds(page, ".pane .head > button", 2);
   await page.evaluate(() => window.__release("StopStory"));
   await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.querySelector(".word")?.textContent.trim() === "Research" && !b.disabled));
+  expect((await stopWent()) === "short, fades, Research", `after Stop the line of Research and the button went ${await stopWent()}`);
   await fetch(new URL("/model/release", url), { method: "POST" });
   await settled();
   expect((await paneCards()) === cardsBefore, `after the research stopped the story shows ${await paneCards()}, want ${cardsBefore}`);
@@ -3567,10 +3593,8 @@ try {
   await countIs("brief", inBrief + 1);
   // A story of your own is removed, not rejected: its pane says Remove,
   // X takes it away to no list, and Z brings it back.
-  expect(
-    await page.evaluate(() => [...document.querySelectorAll(".pane .head button:not(.flip)")].map((b) => b.textContent.trim()).join() === "Queue,Remove,Research,Write,Done,"),
-    "the pane of a story of your own does not read Queue, Remove, Research, Write, Done",
-  );
+  // Write says so again once its rule has ended.
+  await until(() => [...document.querySelectorAll(".pane .head button:not(.flip)")].map((b) => b.textContent.trim()).join() === "Queue,Remove,Research,Write,Done,");
   const rejected = await page.evaluate(() => document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent);
   // The pane keeps its head as it gives way to the next story, every
   // frame of it.
@@ -3992,16 +4016,14 @@ try {
   await page.locator('.pane [aria-label="Research"] button').click();
   const opened = await researchBox();
   expect(opened.rows[0] === "row drafted" && opened.rows.at(-1) === "row start" && opened.rows.includes("row start"), `the research line opened on ${JSON.stringify(opened)}`);
-  // The walk's model finds no reason of the story, which the history says, and
-  // nothing else on the screen does. What joins its facts is no row any more.
-  const reason = await page.evaluate(() => {
-    const all = [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')];
-    const row = all[all.findIndex((r) => r.querySelector(".words").textContent === "Why did it happen?") + 1];
-    const elsewhere = document.body.cloneNode(true);
-    for (const h of elsewhere.querySelectorAll(".history")) h.remove();
-    return { says: row?.querySelector(".words").textContent, elsewhere: elsewhere.textContent.includes("Why did it happen?"), joins: all.some((r) => r.textContent.includes("How do the facts connect?")) };
-  });
-  expect(reason.says === "Not found" && !reason.elsewhere && !reason.joins, `a story with no reason showed ${JSON.stringify(reason)}`);
+  // The news of this story names nothing to ask why of, so nobody asked it and
+  // nothing says that it was not found, as the user asked on 30 December 2026.
+  // What joins its facts is no row any more.
+  const reason = await page.evaluate(() => ({
+    asked: document.body.textContent.includes("Why did") || document.body.textContent.includes("Why do"),
+    joins: [...document.querySelectorAll('.pane [aria-label="Research"] .history .row')].some((r) => r.textContent.includes("How do the facts connect?")),
+  }));
+  expect(!reason.asked && !reason.joins, `a story whose news names nothing to ask why of showed ${JSON.stringify(reason)}`);
   // A page it read opens in the browser.
   await page.locator('.pane [aria-label="Research"] .history .page').first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenReadPage"));

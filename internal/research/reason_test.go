@@ -17,9 +17,9 @@ import (
 )
 
 // noReason is the step of a run that found no page that says why the story
-// happened.
-func noReason(at time.Time) store.Step {
-	return store.Step{What: store.StepReason, Words: reasonWords, At: at}
+// happened, asked in the words of asks.
+func noReason(asks string, at time.Time) store.Step {
+	return store.Step{What: store.StepReason, Words: asks, At: at}
 }
 
 // tiedBy ties the news to the first page sentence that holds quote, by says.
@@ -160,9 +160,11 @@ func TestAnAnswerFoundLaterKeepsWhomItsPageNeverNames(t *testing.T) {
 	st := newState(&store.Research{}, store.Story{ID: "s"}, nil, nil, nil)
 	st.unnamed[page] = []string{"Facehawk"}
 	st.res.Questions = []store.Question{{ID: 1, State: store.QuestionOpen}}
-	st.answeredBy(1, again{page: page, words: "The operation used fake job interviews."})
-	if len(st.res.Facts) != 1 || !slices.Equal(st.res.Facts[0].Unnamed, []string{"Facehawk"}) {
-		t.Errorf("the answer is kept as %+v, want whom its page never names", st.res.Facts)
+	number := store.Given{Of: "The operation", Is: "$2 million"}
+	st.counted[page] = []store.Given{number}
+	st.answeredBy(1, again{page: page, words: "The operation used fake job interviews to take $2 million."})
+	if len(st.res.Facts) != 1 || !slices.Equal(st.res.Facts[0].Unnamed, []string{"Facehawk"}) || !slices.Equal(st.res.Facts[0].Given, []store.Given{number}) {
+		t.Errorf("the answer is kept as %+v, want whom its page never names and the number known whole", st.res.Facts)
 	}
 }
 
@@ -266,7 +268,13 @@ func TestTheReasonOfAStoryIsWhatAPageSays(t *testing.T) {
 			if !slices.Equal(res.Bridges, want) {
 				t.Errorf("the bridges are %+v, want %+v", res.Bridges, want)
 			}
-			why := store.Step{What: store.StepReason, Words: reasonWords}
+			// The history shows the question that was asked, and plain words where the news
+			// names nothing to ask why of.
+			asks := reasonWords
+			if i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Reason }); i >= 0 {
+				asks = res.Questions[i].Text
+			}
+			why := store.Step{What: store.StepReason, Words: asks}
 			if c.kept {
 				why.Found, why.Answer, why.Link = true, reason, post
 			}
@@ -274,8 +282,13 @@ func TestTheReasonOfAStoryIsWhatAPageSays(t *testing.T) {
 				t.Errorf("the fact is kept as the reason %v, want %v", joins, c.kept)
 			}
 			why.At = res.At
-			if !slices.Equal(res.Ran[0].Steps, []store.Step{why}) {
-				t.Errorf("the history says %+v, want %+v", res.Ran[0].Steps, why)
+			// That it was not found is said only where the news names what to ask why of.
+			steps := []store.Step{why}
+			if !c.kept && asks == reasonWords {
+				steps = nil
+			}
+			if !slices.Equal(res.Ran[0].Steps, steps) {
+				t.Errorf("the history says %+v, want %+v", res.Ran[0].Steps, steps)
 			}
 		})
 	}
@@ -646,7 +659,7 @@ func TestTheDaysOfANumberStayWhenTheDashboardIsDown(t *testing.T) {
 	t.Parallel()
 	const told, course, who = "Active addresses of Starknet up 78 % in a week", "One day made most of this rise.", "The account 0xde36…e537 sent most."
 	broke := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
-	it := store.Item{ID: "f", Kind: "finding", URL: "https://www.growthepie.com/fundamentals/daily-active-addresses", Title: told, At: day, Text: told + "."}
+	it := store.Item{ID: "f", Kind: "finding", URL: "https://www.growthepie.com/fundamentals/daily-active-addresses", Title: told, At: day, Text: told + ".\nActive addresses of Starknet was 78,000 on 13 December 2026."}
 	for core, want := range map[string]string{told: course, "Active addresses of Starknet up 40 % in a week": ""} {
 		s := store.Story{ID: "s", Items: []string{"f"}, Headline: told, Research: &store.Research{Core: core, Course: course, CourseDay: broke, Who: who}}
 		m := &model{plan: noPlan, narrow: keepAll, note: func(string) string { return `{"facts":[],"links":[],"note":""}` }}

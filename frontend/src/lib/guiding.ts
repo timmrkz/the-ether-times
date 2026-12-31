@@ -4,7 +4,7 @@
 // one kind of question alone, since going from one kind to another is what
 // tires. The middle is where every card starts. See internal/memory/guide.go.
 
-import type { MemoryCard, MemoryKind, MemoryPress, MemorySide } from "./api";
+import type { Letters, MemoryCard, MemoryKind, MemoryPress, MemorySide } from "./api";
 import { dayOfBrief } from "./research";
 
 export type Grade = -2 | -1 | 0 | 1 | 2;
@@ -64,9 +64,9 @@ export const GUIDED: Guided[] = [
     asks: "Do these two posts tell the same news?",
     one: "One post",
     other: "Another post",
-    about: "A Collect puts the posts about the same news into one story. Here are the pairs it was in doubt of, and you say if the two tell the same news. The next Collect groups the posts by what you say, and Closer and Farther change only a pair the app was unsure of. A story you worked on stays as it is: merge or split that one on Today. New cards come with every Collect.",
-    right: "Kept. The next Collect groups the posts by it. A story you worked on stays as it is.",
-    wrong: "Kept. The next Collect groups the posts by it. A story you worked on stays as it is.",
+    about: "A Collect puts the posts about the same news into one story. It also holds new posts against what the briefs of the last five days told, so old news does not come back. Here are the pairs it was in doubt of, and you say if the two tell the same news. The next Collect goes by what you say, and Closer and Farther change only a pair the app was unsure of. A story you worked on or that is in the brief stays as it is. New cards come with every Collect.",
+    right: "Kept. The next Collect goes by it. A story you worked on or that is in the brief stays as it is.",
+    wrong: "Kept. The next Collect goes by it. A story you worked on or that is in the brief stays as it is.",
   },
   {
     kind: "known before",
@@ -88,9 +88,12 @@ export const BAD = "bad";
 export const saidOf = (g: Grade | typeof BAD): string => (g === BAD ? "Bad question" : gradeSaid(g));
 
 // The press answering card so is.
-export function pressOf(card: MemoryCard, grade: Grade | typeof BAD): MemoryPress {
+// marked is the words the user marked as the answer, which only a sentence that
+// comes close to one has.
+export function pressOf(card: MemoryCard, grade: Grade | typeof BAD, marked?: Letters): MemoryPress {
   if (grade === BAD) return { kind: "worth asking", about: card.about.split("?")[0], of: card.about, grade: -2 };
-  return { kind: card.kind, about: card.about, of: card.of, grade };
+  const shown = card.other.answer;
+  return { kind: card.kind, about: card.about, of: card.of, grade, ...(marked && grade > 0 ? { marked } : {}), ...(shown && grade > 0 ? { shown } : {}) };
 }
 
 // What a press did, said beside the way to take it back: to the story, and to what
@@ -100,7 +103,7 @@ export function did(card: MemoryCard, grade: Grade | typeof BAD): string {
   if (grade === BAD) return card.open ? "Research looks for no answer to it any more, and Write is handed none." : "Its brief went out and stays as it was.";
   if (grade === 0) return "Nothing changed.";
   const g = guidedOf(card.kind);
-  const lesson = card.teaches ? "One more lesson." : "No lesson, since the app had kept nothing to learn from.";
+  const lesson = card.everywhere ? "It counts for what the app finds in all it has kept." : card.teaches ? "One more lesson." : "No lesson, since the app had kept nothing to learn from.";
   // A storyline goes over the briefs, and the rest is over once its brief is out.
   if (!card.open && card.kind !== "goes on") return `Its brief went out and stays as it was. ${lesson}`;
   if (grade === 2) return `${g.right} ${lesson}`;

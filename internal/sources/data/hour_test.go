@@ -141,7 +141,7 @@ func readHours(t *testing.T, c madeUp, jump time.Time) Behind {
 		return 0, `{"details":{"timeseries":{"hourly":{"types":["unix","value"],"data":` + string(b) + `}}}}`, true
 	}
 	it := store.Item{Kind: "finding", Place: "txcount/fraxtal", URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: "Weekly transactions on Fraxtal up 100 % in a week", At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)}
-	return breakdownOf(context.Background(), breakdownClient(a), it)
+	return breakdownOf(context.Background(), breakdownClient(a), it, askedOn)
 }
 
 // The blocks from the hour a rise began say which contract appeared and since

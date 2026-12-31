@@ -5,6 +5,7 @@
   // tab, the middle one chosen, as they asked on 29 December 2026. A click
   // on a button answers at once, and with the keyboard it is chosen first and
   // taken with Return. What was said last stands beside Undo.
+  import Answer from "../components/Answer.svelte";
   import Empty from "../components/Empty.svelte";
   import Failed from "../components/Failed.svelte";
   import Info from "../components/Info.svelte";
@@ -33,6 +34,10 @@
       e.preventDefault();
       return guiding.undo();
     }
+    if (e.key === "Escape" && guiding.marked) {
+      e.preventDefault();
+      return guiding.unmark();
+    }
     const does = keyDoes(e.key);
     if (!does || !pressedAlone(e) || !card) return;
     // Return on a button the keyboard went to presses that button.
@@ -56,7 +61,11 @@
         <span class="num">{fromSaid(s)}</span>
       {/if}
     </p>
-    <h2>{s.words}</h2>
+    {#if !asked && card?.kind === "answers"}
+      <Answer words={s.words} at={guiding.marked ?? s.answer} onmark={(at) => guiding.mark(at)} />
+    {:else}
+      <h2>{s.words}</h2>
+    {/if}
     {#if s.more}<p class="more">{s.more}</p>{/if}
     {#if asked && card?.story}
       <dl>
@@ -82,7 +91,7 @@
     <div class="asks">
       <h1>{now.asks}</h1>
       <Info label="What this does" side="left"
-        >{now.about} Wrong and Right settle the pair until you undo it, Farther and Closer move it a step, and Leave it moves nothing. H and L or the arrow keys choose, Return takes it and brings the next card{card.kind === "answers" ? ", B says the question itself is a bad one" : ""}, and {keymap.now.undo.toUpperCase() || "Undo"} brings the last one back.</Info
+        >{now.about} Wrong and Right settle the pair until you undo it, Farther and Closer move it a step, and Leave it moves nothing. {card.kind === "answers" ? "The yellow words are what the app takes for the answer itself. Select others in the sentence to say that it is those, and Escape takes that back. " : ""}H and L or the arrow keys choose, Return takes it and brings the next card{card.kind === "answers" ? ", B says the question itself is a bad one" : ""}, and {keymap.now.undo.toUpperCase() || "Undo"} brings the last one back.</Info
       >
     </div>
     <div class="cards" data-private>
@@ -100,7 +109,10 @@
     <Empty head="Nothing to do on {now.tab} right now" line={now.about} />
   {/if}
   <div class="last muted">
-    {#if guiding.last}
+    {#if guiding.marked}
+      <span><strong>You marked the answer.</strong></span>
+      <button class="quiet" onclick={onePress(() => guiding.undo())}>Undo</button>
+    {:else if guiding.last}
       <span><strong>Last card: {saidOf(guiding.last.grade)}.</strong> {did(guiding.last.card, guiding.last.grade)}</span>
       <button class="quiet" onclick={onePress(() => guiding.undo())}>Undo</button>
     {/if}
@@ -154,7 +166,8 @@
     line-height: 16px;
   }
 
-  h2 {
+  /* The answer of a card is in Answer.svelte, and looks as every other side does. */
+  .card :global(h2) {
     font-family: var(--serif);
     font-size: var(--size-xl);
     line-height: 30px;

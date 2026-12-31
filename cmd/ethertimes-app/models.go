@@ -19,7 +19,8 @@ import (
 
 // The models the app runs on the Mac: the speech model, which Dictate
 // hears with, the language model, which judges and drafts, and the
-// embedding model, which groups items by meaning. Settings lists them, says what this machine can hold, and downloads,
+// embedding model, which groups items by meaning, and the reading model, which marks what
+// answers a question. Settings lists them, says what this machine can hold, and downloads,
 // removes and picks them. No model ships with the app, see
 // docs/PACKAGING.md.
 
@@ -58,18 +59,20 @@ type LanguageModelView struct {
 	Standing Standing `json:"standing"`
 }
 
-// EmbeddingModelView is the embedding model as Settings sees it. There
-// is one, so it is in use whenever it is here.
-type EmbeddingModelView struct {
+// SmallModelView is the embedding model or the reading model as Settings sees it. There
+// is one of each, so it is in use whenever it is here.
+type SmallModelView struct {
 	engine.LanguageModel
-	Installed bool     `json:"installed"`
-	InUse     bool     `json:"inUse"`
-	Standing  Standing `json:"standing"`
+	Installed bool `json:"installed"`
+	// OnDisk is what it takes here, which for the reading model is half of its download.
+	OnDisk   int64    `json:"onDisk"`
+	InUse    bool     `json:"inUse"`
+	Standing Standing `json:"standing"`
 }
 
 // Download is a model on its way.
 type Download struct {
-	// Kind is "speech", "language" or "embedding", Name the model's.
+	// Kind is "speech", "language", "embedding" or "reading", Name the model's.
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 	// State is "running", "failed" or "stopped". A download that
@@ -93,7 +96,10 @@ type ModelsState struct {
 	Speech   []SpeechModelView   `json:"speech"`
 	Language []LanguageModelView `json:"language"`
 	// Embedding is the one embedding model, in a list like the others.
-	Embedding []EmbeddingModelView `json:"embedding"`
+	Embedding []SmallModelView `json:"embedding"`
+	// Reading is the one reading model, which marks the words that answer a question of
+	// research.
+	Reading []SmallModelView `json:"reading"`
 	// Memory is what this machine has, in bytes, or zero where it would
 	// not say, so a model called too big stands next to the number.
 	Memory int64 `json:"memory"`
@@ -107,8 +113,16 @@ type ModelsState struct {
 	Home      string `json:"home"`
 }
 
-// Models reports the models. It reads, it never changes anything.
+// Models reports the models, and has the setup looked at with them, so the
+// dot on Settings never says another thing than the rows Settings draws from
+// this, also of a model that came or went outside the app.
 func (s *EtherTimes) Models() ModelsState {
+	s.lookAtSetup()
+	return s.modelsNow()
+}
+
+// modelsNow is how the models stand. It reads, it never changes anything.
+func (s *EtherTimes) modelsNow() ModelsState {
 	settings := s.store.Settings()
 	dir := engine.ModelsDir()
 	state := ModelsState{ModelsDir: dir, Memory: engine.MachineMemory(),
@@ -145,10 +159,13 @@ func (s *EtherTimes) Models() ModelsState {
 		view.Standing = hereStanding(view.Installed, view.InUse, language, state.HasServer, view.Missing > 0)
 		state.Language = append(state.Language, view)
 	}
-	em := engine.EmbeddingModel()
-	installed := em.Installed(engine.EmbeddingDir())
-	state.Embedding = []EmbeddingModelView{{LanguageModel: em, Installed: installed, InUse: true,
-		Standing: hereStanding(installed, true, Check{OK: true}, state.HasServer, false)}}
+	small := func(m engine.LanguageModel, dir string) []SmallModelView {
+		installed := m.Installed(dir)
+		return []SmallModelView{{LanguageModel: m, Installed: installed, OnDisk: m.OnDisk(dir), InUse: true,
+			Standing: hereStanding(installed, true, Check{OK: true}, state.HasServer, false)}}
+	}
+	state.Embedding = small(engine.EmbeddingModel(), engine.EmbeddingDir())
+	state.Reading = small(engine.ReadingModel(), engine.ReadingDir())
 	return state
 }
 
@@ -194,6 +211,13 @@ func (d *downloads) note(kind string, change func(*Download)) {
 	if d.changed != nil {
 		d.changed()
 	}
+}
+
+// forget drops the downloads of kind that ended.
+func (d *downloads) forget(kind string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.items = slices.DeleteFunc(d.items, func(dl Download) bool { return dl.Kind == kind && dl.State != "running" })
 }
 
 // start begins the download of a model of kind, unless one of that kind
@@ -298,6 +322,7 @@ const (
 	kindSpeech    = "speech"
 	kindLanguage  = "language"
 	kindEmbedding = "embedding"
+	kindReading   = "reading"
 )
 
 // InstallSpeechModel downloads a speech model's files and checks each,
@@ -373,38 +398,58 @@ func (s *EtherTimes) RemoveHelper(name string) error {
 // background, into a folder of its own, see engine.EmbeddingDir. The next
 // collection groups by meaning with it.
 func (s *EtherTimes) InstallEmbeddingModel(name string) error {
-	model := engine.EmbeddingModel()
+	return s.installSmall(kindEmbedding, name, engine.EmbeddingModel(), engine.EmbeddingDir())
+}
+
+// RemoveEmbeddingModel takes the embedding model off the machine. Nothing is
+// collected until one is back, see setup.go.
+func (s *EtherTimes) RemoveEmbeddingModel(name string) error {
+	return s.removeSmall(kindEmbedding, name, engine.EmbeddingModel(), engine.EmbeddingDir())
+}
+
+// InstallReadingModel downloads the reading model in the background, into a folder of its
+// own, see engine.ReadingDir. The next research reads with it.
+func (s *EtherTimes) InstallReadingModel(name string) error {
+	return s.installSmall(kindReading, name, engine.ReadingModel(), engine.ReadingDir())
+}
+
+// RemoveReadingModel takes the reading model off the machine. Nothing is researched until
+// it is back, see setup.go.
+func (s *EtherTimes) RemoveReadingModel(name string) error {
+	return s.removeSmall(kindReading, name, engine.ReadingModel(), engine.ReadingDir())
+}
+
+// installSmall downloads model, the one of its kind, into dir in the background.
+func (s *EtherTimes) installSmall(kind, name string, model engine.LanguageModel, dir string) error {
 	if name != model.Name {
-		return fmt.Errorf("there is no embedding model called %s", name)
+		return fmt.Errorf("there is no %s model called %s", kind, name)
 	}
-	if model.Installed(engine.EmbeddingDir()) {
+	if model.Installed(dir) {
 		return fmt.Errorf("%s is already installed", model.Title)
 	}
 	install := s.installLanguage
 	if install == nil {
 		install = (*engine.Machine).InstallLanguageModel
 	}
-	return s.downloads.start(kindEmbedding, model.Name, model.Download, func(ctx context.Context, log *runlog.Log) error {
-		return install(s.store.machine, ctx, log, model, engine.EmbeddingDir())
+	return s.downloads.start(kind, model.Name, model.Download, func(ctx context.Context, log *runlog.Log) error {
+		return install(s.store.machine, ctx, log, model, dir)
 	}, s.tellModels)
 }
 
-// RemoveEmbeddingModel takes the embedding model off the machine. Items
-// are then grouped by their keys and words alone.
-func (s *EtherTimes) RemoveEmbeddingModel(name string) error {
-	model := engine.EmbeddingModel()
+// removeSmall takes model, the one of its kind, out of dir.
+func (s *EtherTimes) removeSmall(kind, name string, model engine.LanguageModel, dir string) error {
 	if name != model.Name {
-		return fmt.Errorf("there is no embedding model called %s", name)
+		return fmt.Errorf("there is no %s model called %s", kind, name)
 	}
-	if s.downloads.running(kindEmbedding) {
-		return fmt.Errorf("the embedding model is being downloaded. Remove it once that is done")
+	if s.downloads.running(kind) {
+		return fmt.Errorf("the %s model is being downloaded. Remove it once that is done", kind)
 	}
 	defer s.tellModels()
-	return engine.RemoveLanguageModel(model, engine.EmbeddingDir())
+	return engine.RemoveLanguageModel(model, dir)
 }
 
 // CancelDownload stops the download of a model of kind, speech,
-// language or embedding. What arrived stays, and the next download carries on from it.
+// language, embedding or reading. What arrived stays, and the next download carries on from it.
 func (s *EtherTimes) CancelDownload(kind string) { s.downloads.cancel(kind) }
 
 // keepInUse names the model that was in use before an install, when the
@@ -429,6 +474,10 @@ func (s *EtherTimes) UseLanguageModel(name string) (string, error) {
 	}
 	path := filepath.Join(engine.ModelsDir(), model.Name)
 	err := s.store.UpdateSettings(func(set *Settings) { set.LLMModel = path })
+	// The download of a helper that failed is over with the pick, as in the
+	// window.
+	s.downloads.forget(kindLanguage)
+	s.lookAtSetup()
 	return path, err
 }
 

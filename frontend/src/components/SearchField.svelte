@@ -44,6 +44,7 @@
 <label class={["search", { framed }]}>
   <Icon name="search" size={12} />
   <input
+    spellcheck="false"
     {...rest}
     bind:this={field}
     bind:value

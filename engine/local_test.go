@@ -397,14 +397,14 @@ func launchStandIn(t *testing.T, dir, name string) string {
 // On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
 func launchStandInFor(t *testing.T, dir string, embeddings bool) string {
 	t.Helper()
-	return launchStandInWith(t, dir, "model.gguf", embeddings, nil)
+	return launchStandInWith(t, dir, LocalModel{Model: "model.gguf", Embeddings: embeddings}, nil)
 }
 
-// launchStandInWith is launchStandInFor with a model file of the name
-// given, on a machine set as set says, when it is not nil.
+// launchStandInWith is launchStandInFor for the model given, its file named in dir, on a
+// machine set as set says, when it is not nil.
 //
 // On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
-func launchStandInWith(t *testing.T, dir, name string, embeddings bool, set func(*Machine)) string {
+func launchStandInWith(t *testing.T, dir string, on LocalModel, set func(*Machine)) string {
 	t.Helper()
 	server := filepath.Join(dir, "llama-server")
 	if _, err := os.Stat(server); err != nil {
@@ -415,8 +415,8 @@ func launchStandInWith(t *testing.T, dir, name string, embeddings bool, set func
 			t.Fatal(err)
 		}
 	}
-	model := filepath.Join(dir, name)
-	if err := os.WriteFile(model, nil, 0o644); err != nil {
+	on.Server, on.Model = server, filepath.Join(dir, on.Model)
+	if err := os.WriteFile(on.Model, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	m, said := heardSaying()
@@ -424,7 +424,7 @@ func launchStandInWith(t *testing.T, dir, name string, embeddings bool, set func
 		set(m)
 	}
 	e := NewEngine(runlog.New(io.Discard, false, false), m)
-	_, _ = e.startServer(context.Background(), LocalModel{Server: server, Model: model, Embeddings: embeddings}, 16384)
+	_, _ = e.startServer(context.Background(), on, 16384)
 	return strings.Join(said(), "\n")
 }
 
@@ -477,7 +477,7 @@ func TestTheServerIsToldWhatItMayKeepOfEarlierPrompts(t *testing.T) {
 		total int64
 		want  string
 	}{{64 << 30, " --cache-ram 6144 "}, {0, " --cache-ram 0 "}} {
-		out := launchStandInWith(t, t.TempDir(), "gemma-4-26B_q4_0-it.gguf", false,
+		out := launchStandInWith(t, t.TempDir(), LocalModel{Model: "gemma-4-26B_q4_0-it.gguf"},
 			func(m *Machine) { m.total = func() int64 { return c.total } })
 		if !strings.Contains(out, c.want) {
 			t.Errorf("with %d GiB the server is not told%s: %q", c.total>>30, c.want, out)
@@ -525,7 +525,7 @@ func TestTheModelAnswersTwoAsksAtOnceWhereTheMemoryAllows(t *testing.T) {
 		total int64
 		want  string
 	}{{64 << 30, " -c 32768 -ngl 999 -np 2 --kv-unified "}, {0, " -c 16384 -ngl 999 -np 1 --kv-unified "}} {
-		out := launchStandInWith(t, t.TempDir(), "gemma-4-26B_q4_0-it.gguf", false,
+		out := launchStandInWith(t, t.TempDir(), LocalModel{Model: "gemma-4-26B_q4_0-it.gguf"},
 			func(m *Machine) { m.total = func() int64 { return c.total } })
 		if !strings.Contains(out, c.want) {
 			t.Errorf("with %d GiB the server is not started with%s: %q", c.total>>30, c.want, out)
@@ -561,7 +561,7 @@ func TestAServerThatReadsInPlaceNeedsNoRoomForTheWeights(t *testing.T) {
 	if err := m.roomForModel(model, 16384); !errors.Is(err, ErrNoRoom) {
 		t.Errorf("what the server holds beside the weights is not asked room for: %v", err)
 	}
-	if out := launchStandInWith(t, dir, "model.gguf", false, (*Machine).ReadInPlace); !strings.Contains(out, " --no-repack") {
+	if out := launchStandInWith(t, dir, LocalModel{Model: "model.gguf"}, (*Machine).ReadInPlace); !strings.Contains(out, " --no-repack") {
 		t.Errorf("the server is not told to leave the weights where they are: %q", out)
 	}
 	if out := launchStandIn(t, dir, "two"); strings.Contains(out, "--no-repack") {
@@ -592,7 +592,7 @@ func TestAServerStartedWithOneSlotIsHeardAsOne(t *testing.T) {
 		{"room for two", 64 << 30, " -np 2 ", 2},
 	} {
 		var machine *Machine
-		out := launchStandInWith(t, dir, name, false, func(m *Machine) {
+		out := launchStandInWith(t, dir, LocalModel{Model: name}, func(m *Machine) {
 			machine = m
 			m.total = func() int64 { return 32 << 30 }
 			m.free = func() int64 { return c.free }

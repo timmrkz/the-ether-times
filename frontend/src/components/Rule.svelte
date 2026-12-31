@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
+  import { prefersReducedMotion } from "svelte/motion";
   import { onFrame } from "../lib/frames";
-  import { follow, gone, leaving, moving, reach } from "../lib/rule";
+  import { follow, leaving, reach } from "../lib/rule";
   import { advance, place, strokes } from "../lib/strokes";
 
   // Work in hand along the foot of the button it was started from: the
@@ -18,35 +19,42 @@
   //            lands, so in uneven steps, with a hard edge, and a second
   //            set of strokes swings inside what is done, never ahead of
   //            it
-  //   full     fraction 1: what is done turns solid ink and drains off to
-  //            the right, and then the rule is gone, says so with
-  //            ondrained, and is back for the next work, see lib/rule.ts
+  //   ending   on turned false: what is done reaches where the work came
+  //            to, quicker, the end when it is handed 1, then the strokes still on
+  //            their way run off to the right, quickly, then the line
+  //            fades, and then it says onended, see end below
+  //
+  // What is full stays full until on turns false, since a full share is not
+  // yet the end of the work. A button that says something else once its work
+  // is over waits for onended, see lib/buttonwork.svelte.ts.
   //
   // The strokes move on one frame loop for every rule on screen, and only
   // while they have something to do, see lib/frames.ts. Under Reduce
-  // Motion there are no strokes and nothing glides or drains: what is done
+  // Motion there are no strokes and nothing glides: what is done
   // stands where it is, and the words beside the rule carry the numbers.
   //
-  // The rule comes and goes eased, found by Tim: its line fades in as its
-  // strokes come in from the left, and when on turns false its strokes run
-  // out to the right and the line fades late, and only then is the rule
-  // off the page. A button that keeps its place after the work, like
-  // Dictate, holds its rule with on, so the rule can run out in it. A
-  // button that gives way to another, Download to Cancel, takes its rule
-  // with it at once. So the rule never holds what holds it: a Svelte
-  // transition that went out with the button kept the button on screen
-  // beside the one that replaced it, found by Tim.
+  // The rule comes and goes eased, found by Tim. A button that keeps its
+  // place after the work, like Dictate, holds its rule with on, so the rule
+  // can run out in it. A button that gives way to another, Starting to
+  // Cancel, takes its rule with it at once. So the rule never holds what
+  // holds it: a Svelte transition that went out with the button kept the
+  // button on screen beside the one that replaced it, found by Tim.
   let {
     fraction = -1,
     on = true,
-    ondrained,
+    onended,
+    onpage,
   }: {
     fraction?: number;
     on?: boolean;
-    ondrained?: () => void;
+    onended?: () => void;
+    // Told as the rule comes onto the page and as it leaves it, since one
+    // that is gone says no onended.
+    onpage?: (there: boolean) => void;
   } = $props();
 
-  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Followed while the rule is up, so no stroke is drawn that cannot move.
+  const still = $derived(prefersReducedMotion.current);
   const see = follow();
   const shown = $derived(see(fraction, on));
 
@@ -56,27 +64,14 @@
   // straight from one to the other looked like a stutter.
   //
   // The lap whose waiting strokes have left, the lap whose done part has
-  // been drawn once at nothing, so it has a start to slide in from, the
-  // lap whose slide in has ended, and the lap that drained.
+  // been drawn once at nothing, so it has a start to slide in from, and the
+  // lap whose slide in has ended.
   let leftLap = $state(-1);
   let armedLap = $state(-1);
   let settledLap = $state(-1);
-  let drainedLap = $state(-1);
-  const away = $derived(gone(shown, drainedLap));
   const going = $derived(leaving(shown, leftLap, still));
   const width = $derived(armedLap === shown.lap ? reach(shown.share) : "0%");
   const entering = $derived(settledLap !== shown.lap);
-  // A lap that comes up full slides in first and then drains.
-  const draining = $derived(shown.phase === "full" && (still || settledLap === shown.lap));
-  // Whether the rule has run out since on turned false. A rule that
-  // starts off has nothing to run out.
-  let shut = $state(untrack(() => !on));
-  $effect.pre(() => {
-    if (on) shut = false;
-    else if (still) shut = true;
-  });
-  const ending = $derived(!on && !shut);
-  const runs = $derived((on || ending) && (moving(shown, drainedLap, still) || going || ending));
 
   // The done part is drawn once at nothing before it is told where the
   // work stands, by reading its style, so it slides in from the left. A
@@ -91,34 +86,69 @@
   // state. A move can end while the rule runs out with what held it, and
   // after it is gone, when its state is no longer to be read, see
   // INTERFACE.md.
-  const seen = { lap: 0, going: false, entering: true, draining: false, on: true };
+  const seen = { lap: 0, going: false, entering: true };
   $effect.pre(() => {
-    Object.assign(seen, { lap: shown.lap, going, entering, draining, on });
+    Object.assign(seen, { lap: shown.lap, going, entering });
   });
-
-  function faded(e: TransitionEvent & { currentTarget: HTMLElement }) {
-    if (e.target === e.currentTarget && e.propertyName === "opacity" && !seen.on) shut = true;
-  }
 
   function left(e: TransitionEvent & { currentTarget: HTMLElement }) {
     if (e.target === e.currentTarget && seen.going) leftLap = seen.lap;
   }
 
   function moved(e: TransitionEvent & { currentTarget: HTMLElement }) {
-    if (e.target !== e.currentTarget) return;
-    if (e.propertyName === "width" && seen.entering) settledLap = seen.lap;
-    if (e.propertyName === "transform" && seen.draining) drained();
+    if (e.target === e.currentTarget && e.propertyName === "width" && seen.entering) settledLap = seen.lap;
   }
 
-  function drained() {
-    drainedLap = seen.lap;
-    ondrained?.();
-  }
+  // Where the end stands: not begun, its strokes running off, its line
+  // fading, or off the page, as a rule that starts off is.
+  let stage = $state<"on" | "off" | "fading" | "gone">(untrack(() => (on ? "on" : "gone")));
+  let frame = $state<HTMLElement>();
+  // One count for each time the work ends or starts again, so an end
+  // overtaken by new work does nothing more.
+  let turn = 0;
 
-  // Full under Reduce Motion: nothing drains, so it is gone at once.
-  $effect(() => {
-    if (still && shown.phase === "full" && drainedLap !== shown.lap) untrack(drained);
+  // The end of the work, one step after the other, each once what moved in
+  // the one before stands. It asks the browser what is moving rather than
+  // waiting for an event, so a step in which nothing moves, under Reduce
+  // Motion, out of sight or cut short, is over at once and the end always
+  // comes.
+  async function end() {
+    const mine = ++turn;
+    const stands = async (property: string) => {
+      await tick();
+      const moves = frame?.getAnimations({ subtree: true }).filter((a) => (a as CSSTransition).transitionProperty === property) ?? [];
+      await Promise.allSettled(moves.map((a) => a.finished));
+      return mine === turn;
+    };
+    if (going) {
+      // Strokes that waited are on their way out already.
+      if (!(await stands("transform"))) return;
+      leftLap = shown.lap;
+    }
+    if (!(await stands("width"))) return;
+    stage = "off";
+    if (!(await stands("transform"))) return;
+    stage = "fading";
+    if (!(await stands("opacity"))) return;
+    stage = "gone";
+    onended?.();
+  }
+  $effect.pre(() => {
+    if (on) {
+      turn++;
+      stage = "on";
+    } else if (untrack(() => stage) === "on") untrack(() => void end());
   });
+  // Taken off the page with what held it, it has no end left to draw.
+  onMount(() => {
+    const tell = onpage;
+    tell?.(true);
+    return () => {
+      turn++;
+      tell?.(false);
+    };
+  });
+  const runsOff = $derived(stage === "off" || stage === "fading");
 
   // The strokes on show, moved on the one frame loop for as long as they
   // have something to do. This runs again only when that changes, never
@@ -134,10 +164,10 @@
   // state is then no longer to be read.
   let waitingNow = true;
   $effect.pre(() => {
-    waitingNow = shown.phase === "waiting" || going || ending;
+    waitingNow = shown.phase === "waiting" || going;
   });
   $effect(() => {
-    if (!runs) return;
+    if (still || stage === "gone") return;
     last = -1;
     return onFrame((now) => {
       if (start < 0) start = now;
@@ -156,30 +186,28 @@
   });
 </script>
 
-{#if !away && (on || !shut)}
-  <span
-    class={["rule-frame", { ending }]}
-    aria-hidden="true"
-    ontransitionend={faded}
-    ontransitioncancel={faded}
+{#if stage !== "gone"}
+  <span class={["rule-frame", { fading: stage === "fading" }]} aria-hidden="true" bind:this={frame}
     ><span class="rule-line">
     {#if shown.phase === "waiting" || going}
       {#if !still}
-        <span class={["ahead", { going: going || ending }]} ontransitionend={left} ontransitioncancel={left}>
+        <span class={["ahead", { going: going || runsOff }]} ontransitionend={left} ontransitioncancel={left}>
           {#each { length: 5 }, i (i)}<span class="stroke" bind:this={aheadEls[i]}></span>{/each}
         </span>
       {/if}
     {:else}
       {#key shown.lap}
         <span
-          class={["done", { entering, full: draining }]}
+          class={["done", { entering, last: !on }]}
           style="width: {width}"
           {@attach arm}
           ontransitionend={moved}
           ontransitioncancel={moved}
         >
           {#if !still}
-            {#each { length: 5 }, i (i)}<span class="stroke" bind:this={insideEls[i]}></span>{/each}
+            <span class={["inside", { going: runsOff }]}>
+              {#each { length: 5 }, i (i)}<span class="stroke" bind:this={insideEls[i]}></span>{/each}
+            </span>
           {/if}
         </span>
       {/key}
@@ -194,7 +222,6 @@
     height: 2px;
     border-radius: 1px;
     background: var(--text);
-    transition: opacity 700ms ease;
   }
 
   .done {
@@ -204,14 +231,11 @@
     height: 2px;
     overflow: hidden;
     background: var(--done);
-    transition:
-      width 560ms cubic-bezier(0.2, 0, 0, 1),
-      transform 700ms cubic-bezier(0.6, 0, 0.4, 1),
-      background-color 300ms ease;
+    transition: width 560ms cubic-bezier(0.2, 0, 0, 1);
   }
 
   /* The line fades in as the rule comes, and when the work is over it
-     stays nearly whole while the strokes run out, and fades late. */
+     stays while the strokes run out, and fades once they are gone. */
   .rule-frame {
     transition: opacity 240ms cubic-bezier(0.2, 0, 0, 1);
   }
@@ -222,17 +246,21 @@
     }
   }
 
-  .rule-frame.ending {
+  .rule-frame.fading {
     opacity: 0;
-    transition: opacity 320ms cubic-bezier(0.7, 0, 0.85, 0);
+    transition: opacity 160ms ease;
   }
 
   /* The strokes that wait come in from the left, quick and then slowing,
      and run out to the right, slow and then quicker, as work comes out of
-     waiting or as it ends. */
-  .ahead {
+     waiting or as it ends, those inside what is done too. Only those on
+     show run out: the ones still to come are clipped, so none comes in
+     from the left as the rest leave. */
+  .ahead,
+  .inside {
     position: absolute;
     inset: 0;
+    overflow: hidden;
     transition: transform 360ms cubic-bezier(0.2, 0, 0, 1);
   }
 
@@ -242,9 +270,20 @@
     }
   }
 
-  .ahead.going {
+  .ahead.going,
+  .inside.going {
     transform: translateX(100%);
     transition: transform 320ms cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+
+  /* Work whose share comes in the frame it began sends its strokes off at
+     once. They cross from the left all the same: with no way to go no
+     transition ends, and the rule waits for them for good, see leaving in
+     lib/rule.ts. It has to come after the rule above, which would win. */
+  @starting-style {
+    .ahead.going {
+      transform: translateX(-100%);
+    }
   }
 
   /* What is done slides in from nothing, quick and then slowing, and
@@ -252,18 +291,12 @@
      a bounce past it read as work going backwards, found by Tim. Then it
      follows the work as above. */
   .done.entering {
-    transition:
-      width 480ms cubic-bezier(0.2, 0, 0, 1),
-      transform 700ms cubic-bezier(0.6, 0, 0.4, 1),
-      background-color 300ms ease;
+    transition-duration: 480ms;
   }
 
-  .done.full {
-    background: var(--text);
-    transform: translateX(100%);
-  }
-
-  .done.full .stroke {
-    opacity: 0;
+  /* The last piece, once the work is over, is quick, since the button waits
+     for it. */
+  .done.last {
+    transition-duration: 280ms;
   }
 </style>

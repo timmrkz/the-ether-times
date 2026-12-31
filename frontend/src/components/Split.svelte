@@ -22,7 +22,7 @@
   // rule of the work runs along the foot of both, since the two are one
   // button. Each half stands at rest while that work runs, see
   // button:disabled in app.css.
-  import type { Snippet } from "svelte";
+  import type { ComponentProps, Snippet } from "svelte";
   import { cubicOut } from "svelte/easing";
   import Icon from "./Icon.svelte";
   import RunDown from "./RunDown.svelte";
@@ -34,8 +34,7 @@
     value = "",
     onpick,
     disabled = false,
-    on = false,
-    fraction = -1,
+    rule,
     drain = 0,
     spent = 0,
     children,
@@ -49,9 +48,8 @@
     onpick: (value: string) => void;
     // Whether the icon half takes no click.
     disabled?: boolean;
-    // The work the button started and how far it is, see Rule.svelte.
-    on?: boolean;
-    fraction?: number;
+    // The rule of the work the button started, see lib/buttonwork.svelte.ts.
+    rule: ComponentProps<typeof Rule>;
     // How many seconds a press can still be taken back in, 0 for none, and
     // how many of them went by, see RunDown.svelte. It runs on under the
     // pointer, which just pressed the button.
@@ -89,7 +87,7 @@
       {/key}
     </button>
   {/if}
-  <Rule {on} {fraction} />
+  <Rule {...rule} />
   {#if drain > 0}
     <RunDown {drain} {spent} holds={false} />
   {/if}

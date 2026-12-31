@@ -77,8 +77,8 @@ func addProfile(out []string, network, handle string) []string {
 }
 
 // AccountName is an account's own name as X or Farcaster gives it, on
-// one line, without the letters that print nothing, and as long as a
-// tag's name may be, MaxTagName, empty for none. Read again, it stays
+// one line, without the letters that print nothing, bold ones made plain,
+// and as long as a tag's name may be, MaxTagName, empty for none. Read again, it stays
 // as it is.
 func AccountName(name string) string {
 	name = strings.Map(func(r rune) rune {
@@ -86,7 +86,7 @@ func AccountName(name string) string {
 			return -1
 		}
 		return r
-	}, name)
+	}, runes.Unstyled(name))
 	name = strings.Join(strings.Fields(name), " ")
 	if r := []rune(name); len(r) > MaxTagName {
 		name = strings.TrimSpace(string(r[:MaxTagName]))

@@ -26,6 +26,7 @@ import (
 	"ethertimes/engine/runlog"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
+	"ethertimes/internal/graph"
 	"ethertimes/internal/lab"
 	"ethertimes/internal/memory"
 	"ethertimes/internal/publish"
@@ -293,6 +294,8 @@ func main() {
 		app.ContextMenu.Add("commit", link)
 	}
 
+	// Before the first window, since WebKit reads its settings once.
+	checkSpelling()
 	// Narrow first: the window opens at the size of the mockups' desktop
 	// frame and narrows to a phone's width, see the spec's Interface.
 	svc.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -414,6 +417,8 @@ type EtherTimes struct {
 	// ones on their way, see models.go.
 	keeping   *keeping
 	downloads downloads
+	// setup is what is still to be set up, see setup.go.
+	setup settingUp
 	// reportFolder is where a report is put, the Desktop when it is
 	// empty, and showReport how it is shown, in Finder when it is empty,
 	// see ReportProblem. A test hands in its own.
@@ -443,12 +448,17 @@ type EtherTimes struct {
 	// of earlier briefs, which research compares each story to, so the
 	// next research asks it only about its own story, see stories.Memo.
 	earlierPoints stories.Memo
+	// knownPoints keeps what it said of the questions answered before, see
+	// research.Answered.
+	knownPoints stories.Memo
 	// toolPoints keeps what it said of what each tool of research can answer and
 	// of the questions before, see research.Toolbox.
 	toolPoints stories.Memo
 	// lookups is what research looks numbers and the chain up with, one for the
 	// whole life of the app, see data.Lookups.
 	lookups data.Lookups
+	// verbs is how near the verbs research met lie, each placed once.
+	verbs graph.Verbs
 	// shelf keeps the parts of research's archive of every brief but the
 	// one researched, so a run reads only its own, see research.Shelf.
 	shelf research.Shelf

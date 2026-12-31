@@ -271,43 +271,60 @@ func TestAModelThatIsHereGetsItsHelper(t *testing.T) {
 	}
 }
 
-// The embedding model is downloaded into a folder of its own, so the
-// language model stays the only model file in the models folder, and
-// Settings says it is there once it is.
+// The embedding model and the reading model are downloaded into a folder of their own each,
+// so the language model stays the only model file in the models folder, and Settings says
+// each is there once it is.
 //
-// On the real disk: the embedding model's folder is under HOME, through
-// the disk, as the engine finds it.
-func TestTheEmbeddingModelLandsInAFolderOfItsOwn(t *testing.T) {
-	f := newFetching()
-	s, told := modelsApp(t, f)
-	var into string
-	s.installLanguage = func(_ *engine.Machine, ctx context.Context, _ *runlog.Log, m engine.LanguageModel, dir string) error {
-		into = dir
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-		// The head of a GGUF file, which is what Installed reads.
-		return os.WriteFile(filepath.Join(dir, m.Name), []byte("GGUF\x03\x00\x00\x00"), 0o644)
-	}
-	m := engine.EmbeddingModel()
-	if v := s.Models().Embedding; len(v) != 1 || v[0].Installed {
-		t.Fatalf("before the download Settings says %+v", v)
-	}
-	if err := s.InstallEmbeddingModel(m.Name); err != nil {
-		t.Fatal(err)
-	}
-	for state := range told {
-		if len(state.Downloads) == 0 && state.Embedding[0].Installed {
-			break
-		}
-	}
-	if into != engine.EmbeddingDir() || len(engine.LocalModelFiles(engine.ModelsDir())) != 0 {
-		t.Errorf("downloaded into %s, models folder holds %v", into, engine.LocalModelFiles(engine.ModelsDir()))
-	}
-	if err := s.RemoveEmbeddingModel(m.Name); err != nil {
-		t.Fatal(err)
-	}
-	if s.Models().Embedding[0].Installed {
-		t.Error("the embedding model is still said to be there once removed")
+// On the real disk: their folders are under HOME, through the disk, as the engine finds
+// them.
+func TestTheSmallModelsLandInFoldersOfTheirOwn(t *testing.T) {
+	for _, one := range []struct {
+		kind            string
+		model           engine.LanguageModel
+		dir             func() string
+		view            func(ModelsState) []SmallModelView
+		install, remove func(*EtherTimes, string) error
+	}{
+		{"embedding", engine.EmbeddingModel(), engine.EmbeddingDir, func(m ModelsState) []SmallModelView { return m.Embedding },
+			(*EtherTimes).InstallEmbeddingModel, (*EtherTimes).RemoveEmbeddingModel},
+		{"reading", engine.ReadingModel(), engine.ReadingDir, func(m ModelsState) []SmallModelView { return m.Reading },
+			(*EtherTimes).InstallReadingModel, (*EtherTimes).RemoveReadingModel},
+	} {
+		t.Run(one.kind, func(t *testing.T) {
+			f := newFetching()
+			s, told := modelsApp(t, f)
+			var into string
+			s.installLanguage = func(_ *engine.Machine, ctx context.Context, _ *runlog.Log, m engine.LanguageModel, dir string) error {
+				into = dir
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					return err
+				}
+				// The head of a GGUF file, which is what Installed reads.
+				return os.WriteFile(filepath.Join(dir, m.Name), []byte("GGUF\x03\x00\x00\x00"), 0o644)
+			}
+			if v := one.view(s.Models()); len(v) != 1 || v[0].Installed {
+				t.Fatalf("before the download Settings says %+v", v)
+			}
+			if err := one.install(s, "another"); err == nil {
+				t.Error("a model of another name was downloaded")
+			}
+			if err := one.install(s, one.model.Name); err != nil {
+				t.Fatal(err)
+			}
+			for state := range told {
+				if len(state.Downloads) == 0 && one.view(state)[0].Installed {
+					break
+				}
+			}
+			if into != one.dir() || len(engine.LocalModelFiles(engine.ModelsDir())) != 0 {
+				t.Errorf("downloaded into %s, models folder holds %v", into, engine.LocalModelFiles(engine.ModelsDir()))
+			}
+			if err := one.remove(s, one.model.Name); err != nil {
+				t.Fatal(err)
+			}
+			if one.view(s.Models())[0].Installed {
+				t.Error("it is still said to be there once removed")
+			}
+		})
 	}
 }

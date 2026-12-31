@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"ethertimes/engine/runes"
 	"ethertimes/internal/store"
 )
 
@@ -184,6 +185,21 @@ func amountsOf(news string) []amount {
 	return out
 }
 
+// SameAmounts says that a and b state the same amounts, one maybe rounded further than
+// the other, as two sites tell $13.58 and $13.6 million of one theft.
+func SameAmounts(a, b string) bool { return HasAmounts(a, b) && HasAmounts(b, a) }
+
+// HasAmounts says that text states every amount of answer, maybe rounded, whatever else it
+// states.
+func HasAmounts(text, answer string) bool {
+	has := amounts(text)
+	return !slices.ContainsFunc(amounts(answer), func(m amount) bool {
+		return !slices.ContainsFunc(has, func(n amount) bool {
+			return m.percent == n.percent && (shorterSaid(m.value, n.value) || shorterSaid(n.value, m.value))
+		})
+	})
+}
+
 // Stated says every amount text names is one the sources, from, state.
 func Stated(text, from string) bool { return unstatedRule(from)(store.Draft{Blurb: text}) == "" }
 
@@ -261,8 +277,9 @@ func counts(before, n, after string, point bool) bool {
 // it, one a line, "" for none. A draft with a made-up number is kept
 // and the number marked on its card, never left out, since what is
 // next to it is often what Tim keeps, as he asked on 20 December 2026.
+// A note keeps the bold letters it was pasted with, so they are read here.
 func unstatedRule(from string) func(d store.Draft) string {
-	pool := amounts(from)
+	pool := amounts(runes.Unstyled(from))
 	return func(d store.Draft) string {
 		var out []string
 		for _, text := range []string{d.Headline, d.Blurb} {

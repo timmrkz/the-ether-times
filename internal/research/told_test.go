@@ -118,14 +118,14 @@ func TestTheMakerIsAskedForOnlyOverNewFacts(t *testing.T) {
 
 // The plan is asked only for what is used: each open question once, with the
 // facts that answer it or where to look, never one answered before, and
-// as many questions of the story's own as it has room for, none once
+// twice as many questions of the story's own as it has room for, none once
 // ownOpen are open.
 func TestThePlanIsAskedOnlyForWhatIsUsed(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		own, room int
 		ids       []any
-	}{{0, 3, []any{1.0}}, {2, 1, []any{1.0, 3.0, 4.0}}, {3, 0, []any{1.0, 3.0, 4.0, 5.0}}} {
+	}{{0, 6, []any{1.0}}, {2, 2, []any{1.0, 3.0, 4.0}}, {3, 0, []any{1.0, 3.0, 4.0, 5.0}}} {
 		res := &store.Research{Questions: []store.Question{{ID: 1, Text: "What exactly happened?", State: store.QuestionOpen}, {ID: 2, Text: "Compared to what?", State: store.QuestionAnswered}}}
 		for i := range c.own {
 			res.Questions = append(res.Questions, store.Question{ID: 3 + i, Text: fmt.Sprintf("Who runs client %d?", i), Own: true, State: store.QuestionOpen})
@@ -153,7 +153,7 @@ func TestThePlanIsAskedOnlyForWhatIsUsed(t *testing.T) {
 		if err := json.Unmarshal([]byte(m.schemas["ask"]), &schema); err != nil {
 			t.Fatal(err)
 		}
-		if asks := fmt.Sprintf("up to %d new questions", c.room); strings.Contains(system, asks) != (c.room > 0) || strings.Contains(system, "new questions") != (c.room > 0) {
+		if asks := fmt.Sprintf("Raise %d new questions", c.room); strings.Contains(system, asks) != (c.room > 0) || strings.Contains(system, "new questions") != (c.room > 0) {
 			t.Errorf("with %d of its own open the plan is told %q", c.own, system)
 		}
 		p := schema.Properties

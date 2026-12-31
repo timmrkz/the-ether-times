@@ -24,6 +24,7 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -96,7 +97,7 @@ func main() {
 // run writes notices/. It makes everything first and writes it at the
 // end, so a step that fails leaves notices/ as it was.
 func run() error {
-	steps := []func() error{goToolchain, speech, llama, downloads}
+	steps := []func() error{goToolchain, treebanks, speech, llama, downloads}
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return err
@@ -392,6 +393,49 @@ func llama() error {
 	return nil
 }
 
+// treebanks are the texts the weights of internal/grammar learned from, and what else
+// the app reads language by. None of
+// them is in the app, but the weights made from them are, and the treebank asks
+// that what is made from it is given on under its own licence.
+func treebanks() error {
+	bySA, err := fetch(spdx + "CC-BY-SA-4.0.txt")
+	if err != nil {
+		return err
+	}
+	apache, err := fetch(spdx + "Apache-2.0.txt")
+	if err != nil {
+		return err
+	}
+	for _, w := range []struct{ name, version, licence, url, note string }{
+		{"Universal Dependencies English EWT", "2026-12-29", "CC-BY-SA-4.0", "https://github.com/UniversalDependencies/UD_English-EWT",
+			"The weights that take a sentence apart, internal/grammar/model.bin, are made from its training part, and are themselves under CC BY-SA 4.0. Its test part is in the repository, internal/grammar/testdata/ewt-test.conllu, with only the words, their kinds and what they hang on, and is not in the app. By Natalia Silveira, Timothy Dozat, Christopher Manning and others."},
+		{"SQuAD", "2.0", "CC-BY-SA-4.0", "https://rajpurkar.github.io/SQuAD-explorer/",
+			"The weights that take a sentence apart, internal/grammar/model.bin, learned from 7,000 of its questions. Those that say what kind of thing a question asks for, internal/grammar/kinds.bin, are made from 48,684 of its answers. Both are themselves under CC BY-SA 4.0. By Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev and Percy Liang."},
+		{"Wikipedia", "2023-11-01", "CC-BY-SA-4.0", "https://huggingface.co/datasets/wikimedia/wikipedia",
+			"The weights that take a sentence apart, internal/grammar/model.bin, learned from 32,055 sentences of its English articles on crypto, companies, law and money, and are themselves under CC BY-SA 4.0. No sentence of it is in the app. By the people who write Wikipedia."},
+		{"Stanza", "1.15.1", "Apache-2.0", "https://github.com/stanfordnlp/stanza",
+			"It took apart the questions and the sentences of Wikipedia the weights in internal/grammar learned from. No part of it is in the app. By the Stanford NLP Group."},
+		{"BERT", "uncased", "Apache-2.0", "https://github.com/google-research/bert",
+			"The list of 30,522 pieces of words the reading model reads by, engine/reader/vocab.txt, unmodified. By the authors of BERT at Google."},
+	} {
+		texts := map[string][]byte{"cc-by-sa-4.0.txt": bySA}
+		if w.licence == "Apache-2.0" {
+			texts = map[string][]byte{"apache-2.0.txt": apache}
+		}
+		if err := add(notice{Name: w.name, Version: w.version, Licence: w.licence, URL: w.url, Part: partApp, Note: w.note}, texts); err != nil {
+			return err
+		}
+	}
+	return add(notice{Name: "WordNet", Version: "3.1", Licence: "WordNet", URL: "https://wordnet.princeton.edu/", Part: partApp,
+		Note: "Which verbs share a meaning, internal/grammar/verbs.bin, is made from its verbs, without its explanations and examples. By Princeton University."},
+		map[string][]byte{"wordnet.txt": bytes.TrimSpace(wordnet)})
+}
+
+// wordnet is the licence as it stands at the top of each file of WordNet 3.1.
+//
+//go:embed wordnet.txt
+var wordnet []byte
+
 // downloads are the models the app fetches from their makers on the
 // user's say. Nothing of them is in the app, and the licence is between
 // the user and the maker, but the attribution CC BY asks for is given
@@ -406,6 +450,14 @@ func downloads() error {
 		Note: "The speech model, © NVIDIA. Fetched in the int8 ONNX conversion published by the " +
 			"sherpa-onnx project, which converted it to ONNX and quantised it to int8. Used unmodified " +
 			"from there."},
+		map[string][]byte{"cc-by-4.0.txt": ccby}); err != nil {
+		return err
+	}
+	if err := add(notice{Name: "MiniLM SQuAD2", Version: "934656c", Licence: "CC-BY-4.0",
+		URL: "https://huggingface.co/deepset/minilm-uncased-squad2", Part: partDownload,
+		Note: "The reading model, by deepset. The app makes the file llama-server reads of the one deepset publishes, " +
+			"with its larger weights rounded to 16 bits. " +
+			"Its last layer, engine/reader/head.f32, is in the app, unmodified."},
 		map[string][]byte{"cc-by-4.0.txt": ccby}); err != nil {
 		return err
 	}

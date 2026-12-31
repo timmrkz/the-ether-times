@@ -19,7 +19,7 @@
 //   node preview/walks/updates.mjs http://127.0.0.1:PORT
 //
 // It waits only on what the page shows, never on the clock.
-import { iconStands, launch } from "../walk-browser.mjs";
+import { iconStands, launch, lineEnds } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -87,10 +87,12 @@ try {
   await page.locator('[role="option"]', { hasText: "PR #20" }).click();
   await until(() => document.querySelector('button.pick[aria-label="Channel"]')?.textContent.trim() === "PR #20");
   expect((await check.textContent()).trim() === "Checking", `picked, the button says ${await check.textContent()} before the Go side answers`);
+  const went = await lineEnds(page, "section .item .split");
   await page.evaluate(() => window.__release("FollowChannel"));
 
-  say("The pull request's build comes in by itself, the page offers Relaunch with its version, and the dot on Updates in the sidebar says a build is ready");
+  say("The pull request's build comes in by itself, the page offers Relaunch with its version once the rule of the download has ended, and the dot on Updates in the sidebar says a build is ready");
   await standsAs("The build of PR #20 is ready", "Relaunch");
+  expect((await went()).endsWith("fades, Relaunch"), `the line of the download and the button went ${await went()}`);
   const ready = await standing();
   expect(ready.says.startsWith("0.4.0-pr20.2222222."), `ready, the page says ${JSON.stringify(ready)}`);
   await until(() => document.querySelector('button[aria-label="Updates"] .dot')?.classList.contains("ready"));

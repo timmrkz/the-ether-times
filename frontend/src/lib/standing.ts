@@ -5,7 +5,7 @@
 // here rather than in the page, so the tests in standing.test.ts can walk
 // every state somebody can click their way into: a model chosen and not
 // downloaded, downloading, failed, or ready.
-import { clock, fitNote, languageMemory, languageSize, size, type Download, type EmbeddingModel, type LanguageModel, type SpeechModel, type Standing } from "./api";
+import { clock, fitNote, languageMemory, languageSize, size, type Download, type LanguageModel, type SmallModel, type SpeechModel, type Standing } from "./api";
 
 export interface ModelOption {
   value: string;
@@ -59,7 +59,9 @@ export type Tone = "" | "warn" | "err";
 // How a line stands, which the mark before it and the frame round the list
 // both show: the Go side's state, or busy while a download runs.
 export type LineState = "ok" | "busy" | "warn" | "err";
-export type Line = { text: string; tone: Tone; state: LineState };
+// whole says the line wraps rather than being cut short, as why a download
+// failed does.
+export type Line = { text: string; tone: Tone; state: LineState; whole?: boolean };
 
 // What a download on its way says of itself, see Download in models.go.
 type Progress = Pick<Download, "bytes" | "fraction" | "remaining">;
@@ -83,16 +85,16 @@ export interface LanguageFacts {
 // so it fits beside the list and a button.
 export function languageStanding(f: LanguageFacts): Line {
   if (f.fetching) return downloading(f.fetching.missing, f.progress);
-  if (f.failed) return { text: f.failed, tone: "err", state: "err" };
   const rest = f.rest;
-  if (!rest) return { text: "Choose a model to judge and write with.", tone: "warn", state: "warn" };
+  if (f.failed) return failed(f.failed, rest?.state ?? "err");
+  if (!rest) return { text: "Choose a model to judge and write with. Collect waits for it.", tone: "err", state: "err" };
   return { text: languageWords(rest, f.inUse), tone: toneOf(rest.state), state: rest.state };
 }
 
 function languageWords(rest: Standing, m?: LanguageModel): string {
   switch (rest.says) {
     case "fetch":
-      return `Not downloaded yet. ${size(m?.missing ?? 0)}.`;
+      return `Not downloaded yet. ${size(m?.missing ?? 0)}. Collect waits for it.`;
     case "problem":
       return rest.detail ?? "";
   }
@@ -112,9 +114,9 @@ export function speechStanding(
   work: { progress?: Progress; running: boolean; starting: boolean; failed: string },
   shown: (path: string) => string,
 ): Line {
-  if (!m) return { text: "No speech model is offered.", tone: "err", state: "err" };
+  if (!m) return { text: "No speech model is offered.", tone: "warn", state: "warn" };
   if (work.running || work.starting) return downloading(m.download, work.progress);
-  if (work.failed) return { text: work.failed, tone: "err", state: "err" };
+  if (work.failed) return failed(work.failed, m.standing.state);
   const rest = m.standing;
   const text =
     rest.says === "problem"
@@ -137,27 +139,34 @@ function downloading(asked: number, p?: Progress): Line {
   return { text: `Downloading, ${done}${left}`, tone: "", state: "busy" };
 }
 
+// Why a download failed, as bad as what is missing for it: a model the app
+// needs, or, where the model is here, only what makes it faster. The Go side
+// counts it the same, see modelNeeds in setup.go.
+function failed(why: string, rest: Standing["state"]): Line {
+  const state = rest === "ok" ? "warn" : rest;
+  return { text: why, tone: toneOf(state), state, whole: true };
+}
+
 const toneOf = (state: LineState): Tone => (state === "ok" ? "" : state === "warn" ? "warn" : "err");
 
-// The embedding model, in the shape of the others: one in the list, its
-// size, and a line that says whether it groups by meaning now. Without it
-// the items are grouped by their links, names and words, which is no
-// failure, so a model not downloaded is a warning, not an error.
-export function embeddingOptions(models: EmbeddingModel[]): ModelOption[] {
+// The embedding model or the reading model, in the shape of the others: one in the list,
+// its size, and a line that says what it does now, or that Collect waits for it.
+export function smallOptions(models: SmallModel[]): ModelOption[] {
   return grouped(models, (m) => m.download, (m) => ({ detail: size(m.download) }));
 }
 
-export function embeddingStanding(
-  m: EmbeddingModel | undefined,
+export function smallStanding(
+  m: SmallModel | undefined,
+  said: { kind: string; does: string },
   work: { progress?: Progress; running: boolean; starting: boolean; failed: string },
 ): Line {
-  if (!m) return { text: "No embedding model is offered.", tone: "err", state: "err" };
+  if (!m) return { text: `No ${said.kind} model is offered.`, tone: "err", state: "err" };
   if (work.running || work.starting) return downloading(m.download, work.progress);
-  if (work.failed) return { text: work.failed, tone: "err", state: "err" };
+  if (work.failed) return failed(work.failed, m.standing.state);
   const rest = m.standing;
   const text =
     rest.says === "fetch"
-      ? `Not downloaded yet. ${size(m.download)}. Stories are grouped by links, names and words.`
-      : `By ${m.maker}. Groups by meaning too.`;
+      ? `Not downloaded yet. ${size(m.download)}. Collect waits for it.`
+      : `By ${m.maker}. ${said.does}`;
   return { text, tone: toneOf(rest.state), state: rest.state };
 }

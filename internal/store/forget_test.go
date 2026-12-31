@@ -30,7 +30,8 @@ func oldBrief(t *testing.T, s *Store, at, to time.Time, out bool) string {
 		b.Items[2].Kind, b.Items[2].Place = "finding", "protocol-fees/aave-v3"
 		b.Items[2].Series = &Series{Unit: "usd", First: to, Values: []float64{1, 2}}
 		b.Stories = []Story{
-			{ID: "s1", Items: []string{"a", "d"}, Beside: []string{"d"}, Headline: "A title", Note: "Tim's own note", Research: &Research{Facts: []Fact{{ID: 1, Quote: "A page's words"}}}},
+			{ID: "s1", Items: []string{"a", "d"}, Beside: []string{"d"}, Headline: "A title", Note: "Tim's own note", Research: &Research{Facts: []Fact{{ID: 1, Quote: "A page's words", Page: "p"}},
+				Questions: []Question{{ID: 1, Held: []Sentence{{Words: "Somebody's words", Page: "q"}, {Words: "page's words", Page: "p"}}}}}},
 			{ID: "s2", Items: []string{"b"}, Headline: "A title", News: "Its words", State: StateReject, Drafts: []Draft{{Headline: "The model's words"}}, Research: &Research{Facts: []Fact{{ID: 1, Quote: "A page's words"}}}},
 			{ID: OwnPrefix + "1", Headline: "Tim's own headline"},
 		}
@@ -98,6 +99,8 @@ func TestAnOldBriefKeepsOnlyTheWordsOfWhatItRan(t *testing.T) {
 	}
 	if b.Stories[0].Research == nil {
 		t.Error("Forget took what research found for a story the brief ran")
+	} else if held := b.Stories[0].Research.Questions[0].Held; len(held) != 1 || held[0].Page != "p" {
+		t.Errorf("held against its question stays %+v, want what a fact has alone", held)
 	}
 	if b.Stories[1].Research != nil {
 		t.Errorf("a story the brief did not run kept the pages' words research found: %+v", b.Stories[1].Research)
@@ -110,6 +113,35 @@ func TestAnOldBriefKeepsOnlyTheWordsOfWhatItRan(t *testing.T) {
 	}
 	if got := itemOf(t, s, young, "b"); got.Forgotten() {
 		t.Errorf("a brief 50 days old lost the words of %+v", got)
+	}
+}
+
+// A sentence memory brought to a question goes 60 days after its own page, not after
+// the brief that asked, and one that is a fact, or whose page has no day, stays.
+func TestAHeldSentenceGoesWithItsPage(t *testing.T) {
+	s, _, c := open(t)
+	day := c.now()
+	id := oldBrief(t, s, day, day, false)
+	held := func() []Sentence {
+		b, err := s.Brief(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.Stories[0].Research.Questions[0].Held
+	}
+	if err := s.UpdateBrief(id, func(b *Brief) error {
+		b.Stories[0].Research.Questions[0].Held = []Sentence{{Words: "An old post", Page: "q", Day: day.AddDate(0, 0, -50)}, {Words: "A newer post", Page: "q", Day: day.AddDate(0, 0, -5)}, {Words: "page's words", Page: "p", Day: day.AddDate(0, 0, -50)}, {Words: "No day", Page: "q"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ days, left int }{{5, 4}, {11, 3}, {56, 2}} {
+		if n, err := s.Forget(day.AddDate(0, 0, step.days-60)); err != nil || n != 0 {
+			t.Fatal(n, err)
+		}
+		if got := held(); len(got) != step.left {
+			t.Errorf("after %d days it holds %+v, want %d", step.days, got, step.left)
+		}
 	}
 }
 
@@ -150,7 +182,7 @@ func TestABriefForgottenIsLeftAloneAndItsItemsStillCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if left, _, _, _ := s.toForget(before); n != 0 || len(left) != 0 {
+	if left, _, _, _, _ := s.toForget(before); n != 0 || len(left) != 0 {
 		t.Errorf("the second Forget emptied %d items, and would read %v again", n, left)
 	}
 
@@ -160,7 +192,7 @@ func TestABriefForgottenIsLeftAloneAndItsItemsStillCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, _, _, err := fresh.toForget(before)
+	old, _, _, _, err := fresh.toForget(before)
 	if err != nil {
 		t.Fatal(err)
 	}

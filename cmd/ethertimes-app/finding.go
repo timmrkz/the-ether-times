@@ -300,8 +300,14 @@ func (f *finding) atStart(st *istore.Store) {
 }
 
 // FindSources starts looking for new sources, unless a search runs, and
-// says how it stands.
-func (s *EtherTimes) FindSources() SourceFinding { return s.finding.start() }
+// says how it stands. None starts while something it needs is missing, see
+// setup.go.
+func (s *EtherTimes) FindSources() SourceFinding {
+	if s.held() {
+		return s.finding.now()
+	}
+	return s.finding.start()
+}
 
 // StopFinding stops the running search for sources. What it found is
 // kept.

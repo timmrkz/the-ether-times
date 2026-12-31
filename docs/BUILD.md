@@ -56,8 +56,8 @@ when their inputs changed, and Go rebuilds only what changed, so a second
 `make` takes a moment. Output from Go and npm is only shown when
 something fails.
 
-**The models are not make's business.** The app fetches the speech model
-and the language model itself, from Settings. `make models` fetches them
+**The models are not make's business.** The app fetches its four
+models itself, from Settings. `make models` fetches them
 from a terminal.
 
 **A build runner never installs anything.** `CI` in the environment turns
@@ -86,7 +86,7 @@ and nothing else. `make INSTALL=0` does the same by hand.
 | `make check` | what this machine has and what it still needs, with the command for each |
 | `make published` | this checkout's build check, the one `publish.yml` runs before it signs, on the build main published last, see [Updates](UPDATES.md) |
 | `make tools` | the installing part of `make` and nothing else |
-| `make models` | downloads the speech model and the language model into `~/.ethertimes/models`, through the engine's own installers, so each is held to its pinned size and SHA-256 |
+| `make models` | downloads the speech, the language, the embedding and the reading model into `~/.ethertimes/models`, through the engine's own installers, so each is held to its pinned size and SHA-256 |
 | `make prompts` | tests the prompts of this checkout against main's on stories already decided, only when the user asks for it, see [The prompts](TESTING.md#the-prompts) |
 | `make clean` | removes `bin/`, `.build/`, `frontend/node_modules/` and the preview builds |
 | `make help` | this list |

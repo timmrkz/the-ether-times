@@ -92,6 +92,26 @@ func TestAQuestionIsAnsweredByWhatWasReadAlready(t *testing.T) {
 	}
 }
 
+// A sentence of the archive held against a question keeps the numbers the app
+// knows whole, so the fact it becomes has them, whoever makes it one.
+func TestAHeldSentenceKeepsItsNumbers(t *testing.T) {
+	t.Parallel()
+	const answer = "Devnet 3 holds $2 million in deposits."
+	n := store.Given{Of: "Devnet 3", What: "deposits", Is: "$2 million", To: day}
+	s, items := story()
+	m := &model{again: func(string) string { return answer }}
+	st := newState(&store.Research{}, s, items, nil, nil)
+	st.res.Questions = []store.Question{{ID: 1, Text: "How much in deposits does devnet 3 hold?", Own: true, State: store.QuestionOpen}}
+	run := Run{Model: m.ask, Archive: ArchiveFrom(slices.Values(briefs(nil, []store.Item{{ID: "f", Kind: "finding", URL: "https://list.example", Title: "Devnet 3 leads in deposits", Text: answer, Given: []store.Given{n}}})), nil)}
+	var c Counts
+	run.remember(t.Context(), st, &c, st.wanted())
+	run.lookAgain(t.Context(), st, &c, 0)
+	held := st.res.Questions[0].Held
+	if len(held) != 1 || !slices.Equal(held[0].Given, []store.Given{n}) || len(st.res.Facts) != 1 || !slices.Equal(st.res.Facts[0].Given, []store.Given{n}) {
+		t.Errorf("held %+v, and the facts are %+v, want %+v on both", held, st.res.Facts, n)
+	}
+}
+
 // A second look goes only through the pages read since the first, and none
 // is asked for with nothing new.
 func TestASecondLookIsOfNewPagesAlone(t *testing.T) {
@@ -105,10 +125,10 @@ func TestASecondLookIsOfNewPagesAlone(t *testing.T) {
 	run := Run{Model: m.ask}
 	var c Counts
 	st.had = []Page{{Link: "https://b.example", Text: "Devnet 3 runs on Monday."}}
-	run.lookAgain(t.Context(), st, &c, againQuestions, false)
-	run.lookAgain(t.Context(), st, &c, againQuestions, false)
+	run.lookAgain(t.Context(), st, &c, againQuestions)
+	run.lookAgain(t.Context(), st, &c, againQuestions)
 	st.had = append(st.had, Page{Link: "https://c.example", Text: "Devnet 3 runs on Tuesday."})
-	run.lookAgain(t.Context(), st, &c, againQuestions, false)
+	run.lookAgain(t.Context(), st, &c, againQuestions)
 	if len(shown) != 2 {
 		t.Fatalf("%d looks, want one for each time there was something new", len(shown))
 	}
@@ -359,9 +379,9 @@ func TestEveryQuestionIsLookedForInEveryPage(t *testing.T) {
 	st.led[link] = store.Lead{Link: link, Why: FromWeb, For: []int{1}}
 	run := Run{Model: m.ask}
 	var c Counts
-	run.lookAgain(t.Context(), st, &c, againQuestions, false)
+	run.lookAgain(t.Context(), st, &c, againQuestions)
 	st.res.Questions = append(st.res.Questions, store.Question{ID: 2, Text: "Which labs made the models?", Own: true, State: store.QuestionOpen})
-	run.lookAgain(t.Context(), st, &c, againLast, false)
+	run.lookAgain(t.Context(), st, &c, againLast)
 	if len(shown) != 2 || !strings.Contains(shown[0], "come from Acme and five labs more") || !strings.Contains(shown[1], "The question: Which labs made the models?") || !strings.Contains(shown[1], "come from Acme and five labs more") {
 		t.Errorf("the model was shown %q, want the page for each question once", shown)
 	}
@@ -444,7 +464,7 @@ func BenchmarkLookAgain(b *testing.B) {
 	m := &model{}
 	for b.Loop() {
 		clear(st.looked)
-		Run{Model: m.ask}.lookAgain(b.Context(), st, new(Counts), againQuestions, false)
+		Run{Model: m.ask}.lookAgain(b.Context(), st, new(Counts), againQuestions)
 	}
 }
 

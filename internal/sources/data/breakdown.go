@@ -110,8 +110,8 @@ type Behind struct {
 // answer could not be read: a breakdown is more to read, and research
 // goes on without it as it went before. The answers are untrusted, read
 // by code made for them, and each page is text a person can check on the
-// link it gives.
-func breakdownOf(ctx context.Context, client *http.Client, it store.Item) Behind {
+// link it gives. now is when they are asked.
+func breakdownOf(ctx context.Context, client *http.Client, it store.Item, now time.Time) Behind {
 	if it.Kind != "finding" {
 		return Behind{}
 	}
@@ -123,6 +123,7 @@ func breakdownOf(ctx context.Context, client *http.Client, it store.Item) Behind
 	}
 	host := strings.TrimPrefix(u.Hostname(), "www.")
 	m := askedOf(it)
+	m.now = now
 	row := false
 	if host == "defillama.com" && rest != "" {
 		if k, s, ok := protocolOfRow(kind, rest); ok {
@@ -275,7 +276,7 @@ func behindOf(ctx context.Context, client *http.Client, fetch func(string) ([]by
 		// for the slower.
 		out := looked{chain: key}
 		atOnce(func() { out.moved, out.chains = movers(most, kind, key, m) }, func() {
-			l, project, ok := chainBreakdown(fetch, chain)
+			l, project, ok := chainBreakdown(fetch, chain, chainCalled(key), day(m.now).AddDate(0, 0, -llamaLag))
 			out.apps, out.project = page(l, ok), project
 		})
 		out.pages = slices.Concat(out.moved, out.apps)
@@ -361,9 +362,10 @@ type llamaOverview struct {
 // chainBreakdown is the apps of chain that took the most fees and
 // trades in the last 7 days, each with the 7 days before, and the project
 // the chain is of, see projectOf.
-func chainBreakdown(fetch func(string) ([]byte, error), chain string) (page store.Linked, project string, ok bool) {
+func chainBreakdown(fetch func(string) ([]byte, error), chain, called string, to time.Time) (page store.Linked, project string, ok bool) {
 	key := url.PathEscape(chain)
-	var parts []string
+	var kept parts
+	var said []string
 	name := ""
 	asks := []struct{ address, what string }{
 		{fmt.Sprintf(llamaChainFees, key), "Fees"},
@@ -389,20 +391,22 @@ func chainBreakdown(fetch func(string) ([]byte, error), chain string) (page stor
 		if json.Unmarshal(body, &ov) != nil {
 			continue
 		}
-		if part := overviewText(ov, o.what); part != "" {
-			parts = append(parts, part)
+		if part := overviewText(&kept, ov, o.what, called, to); part != "" {
+			said = append(said, part)
 			name = cmp.Or(name, clip(ov.Chain))
 			project = cmp.Or(project, projectOf(cmp.Or(name, chain), ov.Protocols))
 		}
 	}
-	if len(parts) == 0 {
+	if len(said) == 0 {
 		return store.Linked{}, "", false
 	}
 	name = cmp.Or(name, chain)
 	return store.Linked{
 		URL:   fmt.Sprintf(llamaChainPage, url.PathEscape(name)),
 		Title: "The apps behind " + name + "'s fees and trades on DefiLlama",
-		Text:  strings.Join(parts, "\n"),
+		Text:  strings.Join(said, "\n"),
+
+		Given: kept.numbers,
 	}, project, true
 }
 
@@ -428,7 +432,7 @@ const projectLeast = 4
 // overviewText is what one overview says: the chain's total of the last
 // 7 days against the 7 before, then its breakdownApps largest apps the
 // same way, with what kind of app each is and whose.
-func overviewText(ov llamaOverview, what string) string {
+func overviewText(kept *parts, ov llamaOverview, what, called string, to time.Time) string {
 	apps := slices.DeleteFunc(slices.Clone(ov.Protocols), func(a llamaApp) bool {
 		return a.Total7d == nil || *a.Total7d <= 0 || clip(a.Name) == ""
 	})
@@ -438,9 +442,10 @@ func overviewText(ov llamaOverview, what string) string {
 	slices.SortStableFunc(apps, func(a, b llamaApp) int { return cmp.Compare(*b.Total7d, *a.Total7d) })
 	var b strings.Builder
 	chain := cmp.Or(clip(ov.Chain), "the chain")
-	fmt.Fprintf(&b, "%s on %s in the last 7 days", what, chain)
+	fmt.Fprintf(&b, "%s on %s %s", what, chain, store.Given{To: to, Days: week}.When())
+	on := what + " on " + cmp.Or(called, chain)
 	if ov.Total7d != nil {
-		b.WriteString(": " + amount(*ov.Total7d, USD) + weekBefore(*ov.Total7d, ov.Total14dTo7d, USD))
+		b.WriteString(": " + weekOf(kept.of(cmp.Or(called, chain), on), *ov.Total7d, ov.Total14dTo7d, USD, to, week))
 	}
 	b.WriteString(". The apps with the most:")
 	for i, a := range apps[:min(len(apps), breakdownApps)] {
@@ -455,23 +460,25 @@ func overviewText(ov llamaOverview, what string) string {
 		if len(about) > 0 {
 			b.WriteString(" (" + strings.Join(about, ", ") + ")")
 		}
-		b.WriteString(", " + amount(*a.Total7d, USD) + weekBefore(*a.Total7d, a.Total14dTo7d, USD) + ".")
+		b.WriteString(", " + weekOf(kept.of(clip(a.Name), on), *a.Total7d, a.Total14dTo7d, USD, to, week) + ".")
 	}
 	return b.String()
 }
 
-// weekBefore is how a week's total compares with the week before it:
-// ", $1,723 the week before, +141 %", or nothing when the week before is
-// not known or was nothing.
-func weekBefore(now float64, before *float64, unit string) string {
+// weekOf is a week's total and how it compares with the week before it:
+// "$4,152, $1,723 the week before, +141 %", or the total alone when the week
+// before is not known or was nothing. of keeps the two apart, each of the days
+// days to its last, 0 for what is held and not added up.
+func weekOf(of counter, now float64, before *float64, unit string, to time.Time, days int) string {
+	is := of.on(amount(now, unit), to, days)
 	if before == nil || *before <= 0 {
-		return ""
+		return is
 	}
-	was := ", " + amount(*before, unit) + " the week before"
+	is += ", " + of.on(amount(*before, unit), to.AddDate(0, 0, -week), days) + " the week before"
 	if now / *before > weeksApart {
-		return was
+		return is
 	}
-	return was + ", " + signed(now / *before - 1)
+	return is + ", " + signed(now / *before - 1)
 }
 
 // weeksApart is how many times the week before a week is where a percent says

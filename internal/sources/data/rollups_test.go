@@ -36,8 +36,8 @@ func TestGrowthepieBacksBlobscansRollups(t *testing.T) {
 	if week := amount(now[0].Week, b.Unit); week != "12.1 GB" {
 		t.Errorf("Base posted %s in the week, want 12.1 GB", week)
 	}
-	if !strings.HasSuffix(b.Note, "here to the end of 22 December 2026.") {
-		t.Errorf("the note says %q", b.Note)
+	if !b.To.Equal(time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("the board ends on %v, want its last day", b.To)
 	}
 	blobs, err := blobscanBoards(fixture(t, blobscanRollups))
 	if err != nil {
@@ -116,7 +116,7 @@ func TestARollupThatLeadsIsToldByGrowthepieToo(t *testing.T) {
 	if it.Title != "Base passes Robinhood Chain to lead data posted to Ethereum in blobs" || got[0].about != "Base" {
 		t.Errorf("told %q about %q", it.Title, got[0].about)
 	}
-	for _, says := range []string{"Base: 55.9 GB in the last 30 days, 1st of 7 rollups", "posted the most data in blobs over the last 90 days", "to the end of 22 December 2026"} {
+	for _, says := range []string{"Base: 55.9 GB in the 30 days to 22 December 2026, 1st of 7 rollups", "posted the most data in blobs over the last 90 days"} {
 		if !strings.Contains(it.Text, says) {
 			t.Errorf("%q does not say %q", it.Text, says)
 		}

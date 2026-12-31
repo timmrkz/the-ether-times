@@ -14,7 +14,7 @@
 //   node preview/walks/settings.mjs http://127.0.0.1:PORT
 //
 // It waits only on what the page shows, never on the clock.
-import { launch } from "../walk-browser.mjs";
+import { launch, lineEnds } from "../walk-browser.mjs";
 
 const url = process.argv[2];
 if (!url) throw new Error("the walk needs the bridge's address");
@@ -103,21 +103,76 @@ try {
   await until(() => document.querySelector(".today .empty h1")?.textContent === "No stories yet");
   await open();
 
+  say("Only the texts are checked for spelling as they are typed, never a key, a shortcut, a link, a name or the search");
+  const checkedAre = (labels) => until((labels) => [...document.querySelectorAll("input:not([type=number], [type=password]), textarea")].filter((f) => f.spellcheck).map((f) => f.getAttribute("aria-label")).sort().join() === labels, labels);
+  const texts = "Editorial brief,Footer,Heading at the top,Line under the heading,Reader knows,Research questions,Subject,Writing style";
+  await checkedAre(texts);
+
+  say("Check spelling and grammar turned off leaves no text checked, there at once, after a restart, and in the report window, and turned on again they are");
+  const spelling = (on) => page.getByRole("switch", { name: "Check spelling and grammar", exact: true, checked: on });
+  await spelling(true).click();
+  await spelling(false).waitFor();
+  await checkedAre("");
+  await page.goto(new URL("/?window=report", url).href);
+  await page.evaluate(() => window.__listening);
+  await until(() => document.querySelector('textarea[aria-label="What happened"]')?.spellcheck === false);
+  await open();
+  await checkedAre("");
+  await spelling(false).click();
+  await checkedAre(texts);
+
+  say("With a key missing that the app does no work without, the dot on Settings in the sidebar is red, and Collect takes no press and says what to set up, which leads to its row in Settings, as Tim asked on 30 December 2026, when the reading model was missing and only Settings knew");
+  const settingsDot = page.locator('aside button[aria-label="Settings"] .dot');
+  expect(((await settingsDot.getAttribute("class")) ?? "").split(" ").includes("err"), `the dot on Settings is ${await settingsDot.getAttribute("class")}`);
+  await goTo("Today");
+  const collect = page.locator(".today .bar").getByRole("button", { name: "Collect", exact: true });
+  expect(await collect.isDisabled(), "Collect can be pressed without the Exa key");
+  const collectBox = await collect.boundingBox();
+  await page.mouse.move(collectBox.x + collectBox.width / 2, collectBox.y + collectBox.height / 2);
+  const setUpFirst = page.locator(".bubble", { hasText: "Set up first in Settings" });
+  await setUpFirst.waitFor();
+  expect((await setUpFirst.innerText()).includes("Exa API key Not saved. Research searches the web with it."), `the bubble says ${await setUpFirst.innerText()}`);
+  // The keyboard reaches why too, with Tab.
+  await page.mouse.move(700, 500);
+  await setUpFirst.waitFor({ state: "detached" });
+  for (let tabs = 0; tabs < 30 && !(await page.evaluate(() => document.activeElement?.getAttribute("role") === "group")); tabs++) await page.keyboard.press("Tab");
+  await setUpFirst.waitFor();
+  await setUpFirst.getByRole("button", { name: "Exa API key", exact: true }).click();
+  await page.getByRole("textbox", { name: "Exa API key", exact: true }).waitFor();
+  expect((await page.getByRole("textbox", { name: "Search settings", exact: true }).inputValue()) === "Exa API key", "the link in the bubble does not show the row of the key");
+  await open();
+
   say("A key that cannot be one is refused at its field with why, said as a sentence, and nothing is saved");
   const exa = page.getByRole("textbox", { name: "Exa API key", exact: true });
-  expect((await keySays("Exa API key")) === "Not saved", `the Exa key says ${await keySays("Exa API key")} before one is saved`);
+  expect((await keySays("Exa API key")) === "Not saved. Research searches the web with it.", `the Exa key says ${await keySays("Exa API key")} before one is saved`);
+  // How the line and the words of Save go once the key is answered, which is
+  // held on its way so the line is heard from its beginning.
+  const exaRow = page.locator(".settings .item", { has: exa });
+  const saveEnds = async (press) => {
+    await page.evaluate(() => window.__hold("SaveKey"));
+    await press();
+    await until(() => [...document.querySelectorAll(".settings .item button")].some((b) => b.textContent.trim() === "Saving"));
+    const at = await page.evaluate(() => [...document.querySelectorAll(".settings .item button.act")].findIndex((b) => b.textContent.trim() === "Saving"));
+    const heard = await lineEnds(page, ".settings .item button.act", at);
+    await page.evaluate(() => window.__release("SaveKey"));
+    return heard;
+  };
   await exa.fill("not a key");
-  await exa.press("Enter");
+  const refusedEnds = await saveEnds(() => exa.press("Enter"));
   await until(() => window.__calls.some((c) => c.name === "SaveKey" && c.failed));
   await until(() => [...document.querySelectorAll(".settings .item")].some((r) => r.querySelector(".head")?.textContent === "Exa API key" && r.querySelector(".error")?.textContent.startsWith("That does not look like the Exa API key")));
+  await exaRow.getByRole("button", { name: "Save", exact: true }).waitFor();
+  expect((await refusedEnds()) === "waiting, fades, Save", `the line of a key refused and its Save went ${await refusedEnds()}`);
 
   say("A key saved says Saved, its field gives way to its bin, and the key is never shown again, after a restart too");
   const secret = "exa-walk-5f1c2b9e";
   await exa.fill(secret);
-  await page.locator(".settings .item", { has: exa }).getByRole("button", { name: "Save", exact: true }).click();
+  // Its row says Saved only once the line of Save has gone.
+  const savedEnds = await saveEnds(() => exaRow.getByRole("button", { name: "Save", exact: true }).click());
   await until(() => [...document.querySelectorAll(".settings .item")].some((r) => r.querySelector(".head")?.textContent === "Exa API key" && r.querySelector(".words .small")?.textContent.trim() === "Saved"));
   const shown = async () =>
     page.evaluate((secret) => document.body.innerText.includes(secret) || [...document.querySelectorAll("input")].some((i) => i.value.includes(secret)), secret);
+  expect((await savedEnds()) === "waiting, fades", `the line of a key saved went ${await savedEnds()}`);
   expect(!(await shown()), "the saved key shows on Settings");
   expect((await exa.count()) === 0, "the field of a saved key is still there");
   await open();
@@ -138,7 +193,7 @@ try {
   await box.getByRole("button", { name: "Remove", exact: true }).click();
   await box.waitFor({ state: "detached" });
   await exa.waitFor();
-  expect((await keySays("Exa API key")) === "Not saved", `removed, the Exa key says ${await keySays("Exa API key")}`);
+  expect((await keySays("Exa API key")) === "Not saved. Research searches the web with it.", `removed, the Exa key says ${await keySays("Exa API key")}`);
 
   say("A budget saves as it is typed, with no Save, and is there when Settings opens again");
   const budget = page.getByRole("spinbutton", { name: "Monthly budget for X, in dollars", exact: true });
@@ -314,6 +369,10 @@ try {
     fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.AddSources", args: ["https://x.com/i/bookmarks", false] }) }).then((r) => r.text()),
   );
   expect(JSON.parse(added).added === 1, `the bookmarks were not added: ${added}`);
+  // Collect takes a press once the last key it needs is there.
+  await exa.fill(secret);
+  await page.locator(".settings .item", { has: exa }).getByRole("button", { name: "Save", exact: true }).click();
+  await exa.waitFor({ state: "detached" });
   await page.locator('nav.pages button[aria-label="Today"]').click();
   await page.locator(".today .bar").getByRole("button", { name: "Collect", exact: true }).click();
   const unread = page.locator(".toasts .toast", { hasText: "Your bookmarks on X were not read. Press Connect on X account in Settings once more" });

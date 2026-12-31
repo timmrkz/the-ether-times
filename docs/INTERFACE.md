@@ -60,6 +60,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?downloads` | a download of each model running, over three seconds |
 | `?nohelper` | the language model here, its helper still to download |
 | `?models` | a second language model here, not in use |
+| `?setup` | what is still to be set up holds Collect, Find, Research and Write, as in the app. Otherwise nothing does, though the embedding and the reading model are not here |
 | `?denied` | the clipboard refuses what it is given |
 | `?deaf` | Dictate hears nothing, and `?ends` stops by itself once the sentences are said |
 | `?makebuild` | a build made by make, which follows nothing until a channel is picked |
@@ -145,7 +146,7 @@ are not.
   user sees it at once. A place that shows work puts `Rule` in the
   button the work was started from, and `Count` on its numbers.
 - What is done on the rule is the artboard's 22 % of the ink, `--done`,
-  with a hard edge, and solid ink once it is full. It starts at the
+  with a hard edge, full or not. It starts at the
   rule's head, `--rule-head`, a tenth of the way along and never inside
   a corner, so begun work shows at once. A 20 GB model one percent in
   was under a pixel of a Cancel button.
@@ -171,13 +172,33 @@ are not.
   the user how far one step was and never how long the whole run would
   take, and equal shares raced through reading and crawled through
   judging. See `wholeRun` in `lib/rule.ts`.
+- The last step of a piece of work fills its rule and ends the work at
+  once, so a button that reads its word from its state goes to its last
+  word with its rule cut short. Publish did at four fifths, and Collect,
+  Research, Write and Updates did where nobody saw it. Work in a button
+  goes through `ButtonWork` in `lib/buttonwork.svelte.ts`, the one
+  sequence there is: the work ends, the button keeps what it showed, what
+  is done reaches the end, the strokes on their way run off to the right,
+  the line fades, and only then the button says what comes next. Work
+  stopped or failed ends from where it stands, and work whose length
+  nobody knew has only its strokes to run off. A press of the button or its
+  key does nothing until then, and a button that took a press while it
+  worked is not disabled for it, since it would let go of the keyboard. With
+  no rule on the page nothing would say it ended, so the work is over at
+  once. `buttonwork.svelte.test.ts` fails on a rule that goes its own way.
+- The end of the rule asks the browser what still moves,
+  `getAnimations`, and goes on once that has ended. It waited for
+  `transitionend` first, which never comes for a transition that had no way
+  to go or was cut short, and then the button kept its word for good.
+- A full rule once turned solid ink and slid off whole. It looked wrong to
+  the user, and a full rule ends as every other does.
 - An element taken off the page in the middle of a CSS transition gets
   `transitioncancel` after its component is gone. A handler that then reads the component's `$derived` state
   warns `derived_inert`. A handler reads plain copies of what it needs,
   kept up to date in an `$effect.pre`, see `Rule.svelte`.
 - The rule comes and goes eased, never in one frame: the waiting strokes
   come in from the left and run out to the right, and the line fades in,
-  and out late. A button that stays after its work holds its rule with
+  and out once they are gone. A button that stays after its work holds its rule with
   `on`, so the rule runs out inside it, and a button that gives way to
   another takes its rule with it at once. Global Svelte transitions did
   this first, and a transition going out kept its whole button on screen
@@ -194,9 +215,18 @@ are not.
   for something ready, red for a failure. Updates has `updatesDot`, which
   its page wears too. Every other page pulses while the app works on
   something of it, from the press on, `inHand` in `lib/working.ts`, which
-  puts together the runs Go tells of and what each page knows of its own. A
-  failed download is said on the Settings page alone, which clears it
-  when another model is chosen.
+  puts together the runs Go tells of and what each page knows of its own. The dot
+  on Settings also stands, red or amber, for the worst of what its rows warn
+  about.
+- What is still to be set up is worked out in one place,
+  `cmd/ethertimes-app/setup.go`, and heard in `lib/setup.svelte.ts`. A row
+  of Settings that warns, the dot on Settings and `Held.svelte`, which keeps
+  Collect, Find, Research and Write from being pressed and says why, all
+  read it there. `setup.test.ts` knows every warning drawn on Settings by
+  its words and fails on a new one, until it is drawn from the setup and
+  named there. Red is what the app does no work without, amber the rest, as the
+  user asked on 30 December 2026. A field that was typed wrong is said at
+  the field alone.
 - In the open sidebar the ring of `AtWork.svelte` stands at the right end
   of the row in place of the pulse, and a click on it opens the panel of
   what that page works on. Nobody has to hit it on the rail, since the
@@ -262,6 +292,22 @@ types nothing. The user pressed Escape in a draft, saw the caret, and the
 second Escape closed the story, with every walk in Chromium green.
 `caretLeaves` in `lib/keys.ts` takes the caret away with the keyboard,
 however it leaves.
+
+WebKit puts no line under a misspelled word in an app that does not ask,
+whatever the page's `spellcheck` says, so "halfed" stood in a headline
+unmarked. The app asks in `spelling_darwin.go`, for spelling and for
+grammar, and asks it not to correct words by itself. Every field says
+whether it is checked, `spellcheck`, and `spelling.test.ts` fails on one
+that does not: `spelling.on` for words written to be read, no for a link, a
+name, a key or a search. `lib/spelling.svelte.ts` holds Check spelling and
+grammar of Settings, so turning that over needs no restart. The same choice in
+the menu of a right click holds until the app closes, so Settings never says
+on where nothing is checked. WebKit checks what is typed and the sentence the caret
+leaves, never a whole draft nobody touched. The lines stand on the words of
+the page, so they go once these are drawn anew, in the email as a field is
+left and on a card as its story is opened again. The line under grammar
+tells its reason in the system's tooltip, the one the app
+opens, since WebKit has no other place for it.
 
 New story under Today's list stayed in sight after the pointer had left
 it, as WebKit on a Mac takes no move of the pointer while another app is

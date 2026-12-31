@@ -6,8 +6,10 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
+	"ethertimes/internal/graph"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -35,9 +37,19 @@ type Archive struct {
 	// holds the link of, nil for none: each link is searched once, as
 	// the first part that has it kept it.
 	hidden [][]bool
-	// n is the pages searched, avg their mean words.
+	// first is the page each link was kept as first: what research found on the page
+	// of an item has its sentences alone, and its title and day stand there.
+	first map[string]Page
+	// n is the pages searched, avg their mean words, and all with what was found on
+	// the others.
 	n   int
 	avg float64
+	all int
+	// graph is the facts research found for every story, see Knows.
+	graph func() *graph.Graph
+	// asked is the questions each brief had answered, the newest brief's first, see
+	// Run.nearest.
+	asked [][]Answered
 }
 
 // A Part is the pages of one piece of the archive, the items of one
@@ -54,6 +66,12 @@ type Part struct {
 	links []string
 	// written is how the pages write each word, see usage.
 	written map[string]ways
+	// facts says it is what research found, see FactsOf: sentences of the page
+	// itself, which the item of the same link need not have.
+	facts bool
+	// read says it is the pages research read, whole, see ReadOf: their sentences are
+	// asked where they stand, so no page of it is one to open.
+	read bool
 }
 
 // posting is one page a word is in, and how often it is there.
@@ -190,7 +208,9 @@ func (a *Archive) usage(word string) ways {
 func ItemsOf(b store.Brief) *Part {
 	return partOf(func(yield func(Page) bool) {
 		for _, it := range b.Items {
-			if !yield(Page{Link: clean(it.URL), Title: it.Title, Text: itemText(it), Links: it.Links, At: published(it)}) {
+			p := itemKept(it)
+			p.At, p.Code = published(it), it.Code
+			if !yield(p) {
 				return
 			}
 		}
@@ -204,7 +224,7 @@ func ItemsOf(b store.Brief) *Part {
 // reads like one that lost them.
 func FactsOf(b store.Brief) *Part {
 	var links []string
-	said := map[string][]string{}
+	said, numbers := map[string][]string{}, map[string][]store.Given{}
 	for _, s := range b.Stories {
 		found := s.Found()
 		if found == nil {
@@ -219,16 +239,91 @@ func FactsOf(b store.Brief) *Part {
 				links = append(links, f.Page)
 			}
 			said[f.Page] = append(said[f.Page], f.Quote)
+			numbers[f.Page] = append(numbers[f.Page], f.Given...)
 		}
 	}
-	return partOf(func(yield func(Page) bool) {
+	of := pagesOf(b)
+	out := partOf(func(yield func(Page) bool) {
 		for _, l := range links {
-			if !yield(Page{Link: l, Text: store.FactMark + strings.Join(said[l], "\n"+store.FactMark)}) {
+			if !yield(Page{Link: l, Title: of[l].Title, At: of[l].At, Code: of[l].Code, Text: store.FactMark + strings.Join(said[l], "\n"+store.FactMark), Given: numbers[l]}) {
 				return
 			}
 		}
 	})
+	out.facts = true
+	return out
 }
+
+// ReadOf is the part of every page research read for a story of b, whole. What one
+// story had no use for answers the next: of 57 questions left open on 24 to 29 December
+// 2026, the sentences the app noted held an answer or a part of one for 7, and with the
+// whole pages 11, though there are four times as many. What no question ever meets does
+// no harm, so nothing guesses which sentence is worth keeping.
+func ReadOf(st Kept, b store.Brief) *Part {
+	out := partOf(func(yield func(Page) bool) {
+		for _, s := range b.Stories {
+			for _, p := range st.Pages(b.ID, s.ID) {
+				if strings.HasPrefix(p.Link, earlierScheme) {
+					continue
+				}
+				if !yield(Page{Link: p.Link, Title: oneLine(p.Title, titleMost), At: p.Day, Text: p.Text}) {
+					return
+				}
+			}
+		}
+	})
+	out.read = true
+	return out
+}
+
+// titleMost is how many letters of a page's title are kept with it.
+const titleMost = 300
+
+// pagesOf is what b says of the pages its facts are of, by their links: the title and
+// the day of each page research read, and of an item its own.
+func pagesOf(b store.Brief) map[string]Page {
+	of := map[string]Page{}
+	for _, s := range b.Stories {
+		if found := s.Found(); found != nil {
+			for _, r := range found.Trail {
+				if had := of[r.Link]; r.Title != "" || had.Title == "" {
+					of[r.Link] = Page{Title: r.Title, At: r.Day}
+				}
+			}
+		}
+	}
+	for _, it := range b.Items {
+		p := itemKept(it)
+		of[p.Link] = Page{Title: p.Title, At: published(it), Code: it.Code}
+	}
+	return of
+}
+
+// withTitles is b with the titles of the pages its facts are of filled in from the
+// pages the app kept, for those read before a brief kept them, see store.Read.Title.
+func withTitles(st Kept, b store.Brief) store.Brief {
+	b.Stories = slices.Clone(b.Stories)
+	for i := range b.Stories {
+		found := b.Stories[i].Found()
+		if found == nil || !slices.ContainsFunc(found.Trail, untitled) {
+			continue
+		}
+		res := *found
+		res.Trail = slices.Clone(res.Trail)
+		for _, p := range st.Pages(b.ID, b.Stories[i].ID) {
+			for j, r := range res.Trail {
+				if r.Link == p.Link && untitled(r) {
+					res.Trail[j].Title, res.Trail[j].Day = oneLine(p.Title, titleMost), p.Day
+				}
+			}
+		}
+		b.Stories[i].Research = &res
+	}
+	return b
+}
+
+// untitled says that r gave facts and its title was not kept with it.
+func untitled(r store.Read) bool { return r.Facts > 0 && r.Title == "" }
 
 // published is when it was published, zero for a finding, which is a number
 // a dashboard showed and no news.
@@ -254,14 +349,16 @@ func StoriesOf(earlier []Earlier) *Part {
 // Join is the archive of parts, searched in their order, each link as
 // the first part that has it kept it: the earlier briefs' stories, then
 // the items of each brief, the newest first, and then the facts found for
-// their stories, since an item has the whole of its page.
+// their stories, since an item has the whole of its page. The pages research read come
+// last, for their sentences alone.
 func Join(parts ...*Part) *Archive {
-	a := &Archive{parts: parts, hidden: make([][]bool, len(parts))}
+	a := &Archive{parts: parts, hidden: make([][]bool, len(parts)), first: map[string]Page{}}
 	seen := map[string]bool{}
 	total := 0
 	for i, p := range parts {
 		for j, pg := range p.pages {
-			if !seen[pg.Link] {
+			if !seen[pg.Link] && !p.read {
+				a.first[pg.Link] = pg
 				a.n++
 				total += p.lens[j]
 				continue
@@ -270,9 +367,17 @@ func Join(parts ...*Part) *Archive {
 				a.hidden[i] = make([]bool, len(p.pages))
 			}
 			a.hidden[i][j] = true
+			if _, had := a.first[pg.Link]; !had {
+				a.first[pg.Link] = pg
+			}
 		}
 		for _, l := range p.links {
 			seen[l] = true
+		}
+		for j := range p.pages {
+			if a.holds(i, j) {
+				a.all++
+			}
 		}
 	}
 	if a.n > 0 {
@@ -290,14 +395,72 @@ func ArchiveFrom(briefs iter.Seq[store.Brief], earlier []Earlier) *Archive {
 	parts := []*Part{StoriesOf(earlier)}
 	var facts []*Part
 	var notes []Noted
+	var known []func() []graph.Fact
+	var asked [][]Answered
 	for b := range briefs {
+		asked = append(asked, AnsweredOf(b))
 		parts = append(parts, ItemsOf(b))
 		facts = append(facts, FactsOf(b))
+		known = append(known, KnownOf(b))
 		notes = append(notes, NotesOf(b)...)
 	}
 	a := Join(append(parts, facts...)...)
-	a.notes = notes
+	a.notes, a.asked = notes, asked
+	a.know(known)
 	return a
+}
+
+// holds says that the sentences of page j of part i count: each link is read as the
+// newest brief that has it kept it, but what research read and found on it counts beside that.
+func (a *Archive) holds(i, j int) bool {
+	return a.hidden[i] == nil || !a.hidden[i][j] || a.parts[i].facts || a.parts[i].read
+}
+
+// know has the archive's graph made of known, once it is first asked for.
+func (a *Archive) know(known []func() []graph.Fact) {
+	a.graph = sync.OnceValue(func() *graph.Graph {
+		var all []graph.Fact
+		had := map[string]bool{}
+		for _, of := range known {
+			for _, f := range of() {
+				if !had[f.ID] {
+					had[f.ID] = true
+					all = append(all, f)
+				}
+			}
+		}
+		return graph.New(all)
+	})
+}
+
+// Knows is the graph of every fact research found, for any story.
+func (a *Archive) Knows() *graph.Graph {
+	if a == nil || a.graph == nil {
+		return graph.New(nil)
+	}
+	return a.graph()
+}
+
+// KnownOf is the facts research found for the stories of b, as FactsOf has them,
+// each taken apart once somebody first asks. Of b it holds nothing else.
+func KnownOf(b store.Brief) func() []graph.Fact {
+	var out []graph.Fact
+	had, of := map[string]bool{}, pagesOf(b)
+	for _, s := range b.Stories {
+		found := s.Found()
+		if found == nil {
+			continue
+		}
+		for _, f := range found.Facts {
+			id := f.Sentence().ID()
+			if f.Page == "" || strings.HasPrefix(f.Page, earlierScheme) || had[id] {
+				continue
+			}
+			had[id] = true
+			out = append(out, graph.Fact{ID: id, Words: f.Quote, Page: f.Page, Title: of[f.Page].Title, Day: of[f.Page].At, Given: f.Given})
+		}
+	}
+	return sync.OnceValue(func() []graph.Fact { return graph.TakeAll(out) })
 }
 
 // Len is how many pages the archive holds.

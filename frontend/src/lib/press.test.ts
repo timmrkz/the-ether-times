@@ -37,7 +37,7 @@ describe("one press", () => {
 
   test("every button that starts and stops work is pressed through it", () => {
     expect(written["../components/Run.svelte"]).toMatch(
-      /<button[^>]*onclick=\{onePress\(onpress\)\}/,
+      /<button[^>]*onclick=\{onePress\(press\)\}/,
     );
     expect(written["../components/Dictate.svelte"]).toMatch(
       /onclick=\{onePress\(\(\) => void d\.press\(\)\)\}/,
@@ -46,7 +46,7 @@ describe("one press", () => {
     expect(story).toMatch(/onclick=\{onePress\(research\)\}/);
     expect(story).toMatch(/onclick=\{onePress\(redraft\)\}/);
     expect(written["../screens/Settings.svelte"]).toMatch(
-      /onclick=\{onePress\(\(\) => connectX\(k\)\)\}/,
+      /onclick=\{onePress\(\(\) => work\.finishing \|\| connectX\(k\)\)\}/,
     );
     // The mark of a story's row, whose press the row hears.
     expect(written["../screens/Today.svelte"]).toMatch(
@@ -55,7 +55,7 @@ describe("one press", () => {
     // Cancel takes the place of Download, so the second click of a
     // double click on Download lands on it.
     expect(written["../components/ModelCard.svelte"]).toMatch(
-      /onclick=\{onePress\(\(\) => oncancel\(\)\)\}/,
+      /onclick=\{onePress\(\(\) => work\.finishing \|\| oncancel\(\)\)\}/,
     );
     expect(written["../components/ModelList.svelte"]).toMatch(
       /onclick=\{onePress\(\(\) => void cancel\(\)\)\}/,

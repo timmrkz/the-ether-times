@@ -447,7 +447,7 @@ func reads(says, from string) bool {
 
 // steps is what a run came to that is no page, for the history of research:
 // why the story happened, in the words of the page that says so, that none
-// says it, or that the look failed. It stands there and nowhere
+// says it where that was asked, or that the look failed. It stands there and nowhere
 // else, as the user asked on 25 December 2026.
 func (st *state) steps(c Counts) []store.Step {
 	var steps []store.Step
@@ -458,13 +458,14 @@ func (st *state) steps(c Counts) []store.Step {
 	// stories.NoteSteps.
 	if !slices.ContainsFunc(st.res.Questions, func(q store.Question) bool { return q.Reason && q.Asked() }) {
 		if why, ok := stories.ReasonToTell(st.res); ok {
-			add(store.StepReason, reasonWords, why.Words(), st.res.Bridges[slices.IndexFunc(st.res.Bridges, func(b store.Bridge) bool { return b.Reason && b.Fact == why.ID })].Short, why.Page, false)
-		} else {
-			add(store.StepReason, reasonWords, "", "", "", c.ReasonFailed)
+			add(store.StepReason, st.whyWords(), why.Words(), st.res.Bridges[slices.IndexFunc(st.res.Bridges, func(b store.Bridge) bool { return b.Reason && b.Fact == why.ID })].Short, why.Page, false)
+		} else if st.reason() != nil || c.ReasonFailed {
+			add(store.StepReason, st.whyWords(), "", "", "", c.ReasonFailed)
 		}
 	}
 	return steps
 }
 
-// reasonWords is what a reason answers, in the history of research.
+// reasonWords is what a reason answers where the news names nothing to ask why of, see
+// state.whyWords.
 const reasonWords = "Why did it happen?"

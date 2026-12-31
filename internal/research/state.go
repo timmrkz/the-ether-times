@@ -30,7 +30,8 @@ type state struct {
 	// though their line of the trail comes once their notes are made.
 	under []store.Read
 	// asksWhy says this turn asks its pages why the story happened, decided
-	// as it begins, so its pages are the same however many are noted at once.
+	// as it begins, so its pages are the same however many are noted at once. They are
+	// asked whether or not a question of the story asks it, see askReason.
 	asksWhy bool
 	items   map[string]Page
 	deadAt  map[string]int
@@ -52,6 +53,12 @@ type state struct {
 	share    *store.Share
 	own      map[string]bool
 	searched map[int]bool
+	// remembered says of a question that memory was asked it, see Run.remember, and
+	// recalled what it said while the pages loaded, until lookAgain comes to it.
+	remembered map[int]bool
+	recalled   map[int]remembering
+	// answered gives the questions of other stories that have an answer, see Run.placeKnown.
+	answered func() ([]placed, error)
 	// stating is the facts the plan and the check of this run named as what
 	// answers each question, see answer.
 	stating map[int][]int
@@ -101,6 +108,12 @@ type state struct {
 	// unnamed is who the story is about that each of them never names, see
 	// store.Fact.Unnamed.
 	unnamed map[string][]string
+	// counted are the numbers of each of them the app read off a dashboard
+	// itself, see store.Fact.Given.
+	counted map[string][]store.Given
+	// before are the facts of each earlier brief's story, by its link, see
+	// Earlier.Facts.
+	before map[string][]store.Known
 	// lists are the names of the dashboard's lists its findings stand on, see
 	// subject.beyond.
 	lists string
@@ -150,6 +163,10 @@ type state struct {
 	points                  map[string][]float32
 	close                   map[string]nearness
 	compared, compareFailed int
+	// gapsAsked is how many questions made of a gap this run asked, and gapsFailed how
+	// often none could be made, since the embedding
+	// model gave no points.
+	gapsAsked, gapsFailed int
 	// tools is what the run asked the tools, see Run.askTools, and chose which
 	// sentences were said to answer its questions, see Run.answered.
 	tools toolsAsked
@@ -201,8 +218,9 @@ const maxFrontier = 100
 // or closed by pages that gave nothing open again, which nobody could ask
 // again before, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string, written usage) *state {
-	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
+	st := &state{res: res, id: s.ID, items: map[string]Page{}, deadAt: map[string]int{}, shutAt: map[string]int{}, openAt: map[string]bool{}, headline: s.Headline, share: s.Share, own: map[string]bool{}, searched: map[int]bool{}, remembered: map[int]bool{}, recalled: map[int]remembering{}, findings: map[string]bool{}, given: map[string]bool{}, titles: map[string]string{}, days: map[string]time.Time{}, unnamed: map[string][]string{}, counted: map[string][]store.Given{}, before: map[string][]store.Known{}, led: map[string]store.Lead{}, looked: map[int]int{}, near: map[string]bool{}, first: map[string]bool{}, sought: map[string]bool{}, written: written, newsWords: map[string]bool{}, points: map[string][]float32{}, close: map[string]nearness{}}
 	st.from, st.note = items, s.Note
+	st.answered = func() ([]placed, error) { return nil, nil }
 	byID := make(map[string]store.Item, len(items))
 	for _, it := range items {
 		byID[it.ID] = it
@@ -221,6 +239,12 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	for _, r := range res.Trail {
 		if r.Dead {
 			st.deadAt[host(r.Link)]++
+		}
+		if r.Title != "" {
+			st.titles[r.Link] = r.Title
+		}
+		if !r.Day.IsZero() {
+			st.days[r.Link] = r.Day
 		}
 	}
 	// Research kept before share buttons were left out may hold some.
@@ -274,11 +298,11 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		if link == "" {
 			continue
 		}
-		p := Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
+		p := itemKept(it)
 		// Two findings of one page, a price two exchanges show, are both
 		// read.
 		if had, ok := st.items[link]; ok && it.Kind == "finding" {
-			p.Title, p.Text = had.Title, had.Text+"\n\n"+p.Text
+			p.Title, p.Text, p.Given = had.Title, had.Text+"\n\n"+p.Text, slices.Concat(had.Given, p.Given)
 		}
 		st.items[link] = p
 		st.own[link], st.near[link] = true, true
@@ -352,7 +376,7 @@ func (st *state) toSplit() string {
 func (st *state) earlier(earlier []Earlier) {
 	for _, e := range earlier {
 		p := e.page()
-		st.items[p.Link] = p
+		st.items[p.Link], st.before[p.Link] = p, e.Facts
 		st.lead(store.Lead{Link: p.Link, Why: whyEarlier, Step: 0})
 	}
 }
@@ -445,12 +469,32 @@ func (st *state) behind(l store.Linked) {
 		// what the protocol is, then the page.
 		p.Text = strings.TrimSpace(p.Text + "\n\n" + l.Title + ": " + l.Text)
 		p.Profiles = store.Profiles(append(p.Profiles, l.Profiles...))
+		p.Given = slices.Concat(p.Given, l.Given)
 		st.items[link] = p
 		return
 	}
-	st.items[link] = Page{Link: link, Title: l.Title, Text: l.Text, Profiles: l.Profiles}
+	st.items[link] = Page{Link: link, Title: l.Title, Text: l.Text, Profiles: l.Profiles, Given: l.Given}
 	st.given[link] = true
 	st.lead(store.Lead{Link: link, Why: whyNumbers, Step: 0})
+}
+
+// unsettled says q is of the story, somebody still asks it, and nobody answered it
+// nor said that nobody can. One of a note no model could split is the note itself,
+// which never leaves the Mac, and one Ethereum's share answers has its answer.
+func (st *state) unsettled(q store.Question) bool {
+	return q.OfStory() && q.State != store.QuestionAnswered && q.State != store.QuestionAside && !q.Unsaid && strings.TrimSpace(q.Text) != "" &&
+		(!q.Note || st.res.Note != "" && q.Share == nil)
+}
+
+// openOnes is every question still open of the story, those a lead is left for too.
+func (st *state) openOnes() []store.Question {
+	var out []store.Question
+	for _, q := range st.res.Questions {
+		if st.unsettled(q) {
+			out = append(out, q)
+		}
+	}
+	return out
 }
 
 // wanted is the questions the story raised whose answer is still wanted,
@@ -467,16 +511,11 @@ func (st *state) behind(l store.Linked) {
 func (st *state) wanted() []store.Question {
 	var asked, on, first, all, bare []store.Question
 	for _, q := range st.res.Questions {
-		if !q.OfStory() || q.State == store.QuestionAnswered || q.State == store.QuestionAside || q.Unsaid || strings.TrimSpace(q.Text) == "" {
+		if !st.unsettled(q) {
 			continue
 		}
 		if q.Note {
-			// One of a note no model could split is the note itself, which
-			// never leaves the Mac, and one Ethereum's share answers has
-			// its answer.
-			if st.res.Note != "" && q.Share == nil {
-				asked = append(asked, q)
-			}
+			asked = append(asked, q)
 			continue
 		}
 		if q.Reason {
@@ -500,28 +539,54 @@ func (st *state) wanted() []store.Question {
 	return slices.Concat(asked, on, first, all)
 }
 
+// waits says memory or a tool has something for q that nobody held against it yet.
+func (st *state) waits(q store.Question) bool {
+	_, is := st.recalled[q.ID]
+	return is || len(st.untold(q.Text)) > 0
+}
+
+// toLookFor is the questions wanted, and those still open besides that something waits for.
+func (st *state) toLookFor() []store.Question {
+	out := st.wanted()
+	for _, q := range st.openOnes() {
+		if st.waits(q) && !slices.ContainsFunc(out, func(o store.Question) bool { return o.ID == q.ID }) {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
 // askReason gives the story its question for why it happened, once, in
 // the words of what is known now: a number one day moved is asked about
-// that day. Before 24 December 2026 one question of Settings asked "Why
-// is it this way", which named nothing: any fact of how a thing works
-// closed it, and 22 of 39 stories went out without a reason.
+// that day. It names whom and what it is about, see newsWhy. A story whose news names
+// nothing to ask about gets none, as the user asked on 30 December 2026 of "Why did this
+// happen, and why now?": "Like anyone could ask it, but you can't really expect a good
+// answer for this." Of 18 stories of the day before that were asked it 2 had an answer. A
+// page that says why the news happened is heard all the same, see asksWhy.
 func (st *state) askReason() {
-	text := "Why did this happen, and why now?"
-	switch {
-	case st.core != "" && !st.day.IsZero():
-		text = "What moved the number so much on " + st.day.Format("2 January 2006") + "?"
-	case st.core != "":
-		text = "What moved the number?"
+	text := st.newsWhy()
+	if of := st.numberMoved(); st.core != "" && of != "" {
+		text = "What moved " + of
+		if !st.day.IsZero() {
+			text += " so much on " + st.day.Format("2 January 2006")
+		}
+		text += "?"
 	}
-	if q := st.reason(); q != nil {
+	q := st.reason()
+	switch {
+	case q != nil && q.Note:
 		// Asked by the user's note, it keeps the note's words, which name
 		// what they are about, unless one day says better where to look.
-		if !q.Note || !st.day.IsZero() {
+		if text != "" && !st.day.IsZero() {
 			q.Text = text
 		}
-		return
+	case text == "":
+		st.res.Questions = slices.DeleteFunc(st.res.Questions, func(q store.Question) bool { return q.Reason })
+	case q != nil:
+		q.Text = text
+	default:
+		st.res.Questions = append(st.res.Questions, store.Question{ID: st.nextQuestion(), Text: text, Reason: true, State: store.QuestionOpen})
 	}
-	st.res.Questions = append(st.res.Questions, store.Question{ID: st.nextQuestion(), Text: text, Reason: true, State: store.QuestionOpen})
 }
 
 // happened is what the question for the story's reason is about: its
@@ -533,8 +598,32 @@ func (st *state) happened() string {
 	return oneLine(strings.TrimSpace(st.core+". "+st.res.Course), 700)
 }
 
+// reasonStands says the pages gave enough on why the story happened, see settled.
+func (st *state) reasonStands() bool {
+	if q := st.reason(); q != nil {
+		return st.settled(q.Answer)
+	}
+	var ids []int
+	for _, f := range st.res.Facts {
+		if f.Joins == store.JoinsReason {
+			ids = append(ids, f.ID)
+		}
+	}
+	return st.settled(ids)
+}
+
+// whyWords is how a page and a tool are asked why the story happened: in the words of the
+// question for it, and where the news names nothing to ask about, in plain ones beside the
+// news itself.
+func (st *state) whyWords() string {
+	if q := st.reason(); q != nil {
+		return q.Text
+	}
+	return reasonWords
+}
+
 // reason is the story's question for why it happened, nil before it is
-// asked.
+// asked and where nothing can be asked, see askReason.
 func (st *state) reason() *store.Question {
 	for i := range st.res.Questions {
 		if st.res.Questions[i].Reason {
@@ -782,7 +871,7 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 	}
 	if why >= 0 {
 		if st.reason() == nil {
-			st.askReason()
+			st.res.Questions = append(st.res.Questions, store.Question{ID: st.nextQuestion(), Reason: true, State: store.QuestionOpen})
 		}
 		q := st.reason()
 		if !q.Note && q.State != store.QuestionAnswered {
@@ -835,11 +924,14 @@ func (st *state) setNote(text string, qs []noteQuestion) int {
 // and for the one of the story's reason, only a fact its page gives as one.
 // One that asks how much is answered by no fact without a number, see
 // countless, and one that asks which of them by none without a name, see
-// nameless. A question with no subject takes every
-// other fact.
+// nameless, and the sentence q was made of answers none, see madeOf. A question with
+// no subject takes every other fact.
 func (st *state) about(f store.Fact, q store.Question) bool {
 	if q.Reason {
 		return f.Joins == store.JoinsReason
+	}
+	if madeOf(q, f.Words()) {
+		return false
 	}
 	if q.Text == stories.HackQuestion {
 		return len(stories.ChainsNamed(f.Quote+"\n"+st.titles[f.Page])) > 0
@@ -1006,9 +1098,15 @@ func (st *state) named(lead store.Lead, page Page) bool {
 }
 
 // factOf is the sentence quote of the page at link as a fact, with whom that
-// page never names, see store.Fact.Unnamed.
+// page never names, see store.Fact.Unnamed, and off an earlier brief's story with the
+// fact it was there.
 func (st *state) factOf(link, quote string) store.Fact {
-	return store.Fact{Quote: quote, Page: link, Kind: KindOf(link), Unnamed: st.unnamed[link]}
+	f := store.Fact{Quote: quote, Page: link, Kind: KindOf(link), Unnamed: st.unnamed[link], Given: store.GivenIn(quote, st.counted[link])}
+	if i := slices.IndexFunc(st.before[link], func(k store.Known) bool { return strings.Contains(quote, k.Quote) || strings.Contains(k.Quote, quote) }); i >= 0 {
+		first := st.before[link][i]
+		f.First = &first
+	}
+	return f
 }
 
 // neverNamed is who the story is about that page, the one at link, never names,
@@ -1230,8 +1328,10 @@ func (st *state) known(ids []int) []int {
 
 func (st *state) nextQuestion() int {
 	n := 0
-	for _, q := range st.res.Questions {
-		n = max(n, q.ID)
+	for _, all := range [][]store.Question{st.res.Questions, st.res.Passed} {
+		for _, q := range all {
+			n = max(n, q.ID)
+		}
 	}
 	return n + 1
 }
@@ -1322,7 +1422,7 @@ func (st *state) itemPage(ctx context.Context, read Read, item Page, finding boo
 		item.refused = errors.Is(err, sources.ErrRefused)
 		return item
 	}
-	web.Link = item.Link
+	web.Link, web.Given = item.Link, item.Given
 	if why := nothingOn(web); why != "" {
 		// A paywall or a login, whose links are the site's own.
 		item.refused = why == botCheck
@@ -1643,14 +1743,17 @@ func (st *state) fromNotes(answers map[int][]int) int {
 
 // attach gives each question the facts in the file found for it, closes
 // none and says which each was given. A fact of other news answers only what
-// asks for it, see takesOther.
+// asks for it, see takesOther, and the one a question was made of never answers
+// it, see madeOf.
 func (st *state) attach(answers map[int][]int) map[int][]int {
 	given := map[int][]int{}
 	for i := range st.res.Questions {
 		p := &st.res.Questions[i]
 		var kept []int
 		for _, id := range answers[p.ID] {
-			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id && (f.Beside == "" || takesOther(*p)) }) {
+			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool {
+				return f.ID == id && (f.Beside == "" || takesOther(*p)) && !madeOf(*p, f.Words())
+			}) {
 				kept = append(kept, id)
 			}
 		}
@@ -1753,17 +1856,27 @@ func (st *state) settle(turn int) int {
 	return closed
 }
 
-// itemText is the text of it as research reads it: a finding with what
-// its series says, worked out in Go, so research notes the numbers of a
-// data story and the model works out none of its own. The brief keeps
-// the item as it was.
-func itemText(it store.Item) string {
-	if it.Kind != "finding" || it.Series == nil {
-		return it.Text
+// itemKept is the page of it as the app kept it: a finding with what its
+// series says, worked out in Go, so research notes the numbers of a data
+// story, each with its parts, and the model works out none of its own. The
+// brief keeps the item as it was.
+func itemKept(it store.Item) Page {
+	p := Page{Link: clean(it.URL), Title: it.Title, Text: it.Text, Links: it.Links, Given: it.Given}
+	if it.Kind != "finding" {
+		return p
 	}
-	told := data.Told(it.Author, *it.Series)
-	if told == "" {
-		return it.Text
+	if told, numbers := data.Told(it); told != "" {
+		p.Text, p.Given = strings.TrimSpace(it.Text+"\n\n"+told), slices.Concat(it.Given, numbers)
 	}
-	return strings.TrimSpace(it.Text + "\n\n" + told)
+	return p
+}
+
+// count keeps the numbers of the page of link that the app read off a dashboard
+// itself, beside those it has: several sentences looked up may be of one page.
+func (st *state) count(link string, numbers []store.Given) {
+	for _, n := range numbers {
+		if !slices.Contains(st.counted[link], n) {
+			st.counted[link] = append(st.counted[link], n)
+		}
+	}
 }
