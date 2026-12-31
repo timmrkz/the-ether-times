@@ -103,12 +103,17 @@ describe("actOf", () => {
     expect(actOf(press("d"), {})).toBe("done");
     expect(actOf(press("w"), {})).toBe("draft");
     expect(actOf(press("r"), {})).toBe("research");
-    expect(actOf(press("Z", { shiftKey: true }), {})).toBe("redo");
     expect(actOf(press("j"), { reject: "j", next: "" })).toBe("reject");
     expect(actOf(press("x"), { reject: "j", next: "" })).toBe(null);
   });
   test("the space bar, and the keys Dictate, New story and the next draft had, do nothing", () => {
     for (const key of [" ", "m", "s", "c", "v"]) expect(actOf(press(key), {}), key).toBe(null);
+  });
+  test("Z does nothing, alone or with Shift, since Undo is Cmd+Z, which the menu takes", () => {
+    expect(actOf(press("z"), {})).toBe(null);
+    expect(actOf(press("Z", { shiftKey: true }), {})).toBe(null);
+    // A key chosen for Undo while it was a shortcut does nothing either.
+    expect(actOf(press("u"), { undo: "u" })).toBe(null);
   });
   test("Cmd and 1, 2 or 3 goes to a tab, and Cmd+N adds a story", () => {
     expect(["1", "2", "3", "4", "n"].map((k) => actOf(press(k, { metaKey: true }), {}))).toEqual(["tabBrief", "tabQueued", "tabRejected", null, "add"]);

@@ -12,7 +12,7 @@
   //
   // The list shows Today as the Go side tells it, see
   // internal/review/view.go and lib/today.svelte.ts. Every act is a key,
-  // a click or a drag, saves at once and is undone with Z or Cmd+Z, see
+  // a click or a drag, saves at once and is undone with Cmd+Z, see
   // the spec's Keys on Today. A story in the brief is dragged to change
   // the order, and any story is dragged onto a tab to move it there.
   //
@@ -254,9 +254,8 @@
     // A brief that went out, or an earlier one, is only read: moving
     // through it and to the briefs either side, its search, preview and
     // closing are all its keys do, but for Q and X on a story the newest
-    // did not send, see unsent, and Z and its redo where the Go side says
-    // there is an act after Publish to take back.
-    const reads = ["next", "previous", "dayBefore", "dayAfter", "newest", "search", "preview", "close", "undo", "redo"];
+    // did not send, see unsent.
+    const reads = ["next", "previous", "dayBefore", "dayAfter", "newest", "search", "preview", "close"];
     if (k && today.readOnly && !reads.includes(k) && !tabOf(k) && !(["queue", "reject"].includes(k) && unsent(rowOf(t, today.open)))) return null;
     return k;
   }
@@ -389,12 +388,6 @@
       case "preview":
         if (!t?.brief) return;
         today.preview(!today.previewing);
-        break;
-      case "undo":
-      case "redo":
-        // Publish, waiting out its countdown, is the last thing done.
-        if (k === "undo" && preview.undo()) break;
-        void today.step(k);
         break;
       case "close":
         // Escape puts away what is open, and only then the search that

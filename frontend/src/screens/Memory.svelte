@@ -14,9 +14,7 @@
   import { BAD, did, fromSaid, GRADES, GUIDED, guidedOf, saidOf, keyDoes } from "../lib/guiding";
   import { guiding } from "../lib/guiding.svelte";
   import { asleep, keysElsewhere, pressedAlone } from "../lib/keys";
-  import { keymap } from "../lib/keymap.svelte";
   import { onePress } from "../lib/press";
-  import { actOf } from "../lib/shortcuts";
   import { shows } from "../lib/shows";
   import { onMount } from "svelte";
 
@@ -30,10 +28,6 @@
 
   function key(e: KeyboardEvent) {
     if (e.defaultPrevented || keysElsewhere() || asleep(here)) return;
-    if (actOf(e, keymap.chosen) === "undo") {
-      e.preventDefault();
-      return guiding.undo();
-    }
     if (e.key === "Escape" && guiding.marked) {
       e.preventDefault();
       return guiding.unmark();
@@ -91,7 +85,7 @@
     <div class="asks">
       <h1>{now.asks}</h1>
       <Info label="What this does" side="left"
-        >{now.about} Wrong and Right settle the pair until you undo it, Farther and Closer move it a step, and Leave it moves nothing. {card.kind === "answers" ? "The yellow words are what the app takes for the answer itself. Select others in the sentence to say that it is those, and Escape takes that back. " : ""}H and L or the arrow keys choose, Return takes it and brings the next card{card.kind === "answers" ? ", B says the question itself is a bad one" : ""}, and {keymap.now.undo.toUpperCase() || "Undo"} brings the last one back.</Info
+        >{now.about} Wrong and Right settle the pair until you undo it, Farther and Closer move it a step, and Leave it moves nothing. {card.kind === "answers" ? "The yellow words are what the app takes for the answer itself. Select others in the sentence to say that it is those, and Escape takes that back. " : ""}H and L or the arrow keys choose, Return takes it and brings the next card{card.kind === "answers" ? ", B says the question itself is a bad one" : ""}, and Cmd+Z brings the last one back.</Info
       >
     </div>
     <div class="cards" data-private>

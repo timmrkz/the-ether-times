@@ -1,6 +1,6 @@
 // The one drag of the app: a story's row, a source's pill and a sentence
-// of a draft are all held, carried and let go of by this. It knows what
-// they share, and what each means by it is handed over in Does:
+// or the title of a draft are all held, carried and let go of by this. It
+// knows what they share, and what each means by it is handed over in Does:
 //
 // - A press that does not move is a click. It is a drag once it moved
 //   4 px from where it went down.

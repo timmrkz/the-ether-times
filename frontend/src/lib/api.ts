@@ -492,7 +492,7 @@ export const api = {
   accept: (id: string) => call<Today>("Accept", id),
   takeIn: (id: string) => call<Today>("TakeIn", id),
   reject: (id: string) => call<Today>("Reject", id),
-  // A story of Tim's own taken away, to no list, which Z brings back.
+  // A story of Tim's own taken away, to no list, which Cmd+Z brings back.
   remove: (id: string) => call<Today>("RemoveStory", id),
   // A story queued for the next brief, as Q, the Queue button and a drop
   // on its tab do, and a Reject or a Queue taken back, see review.Reopen.

@@ -324,7 +324,7 @@
     tagMenu = box.height - py < tall + 24 && py > tall + 24 ? { tag, story, top: null, bottom: Math.round(box.height - py + 12), left } : { tag, story, top: Math.round(py + 14), bottom: null, left };
   }
   // Remove tag in the email takes the tag out of the words of the draft
-  // in the brief, as Remove tag on its card does, and Z takes it back.
+  // in the brief, as Remove tag on its card does, and Cmd+Z takes it back.
   async function untagStory(story: string, handle: string) {
     tagMenu = null;
     const brief = p?.brief ?? "";

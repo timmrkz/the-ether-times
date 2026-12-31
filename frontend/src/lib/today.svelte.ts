@@ -315,7 +315,7 @@ class TodayState {
   // gone goes on from the story open that left the list, a story of
   // Tim's own removed or taken back, to the story that took its place, as
   // an act does, see act: a story left as it came is taken back with
-  // Today told and no answer, and Z may take back the act that added it.
+  // Today told and no answer, and Cmd+Z may take back the act that added it.
   // With nothing left in its list the story closes. A preview over it
   // stays, as it does in follow.
   private gone(before: Today | null, id: string) {
@@ -485,7 +485,7 @@ class TodayState {
 
   // act does an act on a story and shows Today as it is after it. A
   // story that left its group goes at once, a rejected one to the top
-  // of Rejected, with no card left in its place: Z brings it back. The pane
+  // of Rejected, with no card left in its place: Cmd+Z brings it back. The pane
   // goes on to the story that took its place, so the next is a key away. While
   // its note is dictated into it stays open, since the pane going would end the
   // dictation in the middle of a sentence, as it did when the user dragged a
@@ -661,7 +661,7 @@ class TodayState {
   // story the pane shows. A Today told after a note says nothing new of
   // the story, see storyKey, so the story is not read again for it, and
   // the note the pane was given would otherwise stay as before it was
-  // typed, and Z bringing that note back would change nothing there. The
+  // typed, and Cmd+Z bringing that note back would change nothing there. The
   // read of the story under way may have been answered before the note
   // was saved, so its note is not taken, issue 502.
   noted(brief: string, id: string, text: string) {
@@ -673,7 +673,7 @@ class TodayState {
   // undo takes back the last act, and redo does the last one undone
   // again.
   async step(how: "undo" | "redo") {
-    // The Go side says what Z reaches: on a brief that went out, only
+    // The Go side says what Cmd+Z reaches: on a brief that went out, only
     // what was done after Publish, see review.Today's Undo, and on every
     // brief two stories connected or taken apart, whenever that was.
     if (!this.now?.[how]) return;

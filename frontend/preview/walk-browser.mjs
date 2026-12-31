@@ -18,6 +18,15 @@ export function launch() {
   return chromium.launch({ executablePath, args: ["--disable-site-isolation-trials"] });
 }
 
+// Undo and Redo of the Edit menu, which is Cmd+Z and Cmd+Y on the Mac: the
+// menu takes the keys before any page hears them, so the bridge sends what
+// the menu sends. Done once the page was told.
+export async function menuPress(page, what) {
+  const told = await page.evaluate(() => window.__heard.undo ?? 0);
+  await page.evaluate((what) => fetch(`/menu/${what}`, { method: "POST" }), what);
+  await page.waitForFunction((n) => (window.__heard.undo ?? 0) > n, told);
+}
+
 // Where the icon half of a split button stands: the side of the word it is
 // on, and its own two edges, which a click on it never moves, whatever the
 // words beside it, see Split.svelte.

@@ -518,7 +518,7 @@ messages, pull request text, code comments and chat replies.
   only then does the list close over it. Nothing vanishes under the
   pointer. Something undoable never asks first, it shows what it did.
   Today is the one exception, as the user asked: a story rejected goes
-  at once to the top of Rejected, and Z brings it back.
+  at once to the top of Rejected, and Cmd+Z brings it back.
 - **An outcome stays where its work was.** How a piece of work ended is
   said where it was started and where its result would have appeared, and
   it stays there until it is acted on, after a restart too. A collection
@@ -845,7 +845,7 @@ messages, pull request text, code comments and chat replies.
   nowhere else, as the user asked on 15 December 2026. It cannot be pressed
   while a Collect, research or writing runs or waits its turn, on a story
   in any list, as they asked on 25 December 2026. A press asks nothing: the
-  button says Undo for five seconds, Z, Escape and any key typed into the
+  button says Undo for five seconds, Cmd+Z, Escape and any key typed into the
   brief take it back too, and nothing leaves
   the app before they are over, nor when the app quits in them. Then it says
   Sending, its rule running until the email and every post are out, and then
@@ -931,7 +931,7 @@ messages, pull request text, code comments and chat replies.
   from what research found. A story in the brief that moved on since, with three
   new items at least and as many as its research knew, is researched once more
   after a Collect or as it is taken in, but not one the user typed in, picked
-  another draft of or is done with, and Z brings the drafts before back. What research read on pages about something else, as
+  another draft of or is done with, and Cmd+Z brings the drafts before back. What research read on pages about something else, as
   the embedding model places them, stays in the story's file and reaches no
   draft, tried on the user's Mac on 27 December 2026. Where the posts of a story hold no words, a
   link alone, and research found nothing, no drafts are written, its
@@ -942,7 +942,10 @@ messages, pull request text, code comments and chat replies.
   the pointer and dragged with Shift held, the one way, as the user
   chose on 21 December 2026, on every card alike, whichever is picked:
   into any card, where it is let go of, or out of every card to remove
-  it. Every card the user typed or dropped into keeps their words until
+  it. A title is dragged the same way onto another card, whose title it
+  takes the place of, as they asked on 30 December 2026. The card it came
+  from keeps its own, and let go of anywhere else it changes nothing, since
+  a draft always has a title. Every card the user typed or dropped into keeps their words until
   they change them, and picking another never puts one back. What
   the card picked says already is grey on the others, and words selected
   on any card are marked on every other in the yellow of a search, as
@@ -997,7 +1000,7 @@ messages, pull request text, code comments and chat replies.
   The stories of a running story are one group, nobody links two of its days,
   and the day gives each its place. Every day shows them all, the later ones on
   top with goes on 27 Dec on the closed line, on a brief that went out too,
-  and Z works there for this alone. Being one says nothing of who did
+  and Cmd+Z works there for this alone. Being one says nothing of who did
   what, so no fact goes from one story to the other, but for the one sentence
   from before Write is handed, off a page that names whom the later one is about
   too. Research pressed while it waits its turn leaves the line at once.
@@ -1019,8 +1022,8 @@ messages, pull request text, code comments and chat replies.
   its own, or off the pane, which is Rejected. Over a tab no other place opens
   for it. The drafts told from it go with it, and a story in the brief is
   researched again without it. One done, or with the user's own words on a
-  card, keeps every draft. Z gives all of it back, as they asked the same day.
-  Besides Stop, only Remove, a merge, Z taking back the taking in
+  card, keeps every draft. Cmd+Z gives all of it back, as they asked the same day.
+  Besides Stop, only Remove, a merge, Cmd+Z taking back the taking in
   that started a research, or Reject of a story the app took in by
   itself ends that work, as the user asked on 21 December 2026. The
   drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
@@ -1036,7 +1039,7 @@ messages, pull request text, code comments and chat replies.
   day, up to five, as the user chose on 16 December 2026. A story
   that waited three days in Queued without going out, or whose news
   began three days before, goes back
-  to Rejected after a Collect, whoever made or queued it, and Z brings
+  to Rejected after a Collect, whoever made or queued it, and Cmd+Z brings
   it back only until the next Collect, as the user asked on 21 December
   2026, for three days rather than five on the 27th: after three days it is
   gone. A dashboard's number and a hack get two days more, since their sites
@@ -1050,12 +1053,12 @@ messages, pull request text, code comments and chat replies.
   on 25 December 2026 after a post told a hack of January as new. One the user
   took in, queued or marked done stays, as the session that built it chose on 27
   December after they said that old news "that gets the date right" is still
-  news. The line of research says the day, and its history the page. Z brings the story back, after what the user did last on another
+  news. The line of research says the day, and its history the page. Cmd+Z brings the story back, after what the user did last on another
   one, and research never moves it again. Its drafts say the day. Where the
   story's own page has a day long gone as still to come, research looks for
   the day itself, and the drafts say the latest it can have been where no
   page gives it. A story the brief did not send is still queued, or
-  rejected, after Publish, and Z takes that back, as the user asked on 15
+  rejected, after Publish, and Cmd+Z takes that back, as the user asked on 15
   December 2026. A brief that did not go out stays on its day: the
   first Collect of a later day in Berlin starts the next brief, as the
   user asked on 18 December 2026 when Kit refused a send, and the
@@ -1101,7 +1104,7 @@ messages, pull request text, code comments and chat replies.
   starts, every story with a post the user bookmarked on X as
   the account connected in Settings goes into the brief, under the stories
   done, each bookmark once, as the user
-  asked on 22 December 2026, and Z takes each back. A Collect looks at the newest
+  asked on 22 December 2026, and Cmd+Z takes each back. A Collect looks at the newest
   bookmark alone, reads on only while they are new, four at most, and
   pays for no author the app knows, as the user asked the same day. An
   author with two posts bookmarked is suggested on Sources, as the user
@@ -1110,7 +1113,7 @@ messages, pull request text, code comments and chat replies.
   as they asked on 29 December 2026, for half a cent and only for a bookmark.
   Once all is judged the app takes the best news the judge proposed into
   the brief under them, in that same order, up to
-  the least Settings asks for, and Z
+  the least Settings asks for, and Cmd+Z
   takes each back, the lowest first, as the user chose on 19 December
   2026. So the first row it adds that way is the best story of that Collect, and a
   hack the brief has no room for goes to Queued. It takes in no hack whose chain nothing names, as the user asked
@@ -1132,7 +1135,9 @@ messages, pull request text, code comments and chat replies.
   set, as the user chose on 23 December 2026: a button's key is its
   first letter where that is free. The space bar does nothing on Today
   and is no shortcut, dictation has no key, only its button, and Collect
-  and Publish have none, since neither can be undone. Those are
+  and Publish have none, since neither can be undone. Undo is Cmd+Z and Redo
+  Cmd+Y, which the Edit menu takes, and Z alone does nothing anywhere in the app,
+  as the user asked on 31 December 2026. Those are
   the keys they came with: Settings lists every shortcut on a tile of
   its own, and each one there takes the key the user gives it. Every row
   wears the colour of where its story came from, on its mark and on an
@@ -1186,7 +1191,7 @@ messages, pull request text, code comments and chat replies.
 - **Memory is where the user guides those choices,** as they asked on 29 December
   2026. One thing, one other, and five points, Wrong, Farther, Leave it, Closer and
   Right, the middle chosen on every new card. H and L or the arrows move, Return
-  takes it and goes on, one click does both, Z brings the last card back. The words
+  takes it and goes on, one click does both, Cmd+Z brings the last card back. The words
   that are the answer are marked in its sentence, as they chose on 30 December 2026, and
   selecting others marks those. A question
   says what story and what sentence it came from, and Bad question, or B, ends it

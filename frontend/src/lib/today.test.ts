@@ -273,12 +273,12 @@ describe("Today", () => {
     expect(merges(open, undefined)).toBe(false);
   });
 
-  // The keys of the spec's Keys on Today, pressed alone, and Z with Shift
-  // to redo. Cmd and its kind belong to the menus.
+  // The keys of the spec's Keys on Today, pressed alone. Cmd and its
+  // kind belong to the menus, Undo and Redo among them.
   test("knows its keys", () => {
     const key = (k: string, more: Partial<KeyboardEvent> = {}) =>
       todayKey({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
-    expect(["j", "k", "a", "q", "d", "x", "K", "J", "n", "e", "w", "r", "p", "z", "/", "Escape"].map((k) => key(k, { shiftKey: k === "K" || k === "J" }))).toEqual([
+    expect(["j", "k", "a", "q", "d", "x", "K", "J", "n", "e", "w", "r", "p", "/", "Escape"].map((k) => key(k, { shiftKey: k === "K" || k === "J" }))).toEqual([
       "next",
       "previous",
       "takeIn",
@@ -292,11 +292,11 @@ describe("Today", () => {
       "draft",
       "research",
       "preview",
-      "undo",
       "search",
       "close",
     ]);
-    expect(key("Z", { shiftKey: true })).toBe("redo");
+    expect(key("z")).toBeNull();
+    expect(key("Z", { shiftKey: true })).toBeNull();
     expect(key("A", { shiftKey: true })).toBeNull();
     expect(key("z", { metaKey: true })).toBeNull();
     expect(key("s")).toBeNull();
