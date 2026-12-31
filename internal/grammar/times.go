@@ -258,6 +258,7 @@ func unfolded(t *tree, w []string, all []stretch, from []int, k *taker) *tree {
 	for i := range w {
 		s.heads[i] = none - 1
 	}
+	root := none
 	for i, j := range from {
 		if j < 0 {
 			continue
@@ -267,8 +268,13 @@ func unfolded(t *tree, w []string, all []stretch, from []int, k *taker) *tree {
 		for h >= 0 && from[h] < 0 {
 			h = t.heads[h] // it hangs on the "on" or the comma put in at a time
 		}
-		if s.heads[j] = none; h >= 0 {
+		switch {
+		case h >= 0:
 			s.heads[j] = from[h]
+		case root < 0:
+			root, s.heads[j], s.labels[j] = j, none, "root"
+		default: // the word put in was the root, and the first that hung on it stands for it
+			s.heads[j] = root
 		}
 	}
 	for _, x := range all {

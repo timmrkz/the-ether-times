@@ -1,6 +1,7 @@
 package grammar
 
 import (
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -369,6 +370,8 @@ func TestASentenceIsTakenApartIntoFacts(t *testing.T) {
 		"A year-long outage hit Ink.":                         {"hit | doer: year-long outage | object: Ink"},
 		// The word that is the verb reads as several things too.
 		"The attack exploits human address verification.": {"exploits | doer: attack | object: human address verification"},
+		// What hangs on the comma put in after a time keeps its place, and its name.
+		"Monday John Donovan from Argghhh! has put out a excellent slide show.": {"put out | : John Donovan | from: Argghhh | object: excellent slide show | : Monday"},
 		// Nothing is said here.
 		"Portfolio Management - Global Liquidity": nil,
 	} {
@@ -704,7 +707,7 @@ func TestTheKindIsLearnedFromTheAnswers(t *testing.T) {
 }
 
 func FuzzFacts(f *testing.F) {
-	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $", "What happened to Aave?", "What did Aave do?", "sign extension |", "Built by Aave, Morpho is a rollup network that uses a proof system to compress data.", "Monday afternoon kicked-off with an ice cream social.", "5:30 p.m.-8:30 a.m."} {
+	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $", "What happened to Aave?", "What did Aave do?", "sign extension |", "Built by Aave, Morpho is a rollup network that uses a proof system to compress data.", "Monday afternoon kicked-off with an ice cream social.", "5:30 p.m.-8:30 a.m.", "the a must today As Friday , sold"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -747,18 +750,24 @@ func FuzzFacts(f *testing.F) {
 	})
 }
 
-// round is a word that hangs on itself, whatever number of words lie between, or none.
-// What walks such a tree never comes to an end, and a stack that runs over ends the app
-// and not only the work.
-func (t *tree) round() int {
-	for i := range t.heads {
-		for h, n := t.heads[i], 0; h >= 0 && n < len(t.heads); h, n = t.heads[h], n+1 {
+// broken says what is wrong with a tree, "" for nothing. A word that hangs on itself,
+// whatever number of words lie between, is walked without an end, and a stack that runs
+// over ends the app and not only the work. All hang on one word in the end, the root.
+func (t *tree) broken() string {
+	roots := 0
+	for i, head := range t.heads {
+		if head < 0 {
+			if roots++; roots > 1 || t.labels[i] != "root" {
+				return fmt.Sprintf("%q hangs on nothing as %q", t.words[i], t.labels[i])
+			}
+		}
+		for h, n := head, 0; h >= 0 && n < len(t.heads); h, n = t.heads[h], n+1 {
 			if h == i {
-				return i
+				return fmt.Sprintf("%q hangs on itself", t.words[i])
 			}
 		}
 	}
-	return none
+	return ""
 }
 
 // readings are the trees a sentence is read by: the first, and one for each close choice
@@ -774,17 +783,18 @@ func readings(w []string) []*tree {
 
 // A time is read as one word, with an "on" or a comma put in beside it, and what the
 // parser hung on that word has to find its place in the sentence as it was written.
-func TestNoWordHangsOnItselfAroundATime(t *testing.T) {
+func TestATimeLeavesTheTreeOfASentenceWhole(t *testing.T) {
 	for _, text := range []string{
 		"Saturday 12 May League One B Kick-off 12.30pm",
 		"5:30 p.m.-8:30 a.m.",
 		"Monday afternoon kicked-off with an ice cream social.", // in its second readings
 		"Tuesday morning lifted-off with a new upgrade.",
+		"Out now yesterday as planned.", // the "on" put in is what all of it hangs on
 	} {
 		w := plainWords(words(text))
 		for _, tr := range readings(w) {
-			if i := tr.round(); i >= 0 {
-				t.Errorf("%s: %q hangs on itself, %v", text, w[i], tr.heads)
+			if wrong := tr.broken(); wrong != "" {
+				t.Errorf("%s: %s, %v", text, wrong, tr.heads)
 			}
 		}
 	}
@@ -793,14 +803,14 @@ func TestNoWordHangsOnItselfAroundATime(t *testing.T) {
 // The times of a sentence are put back into whatever tree the parser made of the rest.
 // The trees drawn by lot stand for those that weights taught again could make.
 func FuzzTimes(f *testing.F) {
-	for i, s := range []string{"Saturday 12 May League One B Kick-off 12.30pm", "5:30 p.m.-8:30 a.m.", "In May banks struck, as of March 3, 2025, a deal Friday at 10:15 UTC.", "The May 2 exploit cost Aave $20 million Monday"} {
+	for i, s := range []string{"Saturday 12 May League One B Kick-off 12.30pm", "5:30 p.m.-8:30 a.m.", "In May banks struck, as of March 3, 2025, a deal Friday at 10:15 UTC.", "The May 2 exploit cost Aave $20 million Monday", "Out now yesterday as planned."} {
 		f.Add(s, uint64(i))
 	}
 	f.Fuzz(func(t *testing.T, s string, lot uint64) {
 		w := plainWords(words(s))
 		for _, tr := range readings(w) {
-			if i := tr.round(); i >= 0 {
-				t.Fatalf("%q: %q hangs on itself, %v", s, w[i], tr.heads)
+			if wrong := tr.broken(); wrong != "" {
+				t.Fatalf("%q: %s, %v", s, wrong, tr.heads)
 			}
 		}
 
@@ -816,11 +826,11 @@ func FuzzTimes(f *testing.F) {
 			}
 			for i := range short {
 				if read.heads[i] = st.h[i]; st.h[i] == len(short) {
-					read.heads[i] = none
+					read.heads[i], read.labels[i] = none, "root"
 				}
 			}
-			if i := unfolded(grow(read), w, all, from, &taker{named: named}).round(); i >= 0 {
-				t.Fatalf("%q: %q hangs on itself in a tree drawn by lot", s, w[i])
+			if wrong := unfolded(grow(read), w, all, from, &taker{named: named}).broken(); wrong != "" {
+				t.Fatalf("%q: %s in a tree drawn by lot", s, wrong)
 			}
 		}
 	})
