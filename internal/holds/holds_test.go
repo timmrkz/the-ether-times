@@ -6,9 +6,7 @@ import (
 )
 
 type tree struct {
-	name string
-	// own is not followed, a func leads to what nobody can look into.
-	own   func()
+	name  string
 	rows  [][]uint32
 	again *tree
 }
