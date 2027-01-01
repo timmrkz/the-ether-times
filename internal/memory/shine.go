@@ -61,6 +61,9 @@ type Lenses struct {
 // pagesRead is how many pages the light learns from, out of all, as far apart as they come.
 const pagesRead = 120
 
+// voices is how many stories teach how the light goes from word to word.
+const voices = 16
+
 // readCounts is how much a step of a page counts beside one the user sent.
 const readCounts = .2
 
@@ -179,6 +182,15 @@ func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) (err error) 
 	}
 	by := web.Learn(from)
 	web.LearnCuts(&by, from[read:], x.reader(st))
+	// The newest stories say how the user tells now, and hanging the words of all would take long.
+	newest := from[max(read, len(from)-voices):]
+	var near []string
+	for _, e := range newest {
+		for _, t := range web.NearOf(e) {
+			near = append(near, t.Of)
+		}
+	}
+	web.LearnVoice(&by, newest, x.reader(st, near...))
 	x.of, x.web, x.by = b.ID, web, by
 	return nil
 }

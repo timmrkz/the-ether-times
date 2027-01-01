@@ -2,6 +2,7 @@ package lens
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"strings"
 
@@ -36,6 +37,13 @@ type standing struct{ line, at int }
 
 // speaker tells from the words of the lines one story lit.
 type speaker struct {
+	by Weights
+	// at is where each line of the web is in lines.
+	at map[uint32]int
+	voice
+	t *telling
+	// next are the words that stand one after the other in a line.
+	next  map[[2]string]bool
 	lens  Lens
 	w     *Web
 	lines []hung
@@ -44,6 +52,8 @@ type speaker struct {
 	gave  map[int]float64
 	// against is how much each line speaks against what the line being told says so far.
 	against map[int]float64
+	// used are the names it says so far, each of which is said once.
+	used map[string]bool
 }
 
 // order is what stands before what: how often a word that is a to its head stands before one that
@@ -92,47 +102,102 @@ func (w *Web) Near(lens Lens) []bubbles.Telling {
 	return out
 }
 
+// NearOf is the same for a story that was told.
+func (w *Web) NearOf(e Example) []bubbles.Telling { return w.Near(e.lens) }
+
+// voice is how the light goes from word to word, learned from the stories the user sent, see LearnVoice.
+type voice struct {
+	// follow is how much of the light on a word has to go one way for the telling to go there, and
+	// glow how much a bright word there makes up for.
+	follow, glow float64
+	// carry is how rare a word is that carries the light whole into another line, doubt how much is left
+	// of a line that has another word where one was told, and lack of one that has none.
+	carry, doubt, lack float64
+}
+
+// firstVoice is the voice before anything was learned.
+var firstVoice = voice{follow: .5, glow: 2, carry: 40, doubt: .4, lack: .5}
+
+// tries are the voices next to v, one thing changed in each.
+func (v voice) tries() []voice {
+	var out []voice
+	for _, by := range []float64{.7, 1.4} {
+		for i := range 5 {
+			n := v
+			of := []*float64{&n.follow, &n.glow, &n.carry, &n.doubt, &n.lack}[i]
+			*of *= by
+			n.follow, n.doubt, n.lack = min(.9, n.follow), min(1, n.doubt), min(1, n.lack)
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // Speak tells each step from the words: the light falls on a line, takes the act it hangs on, and
 // goes on from there over the connections of all lines the story lit, for as long as most of the
 // light on a word goes the same way. sent are sentences the user sent, which say how words are put in order.
 func (w *Web) Speak(lens Lens, steps []Step, by Weights, sent []string, written func(bubbles.Telling) string) []Said {
-	t := w.begin(lens, by.behavior)
-	s := &speaker{w: w, lens: lens, in: map[string][]standing{}, order: order{}}
-	for _, l := range brightest(t.light, evidence) {
-		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(t.light[l]), words: grammar.Hang(written(w.lines[l].Telling))}
-		h.kids = kidsOf(h.words)
-		for i, x := range h.words {
-			key := strings.ToLower(x.Text)
-			h.keys = append(h.keys, key)
-			s.in[key] = append(s.in[key], standing{len(s.lines), i})
-		}
-		s.order.learn(h.words, h.kids, 1)
-		s.lines = append(s.lines, h)
-	}
+	s := w.speaker(lens, by, written)
 	for _, one := range sent {
 		words := grammar.Hang(one)
 		s.order.learn(words, kidsOf(words), 5)
 	}
+	if by.voice == (voice{}) {
+		by.voice = firstVoice
+	}
+	return s.tell(len(steps), by.voice)
+}
+
+// speaker hangs the words of every line lens lights.
+func (w *Web) speaker(lens Lens, by Weights, written func(bubbles.Telling) string) *speaker {
+	t := w.begin(lens, by.behavior)
+	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens, in: map[string][]standing{}, order: order{}, next: map[[2]string]bool{}}
+	for _, l := range brightest(t.light, evidence) {
+		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(t.light[l]), words: grammar.Hang(written(w.lines[l].Telling))}
+		h.kids = kidsOf(h.words)
+		was := ""
+		for i, x := range h.words {
+			key := strings.ToLower(x.Text)
+			h.keys = append(h.keys, key)
+			s.in[key] = append(s.in[key], standing{len(s.lines), i})
+			s.next[[2]string{was, key}] = true
+			was = key
+		}
+		s.order.learn(h.words, h.kids, 1)
+		s.at[l] = len(s.lines)
+		s.lines = append(s.lines, h)
+	}
+	return s
+}
+
+// tell is the n lines the light tells by v.
+func (s *speaker) tell(n int, v voice) []Said {
+	w, t := s.w, s.t
+	s.voice = v
+	clear(t.said)
+	t.told = nil
 	var out []Said
-	for range steps {
+	for range n {
 		for i := range s.lines {
 			l := s.lines[i].line
 			s.lines[i].light = float64(t.light[l]) * t.fresh(l) * t.pages[w.lines[l].page]
 		}
-		// Of the acts the light falls on it tells the one that says the most that is bright and not told yet.
+		// What the light goes on with is learned for lines, and the acts they hang on take it from them all. Of the
+		// likeliest it tells the one that says the most that is bright and not told yet.
 		var grown limb
 		var gave map[int]float64
 		best := 0.0
-		for _, act := range s.acts() {
-			s.gave, s.against = map[int]float64{}, map[int]float64{}
-			tried := s.grow(act, "", "", -1, nil)
+		acts := s.acts()
+		for _, act := range most(acts, actsTried) {
+			s.gave, s.against, s.used = map[int]float64{}, map[int]float64{}, map[string]bool{}
+			tried := s.grow(act, "", "", s.brightest(act), nil)
 			x := 0.0
 			tried.each(func(word string) {
 				if u, ok := w.space.Find(word); ok && !t.said[uint32(u)] {
 					x += s.bright(strings.ToLower(word))
 				}
 			})
-			if x > best {
+			if x *= acts[act]; x > best {
 				best, grown, gave = x, tried, s.gave
 			}
 		}
@@ -152,6 +217,11 @@ func (w *Web) Speak(lens Lens, steps []Step, by Weights, sent []string, written 
 			from = append(from, l)
 		}
 		slices.SortFunc(from, func(a, b int) int { return cmp.Or(cmp.Compare(s.gave[b], s.gave[a]), cmp.Compare(a, b)) })
+		// The line that gave the most stands for it in what the light told last.
+		t.told = append(t.told, s.lines[from[0]].line)
+		if _, ok := t.does[t.told[len(t.told)-1]]; !ok {
+			t.does[s.lines[from[0]].line] = w.doing(s.lines[from[0]].line)
+		}
 		for _, l := range from {
 			said.From = append(said.From, s.lines[l].Telling)
 		}
@@ -160,19 +230,107 @@ func (w *Web) Speak(lens Lens, steps []Step, by Weights, sent []string, written 
 	return out
 }
 
-// acts is the words most light goes on from, the brightest first: what the lit lines hang on, where they
-// say who does it.
-func (s *speaker) acts() []string {
-	acts := map[string]float64{}
-	for i := range s.lines {
-		l := &s.lines[i]
-		for at, h := range l.words {
-			if h.On < 0 && slices.ContainsFunc(l.kids[at], func(k int) bool { return strings.HasPrefix(l.words[k].As, "nsubj") && !l.points(k) }) {
-				acts[l.keys[at]] += l.light * l.light
+// LearnVoice has by learn how the light goes from word to word: the way that tells the stories of from the most
+// like the user did, in words that stand next to each other somewhere.
+func (w *Web) LearnVoice(by *Weights, from []Example, written func(bubbles.Telling) string) {
+	by.voice = firstVoice
+	speakers := make([]*speaker, len(from))
+	side(len(from), func(i int) { speakers[i] = w.speaker(from[i].lens, *by, written) })
+	score := func(v voice) float64 {
+		of := make([]float64, len(from))
+		side(len(from), func(i int) {
+			var lines []string
+			for _, s := range speakers[i].tell(len(from[i].told), v) {
+				lines = append(lines, s.Line)
+			}
+			of[i] = speakers[i].like(lines, from[i].sent)
+		})
+		sum := 0.0
+		for _, x := range of {
+			sum += x
+		}
+		return sum
+	}
+	best := score(by.voice)
+	for range rounds {
+		better := false
+		for _, v := range by.voice.tries() {
+			if x := score(v); x > best {
+				best, by.voice, better = x, v, true
+			}
+		}
+		if !better {
+			return
+		}
+	}
+}
+
+// rounds is how often the learning goes on from the best voice found.
+const rounds = 3
+
+// like is how much lines say what was sent and nothing else, times how many of their words stand next to
+// each other in some line too, from 0 to 1.
+func (s *speaker) like(lines []string, sent Lens) float64 {
+	had := map[uint32]bool{}
+	both, said, all, near, pairs := 0.0, 0.0, 0.0, 0.0, 0.0
+	for _, l := range lines {
+		was := ""
+		for _, word := range grammar.Words(strings.ToLower(strings.TrimSuffix(l, "."))) {
+			pairs++
+			if s.next[[2]string{was, word}] {
+				near++
+			}
+			was = word
+			u, ok := s.w.space.Find(word)
+			if !ok || had[uint32(u)] || int(u) >= len(s.w.says) {
+				continue
+			}
+			had[uint32(u)] = true
+			x := math.Sqrt(float64(s.w.says[u]))
+			said += x
+			if sent[uint32(u)] > 0 {
+				both += x
 			}
 		}
 	}
-	return most(acts, 12)
+	for u := range sent {
+		all += math.Sqrt(float64(s.w.says[u]))
+	}
+	return 2 * both / (said + all + 1e-9) * near / (pairs + 1e-9)
+}
+
+// actsTried is how many acts are told in full to see which says the most.
+const actsTried = 8
+
+// acts is how likely the light goes on with each act, by the lines that hang on it and say who does it.
+func (s *speaker) acts() map[string]float64 {
+	lines, of := s.t.choice()
+	chances := s.by.Chances(of)
+	acts := map[string]float64{}
+	for i, line := range lines {
+		n, ok := s.at[line]
+		if !ok {
+			continue
+		}
+		l := &s.lines[n]
+		for at, h := range l.words {
+			if h.On < 0 && slices.ContainsFunc(l.kids[at], func(k int) bool { return strings.HasPrefix(l.words[k].As, "nsubj") }) {
+				acts[l.keys[at]] += chances[i]
+			}
+		}
+	}
+	return acts
+}
+
+// brightest is the line with the most light that hangs on act.
+func (s *speaker) brightest(act string) int {
+	best := -1
+	for _, at := range s.in[act] {
+		if s.lines[at.line].words[at.at].On < 0 && (best < 0 || s.lines[at.line].light > s.lines[best].light) {
+			best = at.line
+		}
+	}
+	return best
 }
 
 // bright is how much of the lens lies on a word, from 0 to 1.
@@ -209,7 +367,7 @@ func (s *speaker) own(key string) float64 {
 	if !ok || int(u) >= len(s.w.says) || digit(key) {
 		return 0
 	}
-	return min(1, float64(s.w.says[u])/40)
+	return min(1, float64(s.w.says[u])/s.carry)
 }
 
 // slot is what the word at k of l is to the one it hangs on: its role, and the small word that says which
@@ -230,6 +388,8 @@ func (l *hung) slot(k int) string {
 type glimmer struct {
 	standing
 	light float64
+	// fits says it hangs there on the same word, as the same.
+	fits bool
 }
 
 // grow is the word key, which is as to the word on, with all that most of its light goes on to. from is the
@@ -241,7 +401,8 @@ func (s *speaker) grow(key, on, as string, from int, above []string) limb {
 		l := &s.lines[at.line]
 		h := l.words[at.at]
 		x := l.light * l.light
-		if fits := h.On < 0 && on == "" || h.On >= 0 && on != "" && l.keys[h.On] == on && h.As == as; !fits {
+		fits := h.On < 0 && on == "" || h.On >= 0 && on != "" && l.keys[h.On] == on && h.As == as
+		if !fits {
 			x *= own
 		}
 		if at.line == from {
@@ -249,15 +410,22 @@ func (s *speaker) grow(key, on, as string, from int, above []string) limb {
 		}
 		x *= 1 - s.against[at.line]
 		if x > 0 {
-			all = append(all, glimmer{at, x})
+			all = append(all, glimmer{at, x, fits})
 		}
 	}
 	texts := map[string]float64{}
 	for _, a := range all {
-		texts[s.lines[a.line].words[a.at].Text] += a.light
+		word := s.lines[a.line].words[a.at]
+		if word.Kind != "PROPN" && own < .2 && word.Text[1:] == strings.ToLower(word.Text[1:]) {
+			word.Text = strings.ToLower(word.Text) // large only where it opened a line
+		}
+		texts[word.Text] += a.light
 	}
 	out := limb{id: as + " " + key, text: heaviest(texts), as: as, votes: map[[2]string]float64{}}
 	above = append(slices.Clone(above), key)
+	if own > .2 {
+		s.used[key] = true
+	}
 	had := map[string]bool{}
 	first := slices.Clone(all)
 	for len(above) < 9 {
@@ -269,32 +437,40 @@ func (s *speaker) grow(key, on, as string, from int, above []string) limb {
 			here := map[string]bool{}
 			for _, k := range l.kids[a.at] {
 				slot := l.slot(k)
-				if l.words[k].As == "punct" || had[slot+" "+l.keys[k]] || slices.Contains(above, l.keys[k]) || strings.HasPrefix(l.keys[k], "http") {
+				if l.words[k].As == "punct" || had[slot+" "+l.keys[k]] || slices.Contains(above, l.keys[k]) || s.used[l.keys[k]] || strings.HasPrefix(l.keys[k], "http") {
 					continue
 				}
 				// What "it" is stands in its own line, so nothing with one goes into another.
 				if a.line != from && l.points(k) {
 					continue
 				}
+				light := a.light
+				if l.counts(k) {
+					// A number is of one thing that one did: it comes from no line that tells of others.
+					if !a.fits {
+						continue
+					}
+					light *= s.names(l)
+				}
 				if !here[slot] {
-					slots[slot] += a.light
+					slots[slot] += light
 					here[slot] = true
 				}
 				if kids[slot] == nil {
 					kids[slot] = map[string]float64{}
 				}
-				kids[slot][l.keys[k]] += a.light
+				kids[slot][l.keys[k]] += light
 			}
 		}
 		// Most lines on it have that part, or fewer and it is bright.
 		slot, kid, odds := "", "", 0.0
 		for _, x := range most(slots, len(slots)) {
 			k := heaviest(kids[x])
-			if o := slots[x] / sum * (1 + 2*s.bright(k)); o > odds {
+			if o := slots[x] / sum * (1 + s.glow*s.bright(k)); o > odds {
 				slot, kid, odds = x, k, o
 			}
 		}
-		if odds < .5 {
+		if odds < s.follow {
 			break
 		}
 		had[slot+" "+kid] = true
@@ -312,13 +488,29 @@ func (s *speaker) grow(key, on, as string, from int, above []string) limb {
 				if digit(kid) {
 					s.against[a.line] = 1
 				} else {
-					s.against[a.line] = 1 - (1-s.against[a.line])*.4
+					s.against[a.line] = 1 - (1-s.against[a.line])*s.doubt
 				}
 			} else {
-				all[i].light /= 2
+				all[i].light *= s.lack
 			}
 		}
-		out.kids = append(out.kids, s.grow(kid, key, strings.Fields(slot)[0], line, above))
+		role := strings.Fields(slot)[0]
+		grown := s.grow(kid, key, role, line, above)
+		if alone := s.nearest(first, kid, slot); alone >= 0 && s.lacks(grown, kid) {
+			// The lines don't agree on the number, so this part is told by the nearest of them alone.
+			was := s.against
+			line = alone
+			s.against = map[int]float64{}
+			for i := range s.lines {
+				s.against[i] = 1
+			}
+			s.against[line] = 0
+			grown = s.grow(kid, key, role, line, above)
+			s.against = was
+		}
+		if !s.lacks(grown, kid) {
+			out.kids = append(out.kids, grown)
+		}
 	}
 	chosen := map[string]bool{}
 	for _, k := range out.kids {
@@ -354,6 +546,59 @@ func (s *speaker) grow(key, on, as string, from int, above []string) limb {
 		out.kids[i].mark = heaviest(marks[out.kids[i].id])
 	}
 	return out
+}
+
+// names is how much of the names told so far l holds, from 0 to 1.
+func (s *speaker) names(l *hung) float64 {
+	has, all := 0.0, 0.0
+	for name := range s.used {
+		x := s.own(name)
+		all += x
+		if slices.Contains(l.keys, name) {
+			has += x
+		}
+	}
+	if all == 0 {
+		return 1
+	}
+	return has / all * has / all
+}
+
+// nearest is the line of all with kid in slot that holds the most names told so far, below zero where none
+// holds most of them.
+func (s *speaker) nearest(all []glimmer, kid, slot string) int {
+	line, best := -1, 0.0
+	for _, a := range all {
+		l := &s.lines[a.line]
+		if !a.fits || !slices.ContainsFunc(l.kids[a.at], func(k int) bool { return l.keys[k] == kid && l.slot(k) == slot }) {
+			continue
+		}
+		if x := s.names(l); x > .4 && x*l.light > best {
+			best, line = x*l.light, a.line
+		}
+	}
+	return line
+}
+
+// lacks says l is a word that nearly always has a number, and has none: "$ million" says nothing.
+func (s *speaker) lacks(l limb, key string) bool {
+	has := false
+	l.each(func(word string) { has = has || digit(strings.TrimLeft(word, "-+$")) })
+	if has {
+		return false
+	}
+	with := 0
+	for _, at := range s.in[key] {
+		if s.lines[at.line].counts(at.at) {
+			with++
+		}
+	}
+	return with*5 > len(s.in[key])*4
+}
+
+// counts says a number stands at k or under it.
+func (l *hung) counts(k int) bool {
+	return digit(strings.TrimLeft(l.keys[k], "-+$")) || slices.ContainsFunc(l.kids[k], l.counts)
 }
 
 // points says the word at k, or one under it, stands for a thing named elsewhere, "it" or "which".

@@ -84,6 +84,7 @@ type Weights struct {
 	// cuts is what is left out of a line, and least how likely a part has to be to stay, see cut.
 	cuts  weigh.Weights
 	least float64
+	voice voice
 }
 
 // telling is a story being told.
@@ -109,8 +110,8 @@ const openMost = 150
 func (w *Web) begin(lens Lens, b *Behavior) *telling {
 	t := &telling{w: w, behavior: b, light: w.through(lens), pages: map[uint32]float64{}, said: map[uint32]bool{}, does: map[uint32][]string{}}
 	for l := range t.light {
-		// The name of a page is a headline and no step of a story.
-		if w.title(l) {
+		// The name of a page is a headline and no step of a story, and what a site says everywhere is no news.
+		if w.title(l) || w.lines[l].worn {
 			delete(t.light, l)
 		}
 	}
@@ -148,7 +149,7 @@ func (w *Web) begin(lens Lens, b *Behavior) *telling {
 		had[l] = true
 	}
 	for _, l := range brightest(t.wide, openMost/3) {
-		if !had[l] && !w.title(l) {
+		if !had[l] && !w.title(l) && !w.lines[l].worn {
 			t.open = append(t.open, l)
 		}
 	}

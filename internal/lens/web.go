@@ -2,7 +2,9 @@ package lens
 
 import (
 	"cmp"
+	"encoding/binary"
 	"math"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -33,6 +35,8 @@ type line struct {
 	// words is each of its words once, and mass how much they say together.
 	words []uint32
 	mass  float32
+	// worn says its site has it on many pages.
+	worn bool
 }
 
 // page is one text, from its first line up to the one before end.
@@ -40,6 +44,38 @@ type page struct{ first, end uint32 }
 
 // smallIn is the share of pages a word stands in to be one that only says how a story is told.
 const smallIn = .04
+
+// oftenOn is on how many pages of one site a line stands word for word to be the site's and no news: what its
+// links pay, or whom to write to.
+const oftenOn = 3
+
+// worn finds those lines.
+func (w *Web) worn() {
+	type said struct{ site, words string }
+	on := map[said][]uint32{}
+	for l := range w.lines {
+		at := &w.lines[l]
+		u, err := url.Parse(at.Of)
+		if err != nil || u.Host == "" {
+			continue
+		}
+		b := make([]byte, 0, 4*len(at.Places))
+		for _, p := range at.Places {
+			b = binary.LittleEndian.AppendUint32(b, uint32(p.Word()))
+		}
+		key := said{u.Host, string(b)}
+		if same := on[key]; len(same) == 0 || w.lines[same[len(same)-1]].page != at.page {
+			on[key] = append(same, uint32(l))
+		}
+	}
+	for _, same := range on {
+		if len(same) >= oftenOn {
+			for _, l := range same {
+				w.lines[l].worn = true
+			}
+		}
+	}
+}
 
 // See is the space as it stood at until: what came out later is not in it.
 func See(s *bubbles.Space, until time.Time) *Web {
@@ -93,6 +129,7 @@ func See(s *bubbles.Space, until time.Time) *Web {
 			w.says[u] = 0
 		}
 	}
+	w.worn()
 	w.numbers = (w.numbers + 1) / float64(len(w.lines)+1)
 	for i := range w.lines {
 		l := &w.lines[i]

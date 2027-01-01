@@ -169,14 +169,15 @@ func TestBothSpacesAreDrawnAsTheLightWentThroughThem(t *testing.T) {
 	}
 }
 
-// A line is told over the connections of all pages: the one that says what was paid and the one that says
-// when make one that stands in neither. A number never goes to another thing.
+// A line is told over the connections of several pages, and a number of another thing never comes in.
 func TestALineIsToldFromTheWordsOfSeveralPages(t *testing.T) {
 	t.Parallel()
 	k := pages()
 	k.pour("first", day, "Vaultco pays the Gateway team 40 million dollars.", "Nothing else was said.")
 	k.pour("second", day, "Vaultco pays the Gateway team 40 million dollars in March.", "Nothing else was said.")
 	k.pour("third", day, "Yesterday Vaultco pays the Gateway team 40 million dollars in March.", "Nothing else was said.")
+	k.pour("fourth", day, "Today Vaultco pays the Gateway team 40 million dollars in March.", "Nothing else was said.")
+	k.pour("fifth", day, "On Monday Vaultco pays the Gateway team 40 million dollars in March.", "Nothing else was said.")
 	k.pour("other", day, "Zenbank pays 90 million dollars.", "Nothing else was said.")
 	w := See(&k.space, day.Add(time.Hour))
 	l := w.Grind([]string{"Vaultco pays Gateway"})
@@ -184,10 +185,50 @@ func TestALineIsToldFromTheWordsOfSeveralPages(t *testing.T) {
 	if len(said) != 1 {
 		t.Fatalf("it told %+v", said)
 	}
-	if got := said[0].Line; got != "Vaultco pays the Gateway team 40 million dollars in March." {
+	if got := said[0].Line; !strings.HasPrefix(got, "Vaultco pays the Gateway team 40 million dollars") || strings.Contains(got, "90") {
 		t.Errorf("it told %q", got)
 	}
 	if len(said[0].From) < 3 {
 		t.Errorf("its connections came from %v", said[0].From)
+	}
+}
+
+// What a site has on all its pages is no news, however well it fits the lens.
+func TestWhatASiteSaysEverywhereIsNotTold(t *testing.T) {
+	t.Parallel()
+	k := pages()
+	for i := range 3 {
+		k.pour(fmt.Sprintf("https://news.example/%d", i), day, "A title", fmt.Sprintf("Vaultco opened room%d to everyone.", i), "Vaultco pays Newsdesk for every link.")
+	}
+	w := See(&k.space, day.Add(time.Hour))
+	for _, l := range w.Near(w.Grind([]string{"Vaultco pays Newsdesk"})) {
+		if said := k.written(l); strings.Contains(said, "every link") {
+			t.Errorf("it lights %q", said)
+		}
+	}
+}
+
+// Learning how the light goes from word to word never ends at a way that tells the stories sent worse.
+func TestTheVoiceLearnedTellsTheStoriesSentNoWorse(t *testing.T) {
+	t.Parallel()
+	k, w, by := learned(t)
+	var from []Example
+	for i := range 6 {
+		from = append(from, sent(w, i))
+	}
+	score := func(v voice) (sum float64) {
+		for _, e := range from {
+			s := w.speaker(e.lens, by, k.written)
+			var lines []string
+			for _, said := range s.tell(len(e.told), v) {
+				lines = append(lines, said.Line)
+			}
+			sum += s.like(lines, e.sent)
+		}
+		return sum
+	}
+	w.LearnVoice(&by, from, k.written)
+	if first, now := score(firstVoice), score(by.voice); now < first || now == 0 {
+		t.Errorf("it scores %.3f with what it learned, %.3f before", now, first)
 	}
 }

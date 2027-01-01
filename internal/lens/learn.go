@@ -139,18 +139,7 @@ func (w *Web) Learn(from []Example) Weights {
 		}
 	}
 	made := make([][]weigh.Choice, len(from))
-	// One the code cannot read teaches nothing, and the others do.
-	var wait sync.WaitGroup
-	var next atomic.Int64
-	for range runtime.GOMAXPROCS(0) {
-		wait.Go(func() {
-			defer func() { _ = recover() }()
-			for i := next.Add(1) - 1; i < int64(len(from)); i = next.Add(1) - 1 {
-				made[i] = w.cases(from[i], others[i%folds])
-			}
-		})
-	}
-	wait.Wait()
+	side(len(from), func(i int) { made[i] = w.cases(from[i], others[i%folds]) })
 	var read, sent []weigh.Choice
 	for i, e := range from {
 		if e.ended {
@@ -162,6 +151,21 @@ func (w *Web) Learn(from []Example) Weights {
 	st := start()
 	st.Weights = st.LearnChoices(read)
 	return Weights{Weights: st.LearnChoices(sent), behavior: all}
+}
+
+// side does work for 0 to n-1 on all cores. One that faults teaches nothing, and the others do.
+func side(n int, work func(i int)) {
+	var wait sync.WaitGroup
+	var next atomic.Int64
+	for range min(n, runtime.GOMAXPROCS(0)) {
+		wait.Go(func() {
+			defer func() { _ = recover() }()
+			for i := next.Add(1) - 1; i < int64(n); i = next.Add(1) - 1 {
+				work(int(i))
+			}
+		})
+	}
+	wait.Wait()
 }
 
 // LearnCuts has by learn what is left out of a line once it is told: from holds the stories sent, and
