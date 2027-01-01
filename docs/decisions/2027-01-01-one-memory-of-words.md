@@ -155,6 +155,20 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   before their point, the commonest fault that reader found. Now those answers come from the one line that tells the rest.
   What hangs on an "if" is not told, and "reportedly" stays. The next reader, with old and new lines mixed, found 33 of 95
   good where 31 of 105 were before, and 7 false where 10 were. Most lines still lack something or are broken.
+- **A line keeps the word that makes its point.** Of 58 bad lines about 38 had lost it, "access" for "physical access", since
+  such a word is mostly not the story's own, so the lens hardly lies on it. Which of several a thing is now belongs to
+  it, by how much the word says. So do "sold by Vaultco" and "nearly". Another agent read 144 lines told before and 120
+  told after that, mixed, of three days nobody tuned on: 27 of the 120 were good where 23 of the 144 were, and 13 false where 20 were.
+- **Nothing is pointed to that nobody named.** "The relief" and "these exploits" were the commonest fault left. A line with such
+  a word gets the name its page gave first, or waits until a line told has it. No agent has read these lines yet.
+- **A number tells itself by the questions a move opens,** `internal/lens/tellmove.go`, where a dashboard's number is all a story has:
+  how much, since when, what whose it is is, who made it, what else happened in those days, and whether a page
+  says why. Nobody wrote such a story, so the days it moved are its light. What happened in the same days is no cause, so a line says
+  whether a page calls it one. The words for a move are learned from lines that say from what to what.
+- **Tried and left out:** a line counts more where other pages say it too, which swapped good lines for others. The next line by weights
+  learned from stories told by several sites, which ended after three lines, or, fitted to this light, went to other news
+  sooner. A thin story taking in pages its light falls on and that throw it back: it found the right five of one story,
+  and memory could make only one more line of them, a broken one. So what is missing is saying more of the sentences it has.
 - **Light is thrown back:** a word the brightest lines of a story share gives light too, a fifth of it, though the story's
   own posts don't have it. Without it a story was over once its own words were told.
 - **Somebody is introduced once,** `internal/lens/names.go`, "Vaultco, a bank for robots, paid", by what most of all kept pages

@@ -86,6 +86,8 @@ type Lit struct {
 	Pages int      `json:"pages"`
 	// Parts are the runs of words of the line that stand like that in one text, in their order.
 	Parts []Part `json:"parts"`
+	// Asks is the question the line answers, in the story of a number.
+	Asks string `json:"asks,omitempty"`
 	// Says is how many words of the line say something, and Near how many of those one sentence has, in any order.
 	Says int `json:"says,omitempty"`
 	Near int `json:"near,omitempty"`
@@ -158,8 +160,16 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 	}
 	written := x.reader(st, near...)
 	steps := x.web.Shine(l, x.by)
-	said := x.web.Tell(l, wordsTold, x.by, x.forms, written)
-	out := Shone{Steps: []Lit{}, Sentences: strings.Join(x.web.Blurb(l, steps, x.by, written), " ")}
+	name := ""
+	var said []lens.Said
+	if move, ok := movedIn(b, b.Stories[i]); ok {
+		// Nobody wrote the words of a number, so the days it moved are its light.
+		l, said = x.web.TellMove(move, b.Window.To, x.by, x.forms, written)
+		name = b.Stories[i].Headline
+	} else {
+		said = x.web.Tell(l, wordsTold, x.by, x.forms, written)
+	}
+	out := Shone{Headline: name, Steps: []Lit{}, Sentences: strings.Join(x.web.Blurb(l, steps, x.by, written), " ")}
 	var lines []string
 	for _, s := range said {
 		from := []string{}
@@ -172,12 +182,12 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 		for _, p := range s.Parts {
 			parts = append(parts, Part{p.Text, p.Words, p.From.Of})
 		}
-		out.Steps = append(out.Steps, Lit{Line: s.Line, From: from[:min(namedPages, len(from))], Pages: len(from), Parts: parts, Says: s.Says, Near: s.Near})
+		out.Steps = append(out.Steps, Lit{Line: s.Line, From: from[:min(namedPages, len(from))], Pages: len(from), Parts: parts, Asks: s.Asks, Says: s.Says, Near: s.Near})
 		lines = append(lines, s.Line)
 	}
 	out.Blurb = strings.Join(lines, " ")
 	out.Information, out.Beats, out.Moves = x.web.Draw(l, said), x.web.Beats(l, said), behavior
-	if t, ok := x.web.Headline(steps); ok {
+	if t, ok := x.web.Headline(steps); ok && out.Headline == "" {
 		out.Headline = written(t)
 	}
 	out.Headline = cmp.Or(out.Headline, b.Stories[i].Headline)

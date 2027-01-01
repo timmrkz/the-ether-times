@@ -68,7 +68,7 @@ func (l *hung) asked(k int) bool {
 		if strings.HasPrefix(l.words[x].As, "nsubj") && l.refuses(x) {
 			return true
 		}
-		return slices.Contains([]string{"if", "whether", "unless", "how", "why", "what", "who", "which", "?"}, l.keys[x])
+		return slices.Contains([]string{"if", "whether", "unless", "once", "until", "how", "why", "what", "who", "which", "?"}, l.keys[x])
 	})
 }
 
@@ -173,6 +173,10 @@ func (l *hung) sound() bool {
 		if strings.Contains(" parataxis dep list discourse vocative orphan ", " "+x.As+" ") || strings.Contains(" : | • … ... \" “ ” i we you your our my us ", " "+l.keys[k]+" ") || strings.Contains(l.keys[k], "http") {
 			return false
 		}
+		// Who does it stands bare: of "after approval, bought coins were burned" the grammar made approval buy.
+		if strings.HasPrefix(x.As, "nsubj") && slices.ContainsFunc(l.kids[k], func(y int) bool { return y < k && l.words[y].As == "case" }) {
+			return false
+		}
 	}
 	return true
 }
@@ -192,7 +196,7 @@ func (s *speaker) happened(in []standing) happening {
 		h.light += light
 		h.acts[l.keys[at.at]] += light
 		for _, x := range l.kids[at.at] {
-			if as := l.does(x); part(l.words[x].As) && !l.stands(x) {
+			if as := l.does(x); part(l.words[x].As) && !l.stands(x) && !l.loose(x) {
 				if h.fills[as] == nil {
 					h.fills[as] = map[string]float64{}
 				}
@@ -201,6 +205,13 @@ func (s *speaker) happened(in []standing) happening {
 		}
 	}
 	return h
+}
+
+// loose says the thing at k hangs on its act by no small word, and is no time and no amount. The grammar lost what it
+// belongs to, "came from leaks rather than bugs".
+func (l *hung) loose(k int) bool {
+	return l.slot(k) == "obl" && strings.Contains(" NOUN PROPN ", " "+l.words[k].Kind+" ") && !monthly(l.keys[k]) &&
+		!slices.ContainsFunc(l.kids[k], func(x int) bool { return l.words[x].As == "nummod" })
 }
 
 // small says a part of a form is a small word of the act itself.
@@ -318,6 +329,7 @@ func (s *speaker) fits(h happening, act, form string) float64 {
 			}) {
 				return 0
 			}
+			had[slot] = true
 			continue
 		}
 		as := fill(slot, passive)
@@ -413,13 +425,13 @@ func (l *hung) stands(k int) bool {
 	return l.words[k].Kind == "PRON" && l.words[k].As != "nmod:poss" && !strings.HasSuffix(l.keys[k], "self") && !strings.HasSuffix(l.keys[k], "selves")
 }
 
-// plain is the word at k as it is written within a line: a common one is large only where it opens one.
+// plain is the word at k as it is written within a line: a common one that opens a line, or a part of one, is not large.
 func (l *hung) plain(k int) string {
 	text := l.words[k].Text
 	if whole, ok := l.whole[k]; ok {
 		return whole
 	}
-	if l.words[k].Kind != "PROPN" && text[1:] == strings.ToLower(text[1:]) {
+	if (k == 0 || l.words[k-1].Kind == "PUNCT") && l.words[k].Kind != "PROPN" && text[1:] == strings.ToLower(text[1:]) {
 		return strings.ToLower(text)
 	}
 	return text
@@ -557,6 +569,14 @@ const faded = .02
 // thrown is how much of its light a word gives that the story has not, and its brightest lines throw back.
 const thrown = .2
 
+// unnamed says o points to something no line told of yet.
+func (s *speaker) unnamed(o own) bool {
+	return slices.ContainsFunc(o.points, func(key string) bool {
+		u, ok := s.w.find(key)
+		return !ok || !s.t.said[uint32(u)]
+	})
+}
+
 // headlined is how much more light is on what a headline says.
 const headlined = 2
 
@@ -609,7 +629,10 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 					fresh += max(s.bright(strings.ToLower(u)), thrown*float64(s.t.back[uint32(at)]))
 				}
 			}
-			if light[i] *= fresh; light[i] > 0 && (at < 0 || light[i] > light[at]) {
+			if light[i] *= fresh; s.unnamed(o) {
+				light[i] = 0
+			}
+			if light[i] > 0 && (at < 0 || light[i] > light[at]) {
 				at = i
 			}
 		}

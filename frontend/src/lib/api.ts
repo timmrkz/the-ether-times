@@ -1218,7 +1218,7 @@ export interface LabOutcome {
 // can take with how often each follows each, in percent.
 export interface LightTold {
   headline: string;
-  steps: { line: string; from: string[]; pages: number; parts: { text: string; words: number; from: string }[]; says?: number; near?: number }[];
+  steps: { line: string; asks?: string; from: string[]; pages: number; parts: { text: string; words: number; from: string }[]; says?: number; near?: number }[];
   blurb: string;
   written?: string;
   sentences: string;
@@ -1231,9 +1231,11 @@ export interface LightTold {
 
 // One step of the light, see internal/lens/moves.go: it fell on an act, with no
 // slot, or a question was asked, the brightest of those open then, and answered.
-// move is the kind of step it was, below zero for none.
+// move is the kind of step it was, below zero for none, and asks the question its
+// line answers where the story has its own, as one of a number has.
 export interface LightBeat {
   line: number;
+  asks?: string;
   slot?: string;
   of?: string;
   answer: string;

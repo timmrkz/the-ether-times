@@ -27,7 +27,9 @@ type Said struct {
 	Asked []Asked
 	// Again says the light had gone faint, and the lens was laid on what was not told yet again.
 	Again bool
-	Open  []Open
+	// Asks is the question the whole line answers, in a story that goes by such questions, see TellMove.
+	Asks string
+	Open []Open
 }
 
 // evidence is how many of the brightest lines lend their connections to a story.
@@ -58,11 +60,11 @@ func (l *hung) knit() {
 			to += 2
 		}
 		if to == from {
-			for x := from + 1; l.words[from].As == "case" && x < len(l.words) && l.words[x].As == "fixed" && l.words[x].On == from; x++ {
+			for x := from + 1; (l.words[from].As == "case" || l.keys[from] == "rather") && x < len(l.words) && l.words[x].As == "fixed" && l.words[x].On == from; x++ {
 				if l.whole[from] == "" {
 					l.whole[from] = l.words[from].Text
 				}
-				l.whole[from] += " " + l.words[x].Text // "according to"
+				l.whole[from] += " " + l.words[x].Text // "according to", "rather than"
 				l.within[x] = true
 			}
 			continue
@@ -98,6 +100,10 @@ type speaker struct {
 	at    map[uint32]int
 	lines []hung
 	forms *Forms
+	// faint is the light under which a question is not asked any more.
+	faint float64
+	// points is what the line being spelled only points to, see own.
+	points []string
 }
 
 func kidsOf(words []grammar.Hung) [][]int {
@@ -149,7 +155,7 @@ const alike = 4
 // speaker hangs the words of every line lens lights.
 func (w *Web) speaker(lens Lens, by Weights, f *Forms, written func(bubbles.Telling) string) *speaker {
 	t := w.begin(lens, by.behavior)
-	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens, forms: f}
+	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens, forms: f, faint: faint}
 	for _, l := range t.evidence() {
 		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(max(t.light[l], t.names[l])), words: grammar.Hang(f.read(written(w.lines[l].Telling)))}
 		h.kids = kidsOf(h.words)
@@ -201,7 +207,7 @@ func (l *hung) slot(k int) string {
 	as := l.words[k].As
 	if as == "obl" || as == "nmod" || as == "advcl" || as == "acl" {
 		for _, x := range l.kids[k] {
-			if r := l.words[x].As; r == "case" || r == "mark" {
+			if r := l.words[x].As; r == "case" || r == "mark" || r == "cc" && l.keys[x] == "rather" {
 				if whole, ok := l.whole[x]; ok {
 					return as + " " + strings.ToLower(whole) // "according to"
 				}
@@ -281,7 +287,7 @@ func lined(words []string) string {
 	for i, word := range words[:max(len(words)-1, 0)] {
 		if word == "a" || word == "an" {
 			words[i] = "a"
-			if strings.ContainsAny(words[i+1][:1], "aeioAEIO") {
+			if strings.ContainsAny(words[i+1][:1], "aeioAEIO") && !strings.HasPrefix(strings.ToLower(words[i+1]), "one") {
 				words[i] = "an"
 			}
 		}

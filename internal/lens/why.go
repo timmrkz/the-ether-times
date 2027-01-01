@@ -12,41 +12,38 @@ import (
 // Two things in the same days are neighbours, and a page that tells both has not said that one made the other. So what
 // memory says of why a number moved goes by what a page does with the two, never by their days alone.
 
-// Why is what one line of a page says of a move.
-type Why struct {
+// why is what one line of a page says of a move.
+type why struct {
 	bubbles.Telling
-	// Words is its words that are neither small nor of whose number it is, for what else tells the same.
-	Words []string
-	// At is where the line is, for the light Coulds goes by.
-	At   uint32
-	Said string
-	// Part is how much of the move Who made, "half of the climb", Together says that it tells the move and
-	// what Who did in one sentence, Cause that it speaks of a cause, and Doubt that it takes one back.
-	// Cause was right in 3 of 8 lines another agent read, so nothing is told from it yet.
-	Part                   string
-	Together, Cause, Doubt bool
-	// Moves says it tells how much something of theirs moved.
-	Moves bool
-	Who   string
+	said string
+	// words is its words that are neither small nor of whose number it is, for what else tells the same.
+	words []string
+	// part is how much of the move who made, "half of the climb", cause says that it speaks of a cause of it, and doubt
+	// that it takes one back. Cause was right in 3 of 8 lines another agent read, so nothing is told from it.
+	who, part    string
+	cause, doubt bool
+	// moves says it tells how much something of theirs moved.
+	moves bool
 }
 
 // because is the one word given by hand, what answers a why. Its relatives, "cause" and "causation", are found by how
 // they are spelled.
 const because = "caus"
 
-// Whys is every line of the pages of the days of m that says something of why, of who and of the move itself, and the
-// pages that tell a move of theirs at all.
-func (w *Web) Whys(m Moved, until time.Time, board func(of string) bool, f *Forms, way map[string]bool, who []string, written func(bubbles.Telling) string) (out []Why, tell map[string]bool) {
-	tell = map[string]bool{}
+// whys is every line of the pages of the days of m that says something of why, of who and of the move itself. way is
+// the words for a move that way.
+func (w *Web) whys(m *Moved, until time.Time, f *Forms, way map[string]bool, written func(bubbles.Telling) string) []why {
+	var out []why
 	for _, p := range w.pages {
-		if board(w.lines[p.first].Of) || !w.ofDays(m, p, until) {
+		if m.Board(w.lines[p.first].Of) || !w.ofDays(m, p, until) {
 			continue
 		}
 		tells := false
 		// A share is believed where the page is about the move by its title, "Who made the rise on X". Of all pages, 7 in 50
 		// lines that read like a share were one of a move.
 		title := w.spelledIn(p.first)
-		titled := run(title, m.Of) && slices.ContainsFunc(title, f.moves)
+		titled := run(title, m.of) && slices.ContainsFunc(title, f.moves)
+		var of []why
 		for l := p.first; l < p.end; l++ {
 			if w.lines[l].worn {
 				continue
@@ -54,53 +51,46 @@ func (w *Web) Whys(m Moved, until time.Time, board func(of string) bool, f *Form
 			said := written(w.lines[l].Telling)
 			h := hang(hangSafely(said))
 			h.done()
-			t := Why{At: l, Telling: w.lines[l].Telling, Said: said}
-			if titled && (m.Money || !strings.Contains(said, "$")) {
-				t.Who, t.Part = h.partOf(f, way)
+			t := why{Telling: w.lines[l].Telling, said: said}
+			if titled && (m.money() || !strings.Contains(said, "$")) {
+				t.who, t.part = h.partOf(f, way)
 			}
 			moves := h.movesOf(m, f, way)
 			if moves >= 0 {
-				tells = true
-				t.Moves, t.Words = true, w.telling(l, m)
-				for _, name := range who {
-					if words := strings.Fields(strings.ToLower(name)); run(h.keys, words) && !h.under(moves, words) {
-						t.Together, t.Who = true, name
-						break
-					}
-				}
+				tells, t.moves, t.words = true, true, w.telling(l, m)
 			}
 			for k, word := range h.keys {
 				if !strings.Contains(word, because) {
 					continue
 				}
-				t.Doubt = t.Doubt || w.takenBack(&h, k)
+				t.doubt = t.doubt || w.takenBack(&h, k)
 				// A cause counts where it hangs on the move itself: a page has many, and most are of something else.
-				t.Cause = t.Cause || moves >= 0 && h.hangsOn(k, moves)
+				t.cause = t.cause || moves >= 0 && h.hangsOn(k, moves)
 			}
-			t.Cause = t.Cause && !t.Doubt
-			if t.Part != "" || t.Moves || t.Together || t.Cause || t.Doubt {
-				out = append(out, t)
+			t.cause = t.cause && !t.doubt
+			if t.part != "" || t.moves || t.cause || t.doubt {
+				of = append(of, t)
 			}
 		}
-		tell[w.lines[p.first].Of] = tells
 		if !tells { // it never says that the number moved, so its no is to something else
-			out = slices.DeleteFunc(out, func(t Why) bool { return t.Of == w.lines[p.first].Of && t.Doubt })
+			of = slices.DeleteFunc(of, func(t why) bool { return t.doubt })
 		}
+		out = append(out, of...)
 	}
-	return out, tell
+	return out
 }
 
 // ofDays says the page speaks of whose number moved, in the days it did.
-func (w *Web) ofDays(m Moved, p page, until time.Time) bool {
+func (w *Web) ofDays(m *Moved, p page, until time.Time) bool {
 	named, then := false, false
 	for l := p.first; l < p.end && !(named && then); l++ {
 		words := w.spelledIn(l)
-		named = named || run(words, m.Of)
+		named = named || run(words, m.of)
 		at := dayIn(words, until)
 		if at.IsZero() {
 			at = w.lines[l].Day
 		}
-		then = then || m.On(at) > 0
+		then = then || m.on(at) > 0
 	}
 	return named && then
 }
@@ -133,6 +123,11 @@ func (l *hung) partOf(f *Forms, way map[string]bool) (who, share string) {
 		for k := range l.words {
 			if k < from && strings.HasPrefix(l.words[k].As, "nsubj") {
 				a, b := l.reach(k)
+				for x := a; x <= b; x++ {
+					if l.denies(x) {
+						return "", "" // "against none before" is nobody
+					}
+				}
 				return l.between(a, b), share
 			}
 		}
@@ -141,6 +136,7 @@ func (l *hung) partOf(f *Forms, way map[string]bool) (who, share string) {
 	return "", ""
 }
 
+// between is the words from from to to, as they are written.
 func (l *hung) between(from, to int) string {
 	var out []string
 	for _, x := range l.words[from : to+1] {
@@ -150,27 +146,19 @@ func (l *hung) between(from, to int) string {
 }
 
 // movesOf is the act that tells how much something of whose number moved did, -1 for none.
-func (l *hung) movesOf(m Moved, f *Forms, way map[string]bool) int {
+func (l *hung) movesOf(m *Moved, f *Forms, way map[string]bool) int {
 	for k := range l.words {
 		if !way[l.keys[k]] && f.Counts(l.keys[k]) < .2 || !slices.ContainsFunc(l.kids[k], l.amounts) {
 			continue
 		}
 		if slices.ContainsFunc(l.kids[k], func(x int) bool {
 			from, to := l.reach(x)
-			return strings.HasPrefix(l.words[x].As, "nsubj") && run(l.keys[from:to+1], m.Of)
+			return strings.HasPrefix(l.words[x].As, "nsubj") && run(l.keys[from:to+1], m.of)
 		}) {
 			return k
 		}
 	}
 	return -1
-}
-
-// under says words stand in what does the act at k, and so are what moves and not what else happened.
-func (l *hung) under(k int, words []string) bool {
-	return slices.ContainsFunc(l.kids[k], func(x int) bool {
-		from, to := l.reach(x)
-		return strings.HasPrefix(l.words[x].As, "nsubj") && run(l.keys[from:to+1], words)
-	})
 }
 
 // links says the word at k only joins two things told, as "because" does, and is no thing told itself.
@@ -207,6 +195,7 @@ func (w *Web) takenBack(l *hung, k int) bool {
 	return false
 }
 
+// turned says word is the other half of one pages say too, "unproven" of "proven".
 func (w *Web) turned(word string) bool {
 	rest, ok := strings.CutPrefix(word, "un")
 	if !ok || len(rest) < 5 {
@@ -216,76 +205,12 @@ func (w *Web) turned(word string) bool {
 	return known
 }
 
-// Counted is how mostly a word is told with an amount as an act, and how often, for a look.
-func (f *Forms) Counted(word string) (share, of float64) { return f.Counts(word), f.of[word] }
-
-// Shifts is the nouns that tell a move, for a look at them.
-func (f *Forms) Shifts() []string {
-	var out []string
-	for n := range f.of {
-		if f.moves(n) {
-			out = append(out, n)
-		}
-	}
-	slices.Sort(out)
-	return out
-}
-
 // telling is the words of a line that say what it is of.
-func (w *Web) telling(l uint32, m Moved) []string {
+func (w *Web) telling(l uint32, m *Moved) []string {
 	var out []string
 	for _, u := range w.lines[l].words {
-		if word := w.space.Spelled(bubbles.Word(u)); !w.small[u] && !slices.Contains(m.Of, word) && !digit(strings.TrimLeft(word, "$")) && !monthly(word) {
+		if word := w.space.Spelled(bubbles.Word(u)); !w.small[u] && !slices.Contains(m.of, word) && !digit(strings.TrimLeft(word, "$")) && !monthly(word) {
 			out = append(out, word)
-		}
-	}
-	return out
-}
-
-// SameEvent is how much of what a told line stands on a line that tells the move says too, in words few pages have
-// that don't themselves say how much.
-func (w *Web) SameEvent(c Could, t Why, m Moved, f *Forms) (n int) {
-	had := map[string]bool{}
-	for _, from := range c.From {
-		for l := range w.lines {
-			if w.lines[l].Of == from.Of && w.lines[l].Line == from.Line {
-				for _, x := range w.telling(uint32(l), m) {
-					had[x] = true
-				}
-			}
-		}
-	}
-	for _, x := range t.Words {
-		if had[x] && f.Counts(x) < .2 {
-			n++
-		}
-	}
-	return n
-}
-
-// Past is how much memory holds of somebody at all, with some of its lines.
-type Past struct {
-	Lines, Pages int
-	Some         []bubbles.Telling
-}
-
-// Of is what memory holds of whose number moved on any day.
-func (w *Web) Of(m Moved, board func(of string) bool) Past {
-	var out Past
-	for _, p := range w.pages {
-		if board(w.lines[p.first].Of) {
-			continue
-		}
-		n := 0
-		for l := p.first; l < p.end; l++ {
-			if !w.lines[l].worn && run(w.spelledIn(l), m.Of) {
-				if n++; n == 1 {
-					out.Some = append(out.Some, w.lines[l].Telling)
-				}
-			}
-		}
-		if n > 0 {
-			out.Lines, out.Pages = out.Lines+n, out.Pages+1
 		}
 	}
 	return out

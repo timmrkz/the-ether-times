@@ -165,6 +165,11 @@ func (s *speaker) plainly(o own) bool {
 
 // meets is how p goes on from o in one line, or nothing where it doesn't.
 func (s *speaker) meets(o, p own) string {
+	if of := func(x own) bool {
+		return slices.ContainsFunc(x.words, func(w string) bool { return strings.EqualFold(w, "his") || strings.EqualFold(w, "her") })
+	}; of(o) || of(p) {
+		return "" // whose it is stands in the line before it, and no more once another is there
+	}
 	if p.act == o.act || o.who == 0 || p.who == 0 || !s.plainly(p) || p.fresh(o) < 2 || o.says() && p.says() {
 		return ""
 	}
@@ -231,6 +236,7 @@ func (s *speaker) join(o, p own, light float64) (own, bool) {
 		}
 	}
 	out.in = append(slices.Clone(o.in), p.in...)
+	out.points = append(slices.Clone(o.points), p.points...)
 	return out, true
 }
 

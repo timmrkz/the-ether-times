@@ -31,7 +31,7 @@
 {:else if beat.answer}
   <ul>
     <li class="asked">
-      <span>What happened?</span>
+      <span>{beat.asks || "What happened?"}</span>
       <i style:width="100%"></i>
       <span class={{ answer: true, yet: !answered }}>{beat.answer}<small>{beat.pages ? `, ${says(beat.pages)}` : ""}</small></span>
     </li>

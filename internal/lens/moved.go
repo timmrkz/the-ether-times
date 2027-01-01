@@ -1,7 +1,6 @@
 package lens
 
 import (
-	"cmp"
 	"math"
 	"slices"
 	"strconv"
@@ -15,21 +14,34 @@ import (
 // much of the move each of them made. Those days are the light. It falls on every line that speaks of whose number it
 // is, and the words that stand with it in those days and hardly ever in others are the lens of the story.
 
-// Moved is the move of a number: whose it is, in small letters, and how much of it each day made, the most 1.
+// Moved is the move of a number, as its dashboard has it.
 type Moved struct {
-	// Money says the number is an amount of money.
-	Money bool
-	Of    []string
+	// Name is what the number is called, "Weekly fees of Vaultco", and Whose the one it is of.
+	Name, Whose string
+	// From and To are where it went from and to as the dashboard writes them, and Took how long that took, "a week".
+	From, To, Took string
+	// Times is how many times what it was it is now.
+	Times float64
+	// Days is how much of the move each day made, the most 1, and Began the first day that made much of it.
 	Days  map[string]float64
-	// Began is the first day that made much of it.
 	Began time.Time
+	// Text is the dashboard's own text of it, as the memory calls it.
+	Text string
+	// Board says a text is a dashboard's, which tells numbers and no news.
+	Board func(of string) bool
+
+	// of is Whose in small letters, a word each.
+	of []string
 }
+
+// money says the number is an amount of money.
+func (m *Moved) money() bool { return strings.Contains(m.To, "$") }
 
 const dayForm = "2006-01-02"
 
-// On is how much of the move is on that day. News of it is told the day after too, and what made it is at times told
+// on is how much of the move is on that day. News of it is told the day after too, and what made it is at times told
 // the day before.
-func (m Moved) On(at time.Time) float64 {
+func (m *Moved) on(at time.Time) float64 {
 	if at.IsZero() {
 		return 0
 	}
@@ -103,6 +115,7 @@ func yearIn(words []string) int {
 	return 0
 }
 
+// spelledIn is the words of the line l, in small letters.
 func (w *Web) spelledIn(l uint32) []string {
 	var out []string
 	for _, p := range w.lines[l].Places {
@@ -111,6 +124,7 @@ func (w *Web) spelledIn(l uint32) []string {
 	return out
 }
 
+// run says of stands in words, one behind the other.
 func run(words, of []string) bool {
 	for i := 0; i+len(of) <= len(words); i++ {
 		if slices.Equal(words[i:i+len(of)], of) {
@@ -120,20 +134,12 @@ func run(words, of []string) bool {
 	return false
 }
 
-// Shown is a word of the lens, for a picture: how bright it is, and on how many pages of the days, and of others, it stands.
-type Shown struct {
-	Word      string
-	Light     float64
-	Lit, Dark float64
-}
-
-// Around is the lens of a move: the words that stand with whose it is in its days and not in others, and by, how much
-// light each line has then, none for one that speaks of something else or of other days. board says a text is a
-// dashboard's own.
-func (w *Web) Around(m Moved, until time.Time, board func(of string) bool) (lens Lens, by map[uint32]float32, shown []Shown) {
+// around is the lens of a move: the words that stand with whose it is in its days and not in others, and by, how much
+// light each line has then, none for one that speaks of something else or of other days.
+func (w *Web) around(m *Moved, until time.Time) (lens Lens, by map[uint32]float32) {
 	by, lens = map[uint32]float32{}, Lens{}
 	own := map[uint32]bool{}
-	for _, word := range m.Of {
+	for _, word := range m.of {
 		if u, ok := w.find(word); ok {
 			lens[uint32(u)], own[uint32(u)] = 1, true
 		}
@@ -141,22 +147,22 @@ func (w *Web) Around(m Moved, until time.Time, board func(of string) bool) (lens
 	lit, dark := map[uint32]float64{}, map[uint32]float64{}
 	nl, nd := 0.0, 0.0
 	for _, p := range w.pages {
-		if board(w.lines[p.first].Of) {
+		if m.Board(w.lines[p.first].Of) {
 			continue
 		}
-		titled := run(w.spelledIn(p.first), m.Of)
+		titled := run(w.spelledIn(p.first), m.of)
 		type count struct{ lit, dark float64 }
 		had, all := map[uint32]count{}, count{}
 		for l := p.first; l < p.end; l++ {
 			words := w.spelledIn(l)
-			names := run(words, m.Of)
+			names := run(words, m.of)
 			if !names && !titled || w.lines[l].worn {
 				continue
 			}
 			at := dayIn(words, until)
-			x := m.On(at)
+			x := m.on(at)
 			if at.IsZero() {
-				x = m.On(w.lines[l].Day)
+				x = m.on(w.lines[l].Day)
 			}
 			if !names {
 				x *= half
@@ -189,14 +195,11 @@ func (w *Web) Around(m Moved, until time.Time, board func(of string) bool) (lens
 		p, q := (x+base)/(nl+1), (dark[u]+3*base)/(nd+3)
 		if s := x * math.Log(p/q); s > 0 {
 			score[u] = s
-			shown = append(shown, Shown{word, s, x, dark[u]})
 		}
 	}
-	slices.SortFunc(shown, func(a, b Shown) int { return cmp.Or(cmp.Compare(b.Light, a.Light), cmp.Compare(a.Word, b.Word)) })
-	shown = shown[:min(len(shown), ofDays)]
-	for i := range shown {
-		u, _ := w.find(shown[i].Word)
-		lens[uint32(u)] = float32(shown[i].Light / shown[0].Light)
+	shown := most(score, ofDays)
+	for _, u := range shown {
+		lens[u] = float32(score[u] / score[shown[0]])
 	}
 	for l, x := range by {
 		sum := 0.0
@@ -209,7 +212,7 @@ func (w *Web) Around(m Moved, until time.Time, board func(of string) bool) (lens
 		}
 		by[l] = x * float32(sum/math.Sqrt(float64(len(w.lines[l].Places)+5)))
 	}
-	return lens, by, shown
+	return lens, by
 }
 
 // half is what a line keeps that only its page's title says whose it speaks of.
@@ -218,6 +221,7 @@ const half = .5
 // ofDays is how many words of its days a story is seen through.
 const ofDays = 60
 
+// monthly says word is a month, "dec" or "december".
 func monthly(word string) bool {
 	if len(word) < 3 {
 		return false
@@ -226,8 +230,8 @@ func monthly(word string) bool {
 	return ok && strings.HasPrefix(strings.ToLower(m.String()), word)
 }
 
-// Near is how much a day has to do with how the move began: what made it comes before it or with it, never long after.
-func (m Moved) Near(at time.Time) float64 {
+// near is how much a day has to do with how the move began: what made it comes before it or with it, never long after.
+func (m *Moved) near(at time.Time) float64 {
 	if at.IsZero() || m.Began.IsZero() {
 		return 0
 	}
@@ -239,130 +243,4 @@ func (m Moved) Near(at time.Time) float64 {
 	default:
 		return math.Pow(dayBeside, float64(n-1))
 	}
-}
-
-// Could is a line memory could tell of what the lens lights, and how much light is on it.
-type Could struct {
-	Said
-	Light float64
-	// Who does it, and whether that is a name.
-	Who   string
-	Named bool
-	Is    bool
-	// Own says one of the lines it is from names whose number moved, and Day is the day those tell.
-	Own bool
-	Day time.Time
-	Raw string
-	// Counts is how mostly its act says how much, Plan whether it is no act of the past, Words how many it has, Tied in
-	// how many lines who does it stands beside a move of whose number moved, and Ties one of them.
-	Counts float64
-	Plan   bool
-	// Dated says a line it is from has its day written in it.
-	Dated bool
-	Words int
-	Tied  int
-	Ties  string
-}
-
-// Coulds is every line memory could tell under by.
-func (w *Web) Coulds(m Moved, until time.Time, lens Lens, by map[uint32]float32, we Weights, f *Forms, written func(bubbles.Telling) string, least float64) []Could {
-	w.by = by
-	had := faint
-	faint = least
-	defer func() { w.by, faint = nil, had }()
-	s := w.speaker(lens, we, f, written)
-	var out []Could
-	for _, h := range s.happenings() {
-		act, form, x := s.shape(h, false)
-		if x == 0 {
-			continue
-		}
-		o, ok := s.ask(h, act, form)
-		if !ok {
-			continue
-		}
-		c := Could{Light: h.light, Who: strings.Join(o.does.words, " "), Named: s.named(o.does), Is: strings.Contains("|"+form+"|", "|cop|")}
-		c.Line, c.Act, c.Asked, c.Open = lined(slices.Clone(o.words)), o.act, o.asked, o.open
-		c.Parts = w.Parts(c.Line)
-		c.Says, c.Near = s.near(o.words)
-		slices.SortStableFunc(o.in, func(a, b standing) int { return cmp.Compare(s.lines[b.line].light, s.lines[a.line].light) })
-		c.Counts, c.Words = f.Counts(o.act), len(strings.Fields(c.Line))
-		c.Plan = strings.TrimSpace(s.lines[o.in[0].line].mood(o.in[0].at)) != ""
-		if c.Named {
-			key := s.lines[o.does.at[0].line].keys[o.does.at[0].at]
-			on := map[string]bool{}
-			for i := range s.lines {
-				l := &s.lines[i]
-				if !slices.Contains(l.keys, key) || !run(l.keys, m.Of) || slices.Contains(m.Of, key) {
-					continue
-				}
-				for k := range l.words {
-					// It moves, and who moves is whose the number is, or a thing of theirs.
-					if !slices.ContainsFunc(l.kids[k], func(x int) bool { return l.amounts(x) }) {
-						continue
-					}
-					if l.words[k].Kind != "VERB" && !strings.Contains(" root parataxis conj ", " "+l.words[k].As+" ") {
-						continue
-					}
-					if slices.ContainsFunc(l.kids[k], func(x int) bool {
-						if !strings.HasPrefix(l.words[x].As, "nsubj") {
-							return false
-						}
-						from, to := l.reach(x)
-						return run(l.keys[from:to+1], m.Of) && !slices.Contains(l.keys[from:to+1], key)
-					}) {
-						on[l.Of] = true
-						if c.Ties == "" {
-							c.Ties = written(l.Telling)
-						}
-					}
-				}
-			}
-			c.Tied = len(on)
-		}
-		for _, a := range o.in {
-			l := s.lines[a.line]
-			c.From = append(c.From, l.Telling)
-			words := w.spelledIn(l.line)
-			c.Own = c.Own || run(words, m.Of)
-			if c.Day.IsZero() {
-				c.Day = dayIn(words, until)
-				c.Dated = !c.Day.IsZero()
-			}
-			if c.Raw == "" {
-				c.Raw = written(l.Telling)
-			}
-		}
-		if c.Day.IsZero() {
-			for _, t := range c.From {
-				if c.Day.IsZero() {
-					c.Day = t.Day
-				}
-			}
-		}
-		out = append(out, c)
-	}
-	slices.SortStableFunc(out, func(a, b Could) int { return cmp.Compare(b.Light, a.Light) })
-	return out
-}
-
-// Naming is the lines that say what whose it is is, each as bright as the other.
-func (w *Web) Naming(m Moved, board func(string) bool) map[uint32]float32 {
-	out := map[uint32]float32{}
-	for l := range w.lines {
-		if at := &w.lines[l]; !at.worn && !board(at.Of) {
-			words := w.spelledIn(uint32(l))
-			if n := len(m.Of); len(words) > n+2 && slices.Equal(words[:n], m.Of) && words[n] == "is" && (words[n+1] == "a" || words[n+1] == "an") {
-				out[uint32(l)] = 1
-			}
-		}
-	}
-	return out
-}
-
-// NearMoved is Near under by.
-func (w *Web) NearMoved(lens Lens, by map[uint32]float32) []bubbles.Telling {
-	w.by = by
-	defer func() { w.by = nil }()
-	return w.Near(lens)
 }

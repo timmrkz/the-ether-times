@@ -54,8 +54,8 @@ type question struct {
 	must, small  bool
 }
 
-// faint is the light under which a question is not asked any more, and the line is over. SCRATCH: a var for a trial.
-var faint = .3
+// faint is the light under which a question is not asked any more, and the line is over.
+const faint = .3
 
 const (
 	// dull is how much a question keeps that the lens does not light the answer of.
@@ -70,6 +70,12 @@ func (s *speaker) lit(answer string) float64 {
 	return dull + (1-dull)*min(1, s.bright(answer)/.55)
 }
 
+// tells is how much a question of a thing keeps: by how bright its answer is, or by how much the word says at all. Which
+// of several a thing is, "physical access", is mostly told by a word that is not the story's.
+func (s *speaker) tells(answer string) float64 {
+	return max(s.lit(answer), dull+(1-dull)*s.own(answer))
+}
+
 // own is one thing that happened, in words, and the questions that made the line.
 type own struct {
 	happening
@@ -77,6 +83,8 @@ type own struct {
 	words []string
 	asked []Asked
 	open  []Open
+	// points is the things it only points to, "the relief", with no word of which.
+	points []string
 	// who is how many of its words say who does it, at its start.
 	who int
 	// does is who does it, and last what the line ends with.
@@ -97,7 +105,7 @@ func (s *speaker) ask(h happening, act, form string) (own, bool) {
 	for len(open) > 0 && len(out.asked) < mostAsked {
 		slices.SortStableFunc(open, func(a, b question) int { return cmp.Compare(b.light, a.light) })
 		q := open[0]
-		if q.light < faint {
+		if q.light < s.faint {
 			break
 		}
 		shown := opened(open)
@@ -127,8 +135,13 @@ func (s *speaker) ask(h happening, act, form string) (own, bool) {
 		return out, false
 	}
 	out.open = opened(open)
+	s.points = nil
 	out.words, ok = s.spell(root)
+	out.points = s.points
 	out.words = commas(out.words)
+	if len(out.words) > 0 && strings.Contains(" its their his her our my your whose ", " "+strings.ToLower(out.words[0])+" ") {
+		return out, false // whose it is stands in another line
+	}
 	if n := len(out.words); n > 0 && hangs[strings.ToLower(out.words[n-1])] {
 		return out, false
 	}
@@ -146,9 +159,6 @@ func (s *speaker) ask(h happening, act, form string) (own, bool) {
 				words = full
 			}
 			out.who, out.does = len(words), one{words, k.at}
-			if strings.Contains(" its their his her our my your ", " "+strings.ToLower(words[0])+" ") {
-				return out, false // whose it is stands in another line
-			}
 		}
 		if slots := s.slots(root); ok && k.h == nil && len(k.at) > 0 && root.does(slots[len(slots)-1]) == k {
 			words, _ := s.spell(k)
@@ -231,10 +241,10 @@ func (s *speaker) answer(q question) *word {
 	return s.thing(out, q.of.h != nil && part(q.slot))
 }
 
-// inFull is what "the team" was called where its page spoke of it first, "the Metis team". It is none where words say
+// inFull is what "the team" was called where its page spoke of it first, "the Zenbank team". It is none where words say
 // more than that by themselves, or the page never does.
 func (s *speaker) inFull(words []string, at []standing) []string {
-	if len(words) != 2 || !strings.EqualFold(words[0], "the") || len(at) == 0 || s.named(one{words, at}) {
+	if len(words) != 2 || !pointing[strings.ToLower(words[0])] || len(at) == 0 || s.named(one{words, at}) {
 		return nil
 	}
 	a := at[0]
@@ -250,7 +260,7 @@ func (s *speaker) inFull(words []string, at []standing) []string {
 				continue
 			}
 			from, name := k, false
-			for from > 0 && l.words[from-1].On >= from && l.words[from-1].On <= k && strings.Contains(" det compound amod nmod:poss case flat ", " "+l.words[from-1].As+" ") {
+			for from > 0 && l.words[from-1].On >= from && l.words[from-1].On <= k && (strings.Contains(" det compound amod nmod:poss flat ", " "+l.words[from-1].As+" ") || strings.HasSuffix(l.words[from-1].Text, "s") && l.words[from-1].As == "case") {
 				from--
 				name = name || l.words[from].Kind == "PROPN"
 			}
@@ -304,6 +314,8 @@ func (s *speaker) opens(w *word, light float64) ([]question, bool) {
 	sums := map[string]float64{}
 	sum, key := 0.0, ""
 	name := s.name(at)
+	// What tells which of several a thing is belongs to it, however far from the act the light came to it.
+	which := math.Sqrt(light)
 	for _, a := range at {
 		l := &s.lines[a.line]
 		x := l.light * l.voice
@@ -314,8 +326,10 @@ func (s *speaker) opens(w *word, light float64) ([]question, bool) {
 			if as == "case" && strings.Contains(" advmod amod nummod compound ", " "+l.words[a.at].As+" ") {
 				as = "fixed" // the "than" of "more than five"
 			}
-			if part(as) || strings.Contains(" punct case cc mark aux parataxis acl acl:relcl advcl dep ", " "+as+" ") || l.stands(k) || l.within[k] || !said(l.keys[k]) || as == "advmod" && l.denies(k) || as == "appos" && k > 0 && slices.ContainsFunc(l.words[:k], func(x grammar.Hung) bool { return x.Text == "(" }) || strings.Contains(l.keys[k], ";") || as == "conj" && !l.several(a.at) ||
-				(as == "compound" || as == "flat") && !name[l.keys[k]] {
+			if as == "acl" && l.sorts(k) || l.words[a.at].As == "acl" && completes(as) {
+				// Which of several it is, "wallets sold by Vaultco".
+			} else if part(as) || strings.Contains(" punct case cc mark aux parataxis acl acl:relcl advcl dep ", " "+as+" ") || l.stands(k) || l.within[k] || !said(l.keys[k]) || as == "advmod" && l.denies(k) || as == "appos" && k > 0 && slices.ContainsFunc(l.words[:k], func(x grammar.Hung) bool { return x.Text == "(" }) || strings.Contains(l.keys[k], ";") || as == "conj" && !l.several(a.at) ||
+				(as == "compound" || as == "flat") && (!name[l.keys[k]] || l.parted(k, a.at)) {
 				continue
 			}
 			slot := l.slot(k)
@@ -345,25 +359,30 @@ func (s *speaker) opens(w *word, light float64) ([]question, bool) {
 		case q.small && share >= often:
 			q.light = 1
 		case q.small:
+		case as == "conj" && len(at) == 1:
+			q.light = max(s.faint, which*share) // a part of a list is no list, and its sum is of them all
 		case as == "compound" || as == "flat" || as == "nummod" || as == "conj" || digit(q.answer):
-			q.light = light * share * max(.8, s.lit(q.answer))
+			q.light = which * share * max(.8, s.tells(q.answer))
 		default:
-			q.light = light * share * s.lit(q.answer) * .85
+			q.light = which * share * s.tells(q.answer) * .85
 		}
 		if needs := s.forms.needs(key, q.slot); needs > .4 && !q.small {
-			q.light, q.must = max(faint, q.light), needs > .7
+			q.light, q.must = max(s.faint, q.light), needs > .7
 		}
 		if as == "amod" && strings.Contains(" first second third last only next ", " "+q.answer+" ") && q.light > 0 {
-			q.light, q.must = max(faint, q.light), true // "the network" is not "the first network"
+			q.light, q.must = max(s.faint, q.light), true // "the network" is not "the first network"
 		}
 		if q.slot == "nmod of" && share > .5 {
-			q.light, q.must = max(faint, q.light), true // nor does "a total" say of what
+			q.light, q.must = max(s.faint, q.light), true // nor does "a total" say of what
 		}
 		if as == "nmod" && (strings.HasPrefix(key, "$") || key == "million" || key == "billion") && share > .3 {
-			q.light, q.must = max(faint, q.light), true // nor does "promised $5,000" say of what
+			q.light, q.must = max(s.faint, q.light), true // nor does "promised $5,000" say of what
 		}
 		if as == "nummod" && share > .5 {
-			q.light, q.must = max(faint, q.light), true // nor are "rubles" 3.5 million rubles
+			q.light, q.must = max(s.faint, q.light), true // nor are "rubles" 3.5 million rubles
+		}
+		if w.slot == "acl" && completes(as) && slices.ContainsFunc(q.at, func(a standing) bool { return s.lines[a.line].completed(s.lines[a.line].words[a.at].On) == a.at }) {
+			q.light, q.must = max(s.faint, q.light), true // nor does "wallets sold" say which
 		}
 		had[q.slot] = true
 		out = append(out, *q)
@@ -374,6 +393,32 @@ func (s *speaker) opens(w *word, light float64) ([]question, bool) {
 		}
 	}
 	return out, true
+}
+
+// parted says an "and" or a "rather than" stands between the words at a and b, which are no one name then.
+func (l *hung) parted(a, b int) bool {
+	return slices.ContainsFunc(l.words[min(a, b):max(a, b)], func(x grammar.Hung) bool { return x.As == "cc" })
+}
+
+// sorts says the word at k tells which of several the thing before it is, by what was done to it or what it does: it
+// follows with no comma, and something completes it.
+func (l *hung) sorts(k int) bool {
+	on := l.words[k].On
+	return l.words[k].Kind == "VERB" && on < k && l.completed(k) >= 0 && !slices.ContainsFunc(l.words[on:k], func(x grammar.Hung) bool { return x.Kind == "PUNCT" }) &&
+		!slices.ContainsFunc(l.kids[k], func(x int) bool { return x < k || l.denies(x) })
+}
+
+// completes says a word on an act in that slot completes what it says.
+func completes(as string) bool { return as == "obj" || strings.HasPrefix(as, "obl") }
+
+// completed is the first word that completes what the one at k says, below zero for none.
+func (l *hung) completed(k int) int {
+	for _, x := range l.kids[k] {
+		if completes(l.words[x].As) && said(l.keys[x]) && !l.stands(x) {
+			return x
+		}
+	}
+	return -1
 }
 
 // name is the words of its name a thing has where the most light calls it by one. Put together from several names it
@@ -419,9 +464,9 @@ func (s *speaker) opensAct(w *word, light float64) []question {
 		q := question{slot: as, of: w, answer: answers[0], others: answers[1:min(3, len(answers))], must: in[as]}
 		q.light = light * min(1, w.h.fills[as][q.answer]/w.h.light) * s.lit(q.answer)
 		if in[as] {
-			q.light = max(faint, q.light)
+			q.light = max(s.faint, q.light)
 		} else {
-			q.light = min(.99*faint, q.light) // such an act is mostly not told with it
+			q.light = min(.99*s.faint, q.light) // such an act is mostly not told with it
 			if with := frame[as]; with != "" && strings.HasPrefix(as, "obl") {
 				// But when, where, for how much and for whom are said by the very line that tells the rest of it.
 				q.answer = with
@@ -467,7 +512,10 @@ func (s *speaker) spellThing(w *word, at []standing) []string {
 		texts[l.plain(a.at)] += l.light * l.voice
 	}
 	kids := slices.DeleteFunc(slices.Clone(w.kids), func(k *word) bool {
-		return strings.Contains(strings.ToLower(heaviest(texts)), k.key+"-") || part(strings.Fields(k.slot)[0]) || k.slot == "det" && slices.ContainsFunc(w.kids, func(o *word) bool { return o.slot == "nmod:poss" })
+		return strings.Contains(strings.ToLower(heaviest(texts)), k.key+"-") || w.slot != "acl" && part(strings.Fields(k.slot)[0]) ||
+			// "A record $9 billion", and no "a $9 billion".
+			k.slot == "det" && strings.HasPrefix(w.key, "$") && !slices.ContainsFunc(w.kids, func(o *word) bool { return o.slot == "amod" }) ||
+			k.slot == "det" && slices.ContainsFunc(w.kids, func(o *word) bool { return o.slot == "nmod:poss" })
 	})
 	slices.SortStableFunc(kids, func(a, b *word) int { return cmp.Compare(a.off, b.off) })
 	var out []string
@@ -478,6 +526,8 @@ func (s *speaker) spellThing(w *word, at []standing) []string {
 		}
 		if _, by, ok := strings.Cut(k.slot, " "); ok {
 			out = append(out, by)
+		} else if k.slot == "obl:agent" {
+			out = append(out, "by")
 		}
 		if k.slot == "conj" {
 			out = append(out, s.joins(k.at)...)
@@ -498,11 +548,25 @@ func (s *speaker) spellThing(w *word, at []standing) []string {
 	if !put {
 		out = append(out, heaviest(texts))
 	}
+	if len(out) != 2 || !pointing[strings.ToLower(out[0])] || times[w.key] || s.lines[at[0].line].words[at[0].at].Kind != "NOUN" {
+		return out
+	}
+	// Which one? Its page said so before, or the line can only be told after another one that has it.
+	if full := s.inFull(out, at); len(full) > 0 {
+		return full
+	}
+	s.points = append(s.points, w.key)
 	return out
 }
 
-// doubts are words that say a thing is only said to be so, which no line may lose.
-var doubts = map[string]bool{"reportedly": true, "allegedly": true, "apparently": true, "supposedly": true, "possibly": true, "probably": true, "potentially": true, "likely": true}
+// pointing are words that say the one meant was told of before, and times are things nobody has to ask that of.
+var (
+	pointing = map[string]bool{"the": true, "this": true, "that": true, "these": true, "those": true, "both": true}
+	times    = map[string]bool{"day": true, "week": true, "month": true, "quarter": true, "year": true, "time": true, "moment": true, "world": true, "internet": true, "market": true, "weekend": true, "morning": true}
+)
+
+// doubts are words that say a thing is only said to be so, or not quite, which no line may lose.
+var doubts = map[string]bool{"reportedly": true, "allegedly": true, "apparently": true, "supposedly": true, "possibly": true, "probably": true, "potentially": true, "likely": true, "nearly": true, "almost": true, "partly": true, "partially": true}
 
 // doubt is that word where most of what tells an act at by has one.
 func (s *speaker) doubt(by []standing) []string {
@@ -564,6 +628,9 @@ func (s *speaker) spellAct(w *word) ([]string, bool) {
 			will, be := little("aux"), little(slot)
 			if len(will) > 0 && strings.HasPrefix(will[0], "n") { // "was not", but "will not be"
 				will, be = be, will
+			}
+			if len(w.by) == 0 && len(will) == 0 && len(be) > 0 && be[0] == "be" {
+				return nil, false // "requires the app be installed" tells of no app that was
 			}
 			out = append(append(out, will...), be...)
 		case "expl", "compound:prt":

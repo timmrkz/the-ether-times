@@ -11,7 +11,9 @@ import (
 // answered. Line is which line it tells. Move is which kind of step through the information it was, by its place in
 // Kinds, below zero for the first.
 type Beat struct {
-	Line   int       `json:"line"`
+	Line int `json:"line"`
+	// Asks is the question the whole line answers, where the light fell on its act in the story of a number.
+	Asks   string    `json:"asks,omitempty"`
 	Slot   string    `json:"slot,omitempty"`
 	Of     string    `json:"of,omitempty"`
 	Answer string    `json:"answer"`
@@ -84,7 +86,7 @@ func (w *Web) Beats(lens Lens, told []Said) []Beat {
 func (w *Web) beats(told []Said) []Beat {
 	out := []Beat{}
 	for i, s := range told {
-		out = append(out, Beat{Line: i, Answer: s.Act, Light: 100, Pages: pagesOf(s.From)})
+		out = append(out, Beat{Line: i, Asks: s.Asks, Answer: s.Act, Light: 100, Pages: pagesOf(s.From)})
 		for _, a := range s.Asked {
 			b := Beat{Line: i, Slot: a.Slot, Of: a.Of, Answer: a.Answer, Light: percent(a.Light), Pages: a.Pages, Others: a.Others}
 			for _, o := range a.Open {

@@ -27,7 +27,7 @@ type Web struct {
 	says []float32
 	// small is the words so many pages have that they tell no story, only how one is told.
 	small []bool
-	// by is how much of the light each line may take, nil for all of it. SCRATCH
+	// by is how much of the light each line may take, nil for all of it, see under.
 	by map[uint32]float32
 	// numbers is the share of lines with a number in them.
 	numbers float64
@@ -159,6 +159,13 @@ func See(s *bubbles.Space, known func(bubbles.Telling) bool) *Web {
 		}
 	}
 	return w
+}
+
+// under is w where a line takes as much of the light as by says, and none where it says nothing of it.
+func (w *Web) under(by map[uint32]float32) *Web {
+	out := *w
+	out.by = by
+	return &out
 }
 
 // Bubbles is how many bubbles its words lie in, of every size together.
