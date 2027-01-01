@@ -109,7 +109,7 @@ func TestANewsSearchOfTheWindow(t *testing.T) {
 		t.Fatalf("%d items, want the one from December with a date and a page", len(res.Items))
 	}
 	it := res.Items[0]
-	if it.Title != "Fusaka goes live on Ethereum mainnet" || it.Author != "Jane Writer" || it.Kind != "article" || it.Source != 6 {
+	if it.Title != "Fusaka goes live on Ethereum mainnet" || it.Author != "Jane Writer" || it.Kind != "article" || it.Source != 6 || it.Text != "Ethereum's Fusaka upgrade activated on mainnet on Monday.\nIt raised the blob target." {
 		t.Errorf("item %+v", it)
 	}
 	if b.spent != 7_000 {
@@ -209,7 +209,7 @@ func FuzzParse(f *testing.F) {
 			if !(strings.HasPrefix(it.URL, "https://") || strings.HasPrefix(it.URL, "http://")) || len(it.URL) > sources.MaxLink || !it.At.After(since) {
 				t.Fatalf("item %+v", it)
 			}
-			if !utf8.ValidString(it.Title+it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.Text+it.Title, "\n\r\t") {
+			if !utf8.ValidString(it.Title+it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.Flat()+it.Title, "\n\r\t") {
 				t.Fatalf("item %+v", it)
 			}
 		}

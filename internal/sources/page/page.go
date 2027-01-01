@@ -69,7 +69,8 @@ func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error
 
 // Article reads the page link leads to as Follow does, and gives when
 // it was published too, as the page says it, Published, or the zero
-// Date for a page that does not say.
+// Date for a page that does not say. Its Laid is Text in the lines of the page,
+// with no marks, which the item made of it keeps.
 func (r Reader) Article(ctx context.Context, link string) (store.Linked, Date, error) {
 	l, at, _, err := r.read(ctx, link, false)
 	return l, at, err
@@ -100,8 +101,8 @@ func (r Reader) Cites(ctx context.Context, link string) (store.Linked, []Cite, e
 	return l, cites, err
 }
 
-// read reads the page link leads to, in lines too where lay says so, see
-// store.Linked.Laid: that reads the page a second time, and only research
+// read reads the page link leads to, its lines with their marks where lay says
+// so, see store.Linked.Laid: that reads the page a second time, and only research
 // has a use for it.
 func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, Date, []Cite, error) {
 	if !r.Follows(link) {
@@ -297,7 +298,7 @@ func parse(doc []byte) (store.Linked, []Cite, string) {
 				title = text
 			}
 			if skip == 0 {
-				put(text)
+				put(oneLine.Replace(text))
 				for _, c := range open {
 					if c.words.Len() < citeWords*4 {
 						c.words.WriteString(text)
@@ -363,8 +364,11 @@ func parse(doc []byte) (store.Linked, []Cite, string) {
 					count(&inMain)
 				}
 			}
-			if !sources.Inline(a) {
+			switch {
+			case sources.EndsLine(a):
 				put("\n")
+			case !sources.Inline(a):
+				put(" ")
 			}
 		}
 	}
@@ -380,9 +384,11 @@ func parse(doc []byte) (store.Linked, []Cite, string) {
 		cites[i] = Cite{Link: c.href, Said: c.said()}
 	}
 	desc = sources.Plain(first(ogDesc, desc), sources.MaxTitle)
+	laid := joined(desc, sources.Lines(said, MaxText))
 	return store.Linked{
 		Title: sources.Plain(first(ogTitle, title), sources.MaxTitle),
-		Text:  joined(desc, sources.Plain(said, MaxText)),
+		Text:  oneLine.Replace(laid),
+		Laid:  laid,
 		Whole: sources.Plain(said, sources.MaxWhole),
 	}, cites, desc
 }
@@ -432,14 +438,17 @@ func first(a, b string) string {
 // out where the text starts with it, as a page often repeats its
 // summary as its first paragraph, cut to MaxText runes.
 func joined(desc, text string) string {
-	if desc == "" || strings.HasPrefix(text, strings.TrimSuffix(desc, "…")) {
+	if desc == "" || strings.HasPrefix(oneLine.Replace(text), strings.TrimSuffix(desc, "…")) {
 		return text
 	}
 	if text == "" {
 		return desc
 	}
-	return sources.Plain(desc+" "+text, MaxText)
+	return sources.Lines(desc+"\n"+text, MaxText)
 }
+
+// oneLine puts a space for the end of each line.
+var oneLine = strings.NewReplacer("\n", " ", "\r", " ")
 
 // Date is when a page says it was published. Day says the page gave
 // the day alone, with no time of day: At is then the day's start in

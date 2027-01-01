@@ -76,6 +76,9 @@ func whole(w []word) []word {
 		if x.text == "." && last >= 0 && !x.spaced && out[last].to == x.from && len(out[last].text) < 7 && i+1 < len(w) && w[i+1].spaced &&
 			strings.ContainsFunc(out[last].text[:1], unicode.IsLetter) && strings.ContainsFunc(w[i+1].text[:1], func(r rune) bool { return unicode.IsDigit(r) || unicode.IsLower(r) }) {
 			out[last].to = x.to
+			if is(out[last].text, "no") && unicode.IsDigit(rune(w[i+1].text[0])) {
+				out[last].text += "." // "Law No. 42" denies nothing
+			}
 			continue
 		}
 		out = append(out, x)

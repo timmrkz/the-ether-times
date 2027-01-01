@@ -99,7 +99,7 @@ func TestAChannelsCastsOfTheWindow(t *testing.T) {
 	if len(post.Linked) != 0 {
 		t.Errorf("an embed Neynar read nothing of gives linked %+v", post.Linked)
 	}
-	if post.Author != "@vitalik.eth" || post.Name != "Vitalik Buterin" || post.Kind != "cast" || post.Source != 5 || post.Text != "New post on lowering the cost of running a node." {
+	if post.Author != "@vitalik.eth" || post.Name != "Vitalik Buterin" || post.Kind != "cast" || post.Source != 5 || post.Text != "New post\nOn lowering the cost of running a node." {
 		t.Errorf("cast %+v", post)
 	}
 	q := a.asked[0].URL
@@ -188,7 +188,7 @@ func FuzzParseCasts(f *testing.F) {
 			if h, ok := strings.CutPrefix(it.URL, Explorer); !ok || !hash.MatchString(h) || len(it.URL) > sources.MaxLink {
 				t.Fatalf("link %q", it.URL)
 			}
-			if !it.At.After(since) || !utf8.ValidString(it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.Text, "\n\r\t") {
+			if !it.At.After(since) || !utf8.ValidString(it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.Flat(), "\n\r\t") {
 				t.Fatalf("item %+v", it)
 			}
 		}

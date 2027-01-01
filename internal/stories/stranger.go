@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -51,34 +52,40 @@ var (
 const strangerMoves = 1000
 
 // strangerIn is who the headline of it tells of without a name, a post's its
-// first line, nil where it has no word for one or no amount.
+// first lines up to one with an amount, since "JUST IN:" tells of nobody, nil
+// where it has no word for one or no amount.
 func strangerIn(it store.Item) *stranger {
-	head := strings.TrimSpace(it.Title)
-	if head == "" {
-		head, _, _ = strings.Cut(strings.TrimSpace(it.Text), "\n")
-		head = runes.Prefix(head, 300)
-	}
+	head := cmp.Or(strings.TrimSpace(it.Title), runes.Prefix(strings.TrimSpace(it.Text), 300))
 	// Nearly every headline has none of the words, and asking the patterns of
 	// all of them made grouping a third slower.
 	low := strings.ToLower(head)
 	if !slices.ContainsFunc(strangerWords, func(w string) bool { return strings.Contains(low, w) }) {
 		return nil
 	}
+	at := 0
+	for line := range strings.Lines(head) {
+		if at += len(line); len(strangerAmounts(line)) > 0 {
+			break
+		}
+	}
+	head = strings.ReplaceAll(head[:at], "\n", " ")
 	if !strangers.MatchString(head) || !strangers.MatchString(noStrangers.ReplaceAllString(head, "")) {
 		return nil
 	}
-	moved := func(text string) []amount {
-		text = link.ReplaceAllString(text, " ")
-		return slices.DeleteFunc(amounts(text), func(a amount) bool { return a.percent || a.value < strangerMoves })
-	}
-	s := &stranger{head: moved(head)}
+	s := &stranger{head: strangerAmounts(head)}
 	if len(s.head) == 0 {
 		return nil
 	}
 	text := it.Title + "\n" + it.Text
-	s.all = moved(text)
+	s.all = strangerAmounts(text)
 	s.addresses = addressStart.FindAllString(strings.ToLower(text), -1)
 	return s
+}
+
+// strangerAmounts is the amounts in text that somebody is known by.
+func strangerAmounts(text string) []amount {
+	text = link.ReplaceAllString(text, " ")
+	return slices.DeleteFunc(amounts(text), func(a amount) bool { return a.percent || a.value < strangerMoves })
 }
 
 // is says o may be the same one: an amount one of them is known by is in the

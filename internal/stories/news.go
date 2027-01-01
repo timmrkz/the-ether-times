@@ -54,7 +54,7 @@ func News(s store.Story, items map[string]store.Item) string {
 			page = cmp.Or(page, titled(it.Title))
 			continue
 		}
-		says := cmp.Or(titled(it.Title), opening(it.Text))
+		says := cmp.Or(titled(it.Title), opening(it.Flat()))
 		if wordCount(it) == 0 {
 			// A post that is a link alone tells what the page it links to does.
 			says = shownBy(it)
@@ -117,7 +117,7 @@ func newsLines(s store.Story, items map[string]store.Item) []string {
 		if wordCount(it) == 0 {
 			add(shownBy(it), most)
 		}
-		for _, p := range strings.Split(it.Text, "\n") {
+		for _, p := range strings.Split(it.Flat(), "\n") {
 			for _, said := range Sentences(p) {
 				if len(lines) >= most || !add(said, most) {
 					break

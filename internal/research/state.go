@@ -120,6 +120,9 @@ type state struct {
 	// said is the headline and the items as they are, whole, which says whom
 	// the story is about most, see subject.missing.
 	said string
+	// lines is said in the lines the items were written in, for what cuts it
+	// into sentences and makes small facts of them, see gapsOf and newsWhy.
+	lines string
 	// noteTried is the note last read in this run, split or tried and
 	// failed, once noteRead, so a note the model could not split is not
 	// asked about each turn.
@@ -291,9 +294,10 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	if len(items) > 0 {
 		st.by = poster(items[0])
 	}
-	var text strings.Builder
+	var text, lines strings.Builder
 	for _, it := range items {
-		text.WriteString(it.Title + "\n" + it.Text + "\n")
+		text.WriteString(it.Title + "\n" + it.Flat() + "\n")
+		lines.WriteString(it.Title + "\n" + it.Text + "\n")
 		link := clean(it.URL)
 		if link == "" {
 			continue
@@ -321,7 +325,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			st.lists += it.Author + "\n"
 		}
 	}
-	st.said = s.Headline + "\n" + text.String()
+	st.said, st.lines = s.Headline+"\n"+text.String(), s.Headline+"\n"+lines.String()
 	st.subject = subjectIn(s.Headline, items, text.String(), st.core != "", written)
 	return st
 }
@@ -1859,14 +1863,16 @@ func (st *state) settle(turn int) int {
 // itemKept is the page of it as the app kept it: a finding with what its
 // series says, worked out in Go, so research notes the numbers of a data
 // story, each with its parts, and the model works out none of its own. The
-// brief keeps the item as it was.
+// brief keeps the item as it was. It is on one line: a post has no marks to say
+// which of its short lines belong together, and linesOf takes none of them for a
+// fact.
 func itemKept(it store.Item) Page {
-	p := Page{Link: clean(it.URL), Title: it.Title, Text: it.Text, Links: it.Links, Given: it.Given}
+	p := Page{Link: clean(it.URL), Title: it.Title, Text: it.Flat(), Links: it.Links, Given: it.Given}
 	if it.Kind != "finding" {
 		return p
 	}
 	if told, numbers := data.Told(it); told != "" {
-		p.Text, p.Given = strings.TrimSpace(it.Text+"\n\n"+told), slices.Concat(it.Given, numbers)
+		p.Text, p.Given = strings.TrimSpace(p.Text+"\n\n"+told), slices.Concat(it.Given, numbers)
 	}
 	return p
 }

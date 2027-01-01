@@ -153,7 +153,8 @@ const ledeMost = 300
 // so what it is about can be told, see sources.Official: the first lines, when
 // the feed said a title and nothing more, and the lines where the page comes
 // to crypto, when it is about it and says so further down, see
-// stories.CryptoPassage. It counts as a link read. A page that cannot be read
+// stories.CryptoPassage, each past an empty line, see store.Item.Flat. It counts
+// as a link read. A page that cannot be read
 // leaves the item as its feed gave it.
 func (f *follower) lede(ctx context.Context, it *store.Item) {
 	if f.c.Page == nil || !sources.Official(it.URL) || !f.c.Page.Follows(it.URL) || it.Text != "" && stories.CryptoWords(*it) {
@@ -170,7 +171,7 @@ func (f *follower) lede(ctx context.Context, it *store.Item) {
 		return
 	}
 	if at := stories.CryptoPassage(strings.TrimSpace(store.Prose(l.Whole))); at != "" {
-		it.Text += "\n" + runes.Prefix(at, ledeMost)
+		it.Text += "\n\n" + strings.ReplaceAll(runes.Prefix(at, ledeMost), "\n", "\n\n")
 	}
 }
 

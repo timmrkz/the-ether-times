@@ -555,7 +555,7 @@ func parsePosts(doc []byte, name string, most int) (page Posts, err error) {
 		if d.NoteTweet != nil && strings.TrimSpace(d.NoteTweet.Text) != "" {
 			text = d.NoteTweet.Text
 		}
-		text = sources.Plain(text, sources.MaxText)
+		text = sources.Lines(text, sources.MaxText)
 		if text == "" {
 			continue
 		}
