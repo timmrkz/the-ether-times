@@ -87,3 +87,21 @@ func TestASentenceIsReadForWhatItsOwnPartSays(t *testing.T) {
 		}
 	}
 }
+
+// What belongs to an act is told with it, "away" of "put its wallet away", and no line ends in whose it is.
+func TestALineKeepsTheLittleWordsItNeeds(t *testing.T) {
+	t.Parallel()
+	for line, want := range map[string]string{
+		"Vaultco put its coins away.":                   "Vaultco put its coins away.",
+		"Vaultco used trains, whose doors are new.":     "Vaultco used trains.",
+		"Vaultco shows $40 million going in on Monday.": "Vaultco shows $40 million going in on Monday.",
+	} {
+		for i := range 12 {
+			line += fmt.Sprintf("|Farmer%d put the goats away.", i)
+		}
+		got := toldOf(strings.Split(line, "|")...)
+		if len(got) == 0 || got[0] != want {
+			t.Errorf("of %q it told %q, want %q", strings.Split(line, "|")[0], got, want)
+		}
+	}
+}

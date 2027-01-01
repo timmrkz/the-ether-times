@@ -164,6 +164,11 @@ func (w *Web) speaker(lens Lens, by Weights, f *Forms, written func(bubbles.Tell
 			h.keys = append(h.keys, strings.ToLower(x.Text))
 		}
 		h.knit()
+		for k := range h.words {
+			if by := f.cases.seen[h.keys[k]]; h.whole[k] == "" && large(h.words[k].Text) && by[1] > by[0] {
+				h.whole[k] = h.words[k].Text // "Russian" is large wherever it stands
+			}
+		}
 		s.at[l] = len(s.lines)
 		s.lines = append(s.lines, h)
 	}

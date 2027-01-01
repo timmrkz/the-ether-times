@@ -334,6 +334,9 @@ func (s *speaker) fits(h happening, act, form string) float64 {
 	if slices.Contains(slots, "iobj") && !slices.Contains(slots, "obj") && !slices.Contains(slots, "ccomp") && !slices.Contains(slots, "xcomp") {
 		return 0 // "the snapshots give a node" misses what they give it
 	}
+	if slices.Contains(slots, "obl of") && s.forms.asks(act, "obl of") < .3 {
+		return 0 // the grammar hung it on the wrong word, "tripled of all 2025"
+	}
 	if !passive && slices.Contains(slots, "nsubj:pass") {
 		return 0 // "$64.7 million paid" misses its "was"
 	}
@@ -552,6 +555,9 @@ func (l *hung) places(words []string) []int {
 // broken says one of the places at, told without the word after it, is left in the middle of something.
 func (l *hung) broken(at []int) bool {
 	for i, p := range at {
+		if slices.ContainsFunc(l.kids[p], func(x int) bool { return l.words[x].As == "case" && !slices.Contains(at, x) && !l.within[x] }) {
+			return true // "83% North Korea" of "83% by North Korea"
+		}
 		if p+1 >= len(l.words) || i+1 < len(at) && at[i+1] == p+1 {
 			continue
 		}
@@ -560,6 +566,14 @@ func (l *hung) broken(at []int) bool {
 		case "NOUN", "PROPN", "PRON", "NUM", "SYM":
 			if strings.Contains(" NOUN PROPN ADJ NUM SYM ", " "+last.Kind+" ") && !strings.HasPrefix(next.As, "nsubj") && next.As != "nummod" {
 				return true
+			}
+		case "DET":
+			if on := next.On; strings.Contains(" NOUN PROPN ", " "+last.Kind+" ") && on > p && !strings.HasPrefix(l.words[on].As, "nsubj") && !strings.HasPrefix(l.words[on].As, "obl") {
+				return true // "gives firms" of "gives firms a route"
+			}
+		case "VERB":
+			if strings.Contains(" NUM SYM ", " "+last.Kind+" ") && strings.HasSuffix(l.keys[p+1], "ing") {
+				return true // "shows $40 million" of "shows $40 million going in"
 			}
 		case "ADP":
 			if last.Kind == "ADV" && next.As == "fixed" || last.Kind == "ADP" {

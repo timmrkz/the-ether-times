@@ -26,6 +26,8 @@ type Forms struct {
 	counts map[string]float64
 	// helped is how often each is told with a word like "has" or "was" before it.
 	helped map[string]float64
+	// behind is how often a small word stands behind the act it hangs on, and how often before it.
+	behind map[string][2]float64
 	// whom is how often a thing is gone on about with "who", and with "which", see whom.
 	whom map[string][2]float64
 	// beside is how often an act of one ending stands beside one of the other in a line, "rose and fell".
@@ -50,7 +52,7 @@ const here = "*"
 
 // LearnForms reads how every one of the lines is built, at most read of them, as far apart as they come.
 func (w *Web) LearnForms(read int, written func(bubbles.Telling) string) *Forms {
-	f := &Forms{counts: map[string]float64{}, acts: map[string]map[string]float64{}, any: map[string]float64{}, things: map[string]float64{}, with: map[string]map[string]float64{}, of: map[string]float64{}, helped: map[string]float64{}, beside: map[[2]string]float64{}, ways: map[string]*way{}}
+	f := &Forms{counts: map[string]float64{}, acts: map[string]map[string]float64{}, any: map[string]float64{}, things: map[string]float64{}, with: map[string]map[string]float64{}, of: map[string]float64{}, helped: map[string]float64{}, behind: map[string][2]float64{}, beside: map[[2]string]float64{}, ways: map[string]*way{}}
 	// How lines open, and who is a who, is read off all of them, and how they are built off some: that takes longer.
 	var texts, every []string
 	var from []bubbles.Telling
@@ -120,6 +122,15 @@ func (f *Forms) learn(words []grammar.Hung, counts float64) {
 		}
 		if words[k].As == "parataxis" && !slices.ContainsFunc(l.kids[k], func(x int) bool { return core(words[x].As) }) {
 			continue // in "fees fell, they said" what they said is the line around it
+		}
+		if as := words[k].As; words[k].On >= 0 && (as == "advmod" || as == "compound:prt") && words[words[k].On].Kind == "VERB" {
+			by := f.behind[l.keys[k]]
+			if k > words[k].On {
+				by[0] += counts
+			} else {
+				by[1] += counts
+			}
+			f.behind[l.keys[k]] = by
 		}
 		if l.acts(k) {
 			form := strings.Join(l.form(k), "|")
@@ -239,6 +250,12 @@ func (f *Forms) takes(act string) float64 {
 // needs is how often a thing is said with a part of that kind, where it is known well enough.
 func (f *Forms) needs(thing, slot string) float64 {
 	return f.with[thing][slot] / (f.things[thing] + 2)
+}
+
+// ends says word is one that stands behind an act and belongs to it, "put away", and not one like "just" that is said before it.
+func (f *Forms) ends(word string) bool {
+	by := f.behind[word]
+	return by[0] >= 2 && by[0] > 3*by[1]
 }
 
 // misread says the grammar took an act of l for a thing, "the budget omits taxes" for taxes of some kind.

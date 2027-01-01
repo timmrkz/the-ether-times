@@ -142,6 +142,9 @@ func (s *speaker) ask(h happening, act, form string) (own, bool) {
 	if len(out.words) > 0 && strings.Contains(" its their his her our my your whose ", " "+strings.ToLower(out.words[0])+" ") {
 		return out, false // whose it is stands in another line
 	}
+	if slices.ContainsFunc(out.words, func(w string) bool { return strings.EqualFold(w, "whose") }) {
+		return out, false // as is who "used whose data"
+	}
 	if n := len(out.words); n > 0 && hangs[strings.ToLower(out.words[n-1])] {
 		return out, false
 	}
@@ -165,7 +168,9 @@ func (s *speaker) ask(h happening, act, form string) (own, bool) {
 			if _, by, ok := strings.Cut(k.slot, " "); ok && len(words) > 1 && words[0] == by {
 				words = words[1:]
 			}
-			out.last = one{words, k.at}
+			if n := len(out.words) - len(words); n >= 0 && slices.Equal(out.words[n:], words) {
+				out.last = one{words, k.at} // with more behind it, a "which" would go on from that
+			}
 		}
 	}
 	return out, ok
@@ -496,6 +501,9 @@ func (s *speaker) opensAct(w *word, light float64) []question {
 				}
 			}
 		}
+		if as == "obl of" && q.off < 0 && !q.must {
+			continue // the grammar hung it on the wrong word, "tripled of all 2025"
+		}
 		out = append(out, q)
 	}
 	return out
@@ -527,7 +535,12 @@ func (s *speaker) spellThing(w *word, at []standing) []string {
 			k.slot == "det" && strings.HasPrefix(w.key, "$") && !slices.ContainsFunc(w.kids, func(o *word) bool { return o.slot == "amod" }) ||
 			k.slot == "det" && slices.ContainsFunc(w.kids, func(o *word) bool { return o.slot == "nmod:poss" })
 	})
-	slices.SortStableFunc(kids, func(a, b *word) int { return cmp.Compare(a.off, b.off) })
+	slices.SortStableFunc(kids, func(a, b *word) int {
+		if a.off < 0 && b.off < 0 && math.Abs(a.off-b.off) < .5 && (a.slot == "amod" && b.slot == "compound" || a.slot == "compound" && b.slot == "amod") {
+			return strings.Compare(a.slot, b.slot) // "Russian State Duma", also where two lines tell it
+		}
+		return cmp.Compare(a.off, b.off)
+	})
 	var out []string
 	put := false
 	for _, k := range kids {
@@ -594,12 +607,38 @@ func (s *speaker) doubt(by []standing) []string {
 	return strings.Fields(heaviest(of))
 }
 
+// elsewhere are words that stand for a time, a place or a reason another line tells of.
+var elsewhere = map[string]bool{"there": true, "here": true, "then": true, "so": true, "therefore": true, "instead": true, "too": true, "also": true, "however": true, "respectively": true, "now": true, "today": true, "alone": true, "when": true, "where": true, "how": true, "why": true}
+
+// ending is the small word behind the act told at by that belongs to it, "away" of "put its wallet away", and whether it
+// stands right behind it.
+func (s *speaker) ending(by []standing) (word string, close bool) {
+	of, next := map[string]float64{}, map[string]bool{}
+	for _, at := range by {
+		l := &s.lines[at.line]
+		word := ""
+		for _, x := range l.kids[at.at] {
+			if as := l.words[x].As; x > at.at && (as == "advmod" || as == "compound:prt") && len(l.kids[x]) == 0 && !elsewhere[l.keys[x]] && !doubts[l.keys[x]] && l.words[x-1].Kind != "PUNCT" && s.forms.ends(l.keys[x]) {
+				word = l.keys[x]
+				next[word] = x == at.at+1
+			}
+		}
+		of[word] += l.light * l.voice
+	}
+	word = heaviest(of)
+	return word, next[word]
+}
+
 // spellAct is an act in its form.
 func (s *speaker) spellAct(w *word) ([]string, bool) {
 	out := slices.Clone(w.by)
 	slots := s.slots(w)
 	passive, is := slices.Contains(slots, "aux:pass"), slices.Contains(slots, "cop")
 	by := s.telling(w)
+	end, close := "", false
+	if !is && !slices.Contains(slots, "compound:prt") {
+		end, close = s.ending(by)
+	}
 	little := func(as string) []string {
 		count := map[string]float64{}
 		for _, at := range by {
@@ -634,6 +673,9 @@ func (s *speaker) spellAct(w *word) ([]string, bool) {
 				out = append(out, little("aux")...)
 			}
 			out = append(append(out, s.doubt(by)...), w.key)
+			if close && end != "" {
+				out, end = append(out, end), ""
+			}
 		case "aux:pass", "cop":
 			will, be := little("aux"), little(slot)
 			if len(will) > 0 && strings.HasPrefix(will[0], "n") { // "was not", but "will not be"
@@ -659,6 +701,9 @@ func (s *speaker) spellAct(w *word) ([]string, bool) {
 			}
 			out = append(out, words...)
 		}
+	}
+	if end != "" {
+		out = append(out, end)
 	}
 	// What the line has beside its form stands behind it, in the order it is said in.
 	var more []*word

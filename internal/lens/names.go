@@ -66,7 +66,7 @@ func nameAt(words []string, k int) (name, what string) {
 		return "", "" // a list
 	}
 	for _, w := range words[k : to+1] {
-		if beside[strings.ToLower(strings.Trim(w, ",."))] || strings.ContainsAny(w, "%$€£") {
+		if beside[strings.ToLower(strings.Trim(w, ",."))] || strings.ContainsAny(w, "%$€£") || digit(w) {
 			return "", ""
 		}
 	}

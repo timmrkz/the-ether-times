@@ -161,6 +161,10 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   told after that, mixed, of three days nobody tuned on: 27 of the 120 were good where 23 of the 144 were, and 13 false where 20 were.
 - **Nothing is pointed to that nobody named.** "The relief" and "these exploits" were the commonest fault left. A line with such
   a word gets the name a connected line gives, or waits until a line told has it. No agent has read these lines yet.
+- **A small word behind an act is told with it,** "away" of "put its wallet away", where such a word mostly stands behind what
+  it hangs on. Which words do is learned from all lines. A line that lost the word joining two things, "83 % North Korea" of
+  "83 % by North Korea", is left out, and so is one that stops before the second thing given. Of 207 lines 16 changed, and each
+  reads the same or better, by the builder's eye.
 - **No page decides what belongs,** `ties` in `again.go`. A page is where a line was read, for its link and to check it. A
   line is connected to the lines that share its rarest words, wherever they stand, and to the two said right before and after it. How bright
   those are says how much it belongs to the story, whether the story goes on with it, which "team" is meant and when "the protocol"
