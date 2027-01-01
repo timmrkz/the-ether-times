@@ -12,8 +12,9 @@
   // said on 29 December 2026. Memory is what came of their presses on the page Memory, moved here from
   // there the same day. Briefs counts how good the briefs that went out are,
   // see BriefCounts.svelte. Runs is a bar for each run of one kind of work, in words
-  // and against what is usual, see TimedRuns.svelte, Model what the language model is
-  // busy with, Mac what the app takes of the Mac, start by start, see
+  // and against what is usual, see TimedRuns.svelte, Language model what it is
+  // busy with, Memory model what the memory of words takes beside it, as the user
+  // asked on 1 January 2027, see MemoryModelTimes.svelte, Mac what the app takes of the Mac, start by start, see
   // MacTimes.svelte, and Builds which build made a part faster or slower, see
   // BuildTimes.svelte. What the app does is changed from here in one way alone, a
   // source that is lost can be paused.
@@ -24,6 +25,7 @@
   import Failed from "../components/Failed.svelte";
   import Learnt from "../components/Learnt.svelte";
   import MacTimes from "../components/MacTimes.svelte";
+  import MemoryModelTimes from "../components/MemoryModelTimes.svelte";
   import ModelTimes from "../components/ModelTimes.svelte";
   import Overview from "../components/Overview.svelte";
   import Pick from "../components/Pick.svelte";
@@ -123,6 +125,8 @@
         <TimedRuns {page} days={performancePage.days} run={performancePage.run} kind={performancePage.kind} onpick={(kind, run) => ((performancePage.kind = kind), (performancePage.run = run))} />
       {:else if tab === "model"}
         <ModelTimes {page} onopen={openRun} />
+      {:else if tab === "memorymodel"}
+        <MemoryModelTimes {page} onopen={openRun} />
       {:else if tab === "mac"}
         <MacTimes {page} day={performancePage.day} onpick={(day) => (performancePage.day = day)} onopen={openRun} />
       {:else if tab === "builds"}

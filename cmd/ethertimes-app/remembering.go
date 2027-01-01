@@ -13,7 +13,7 @@ import (
 )
 
 // pour brings every post and page the app keeps into the one memory of all stories, see
-// memory.Information, as a step of the run that brought new ones, so it shows while it
+// memory.Information, whose Pour is a step of the run that brought new ones, so it shows while it
 // runs. The first of each start pours them all. A run is the same without it, so a failure is a
 // line of the log, counts alone.
 func (s *EtherTimes) pour(ctx context.Context) {
@@ -22,11 +22,8 @@ func (s *EtherTimes) pour(ctx context.Context) {
 		if m == nil {
 			return
 		}
-		ctx, step := trace.Start(ctx, "pour the news into memory")
 		began := time.Now()
 		p, err := m.Information.Pour(ctx, s.store.data)
-		step.Know(trace.Int("texts", p.In))
-		step.End(err)
 		level := zerolog.InfoLevel
 		if err != nil && !stopped(ctx) {
 			level = zerolog.WarnLevel

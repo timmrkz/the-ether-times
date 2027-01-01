@@ -71,6 +71,9 @@ func aWeek() *file {
 			work.ms += group.ms
 			c.ms += group.ms
 			work.in = append([]step{group}, work.in...)
+			// The first of each start pours everything in again.
+			news := pours(c.ms, vary(390, 60, i)*(1+int64(i)/4), 480_000+80_000*int64(i), 480_000+80_000*int64(i), 22_000+1900*i)
+			c.in, c.ms = append(c.in, news...), c.ms+news[0].ms
 			f.ran(at, c)
 
 			find := step{name: "find sources", ms: vary(60_000, 90_000, i), more: `"after":true`, in: []step{{name: "follow the trails", ms: 8000}, {name: "ask the sites", at: 8000, ms: 30_000, more: `"sites":12`}, {name: "read what was found", at: 38_000, ms: 20_000}}}
@@ -102,7 +105,37 @@ func aWeek() *file {
 		}
 		f.ran(noon.AddDate(0, 0, -d).Add(9*time.Hour), step{name: "find sources", ms: vary(310_000, 60_000, d), more: `"after":false`, in: []step{{name: "follow the trails", ms: 40_000}, {name: "ask the sites", at: 40_000, ms: 180_000, more: `"sites":48`}, {name: "read what was found", at: 220_000, ms: 80_000}}})
 	}
+	f.ran(noon.Add(-14*time.Hour), tries(12))
 	return f
+}
+
+// pours is ms of pouring in words at, after which the memory knows so many of all there are, and weighing it.
+func pours(at, ms, words, all int64, knows int) []step {
+	return []step{
+		{name: pouring, at: at, ms: ms, more: fmt.Sprintf(`"texts":%d,"texts_out":0,"words":%d,"knows":%d,"of_texts":%d`, words/240, words, knows, all/240)},
+		{name: weighing, at: at + ms, ms: 50, more: fmt.Sprintf(`"as":"kept","bytes":%d`, all*17)},
+	}
+}
+
+// tries is a run of the Laboratory that told stories of two evenings from the memory as it stood then.
+func tries(stories int) step {
+	r := step{name: trying, more: fmt.Sprintf(`"left":%d`, stories)}
+	for i := range stories {
+		one := step{name: "try a case", at: r.ms, more: fmt.Sprintf(`"test":"light","case":%d`, i+1)}
+		at := r.ms
+		if i%(stories/2) == 0 {
+			one.in = append(pours(at, 1850, 1_490_000, 1_490_000, 46_900),
+				step{name: gathering, at: at + 1900, ms: 940, more: `"bubbles":391200`},
+				step{name: learning, at: at + 2840, ms: 7700, more: `"stories":171,"pages":120`},
+				step{name: weighing, at: at + 10_540, ms: 200, more: `"as":"told from","bytes":89000000`})
+			at += 10_740
+		}
+		lit := 440 + int64(i*37%230)
+		one.in = append(one.in, step{name: shining, at: at, ms: lit}, ask(wordingLit, at+lit, 0, 260, 1010))
+		one.ms = at + lit + 1270 - r.ms
+		r.in, r.ms = append(r.in, one), r.ms+one.ms
+	}
+	return r
 }
 
 // opens is a start of the app whose window waited screen for the screen.
@@ -197,7 +230,7 @@ func research(line, ms int64, n int) step {
 	}
 	left := line + ms - at
 	draft := step{name: "draft", at: at, ms: left, more: `"story":"s"`, in: []step{
-		{name: "write the drafts", at: at, ms: left * 6 / 10, in: []step{ask("the drafts of a story", at, 0, 3000, left*6/10-3000)}},
+		{name: "write the drafts", at: at, ms: left * 6 / 10, more: `"wanted":3`, in: []step{ask("the drafts of a story", at, 0, 3000, left*6/10-3000)}},
 		{name: "check the facts", at: at + left*6/10, ms: left * 4 / 10, in: []step{ask("the fact check", at+left*6/10, 0, 2000, left*4/10-2000)}},
 	}}
 	r.in = append(r.in, draft)

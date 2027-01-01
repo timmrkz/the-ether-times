@@ -3,10 +3,12 @@ package memory
 import (
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/spf13/afero"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
 )
 
@@ -88,5 +90,48 @@ func TestAStoryIsToldFromWhatWasKnownThen(t *testing.T) {
 		if _, ok := x.then.Find(word); ok != want {
 			t.Errorf("%q is in the memory of that evening: %v, want %v", word, ok, want)
 		}
+	}
+}
+
+// Making the memory of an evening ready is four steps a page can hold beside each other, and a second story of
+// that evening needs none of them again. None says a word of what went in.
+func TestTellingSaysWhatItTook(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.posts("one", "Vaultone opened its Gateone bridge to everyone.\nIt carries money.")
+	brief := w.posts("two", "Vaulttwo closed its Gatetwo bridge on Monday.\nNobody knows why.")
+	heard := map[string][]map[string]any{}
+	var mu sync.Mutex
+	ctx := trace.NewRecorder(w.Store.Now, func(d trace.Told) {
+		mu.Lock()
+		defer mu.Unlock()
+		if d.Outcome == trace.Running {
+			return
+		}
+		said := map[string]any{}
+		for _, f := range d.Fields {
+			said[f.Key] = f.Value
+		}
+		heard[d.Name] = append(heard[d.Name], said)
+	}).On(t.Context())
+	x := &Lenses{}
+	for range 2 {
+		if _, err := x.Shine(ctx, w.Store, brief, "two"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, times := range map[string]int{"pour the news into memory": 1, "weigh the memory": 2, "gather the words into bubbles": 1, "learn how stories are told": 1, "shine a light": 2} {
+		if len(heard[name]) != times {
+			t.Errorf("%q was timed %d times, want %d", name, len(heard[name]), times)
+		}
+	}
+	size := x.then.Space().Size()
+	poured := heard["pour the news into memory"][0]
+	if poured["words"] != int64(size.Places) || poured["knows"] != int64(size.Words) || poured["of_texts"] != int64(size.Texts) || poured["texts"] != int64(size.Texts) {
+		t.Errorf("the pouring says %v of a memory of %+v", poured, size)
+	}
+	kept, telling := heard["weigh the memory"][0], heard["weigh the memory"][1]
+	if kept["as"] != "kept" || telling["as"] != "told from" || kept["bytes"].(int64) < 4*int64(size.Places) || telling["bytes"].(int64) <= kept["bytes"].(int64) {
+		t.Errorf("it weighs %v as it is kept and %v as a story is told from it", kept, telling)
 	}
 }
