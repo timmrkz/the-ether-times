@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LightPicture } from "./api";
-import { at, bright, paths, stands, travels, when } from "./light";
+import { at, bright, paths, skin, stands, travels, when } from "./light";
 
 const picture: LightPicture = {
   words: [
@@ -10,6 +10,7 @@ const picture: LightPicture = {
     { word: "disk", x: 0.2, y: 0 },
   ],
   ties: [],
+  bubbles: [],
   glow: [
     [80, 60, 50, 0],
     [40, 0, 0, 100],
@@ -42,4 +43,21 @@ describe("the light going through a space", () => {
     expect(bright(picture, 0, 1, 0)).toBeCloseTo(0.4);
     expect(bright(picture, 1, 0, 0)).toBeCloseTo(0.4);
   });
+});
+
+it("the skin of a bubble leaves room round every word in it, one line of words too", () => {
+  for (const of of [
+    [[0, 0], [10, 0], [20, 0]],
+    [[0, 0], [40, 10], [15, 30], [18, 12]],
+  ] as [number, number][][]) {
+    const around = skin(of, 8);
+    for (const [x, y] of of) {
+      // Every edge has the place on the same side.
+      const sides = around.map((a, i) => {
+        const b = around[(i + 1) % around.length];
+        return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+      });
+      expect(sides.every((s) => s > 0)).toBe(true);
+    }
+  }
 });

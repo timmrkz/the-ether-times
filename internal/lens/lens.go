@@ -12,7 +12,9 @@ package lens
 
 import (
 	"math"
+	"slices"
 
+	"ethertimes/internal/bubbles"
 	"ethertimes/internal/grammar"
 	"ethertimes/internal/weigh"
 )
@@ -42,6 +44,9 @@ const (
 	// place and follows are how well what it does fits the step and the step before it.
 	place
 	follows
+	// strays is how much of the light on the line lies on words that are of another side there than in the story, as
+	// Binance in a theft and Binance in an airdrop.
+	strays
 	// over is the end itself, told how long the story is by then, dark how little light is left.
 	over
 	told
@@ -50,7 +55,7 @@ const (
 )
 
 // Hints are the names of the weights, in their order, for a log or a page.
-var Hints = [hints]string{"lens", "around", "page", "new", "again", "last step", "step before", "earlier", "opens", "goes on", "long", "longer", "place", "follows", "over", "told", "dark"}
+var Hints = [hints]string{"lens", "around", "page", "new", "again", "last step", "step before", "earlier", "opens", "goes on", "long", "longer", "place", "follows", "another side", "over", "told", "dark"}
 
 // Lens is a story's words, each with how much it is the story's.
 type Lens map[uint32]float32
@@ -100,6 +105,12 @@ type telling struct {
 	told []uint32
 	said map[uint32]bool
 	does map[uint32][]string
+	lens Lens
+	// own are the words of the lens, home the side each has in the story, and stray how much of a line's light
+	// is of another, once it was asked.
+	own   []bubbles.Word
+	home  map[bubbles.Word]int
+	stray map[uint32]float64
 	// first is the brightest light there was before anything was told.
 	first float64
 }
@@ -108,7 +119,11 @@ type telling struct {
 const openMost = 150
 
 func (w *Web) begin(lens Lens, b *Behavior) *telling {
-	t := &telling{w: w, behavior: b, light: w.through(lens), pages: map[uint32]float64{}, said: map[uint32]bool{}, does: map[uint32][]string{}}
+	t := &telling{w: w, behavior: b, light: w.through(lens), pages: map[uint32]float64{}, said: map[uint32]bool{}, does: map[uint32][]string{}, lens: lens, home: map[bubbles.Word]int{}, stray: map[uint32]float64{}}
+	for u := range lens {
+		t.own = append(t.own, bubbles.Word(u))
+	}
+	slices.Sort(t.own)
 	for l := range t.light {
 		// The name of a page is a headline and no step of a story, and what a site says everywhere is no news.
 		if w.title(l) || w.lines[l].worn {
@@ -204,7 +219,39 @@ func (t *telling) hints(l uint32) []float64 {
 		before = t.does[t.told[n-1]]
 	}
 	out[place], out[follows] = t.behavior.fits(w, does, len(t.told), before)
+	out[strays] = t.strays(l)
 	return out
+}
+
+// strays is the share of the light on l that lies on words of another side there than in the story.
+func (t *telling) strays(l uint32) float64 {
+	if x, ok := t.stray[l]; ok {
+		return x
+	}
+	g := t.w.gathered
+	words := make([]bubbles.Word, 0, len(t.w.lines[l].words))
+	for _, u := range t.w.lines[l].words {
+		words = append(words, bubbles.Word(u))
+	}
+	all, other := 0.0, 0.0
+	for _, u := range words {
+		x := float64(t.lens[uint32(u)]) * float64(t.w.says[u])
+		if x == 0 {
+			continue
+		}
+		home, ok := t.home[u]
+		if !ok {
+			home = g.Stands(u, t.own)
+			t.home[u] = home
+		}
+		all += x
+		if here := g.Stands(u, words); here >= 0 && home >= 0 && here != home {
+			other += x
+		}
+	}
+	x := other / (all + 1e-9)
+	t.stray[l] = x
+	return x
 }
 
 // fresh is the share of what l says that was not told.

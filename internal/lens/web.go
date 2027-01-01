@@ -11,14 +11,17 @@ import (
 	"unicode"
 
 	"ethertimes/internal/bubbles"
+	"ethertimes/internal/gather"
 )
 
 // Web is the information space as light sees it: how much each word says, and which lines it
 // connects. It is made from a bubbles.Space as it stands, for reading alone.
 type Web struct {
-	space *bubbles.Space
-	lines []line
-	pages []page
+	// gathered are the bubbles the words lie in that day, of every size.
+	gathered *gather.Gathered
+	space    *bubbles.Space
+	lines    []line
+	pages    []page
 	// in is the lines each word stands in, and says how much the word says: nothing where every page
 	// has it, the most where one does.
 	in   [][]uint32
@@ -130,6 +133,7 @@ func See(s *bubbles.Space, until time.Time) *Web {
 		}
 	}
 	w.worn()
+	w.gathered = gather.Gather(s, until, nil, nil)
 	w.numbers = (w.numbers + 1) / float64(len(w.lines)+1)
 	for i := range w.lines {
 		l := &w.lines[i]

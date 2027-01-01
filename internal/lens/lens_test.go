@@ -161,6 +161,11 @@ func TestBothSpacesAreDrawnAsTheLightWentThroughThem(t *testing.T) {
 				t.Errorf("%s has %q out of the frame at %.2f, %.2f", name, s.Word, s.X, s.Y)
 			}
 		}
+		for _, b := range p.Bubbles {
+			if len(b) < 3 || slices.Max(b) >= len(p.Words) {
+				t.Errorf("%s has the bubble %v of %d words", name, b, len(p.Words))
+			}
+		}
 		for _, tie := range p.Ties {
 			if tie.A >= len(p.Words) || tie.B >= len(p.Words) || tie.Strong < 0 || tie.Strong > 1 {
 				t.Errorf("%s has the tie %+v", name, tie)
@@ -230,5 +235,60 @@ func TestTheVoiceLearnedTellsTheStoriesSentNoWorse(t *testing.T) {
 	w.LearnVoice(&by, from, k.written)
 	if first, now := score(firstVoice), score(by.voice); now < first || now == 0 {
 		t.Errorf("it scores %.3f with what it learned, %.3f before", now, first)
+	}
+}
+
+// market is pages of two affairs of one shop: robbers came to it, and it gives coins away.
+func market() *kept {
+	k := pages()
+	// A word few pages hold is one that says something, so there are many of other news.
+	for i := range 400 {
+		k.pour(fmt.Sprintf("other%d", i), day, "Other news", fmt.Sprintf("Delta%d meets epsilon%d.", i, i))
+	}
+	for i := range 6 {
+		k.pour(fmt.Sprintf("theft%d", i), day, "A shop",
+			fmt.Sprintf("robbers broke Bigmart locks%d", i), "police seek Bigmart robbers", fmt.Sprintf("locks at Bigmart let robbers and police in%d", i))
+		k.pour(fmt.Sprintf("gift%d", i), day, "A shop",
+			fmt.Sprintf("claim Bigmart points today%d", i), "Bigmart points open an airdrop", fmt.Sprintf("claim the airdrop with Bigmart points%d", i))
+	}
+	return k
+}
+
+// Light on a name knows which side of it the story is about, and that a line is about another.
+func TestLightKnowsTheSideOfANameItsStoryIsOn(t *testing.T) {
+	t.Parallel()
+	k := market()
+	w := See(&k.space, day.Add(time.Hour))
+	s := w.begin(w.Grind([]string{"police seek Bigmart robbers"}), &Behavior{})
+	for l := range w.lines {
+		switch said := k.written(w.lines[l].Telling); said {
+		case "police seek Bigmart robbers":
+			if x := s.strays(uint32(l)); x != 0 {
+				t.Errorf("%.2f of the light on its own line %q is of another side", x, said)
+			}
+		case "Bigmart points open an airdrop":
+			if x := s.strays(uint32(l)); x < .99 {
+				t.Errorf("%.2f of the light on %q is of another side, all of it is", x, said)
+			}
+		}
+	}
+}
+
+// The words of one affair are drawn in one bubble, those of the other in another.
+func TestTheBubblesOfAStoryAreDrawn(t *testing.T) {
+	t.Parallel()
+	k := market()
+	w := See(&k.space, day.Add(time.Hour))
+	p := w.Draw(w.Grind([]string{"police seek Bigmart robbers", "claim the airdrop with points"}), nil)
+	at := func(word string) int {
+		return slices.IndexFunc(p.Words, func(s Spot) bool { return s.Word == word })
+	}
+	within := func(words ...string) bool {
+		return slices.ContainsFunc(p.Bubbles, func(b []int) bool {
+			return !slices.ContainsFunc(words, func(word string) bool { return !slices.Contains(b, at(word)) })
+		})
+	}
+	if !within("police", "robbers") || !within("airdrop", "points") || within("police", "airdrop") {
+		t.Errorf("the words %+v lie in the bubbles %v", p.Words, p.Bubbles)
 	}
 }

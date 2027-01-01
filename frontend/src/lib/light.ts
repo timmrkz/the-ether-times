@@ -49,3 +49,22 @@ export function bright(p: LightPicture, step: number, gone: number, i: number): 
 }
 
 export const ease = (u: number): number => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2);
+
+// The skin of a bubble round the places it holds: the corners of the tightest
+// outline that leaves room round each.
+export function skin(of: [x: number, y: number][], room: number): [x: number, y: number][] {
+  const turns = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (points: typeof of) => {
+    const out: typeof of = [];
+    for (const p of points) {
+      while (out.length > 1 && turns(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  // Each place becomes eight round it, so a bubble of words in one line still has a width.
+  const round = (p: [number, number]) =>
+    Array.from({ length: 8 }, (_, i): [number, number] => [p[0] + room * Math.cos((i * Math.PI) / 4), p[1] + room * Math.sin((i * Math.PI) / 4)]);
+  const all = of.flatMap(round).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return [...half(all), ...half([...all].reverse())];
+}

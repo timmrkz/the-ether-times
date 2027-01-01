@@ -532,6 +532,7 @@ var filledWhereBuilt = map[string]bool{
 	"main.SearchesPage.excluded":    true,
 	"main.OpenQuestions.weeks":      true,
 	"main.TagsPage.tags":            true,
+	"lens.Picture.bubbles":          true,
 	"lens.Picture.glow":             true,
 	"lens.Picture.ties":             true,
 	"lens.Picture.words":            true,

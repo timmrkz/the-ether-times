@@ -2,11 +2,13 @@ package lens
 
 import (
 	"cmp"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
 
 	"ethertimes/internal/bubbles"
+	"ethertimes/internal/gather"
 )
 
 // Picture is a part of one of the two spaces as light goes through it, for the window to draw: its
@@ -16,6 +18,9 @@ type Picture struct {
 	Words []Spot `json:"words"`
 	// Ties join words that are told together, by their places in Words, and say how strongly, to 1.
 	Ties []Tie `json:"ties"`
+	// Bubbles are the bubbles words of the picture lie in together, the largest first. One may lie inside
+	// another or cross it.
+	Bubbles [][]int `json:"bubbles"`
 	// Glow is how bright each word is at each step, from 0 to 100.
 	Glow [][]int `json:"glow"`
 }
@@ -67,7 +72,7 @@ func (w *Web) Draw(lens Lens, steps [][]bubbles.Place) Picture {
 		}
 	}
 	words := most(light, drawn)
-	pic := Picture{Words: []Spot{}, Ties: []Tie{}, Glow: make([][]int, len(steps)+1)}
+	pic := Picture{Words: []Spot{}, Ties: []Tie{}, Bubbles: [][]int{}, Glow: make([][]int, len(steps)+1)}
 	top := 0.0
 	for _, u := range words {
 		top = max(top, math.Sqrt(float64(w.says[u])))
@@ -117,8 +122,46 @@ func (w *Web) Draw(lens Lens, steps [][]bubbles.Place) Picture {
 			near[i][j] /= math.Sqrt(float64(len(w.in[u]) * len(w.in[v])))
 		}
 	}
+	pic.Bubbles = w.round(words)
+	for _, b := range pic.Bubbles {
+		for _, i := range b {
+			for _, j := range b {
+				if i != j {
+					near[i][j] += holds / float64(len(b))
+				}
+			}
+		}
+	}
 	pic.lay(near, func(i int) float64 { return float64(lens[words[i]]) })
 	return pic
+}
+
+// holds is how strongly a bubble draws its words together, shared among them.
+const holds = 6
+
+// round is the bubbles at every zoom that hold words of the picture, by their places in it. One that holds two
+// of them or nearly all says nothing, nor does one that holds the same as a closer one.
+func (w *Web) round(words []uint32) [][]int {
+	with := make([]bubbles.Word, len(words))
+	for i, u := range words {
+		with[i] = bubbles.Word(u)
+	}
+	out := [][]int{}
+	for z := range gather.Zooms {
+		in := map[gather.Bubble][]int{}
+		for i, u := range with {
+			if b := w.gathered.Among(u, with, z); b != gather.None {
+				in[b] = append(in[b], i)
+			}
+		}
+		for _, b := range slices.Sorted(maps.Keys(in)) {
+			if held := in[b]; len(held) >= 3 && len(held) <= len(words)*2/3 && !slices.ContainsFunc(out, func(was []int) bool { return slices.Equal(was, held) }) {
+				out = append(out, held)
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b []int) int { return cmp.Compare(len(b), len(a)) })
+	return out
 }
 
 // Draw is the space of behavior as the steps went through it: what each did, and what leads to what.
@@ -150,7 +193,7 @@ func (by Weights) Draw(w *Web, steps [][]bubbles.Place) Picture {
 		}
 	}
 	words := most(light, 60)
-	pic := Picture{Words: []Spot{}, Ties: []Tie{}, Glow: make([][]int, len(steps)+1)}
+	pic := Picture{Words: []Spot{}, Ties: []Tie{}, Bubbles: [][]int{}, Glow: make([][]int, len(steps)+1)}
 	for _, u := range words {
 		if u == number {
 			u = "a number"

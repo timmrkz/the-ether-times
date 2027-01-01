@@ -127,14 +127,21 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   from the sentences the user sent.
 - **The first blurb** is those lines, with no language model. The writer gets it alone, to make a paragraph. Beside it
   stands the blurb in the articles' own sentences with pieces left out, to see what telling from the words is worth.
-
 - **How the light goes from word to word is learned too,** from the last 16 stories sent: how much of it has to go one way
   to be followed, how much a name carries into another line, and how much a line that says something else still counts.
   The way kept is the one whose lines say the most of what the user sent and the least beside it.
 - **A number is of one thing that one did,** so it comes only from lines that hold the names told so far. What a site says
   word for word on three pages or more is no news and is never told.
 
-**What is still set by hand:** where that learning starts, and how many lines lend their connections. Next come the bubbles of every size, then two
+- **Bubbles of every size gather by themselves,** in `internal/gather/`, from how near words stand in the same lines and how
+  often texts come back to them, with no list and no model. A name lies in one for each side it has, the hacks around an
+  exchange and its airdrop. The page draws those round a story's words, one inside another, as light goes through them.
+- **Light knows the side it came by.** How much of the light on a line lies on a name's other side is one of the things
+  learned to go by. On 72 steps of three days it was learned each time that such a line is told less, and the next
+  line was foretold no better and no worse for it. How many of a story's words share a line's bubbles was tried
+  too, foretold no better and is left out.
+
+**What is still set by hand:** where that learning starts, and how many lines lend their connections. Next come two
 drafts from it beside two of the old way, unmarked, and memory leading research to what it does not know.
 
 ## What follows

@@ -510,6 +510,7 @@ if (location.search.includes("laboratory=light")) {
   const made = (from: number, to: number, seed: number) => ({
     words: names.slice(from, to).map((word, i) => ({ word, x: Math.cos(i * 2.4 + seed) * Math.sqrt((i + 1) / (to - from)), y: Math.sin(i * 2.4 + seed) * Math.sqrt((i + 1) / (to - from)), own: i % 3 === 0 || undefined })),
     ties: names.slice(from + 1, to).map((_, i) => ({ a: i, b: i + 1, strong: ((i * 7) % 10) / 10 })),
+    bubbles: [[0, 1, 2, 3, 4], [1, 2, 3], [5, 6, 7]],
     glow: [0, 1, 2].map((step) => names.slice(from, to).map((_, i) => (step === 0 ? (i % 3 ? 10 : 60) : i % 3 === step ? 100 : 30))),
   });
   labTests[0].cases.forEach((c, i) => {

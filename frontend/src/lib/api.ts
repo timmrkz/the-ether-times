@@ -1209,10 +1209,12 @@ export interface LightTold {
 }
 
 // A part of a space: its words from -1 to 1 each way, the ties between them,
-// and how bright each is at each step, to 100. The first step is the lens.
+// the bubbles that hold some of them, the largest first, and how bright each
+// word is at each step, to 100. The first step is the lens.
 export interface LightPicture {
   words: { word: string; x: number; y: number; own?: boolean }[];
   ties: { a: number; b: number; strong: number }[];
+  bubbles: number[][];
   glow: number[][];
 }
 

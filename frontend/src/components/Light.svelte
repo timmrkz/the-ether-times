@@ -1,14 +1,15 @@
 <script lang="ts">
   // Light going through one space of the memory, drawn: every word a dot, the
   // brighter the more light lies on it, and light on its way from the words
-  // told to the words told next. It is always dark, in the light theme too,
+  // told to the words told next. Words that belong together lie in bubbles, which
+  // light up with what is in them. It is always dark, in the light theme too,
   // since light shows on nothing else. The story's own words are gold.
   // Where the light is comes from outside, step and gone, so both spaces
   // move as one, see Lights.svelte. Sizes are only read, to give the canvas
   // its pixels.
   import { onMount } from "svelte";
   import type { LightPicture } from "../lib/api";
-  import { bright, ease, paths } from "../lib/light";
+  import { bright, ease, paths, skin } from "../lib/light";
 
   let { picture, step, gone, label }: { picture: LightPicture; step: number; gone: number; label: string } = $props();
 
@@ -41,6 +42,10 @@
     c.clearRect(0, 0, w, h);
     const light = picture.words.map((_, i) => bright(picture, step, gone, i));
     c.lineWidth = 1;
+    for (const held of picture.bubbles) {
+      const lit = held.reduce((sum, i) => sum + light[i], 0) / held.length;
+      bubble(c, skin(held.map((i) => [x(i), y(i)]), 10 + 2 * Math.sqrt(held.length)), lit);
+    }
     for (const t of picture.ties) {
       c.strokeStyle = `rgba(140, 150, 180, ${0.05 + 0.1 * t.strong + 0.25 * Math.min(light[t.a], light[t.b])})`;
       line(c, x(t.a), y(t.a), x(t.b), y(t.b));
@@ -94,6 +99,19 @@
       c.fillStyle = `rgba(243, 243, 241, ${0.35 + 0.65 * v})`;
       c.fillText(name, at, foot);
     }
+  }
+
+  // Its corners are rounded off, since a bubble has none.
+  function bubble(c: CanvasRenderingContext2D, skin: [number, number][], lit: number) {
+    const between = (a: number[], b: number[]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    c.beginPath();
+    c.moveTo(...between(skin[skin.length - 1], skin[0]));
+    skin.forEach((p, i) => c.quadraticCurveTo(...p, ...between(p, skin[(i + 1) % skin.length])));
+    c.closePath();
+    c.fillStyle = `rgba(130, 170, 255, ${0.035 + 0.12 * lit})`;
+    c.fill();
+    c.strokeStyle = `rgba(160, 190, 255, ${0.14 + 0.5 * lit})`;
+    c.stroke();
   }
 
   function line(c: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
