@@ -17,8 +17,10 @@ import (
 
 // Moved is the move of a number: whose it is, in small letters, and how much of it each day made, the most 1.
 type Moved struct {
-	Of   []string
-	Days map[string]float64
+	// Money says the number is an amount of money.
+	Money bool
+	Of    []string
+	Days  map[string]float64
 	// Began is the first day that made much of it.
 	Began time.Time
 }

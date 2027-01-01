@@ -246,3 +246,6 @@ func (l *hung) amounts(k int) bool {
 
 // Counts is the share of the tellings of an act that say how much.
 func (f *Forms) Counts(act string) float64 { return f.counts[act] / max(f.of[act], 4) }
+
+// moves says the noun is a move: the same word as an act says how much, as "increase" and "drop" do.
+func (f *Forms) moves(noun string) bool { return f.of[noun] >= 3 && f.Counts(noun) >= .2 }
