@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -51,24 +52,23 @@ var (
 const strangerMoves = 1000
 
 // strangerIn is who the headline of it tells of without a name, a post's its
-// first lines up to one with an amount, since "JUST IN:" tells of nobody, nil where it has no word for one or no amount.
+// first lines up to one with an amount, since "JUST IN:" tells of nobody, nil
+// where it has no word for one or no amount.
 func strangerIn(it store.Item) *stranger {
-	head := strings.TrimSpace(it.Title)
-	if head == "" {
-		for line := range strings.Lines(strings.TrimSpace(it.Text)) {
-			head += line
-			if len(strangerAmounts(line)) > 0 {
-				break
-			}
-		}
-		head = runes.Prefix(strings.TrimSpace(head), 300)
-	}
+	head := cmp.Or(strings.TrimSpace(it.Title), runes.Prefix(strings.TrimSpace(it.Text), 300))
 	// Nearly every headline has none of the words, and asking the patterns of
 	// all of them made grouping a third slower.
 	low := strings.ToLower(head)
 	if !slices.ContainsFunc(strangerWords, func(w string) bool { return strings.Contains(low, w) }) {
 		return nil
 	}
+	at := 0
+	for line := range strings.Lines(head) {
+		if at += len(line); len(strangerAmounts(line)) > 0 {
+			break
+		}
+	}
+	head = strings.ReplaceAll(head[:at], "\n", " ")
 	if !strangers.MatchString(head) || !strangers.MatchString(noStrangers.ReplaceAllString(head, "")) {
 		return nil
 	}

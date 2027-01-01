@@ -139,9 +139,16 @@ type Item struct {
 // Linked.Laid to be read by itself, which a post has not. Two texts that the app
 // put into one, parted by an empty line, which no source gives, stay apart by the
 // end of a line.
-func (it Item) Flat() string { return flat.Replace(it.Text) }
-
-var flat = strings.NewReplacer("\n\n", "\n", "\n", " ")
+func (it Item) Flat() string {
+	if !strings.Contains(it.Text, "\n") {
+		return it.Text
+	}
+	texts := strings.Split(it.Text, "\n\n")
+	for i, t := range texts {
+		texts[i] = strings.ReplaceAll(t, "\n", " ")
+	}
+	return strings.Join(texts, "\n")
+}
 
 // Series is a number a source gives day by day: Values, one a day from
 // the day First, in Unit, usd or count. A day the source left out has
