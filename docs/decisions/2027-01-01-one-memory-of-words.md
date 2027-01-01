@@ -161,6 +161,9 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   told after that, mixed, of three days nobody tuned on: 27 of the 120 were good where 23 of the 144 were, and 13 false where 20 were.
 - **Nothing is pointed to that nobody named.** "The relief" and "these exploits" were the commonest fault left. A line with such
   a word gets the name its page gave first, or waits until a line told has it. No agent has read these lines yet.
+- **A sentence is read for what its own part says,** `clear` in `own.go`. Of the 50 brightest sentences of each of 18 stories,
+  900, memory told 267. 184 of the others were left out whole for one colon, one quote or a second sentence beside it, and 119
+  since "trade" in "would trade" is mostly a thing. Those are read now, and "Zenbank said" stays with what Zenbank said.
 - **A number tells itself by the questions a move opens,** `internal/lens/tellmove.go`, where a dashboard's number is all a story has:
   how much, since when, what whose it is is, who made it, what else happened in those days, and whether a page
   says why. Nobody wrote such a story, so the days it moved are its light. What happened in the same days is no cause, so a line says

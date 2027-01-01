@@ -112,7 +112,7 @@ func (s *speaker) happenings() []happening {
 			continue
 		}
 		for k := range l.words {
-			if !l.acts(k) || l.light <= 0 || l.words[k].As == "xcomp" || l.asked(k) || l.within[k] || s.cutOff(l) || !l.sound() && anySound ||
+			if !l.acts(k) || l.light <= 0 || l.words[k].As == "xcomp" || l.asked(k) || l.within[k] || s.cutOff(l) || !s.clear(l, k) || !l.sound() && anySound ||
 				slices.ContainsFunc(l.kids[k], func(x int) bool { return core(l.words[x].As) && l.stands(x) }) {
 				continue
 			}
@@ -163,18 +163,41 @@ func (s *speaker) happenings() []happening {
 const leastSound = 12
 
 // sound says l is one whole sentence, told by nobody of themselves: one that opens large and ends in a mark, as
-// a headline needs none, with nothing loose beside it, no link and no quote.
+// a headline needs none, with no link.
 func (l *hung) sound() bool {
 	n := len(l.words)
 	if n < 5 || n > 50 || l.keys[n-1] == "." && l.keys[n-2] == "." || !large(l.words[0].Text) || l.Line > 0 && !strings.Contains(".!", l.keys[n-1]) {
 		return false
 	}
 	for k, x := range l.words {
-		if strings.Contains(" parataxis dep list discourse vocative orphan ", " "+x.As+" ") || strings.Contains(" : | • … ... \" “ ” i we you your our my us ", " "+l.keys[k]+" ") || strings.Contains(l.keys[k], "http") {
+		if strings.Contains(" dep list discourse vocative orphan ", " "+x.As+" ") || strings.Contains(" | • … ... i we you your our my us ", " "+l.keys[k]+" ") || strings.Contains(l.keys[k], "http") {
+			return false
+		}
+	}
+	return true
+}
+
+// clear says the act at k is the line's own and nobody's words: no quote and no list is in what hangs on it, it is none
+// of two sentences run together, and no "Zenbank said" behind it says that somebody only says so.
+func (s *speaker) clear(l *hung, k int) bool {
+	for at, n := k, 0; at >= 0 && n < len(l.words); at, n = l.words[at].On, n+1 {
+		if l.words[at].As == "parataxis" {
+			return false
+		}
+	}
+	for _, x := range l.kids[k] {
+		from, to := l.reach(x)
+		if l.words[x].As == "parataxis" {
+			if slices.ContainsFunc(l.keys[from:to+1], func(key string) bool { return s.forms.asks(key, "ccomp") > .3 }) {
+				return false
+			}
+			continue
+		}
+		if slices.ContainsFunc(l.keys[from:to+1], func(key string) bool { return strings.Contains(" : \" “ ” ", " "+key+" ") }) {
 			return false
 		}
 		// Who does it stands bare: of "after approval, bought coins were burned" the grammar made approval buy.
-		if strings.HasPrefix(x.As, "nsubj") && slices.ContainsFunc(l.kids[k], func(y int) bool { return y < k && l.words[y].As == "case" }) {
+		if strings.HasPrefix(l.words[x].As, "nsubj") && slices.ContainsFunc(l.kids[x], func(y int) bool { return y < x && l.words[y].As == "case" }) {
 			return false
 		}
 	}
@@ -288,10 +311,15 @@ func (s *speaker) frame(h happening, act string, slots []string, passive bool) m
 func (s *speaker) fits(h happening, act, form string) float64 {
 	slots := strings.Split(form, "|")
 	passive := slices.Contains(slots, "aux:pass")
-	if !passive && !slices.ContainsFunc(slots, core) && (s.forms.passive(act) > .5 || s.forms.takes(act) > .45) {
+	// "Would trade" and "has traded" are acts, whatever "trade" mostly is.
+	acts := slices.ContainsFunc(h.in, func(at standing) bool {
+		l := &s.lines[at.line]
+		return l.keys[at.at] == act && slices.ContainsFunc(l.kids[at.at], func(x int) bool { return l.words[x].As == "aux" })
+	})
+	if !passive && !acts && !slices.ContainsFunc(slots, core) && (s.forms.passive(act) > .5 || s.forms.takes(act) > .45) {
 		return 0 // what is mostly done to somebody is not done by nobody to nothing
 	}
-	if s.forms.things[act] > 2*s.forms.of[act] && !slices.Contains(slots, "cop") && !(h.fills["nsubj"] != nil && h.fills["obj"] != nil && strings.HasSuffix(act, "s")) {
+	if !acts && s.forms.things[act] > 2*s.forms.of[act] && !slices.Contains(slots, "cop") && !(h.fills["nsubj"] != nil && h.fills["obj"] != nil && strings.HasSuffix(act, "s")) {
 		return 0 // it is nearly always a thing, "the exploit", and the grammar took it for an act, but "Vaultco refunds $5" is one
 	}
 	if !slices.Contains(slots, "cop") && !slices.ContainsFunc(h.in, func(at standing) bool {
@@ -577,6 +605,9 @@ func (s *speaker) unnamed(o own) bool {
 	})
 }
 
+// named is how bright a line has to be beside one that only points to something for a story to open with it instead.
+const named = .3
+
 // headlined is how much more light is on what a headline says.
 const headlined = 2
 
@@ -614,7 +645,7 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 			}
 		}
 		light := make([]float64, len(all))
-		at := -1
+		at, points, most := -1, -1, 0.0
 		for i, o := range all {
 			for _, in := range o.in {
 				light[i] += sure[in.line] * s.lines[in.line].voice
@@ -629,12 +660,18 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 					fresh += max(s.bright(strings.ToLower(u)), thrown*float64(s.t.back[uint32(at)]))
 				}
 			}
-			if light[i] *= fresh; s.unnamed(o) {
+			if light[i] *= fresh; light[i] > 0 && s.unnamed(o) {
+				if points < 0 || light[i] > most {
+					points, most = i, light[i]
+				}
 				light[i] = 0
 			}
 			if light[i] > 0 && (at < 0 || light[i] > light[at]) {
 				at = i
 			}
+		}
+		if len(out) == 0 && points >= 0 && (at < 0 || light[at] < named*most) {
+			at, light[points] = points, most // a story whose own line only points is told all the same
 		}
 		if at < 0 {
 			break

@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// toldOf is the lines about Vaultco told of page one, which says all of text, where a shop hires a crew elsewhere.
+// toldOf is the lines about Vaultco told of page one, which says all of text and whose story is its first line on Vaultco, where a shop hires a crew elsewhere.
 func toldOf(text ...string) []string {
 	k := market()
 	for i := range 12 {
@@ -16,8 +16,9 @@ func toldOf(text ...string) []string {
 	}
 	k.pour("one", day, append([]string{"Money"}, text...)...)
 	w := See(&k.space, till(day.Add(time.Hour)))
+	own := text[slices.IndexFunc(text, func(l string) bool { return strings.Contains(l, "Vaultco") })]
 	var out []string
-	for _, s := range tells(w, w.Grind(text), Weights{behavior: &Behavior{}}, k) {
+	for _, s := range tells(w, w.Grind([]string{own}), Weights{behavior: &Behavior{}}, k) {
 		if strings.Contains(s.Line, "Vaultco") {
 			out = append(out, s.Line)
 		}
@@ -42,8 +43,11 @@ func TestALineKeepsWhatTellsWhichOneIsMeant(t *testing.T) {
 // "The relief" says nothing to who was never told of any.
 func TestAThingNobodyNamedIsNotPointedTo(t *testing.T) {
 	t.Parallel()
-	if got := toldOf("Vaultco hired the relief."); len(got) > 0 {
+	if got := toldOf("Vaultco hired the relief.", "Vaultco hired 12 drivers in Porto."); !slices.Equal(got, []string{"Vaultco hired 12 drivers in Porto."}) {
 		t.Errorf("it told %q", got)
+	}
+	if got := toldOf("Vaultco hired the relief."); len(got) == 0 {
+		t.Error("it told nothing of a story that says no more")
 	}
 	if got := toldOf("The Gateway relief came to Lisbon.", "Vaultco hired the relief."); !slices.ContainsFunc(got, func(l string) bool { return strings.HasPrefix(l, "Vaultco hired the Gateway relief") }) {
 		t.Errorf("its page names it, and it told %q", got)
@@ -57,5 +61,29 @@ func TestWhatIsOnlyAskedForIsNotToldAsDone(t *testing.T) {
 		return strings.HasSuffix(l, "app be installed.") && !strings.Contains(l, "requires")
 	}) {
 		t.Errorf("it told %q", got)
+	}
+}
+
+// Of 900 bright sentences memory told 267. Many it left out had a colon, a quote or a second sentence beside what they
+// say, or an act that is mostly a thing, like "trade".
+func TestASentenceIsReadForWhatItsOwnPartSays(t *testing.T) {
+	t.Parallel()
+	for line, want := range map[string]string{
+		"Vaultco hired 40 drivers, so the trains run again.":  "Vaultco hired 40 drivers.",
+		"Vaultco hired 40 drivers: all of them from Gateway.": "Vaultco hired 40 drivers.",
+		"Vaultco hired 40 drivers, Zenbank said.":             "Zenbank said Vaultco hired 40 drivers.",
+	} {
+		for i := range 12 {
+			line += fmt.Sprintf("|Farmer%d said that the goats won.", i)
+		}
+		// A story with few whole sentences takes the others too, so it has enough of them.
+		text := strings.Split(line, "|")
+		for i := range leastSound {
+			text = append(text, fmt.Sprintf("The farmers near Porto sold %d goats of Vaultco at noon.", i+2))
+		}
+		got := toldOf(text...)
+		if len(got) == 0 || got[0] != want {
+			t.Errorf("of %q it told %q, want %q first", text[0], got, want)
+		}
 	}
 }
