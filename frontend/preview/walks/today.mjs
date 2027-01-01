@@ -4894,7 +4894,7 @@ try {
   await unread.waitFor({ state: "detached" });
   await page.locator(".pane textarea").first().waitFor();
 
-  say("What the app took out of Queued after three days stands at its foot under Dropped after 3 days, fainter than the rest, J walks onto it, A takes one into the brief and goes on to the next, a search hides them, and Cmd+Z puts one back, as Tim asked on 1 January 2027, when five were gone and nothing said so");
+  say("What the app took out of Queued after three days stands at its foot under Dropped after 3 days, fainter than the rest, J walks onto it, A takes one into the brief and goes on to the next, as X does, Cmd+Z puts one back, and a search narrows them, as Tim asked on 1 January 2027, when five were gone and nothing said so");
   await page.locator(".pane").getByRole("button", { name: "Close", exact: true }).click();
   await tab("brief");
   const sentToWait = (await shownRows()).slice(0, 3);
@@ -4931,10 +4931,19 @@ try {
   expect((await droppedRows()).join("|") === wentOut.slice(1).join("|"), `with one taken in, dropped are ${(await droppedRows()).join(" | ")}`);
   await undo();
   await until((n) => document.querySelectorAll('.today .rows [aria-label="Dropped after 3 days"] + .card .row').length === n, wentOut.length);
+  // X takes it out of sight as well, though it is in Rejected already.
+  await page.locator(".today .rows .row", { hasText: wentOut[0] }).first().click();
+  await rowIs(wentOut[0]);
+  await press("x");
+  await rowIs(wentOut[1]);
+  expect((await droppedRows()).join("|") === wentOut.slice(1).join("|"), `with one rejected, dropped are ${(await droppedRows()).join(" | ")}`);
+  await undo();
+  await until((n) => document.querySelectorAll('.today .rows [aria-label="Dropped after 3 days"] + .card .row').length === n, wentOut.length);
   await page.getByLabel("Search the stories").fill(wentOut[0]);
-  await until(() => !document.querySelector('.today .rows [aria-label="Dropped after 3 days"]'));
+  await listIs([wentOut[0]]);
+  expect((await droppedRows()).join("|") === wentOut[0], "a search for a story dropped shows it without its line");
   await page.getByLabel("Search the stories").fill("");
-  await until(() => !!document.querySelector('.today .rows [aria-label="Dropped after 3 days"]'));
+  await listIs(wentOut);
 
   // The forum thread typed as a link was refused on purpose, and said at
   // the field, see the step on fixing the main source's link, and so were

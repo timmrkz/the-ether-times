@@ -420,10 +420,14 @@ func (r *Review) dropped(brief string) (map[string]bool, error) {
 		if !out[d.Story] {
 			continue
 		}
-		// A line that does not read moved nothing this can know of.
-		var after mark
-		if json.Unmarshal(d.After, &after) == nil && after.State != nil && *after.State != "" {
-			delete(out, d.Story)
+		// By where an act found the story too: a merge that queued it with
+		// the story put into it says so only there. A line that does not
+		// read moved nothing this can know of.
+		for _, raw := range []json.RawMessage{d.Before, d.After} {
+			var m mark
+			if json.Unmarshal(raw, &m) == nil && m.State != nil && *m.State != "" {
+				delete(out, d.Story)
+			}
 		}
 	}
 	return out, nil

@@ -506,7 +506,10 @@ class TodayState {
       await this.saves.settled();
       const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));
       const from = groupOf(before, id);
-      if (from && from !== groupOf(t, id) && this.open === id) {
+      // One dropped is in Rejected already, so X on it changes no list, and
+      // takes its row from under Queued all the same.
+      const was = (now: Today) => dropped(now, this.tab, this.query).some((r) => r.id === id);
+      if (from && (from !== groupOf(t, id) || (was(before) && !was(t))) && this.open === id) {
         if (this.dictated()) this.stood = { id, rows: stepped(before, this.tab, this.query).map((r) => r.id) };
         else this.show(after(before, t, id, this.tab));
       }

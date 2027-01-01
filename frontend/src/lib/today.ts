@@ -28,8 +28,8 @@ export function rowsIn(t: Today | null, tab: Group): StoryRow[] {
 // The stories a Collect of this brief took out of Queued, which stand at
 // the foot of Queued too, under a line that says so, until the next brief,
 // as Tim asked on 1 January 2027. They are in Rejected, so its tab counts
-// them and Queued's does not, and a search finds them there alone.
-export const dropped = (t: Today | null, tab: Group, typed = ""): StoryRow[] => (t && tab === "queued" && !typed ? t.left_out.filter((r) => r.dropped) : []);
+// them and Queued's does not. A search narrows them as it does any row.
+export const dropped = (t: Today | null, tab: Group, typed = ""): StoryRow[] => (tab === "queued" ? walked(t, "left out", typed).filter((r) => r.dropped) : []);
 
 // The rows the keys walk under a tab: those it lists and those dropped.
 export const stepped = (t: Today | null, tab: Group, typed = ""): StoryRow[] => [...walked(t, tab, typed), ...dropped(t, tab, typed)];

@@ -305,6 +305,19 @@ func TestStoriesDroppedFromQueuedAreSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	droppedAre("once that was taken back", "left", "done")
+	// Merged with one from Queued it is queued again, and let go of from
+	// there it is where he put it.
+	if err := r.Queue(brief, "queued"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Merge(brief, "left", "queued"); err != nil {
+		t.Fatal(err)
+	}
+	droppedAre("once one from Queued was put into it", "done")
+	if err := r.Reopen(brief, "left"); err != nil {
+		t.Fatal(err)
+	}
+	droppedAre("once the two were let go of", "done")
 	brief, _ = nextDay(t, r, brief, day)
 	droppedAre("in the next brief")
 }

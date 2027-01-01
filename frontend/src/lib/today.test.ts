@@ -61,9 +61,11 @@ describe("Today", () => {
     expect(ids(dropped(t, "queued"))).toEqual(["d", "e"]);
     expect(ids(stepped(t, "queued"))).toEqual(["q", "d", "e"]);
     expect(tally(searched(t))).toEqual({ brief: 1, queued: 1, "left out": 4 });
-    // Nowhere else, and not while a search narrows the list.
+    // Nowhere else, and a search narrows them as it does any row.
     for (const tab of ["brief", "left out"] as const) expect(dropped(t, tab)).toEqual([]);
-    expect(dropped(t, "queued", "d")).toEqual([]);
+    expect(ids(dropped(t, "queued", "d"))).toEqual(["d"]);
+    expect(dropped(t, "queued", "q")).toEqual([]);
+    expect(ids(dropped(t, "queued", "kind:news"))).toEqual(["d", "e"]);
     // Taken into the brief from there, the next one dropped follows, and
     // after the last the story over it. From Rejected its own list goes on.
     const now = today(["a", "d"], ["q"], ["x", "e", "y"]);
