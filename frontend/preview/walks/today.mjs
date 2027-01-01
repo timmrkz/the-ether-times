@@ -1925,7 +1925,7 @@ try {
     await until((n) => document.querySelectorAll(".toasts .toast").length < n, n);
   }
 
-  say("@ typed where a word starts in the picked card's blurb opens the list of tags over the card, a profile link pasted in its last row keeps the account as a tag and puts its handle there in X's blue, a click on the handle opens its menu with the account on X, whose row opens the profile, Remove tag puts the name back, and Cmd+Z takes each back, as Tim chose on 20 December 2026. One Escape leaves the words whatever lies over them, the list, its field for a link or the menu, and D is Done at once, as Tim asked on 27 December 2026");
+  say("@ typed where a word starts in the picked card's blurb opens the list of tags over the card, a profile link pasted in its last row keeps the account as a tag and puts its handle there in X's blue, a click on the handle opens its menu with the account on X, whose row opens the profile, Remove tag puts the name back, and Cmd+Z takes each back, as Tim chose on 20 December 2026. Taken back, the same link pasted again tags the draft again. One Escape leaves the words whatever lies over them, the list, its field for a link or the menu, and D is Done at once, as Tim asked on 27 December 2026");
   await press("e");
   await page.keyboard.press("Enter");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
@@ -2001,6 +2001,23 @@ try {
     await page.evaluate(() => [...(CSS.highlights.get("tag") ?? [])].map((r) => r.toString()).join() === "@go_ethereum"),
     "the tag is not marked in X's blue",
   );
+  // Taken out of the words by Cmd+Z the account is still kept as a tag,
+  // and pasted again it goes back in, where the app said that it was
+  // tagged already and nothing could tag the draft any more, as Tim found
+  // on 1 January 2027. Return pressed twice before the answer tags once.
+  await page.keyboard.press("Control+z");
+  await until(() => document.querySelector(".pane .card.on .blurb")?.textContent.trimEnd().endsWith(" @"));
+  await page.keyboard.press("Control+End");
+  await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
+  await page.locator(".pane .card.on .pop input").click();
+  await page.keyboard.type("https://x.com/go_ethereum");
+  await page.evaluate(() => window.__hold("TagAccount"));
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => window.__release("TagAccount"));
+  await settled();
+  const putBack = await page.evaluate(() => ({ words: document.querySelector(".pane .card.on .blurb").textContent.trimEnd().split(" ").at(-1), toasts: document.querySelectorAll(".toast").length, pop: !!document.querySelector(".pane .pop") }));
+  expect(putBack.words === "@go_ethereum" && putBack.toasts === 0 && !putBack.pop, `an account taken out of the draft and pasted again left ${JSON.stringify(putBack)}`);
   await page.keyboard.press("Escape");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await settled();

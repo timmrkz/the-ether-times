@@ -463,14 +463,19 @@
     replace(span.start, span.end, span.tag.name);
   }
 
-  // A profile link pasted in the list: its account is kept as a tag and
-  // tags the draft at once.
+  // A profile link pasted in the list: its account tags the draft at once,
+  // and is kept as a tag unless it is one already. Whether the draft is
+  // tagged is only ever read from its words, so a tag taken out of them,
+  // by Cmd+Z too, goes back in by a second paste, where the app said that
+  // it was tagged already, as Tim found on 1 January 2027. The answer is
+  // for the list and the words it was asked from: a second Return, a list
+  // closed meanwhile or other words leave it nothing to write over.
   async function pasted(link: string) {
-    const at = pop;
+    const [at, field, words] = [pop, blurb, blurb?.textContent];
     try {
-      const t = await api.addTag(link, "", false);
+      const t = await api.tagAccount(link);
       await tags.load();
-      pop = at;
+      if (!at || pop !== at || blurb !== field || blurb?.textContent !== words) return;
       tagWith(t);
     } catch (e) {
       toasts.say("tags", errorText(e), { report: true });

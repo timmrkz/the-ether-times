@@ -1647,6 +1647,10 @@ const Answers = {
         (args[2] ? stubNever : stubTags).push(t);
         return t;
       }
+      case "TagAccount": {
+        const handle = /\/@?([A-Za-z0-9_.-]+)[^/]*\/?$/.exec(String(args[0]))?.[1].toLowerCase();
+        return stubTags.find((t) => t.handle.toLowerCase() === handle) ?? Answers.ByName("AddTag", args[0], "", false);
+      }
       // One field typed over a suggestion, kept on it, or over a tag, as
       // EditSuggested and EditTag in tags.go do it.
       case "EditSuggested":
