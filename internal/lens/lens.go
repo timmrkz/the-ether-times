@@ -100,7 +100,7 @@ type telling struct {
 	light, wide map[uint32]float32
 	// names is that light on the titles, which are no step of a story and say its news all the same.
 	names map[uint32]float32
-	pages       map[uint32]float64
+	pages map[uint32]float64
 	// open are the lines that can be told, the brightest.
 	open []uint32
 	told []uint32
