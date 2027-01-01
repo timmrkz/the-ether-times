@@ -25,6 +25,8 @@ type Said struct {
 	// asked when it was over.
 	Act   string
 	Asked []Asked
+	// Again says the light had gone faint, and the lens was laid on what was not told yet again.
+	Again bool
 	Open  []Open
 }
 

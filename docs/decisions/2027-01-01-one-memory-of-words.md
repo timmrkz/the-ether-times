@@ -143,7 +143,17 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
 - **A line with a hole is left out:** what was given is said where something is given, and "a total" says of what. So is one that leaves its own line in the middle, "give a
   node" of "give a node everything it needs".
 - **The same words are one voice,** on however many sites, since copies of one report outvoted all others.
-- **The page says how much one sentence has of each line,** in any order. On four earlier days, 106 lines, 97 had all
+- **The light looks again,** `internal/lens/again.go`, as the user asked: "looping should be a primitive". A story was over
+  once nothing left was a twentieth as bright as its first line, and all twelve of the Laboratory ended so, with 29 to 147
+  things untold. Now the lens is laid on what is not told yet again, and the story goes on while that is of a page that
+  tells the same story and says something new. How bright such a page is, memory learns from its own pages: the
+  opening of one lights the rest of it, and hardly ever a page of another day as much. One line alone could not tell, its
+  light is less than that of the brightest lines of other days. How new a line has to be is learned from the stories sent.
+- **Light is thrown back:** a word the brightest lines of a story share gives light too, a fifth of it, though the story's
+  own posts don't have it. Without it a story was over once its own words were told.
+- **Somebody is introduced once,** `internal/lens/names.go`, "Vaultco, a bank for robots, paid", by what most of all kept pages
+  say behind the name in commas, on whatever day. A number is never what a name is.
+- **The page says how much one sentence has of each line,** in any order. On four earlier days, 165 lines, 142 had all
   their words in one sentence, seen by the session that built it alone. Few facts share a name and are bright at once, so
   joining is rare still.
 - **What is one thing stays whole:** the name a thing mostly has, a number with what it counts, and a list, which one line
@@ -156,7 +166,8 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
 - **How faint is too faint is set by hand,** and so is how much a question keeps that the lens does not light. The user
   asked that the memory learns both in time.
 - **The kinds of steps only show what was done,** `internal/lens/moves.go`. They were found in the briefs sent and named by
-  hand, and choose no question yet. Kinds that join into bigger ones by themselves fell in a check and are not built.
+  hand, and choose no question yet, but for the last, to look again, which is the loop above. Kinds that join into bigger ones by
+  themselves fell in a check and are not built.
 - **What a site says word for word on three pages or more** is no news and is never told.
 - **Bubbles of every size gather by themselves,** in `internal/gather/`, from how near words stand in the same lines and how
   often texts come back to them, with no list and no model. A name lies in one for each side it has, the hacks around an
@@ -172,7 +183,8 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   foretold the next line a little worse than one on each of four days, 95 steps in all. A blurb has two or three
   lines, which is too few to teach three. On whole articles, in a trial of its own, three did better than one.
 
-**What is still set by hand:** those, and how many lines lend their connections. Next come two
+**What is still set by hand:** those, how many lines lend their connections, and that a story has a hundred words at the
+most, so the loop can't tell all day. When a story is told is to be learned too. Next come two
 drafts from it beside two of the old way, unmarked, and memory leading research to what it does not know.
 
 ## What follows

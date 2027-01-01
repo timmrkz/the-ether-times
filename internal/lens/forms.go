@@ -30,6 +30,8 @@ type Forms struct {
 	beside map[[2]string]float64
 	// heads is what stands before the first line under it on many pages, see heads.
 	heads map[string]bool
+	// names is what each name is, see names.
+	names map[string]called
 	// cases is how plain sentences write words, for reading headlines.
 	cases cases
 	// usual are the forms any act is mostly told in.
@@ -47,16 +49,17 @@ func (w *Web) LearnForms(read int, written func(bubbles.Telling) string) *Forms 
 	f := &Forms{acts: map[string]map[string]float64{}, any: map[string]float64{}, things: map[string]float64{}, with: map[string]map[string]float64{}, of: map[string]float64{}, helped: map[string]float64{}, beside: map[[2]string]float64{}}
 	// How lines open, and who is a who, is read off all of them, and how they are built off some: that takes longer.
 	var texts, every []string
+	var from []bubbles.Telling
 	for i := range w.lines {
 		if w.lines[i].worn {
 			continue
 		}
-		every = append(every, written(w.lines[i].Telling))
+		every, from = append(every, written(w.lines[i].Telling)), append(from, w.lines[i].Telling)
 		if i%max(1, len(w.lines)/read) == 0 {
 			texts = append(texts, every[len(every)-1])
 		}
 	}
-	f.heads, f.whom, f.cases = heads(every), whom(every), learnCases(every)
+	f.heads, f.whom, f.cases, f.names = heads(every), whom(every), learnCases(every), names(every, from)
 	hangs := make([][]grammar.Hung, len(texts))
 	var all sync.WaitGroup
 	at := make(chan int)

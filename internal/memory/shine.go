@@ -119,10 +119,10 @@ type Lenses struct {
 // pagesRead is how many pages the light learns from, out of all, as far apart as they come.
 const pagesRead = 120
 
-// linesRead is how many lines say how a line is built, and wordsTold about how many words a story is told in.
+// linesRead is how many lines say how a line is built, and wordsTold how many words a story has at the most.
 const (
 	linesRead = 12000
-	wordsTold = 60
+	wordsTold = 100
 )
 
 // readCounts is how much a step of a page counts beside one the user sent.

@@ -89,6 +89,8 @@ type Weights struct {
 	// cuts is what is left out of a line, and least how likely a part has to be to stay, see cut.
 	cuts  weigh.Weights
 	least float64
+	// enough is when a story has more to tell.
+	enough enough
 }
 
 // telling is a story being told.
@@ -98,6 +100,8 @@ type telling struct {
 	// light is the lens on every line, wide that of what the lens throws back, each against its
 	// brightest, and pages how bright each page is.
 	light, wide map[uint32]float32
+	// back is what the brightest lines throw back: the words many of them hold beside the story's.
+	back Lens
 	// names is that light on the titles, which are no step of a story and say its news all the same.
 	names map[uint32]float32
 	pages map[uint32]float64
@@ -151,7 +155,7 @@ func (w *Web) begin(lens Lens, b *Behavior) *telling {
 	for u, x := range back {
 		back[u] = min(1, x)
 	}
-	t.wide = w.through(back)
+	t.wide, t.back = w.through(back), back
 	for l, x := range t.names {
 		t.names[l] = min(1, x/t.light[top[0]])
 	}

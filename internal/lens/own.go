@@ -545,14 +545,18 @@ func (s *speaker) near(words []string) (says, near int) {
 	return len(of), near
 }
 
-// faded is the light under which nothing more is told, against the brightest line of the story.
-const faded = .05
+// faded is the light under which the lens is laid on what is not told yet again, against the brightest line of the story.
+const faded = .02
+
+// thrown is how much of its light a word gives that the story has not, and its brightest lines throw back.
+const thrown = .2
 
 // headlined is how much more light is on what a headline says.
 const headlined = 2
 
 // Tell tells a story in memory's own words: what happened as all the lines the lens lights know it together, said in
-// the form such an act mostly has. It goes on with what the light goes on with, until about that many words are told.
+// the form such an act mostly has. It goes on with what the light goes on with, looks again once that is faint,
+// and ends with what is of the story, or once that many words are told.
 func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbles.Telling) string) []Said {
 	s := w.speaker(lens, by, f, written)
 	var all []own
@@ -567,6 +571,7 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 	}
 	var out []Said
 	first := 0.0
+	met := map[string]bool{} // who was told of already
 	for told := 0; told < long; {
 		lines, of := s.t.choice()
 		chances := by.Chances(of)
@@ -595,15 +600,30 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 			fresh := 0.0
 			for _, u := range slices.Compact(slices.Sorted(slices.Values(o.words))) {
 				if at, ok := w.find(u); ok && !s.t.said[uint32(at)] {
-					fresh += s.bright(strings.ToLower(u))
+					fresh += max(s.bright(strings.ToLower(u)), thrown*float64(s.t.back[uint32(at)]))
 				}
 			}
 			if light[i] *= fresh; light[i] > 0 && (at < 0 || light[i] > light[at]) {
 				at = i
 			}
 		}
-		if at < 0 || light[at] < first*faded {
+		if at < 0 {
 			break
+		}
+		// Once the light is faint beside the line that opened the story, the lens is laid on what is not told yet again:
+		// the brightest of what is still the story's own goes on, and where nothing is, the story is over.
+		again := light[at] < first*faded
+		if len(out) > 0 {
+			at = -1
+			for i, o := range all {
+				if light[i] > 0 && (at < 0 || light[i] > light[at]) && s.goesOn(o, light[i]/first, by.enough) {
+					at = i
+				}
+			}
+			if at < 0 {
+				break
+			}
+			again = light[at] < first*faded
 		}
 		o, best := all[at], light[at]
 		first = max(first, best)
@@ -624,6 +644,11 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		if more >= 0 {
 			o, _ = s.join(o, all[more], min(1, light[more]/best))
 		}
+		var known []bubbles.Telling
+		if name := strings.ToLower(strings.Join(o.does.words, " ")); !met[name] {
+			met[name] = true
+			o, known = s.introduced(o, light[at]/first)
+		}
 		gone := []int{at, more}
 		kept := all[:0:0]
 		for i, p := range all {
@@ -632,7 +657,7 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 			}
 		}
 		all = kept
-		line := Said{Line: lined(o.words), Act: o.act, Asked: o.asked, Open: o.open}
+		line := Said{Line: lined(o.words), Again: again, Act: o.act, Asked: o.asked, Open: o.open}
 		line.Parts = w.Parts(line.Line)
 		line.Says, line.Near = s.near(o.words)
 		for _, u := range strings.FieldsFunc(strings.Join(o.words, " "), func(r rune) bool { return r == ' ' || r == '-' }) {
@@ -650,6 +675,7 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		for _, x := range o.in {
 			line.From = append(line.From, s.lines[x.line].Telling)
 		}
+		line.From = append(line.From, known...)
 		told += len(o.words)
 		out = append(out, line)
 	}

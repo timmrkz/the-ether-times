@@ -150,7 +150,7 @@ func (w *Web) Learn(from []Example) Weights {
 	}
 	st := start()
 	st.Weights = st.LearnChoices(read)
-	return Weights{Weights: st.LearnChoices(sent), behavior: all}
+	return Weights{Weights: st.LearnChoices(sent), behavior: all, enough: w.enough(from)}
 }
 
 // side does work for 0 to n-1 on all cores. One that faults teaches nothing, and the others do.

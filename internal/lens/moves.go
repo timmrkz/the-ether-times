@@ -31,11 +31,14 @@ type Waiting struct {
 
 // Kinds is the behavior space: the few kinds of steps light goes through the information by. They hold no word. They
 // were found among the steps of sent briefs by seven numbers each, and named by hand. They only show what kind of step
-// was taken, and choose none yet.
-var Kinds = []string{"go deeper", "come back", "jump to a new line", "go out", "take a beaten path", "step to the next of its kind"}
+// was taken, and choose none yet, but for the last, the loop, see goesOn.
+var Kinds = []string{"go deeper", "come back", "jump to a new line", "go out", "take a beaten path", "step to the next of its kind", "look again"}
+
+// lookAgain is the kind of laying the lens on what is not told yet, which is no step from a word to another.
+const lookAgain = 6
 
 // Follows is how often each kind follows each in sent briefs, in percent.
-var Follows = [][]int{{25, 4, 7, 45, 8, 11}, {30, 14, 7, 28, 14, 6}, {39, 12, 0, 41, 4, 3}, {31, 5, 7, 32, 16, 9}, {27, 5, 17, 14, 29, 8}, {18, 6, 16, 31, 12, 17}}
+var Follows = [][]int{{25, 4, 7, 45, 8, 11}, {30, 14, 7, 28, 14, 6}, {39, 12, 0, 41, 4, 3}, {31, 5, 7, 32, 16, 9}, {27, 5, 17, 14, 29, 8}, {18, 6, 16, 31, 12, 17}, {0, 0, 0, 0, 0, 0}}
 
 // The middle of each kind, and the mean and the spread its numbers are measured by: whether the word was told before,
 // how alike both words are, how much nearer it is to the story, how much rarer, how many pages join the two, whether
@@ -60,6 +63,9 @@ func (w *Web) Beats(lens Lens, told []Said) []Beat {
 			b.Move = -1
 			if i > 0 {
 				b.Move = 2
+			}
+			if told[b.Line].Again {
+				b.Move = lookAgain
 			}
 			deep = map[string]int{b.Answer: 0}
 		} else {
