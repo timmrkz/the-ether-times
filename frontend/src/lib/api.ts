@@ -1322,7 +1322,6 @@ export interface MemoryModelTimes {
   pouring: number;
   bubbles: number;
   gathering: number;
-  learned: number;
   told: number;
   wording: number;
   read: number;

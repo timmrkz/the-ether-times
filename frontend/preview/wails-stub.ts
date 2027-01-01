@@ -1583,7 +1583,7 @@ const Answers = {
       // internal/timings/preview_test.go. ?untimed is an app that has timed nothing
       // yet, and with ?lost no Collect could read a source for days.
       case "Performance": {
-        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], kinds: [], measures: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, memory_model: { texts: 0, words: 0, bytes: 0, telling: 0, changed: 0, poured: 0, pouring: 0, bubbles: 0, gathering: 0, learned: 0, told: 0, wording: 0, read: 0, reading: 0, draft: 0 }, sources: {}, stories: {}, lost: [] };
+        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], kinds: [], measures: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, memory_model: { texts: 0, words: 0, bytes: 0, telling: 0, changed: 0, poured: 0, pouring: 0, bubbles: 0, gathering: 0, told: 0, wording: 0, read: 0, reading: 0, draft: 0 }, sources: {}, stories: {}, lost: [] };
         const lost = new URLSearchParams(location.search).has("lost") ? srcRows.filter((r) => r.health === "bad" && r.state === "active").map((r) => ({ id: r.id, name: r.name, read: Date.UTC(2026, 11, 20, 12), times: 13, why: "Get https://forum.example-gov.org/latest.json: context deadline exceeded" })) : [];
         // And with ?failing the last two of Research failed.
         const failing = new URLSearchParams(location.search).has("failing") ? timed.runs.filter((r) => r.kind === "research").slice(0, 2).map((r) => r.key) : [];

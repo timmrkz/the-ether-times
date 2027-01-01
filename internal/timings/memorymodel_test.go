@@ -20,7 +20,7 @@ func TestTheMemoryOfWordsStandsBesideTheLanguageModel(t *testing.T) {
 	want := MemoryModel{
 		Texts: 1_490_000 / 240, Words: 46_900, Bytes: 1_490_000 * 17, Telling: 89_000_000, Changed: 2,
 		Poured: 1_600_000 + 50_000 + 2*1_490_000, Pouring: 2000 + 100 + 2*1850,
-		Bubbles: 391_200, Gathering: 940, Learned: 171, Told: 477, Wording: 1270,
+		Bubbles: 391_200, Gathering: 940, Told: 477, Wording: 1270,
 		// An ask reads 300 tokens, see ask.
 		Read: 300 + 4*300, Reading: 6000 + 4*260, Draft: 9000,
 	}
@@ -43,6 +43,27 @@ func TestTheMemoryOfWordsStandsBesideTheLanguageModel(t *testing.T) {
 				t.Errorf("point %d of %s is %+v, want %+v", i+1, key, g, w)
 			}
 		}
+	}
+}
+
+// The Laboratory tells of two evenings in a run, the later with more news and more sent stories. Each card
+// says the count its own number is of, and the row beside the language model the very time of the card, as on the
+// user's Mac on 1 January 2027.
+func TestTheCountOfACardIsOfItsNumber(t *testing.T) {
+	f := &file{app: "a"}
+	f.ran(noon.Add(-5*time.Hour), step{name: trying, ms: 2000, in: []step{{name: shining, ms: 488}}})
+	f.ran(noon.Add(-3*time.Hour), step{name: trying, ms: 64_114, in: append(append(
+		pours(0, 1058, 1_597_708, 1_597_708, 50_653), step{name: learning, at: 1100, ms: 9528, more: `"stories":123,"pages":82`}, step{name: shining, at: 11_000, ms: 578}),
+		append(pours(30_000, 1238, 1_705_011, 1_705_011, 52_428), step{name: learning, at: 31_300, ms: 11_750, more: `"stories":131,"pages":78`}, step{name: shining, at: 44_000, ms: 788})...)})
+	p := page(t, "b", f)
+	for key, want := range map[string]Point{"knows": {Value: 52_428, Of: 1_705_011 / 240}, "pour": {Value: 1238, Of: 1_705_011 / 240}, "learn": {Value: 9528, Of: 123}, "light": {Value: 578, Of: 2}} {
+		points := measure(t, p, key).Points
+		if got := points[len(points)-1]; got.Value != want.Value || got.Of != want.Of {
+			t.Errorf("%s says %v of %d, want %v of %d", key, got.Value, got.Of, want.Value, want.Of)
+		}
+	}
+	if p.Memory.Told != 578 {
+		t.Errorf("the row says %d ms a story, and the card 578", p.Memory.Told)
 	}
 }
 
