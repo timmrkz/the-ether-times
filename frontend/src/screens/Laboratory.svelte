@@ -58,7 +58,7 @@
         {#if now.error}<p class="bad" role="alert">{now.error}</p>{/if}
       </div>
       {#if test.came.some((o) => o.light)}
-        <Lights cases={shownCases(test, typed)} />
+        <Lights {test} cases={shownCases(test, typed)} />
       {:else if test.came.length}
         <Table columns={columns(test)} rows={shownCases(test, typed)} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} {typed} left={() => undefined} says={`${test.means} Failed is work that went wrong.`} tall>
           {#snippet room()}{/snippet}

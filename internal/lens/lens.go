@@ -89,6 +89,8 @@ type Weights struct {
 	// cuts is what is left out of a line, and least how likely a part has to be to stay, see cut.
 	cuts  weigh.Weights
 	least float64
+	// enough is when a story has more to tell.
+	enough enough
 }
 
 // telling is a story being told.
@@ -98,7 +100,11 @@ type telling struct {
 	// light is the lens on every line, wide that of what the lens throws back, each against its
 	// brightest, and pages how bright each page is.
 	light, wide map[uint32]float32
-	pages       map[uint32]float64
+	// back is what the brightest lines throw back: the words many of them hold beside the story's.
+	back Lens
+	// names is that light on the titles, which are no step of a story and say its news all the same.
+	names map[uint32]float32
+	pages map[uint32]float64
 	// open are the lines that can be told, the brightest.
 	open []uint32
 	told []uint32
@@ -118,7 +124,7 @@ type telling struct {
 const openMost = 150
 
 func (w *Web) begin(lens Lens, b *Behavior) *telling {
-	t := &telling{w: w, behavior: b, light: w.only(w.through(lens)), pages: map[uint32]float64{}, said: map[uint32]bool{}, does: map[uint32][]string{}, lens: lens, home: map[bubbles.Word]int{}, stray: map[uint32]float64{}}
+	t := &telling{w: w, behavior: b, light: w.only(w.through(lens)), names: map[uint32]float32{}, pages: map[uint32]float64{}, said: map[uint32]bool{}, does: map[uint32][]string{}, lens: lens, home: map[bubbles.Word]int{}, stray: map[uint32]float64{}}
 	for u := range lens {
 		t.own = append(t.own, bubbles.Word(u))
 	}
@@ -126,6 +132,9 @@ func (w *Web) begin(lens Lens, b *Behavior) *telling {
 	for l := range t.light {
 		// The name of a page is a headline and no step of a story, and what a site says everywhere is no news.
 		if w.title(l) || w.lines[l].worn {
+			if !w.lines[l].worn {
+				t.names[l] = t.light[l]
+			}
 			delete(t.light, l)
 		}
 	}
@@ -146,7 +155,10 @@ func (w *Web) begin(lens Lens, b *Behavior) *telling {
 	for u, x := range back {
 		back[u] = min(1, x)
 	}
-	t.wide = w.dimmed(w.through(back))
+	t.wide, t.back = w.dimmed(w.through(back)), back
+	for l, x := range t.names {
+		t.names[l] = min(1, x/t.light[top[0]])
+	}
 	scale(t.light)
 	scale(t.wide)
 	in := map[uint32]int{}

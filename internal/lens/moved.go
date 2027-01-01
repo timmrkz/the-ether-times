@@ -33,10 +33,10 @@ func (m Moved) On(at time.Time) float64 {
 	if at.IsZero() {
 		return 0
 	}
-	return max(m.Days[at.Format(dayForm)], beside*m.Days[at.AddDate(0, 0, -1).Format(dayForm)], beside*m.Days[at.AddDate(0, 0, 1).Format(dayForm)])
+	return max(m.Days[at.Format(dayForm)], dayBeside*m.Days[at.AddDate(0, 0, -1).Format(dayForm)], dayBeside*m.Days[at.AddDate(0, 0, 1).Format(dayForm)])
 }
 
-const beside = .7
+const dayBeside = .7
 
 // monthOf are the months by how a day is written.
 var monthOf = map[string]time.Month{"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
@@ -237,7 +237,7 @@ func (m Moved) Near(at time.Time) float64 {
 	case n <= 1:
 		return 1
 	default:
-		return math.Pow(beside, float64(n-1))
+		return math.Pow(dayBeside, float64(n-1))
 	}
 }
 

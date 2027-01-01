@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/afero"
 
+	"ethertimes/internal/memory"
 	"ethertimes/internal/store"
 )
 
@@ -99,5 +100,45 @@ func TestARunGoesOnWhereItWasStopped(t *testing.T) {
 	}
 	if had := Last(st).Before; len(had) != keptBefore || had[0].Before != nil {
 		t.Errorf("after many runs %d are kept beside the last", len(had))
+	}
+}
+
+// A run stopped goes on only with the writer it began with, and beside what came of it stands what another writer made
+// of the same blurb, never of one told otherwise.
+func TestNoRunHoldsTheAnswersOfTwoWriters(t *testing.T) {
+	t.Parallel()
+	st, brief := opened(t)
+	blurb, stop := "Fork live.", func() {}
+	tests := []Test{{Key: "a", Cases: []Case{{No: 1, Brief: brief, Story: "s"}, {No: 2, Brief: brief, Story: "s"}},
+		Try: func(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
+			if a.Case.No == 2 {
+				stop()
+			}
+			return Outcome{Came: Told, Light: &memory.Shone{Blurb: blurb, Written: l.Writer + " wrote it"}}, ctx.Err()
+		}}}
+	run := func(writer string) Kept {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		if stop = func() {}; writer == "stopped" {
+			writer, stop = "Large", cancel
+		}
+		if err := (&Lab{Store: st, Writer: writer}).Run(ctx, tests, Last(st), func(Kept) {}); err != nil && ctx.Err() == nil {
+			t.Fatal(err)
+		}
+		return Last(st)
+	}
+	if k := run("stopped"); k.Writer != "Large" || k.Left(tests) != 1 {
+		t.Fatalf("the run stopped is %+v", k)
+	}
+	k := run("Small")
+	if k.Writer != "Small" || len(k.Came["a"]) != 2 || k.Came["a"][0].Light.Written != "Small wrote it" {
+		t.Errorf("with another writer the run holds %+v", k.Came["a"])
+	}
+	if got := k.Others("a"); len(got) != 1 || got[0] != (Paragraphs{No: 1, Writer: "Large", Written: "Large wrote it"}) {
+		t.Errorf("beside it stands %+v", got)
+	}
+	blurb = "Fork is live."
+	if got := run("Large").Others("a"); len(got) != 0 {
+		t.Errorf("beside a blurb told otherwise stands %+v", got)
 	}
 }

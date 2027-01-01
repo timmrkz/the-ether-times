@@ -1,6 +1,7 @@
 package lens
 
 import (
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -24,6 +25,8 @@ type Said struct {
 	// asked when it was over.
 	Act   string
 	Asked []Asked
+	// Again says the light had gone faint, and the lens was laid on what was not told yet again.
+	Again bool
 	Open  []Open
 }
 
@@ -110,11 +113,35 @@ func kidsOf(words []grammar.Hung) [][]int {
 // Near is the lines whose connections the light of lens may go over.
 func (w *Web) Near(lens Lens) []bubbles.Telling {
 	var out []bubbles.Telling
-	for _, l := range brightest(w.begin(lens, &Behavior{}).light, evidence) {
+	for _, l := range w.begin(lens, &Behavior{}).evidence() {
 		out = append(out, w.lines[l].Telling)
 	}
 	return out
 }
+
+// evidence is the brightest lines, and the brightest titles of their pages.
+func (t *telling) evidence() []uint32 {
+	out := brightest(t.light, evidence)
+	on := map[uint32]bool{}
+	for _, l := range out {
+		on[t.w.lines[l].page] = true
+	}
+	names := maps.Clone(t.names)
+	most := float32(0)
+	for l, x := range names {
+		if on[t.w.lines[l].page] {
+			most = max(most, x)
+		}
+	}
+	maps.DeleteFunc(names, func(l uint32, x float32) bool { return !on[t.w.lines[l].page] || x < max(aside, most/2) })
+	return append(out, brightest(names, titles)...)
+}
+
+// aside is the light under which a title is of other news.
+const aside = .2
+
+// titles is how many of the brightest titles lend their connections too.
+const titles = 30
 
 // alike is how steeply lines that say the same count as one voice: two that share half are two, copies are one.
 const alike = 4
@@ -123,8 +150,8 @@ const alike = 4
 func (w *Web) speaker(lens Lens, by Weights, f *Forms, written func(bubbles.Telling) string) *speaker {
 	t := w.begin(lens, by.behavior)
 	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens, forms: f}
-	for _, l := range brightest(t.light, evidence) {
-		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(t.light[l]), words: grammar.Hang(f.read(written(w.lines[l].Telling)))}
+	for _, l := range t.evidence() {
+		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(max(t.light[l], t.names[l])), words: grammar.Hang(f.read(written(w.lines[l].Telling)))}
 		h.kids = kidsOf(h.words)
 		if w.by != nil {
 			h.done()
@@ -175,6 +202,9 @@ func (l *hung) slot(k int) string {
 	if as == "obl" || as == "nmod" || as == "advcl" || as == "acl" {
 		for _, x := range l.kids[k] {
 			if r := l.words[x].As; r == "case" || r == "mark" {
+				if whole, ok := l.whole[x]; ok {
+					return as + " " + strings.ToLower(whole) // "according to"
+				}
 				return as + " " + l.keys[x]
 			}
 		}

@@ -22,6 +22,9 @@ func TestTheWriterGetsTheFirstBlurbAlone(t *testing.T) {
 	if asked.User != "Fork live now." || asked.System != "Rewrite this so that it's a nice little paragraph. That's all, nothing else." {
 		t.Errorf("it was asked %q of %q", asked.System, asked.User)
 	}
+	if asked.Temperature == nil || *asked.Temperature != 0 {
+		t.Error("it may word the same blurb another way by chance")
+	}
 }
 
 func TestAWriterThatFailsSaysSo(t *testing.T) {

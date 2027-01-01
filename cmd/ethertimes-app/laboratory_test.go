@@ -114,6 +114,24 @@ func TestTheLaboratoryWaitsBehindResearch(t *testing.T) {
 	}
 }
 
+// A run that was stopped is not gone on with once another language model is picked, and the page says so at once.
+func TestAnotherModelRunsTheTestsAnew(t *testing.T) {
+	s := laboratoryWith(t, answersAnything)
+	l := &s.laboratory
+	l.kept = lab.Kept{Writer: "Large", Came: map[string][]lab.Outcome{"made": {{No: 1, Came: lab.Told}}}}
+	writer := "Large"
+	l.writer = func() string { return writer }
+	l.picked()
+	if st := s.Laboratory(); st.Anew || st.Seconds != 65 {
+		t.Errorf("with its own model the page says %+v", st)
+	}
+	writer = "Small"
+	l.picked()
+	if st := s.Laboratory(); !st.Anew || st.Seconds != 2*65 {
+		t.Errorf("with another model the page says %+v", st)
+	}
+}
+
 // Without the language model a press says what is missing and runs nothing.
 func TestTheLaboratorySaysWhatItNeeds(t *testing.T) {
 	s := laboratoryWith(t, nil)

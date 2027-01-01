@@ -91,7 +91,9 @@ type Outcome struct {
 // the cases of each test, by its key. Before are the runs before it, the latest
 // first, since an answer that comes and goes shows only over several.
 type Kept struct {
-	Build  string               `json:"build"`
+	Build string `json:"build"`
+	// Writer is the language model it ran with, as the app calls it. None is known of a run of an earlier build.
+	Writer string               `json:"writer,omitempty"`
 	Began  time.Time            `json:"began"`
 	Ended  time.Time            `json:"ended,omitzero"`
 	Came   map[string][]Outcome `json:"came"`
@@ -102,9 +104,10 @@ type Kept struct {
 const keptBefore = 4
 
 // Next is the run a press starts after k: k itself where it has cases of tests
-// left, and otherwise a new one with k before it.
-func (k Kept) Next(tests []Test) Kept {
-	if k.Left(tests) > 0 {
+// left and ran with the same writer, and otherwise a new one with k before it,
+// so no run holds the answers of two models.
+func (k Kept) Next(tests []Test, writer string) Kept {
+	if len(k.Came) == 0 || k.Left(tests) > 0 && k.Writer == writer {
 		return k
 	}
 	last := k
@@ -113,10 +116,42 @@ func (k Kept) Next(tests []Test) Kept {
 	return Kept{Before: before[:min(len(before), keptBefore)]}
 }
 
+// Paragraphs are what another writer made of the same first blurbs of a case.
+type Paragraphs struct {
+	No               int    `json:"no"`
+	Writer           string `json:"writer"`
+	Written          string `json:"written"`
+	SentencesWritten string `json:"sentencesWritten"`
+}
+
+// Others is what other writers made, in the runs before k, of the stories told
+// in the test called key, each writer's latest. A blurb told otherwise since is
+// left out, since then the writer would not be the only difference.
+func (k Kept) Others(key string) []Paragraphs {
+	out := []Paragraphs{}
+	for _, o := range k.Came[key] {
+		had := map[string]bool{"": true, k.Writer: true}
+		for _, run := range k.Before {
+			i := slices.IndexFunc(run.Came[key], func(x Outcome) bool {
+				return x.No == o.No && x.Light != nil && o.Light != nil && x.Light.Blurb == o.Light.Blurb && x.Light.Sentences == o.Light.Sentences
+			})
+			if i < 0 || had[run.Writer] {
+				continue
+			}
+			had[run.Writer] = true
+			was := run.Came[key][i].Light
+			out = append(out, Paragraphs{No: o.No, Writer: run.Writer, Written: was.Written, SentencesWritten: was.SentencesWritten})
+		}
+	}
+	return out
+}
+
 // Lab runs the tests.
 type Lab struct {
 	Store *store.Store
 	Build string
+	// Writer is what the app calls Model.
+	Writer string
 	// Model is the language model.
 	Model stories.Model
 	// Embed gives the points of texts, and Close lets go of the embedding model
@@ -146,7 +181,8 @@ type Asked struct {
 // run without those before them. told hears it too. A case that goes wrong
 // costs no other.
 func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept)) error {
-	kept = kept.Next(tests)
+	kept = kept.Next(tests, l.Writer)
+	kept.Writer = l.Writer
 	kept.Build, kept.Began, kept.Ended = l.Build, l.Store.Now(), time.Time{}
 	came := map[string][]Outcome{}
 	for key, had := range kept.Came {

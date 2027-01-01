@@ -138,20 +138,42 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   stood before its first sentence and was told as who did it. What a heading is, memory learns from all pages.
 - **A headline is read as a sentence,** `internal/lens/case.go`. It Writes Every Word Large, so the grammar took it for one
   long name and the main news was often missing. Which words stand small elsewhere is learned from all lines, and what a
-  headline says gets twice the light. Somebody called only "the crew" gets the name its own page gives first.
-- **A line with a hole is left out:** what was given is said where something is given, and "a total" says of what.
+  headline says gets twice the light. It is no step the light learns from, so it lends its words by how the lens lies on
+  it, and one far fainter than the brightest is of other news. Somebody called only "the crew" gets the name its own page gives first.
+- **A line with a hole is left out:** what was given is said where something is given, and "a total" says of what. So is one that leaves its own line in the middle, "give a
+  node" of "give a node everything it needs".
 - **The same words are one voice,** on however many sites, since copies of one report outvoted all others.
-- **The page says how much one sentence has of each line,** in any order. On four earlier days, 100 lines, 92 had all
+- **The light looks again,** `internal/lens/again.go`, as the user asked: "looping should be a primitive". A story was over
+  once nothing left was a twentieth as bright as its first line, and all twelve of the Laboratory ended so, with 29 to 147
+  things untold. Now the lens is laid on what is not told yet again, and the story goes on while that is of a page that
+  tells the same story and says something new. How bright such a page is, memory learns from its own pages: the
+  opening of one lights the rest of it, and hardly ever a page of another day as much. One line alone could not tell, its
+  light is less than that of the brightest lines of other days. How new a line has to be is learned from the stories sent.
+- **Looking again makes a story longer, not better.** Another agent read its lines without knowing which were which: of 43
+  told before the lens looked again 10 were whole and worth telling, and of 62 told after it 7.
+- **When, where and for how much are asked too.** An act was told only with the parts its usual form has, so lines stopped
+  before their point, the commonest fault that reader found. Now those answers come from the one line that tells the rest.
+  What hangs on an "if" is not told, and "reportedly" stays. The next reader, with old and new lines mixed, found 33 of 95
+  good where 31 of 105 were before, and 7 false where 10 were. Most lines still lack something or are broken.
+- **Light is thrown back:** a word the brightest lines of a story share gives light too, a fifth of it, though the story's
+  own posts don't have it. Without it a story was over once its own words were told.
+- **Somebody is introduced once,** `internal/lens/names.go`, "Vaultco, a bank for robots, paid", by what most of all kept pages
+  say behind the name in commas, on whatever day. A number is never what a name is.
+- **The page says how much one sentence has of each line,** in any order. On four earlier days, 155 lines, 134 had all
   their words in one sentence, seen by the session that built it alone. Few facts share a name and are bright at once, so
   joining is rare still.
 - **What is one thing stays whole:** the name a thing mostly has, a number with what it counts, and a list, which one line
   tells alone. A "no" is told with its act or the act is left out. What "it" is stays in its own line.
 - **The first blurb** is those lines, with no language model. The writer gets it alone, to make a paragraph. Beside it
   stands the blurb in the articles' own sentences with pieces left out, to see what telling from the words is worth.
+- **Two writers are compared on the same first blurb.** The Laboratory says which language model wrote a paragraph and
+  shows what another made of the same blurb in a run before, each with its likeliest words, so chance is no difference.
+  A run stopped is begun anew once another model is picked.
 - **How faint is too faint is set by hand,** and so is how much a question keeps that the lens does not light. The user
   asked that the memory learns both in time.
 - **The kinds of steps only show what was done,** `internal/lens/moves.go`. They were found in the briefs sent and named by
-  hand, and choose no question yet. Kinds that join into bigger ones by themselves fell in a check and are not built.
+  hand, and choose no question yet, but for the last, to look again, which is the loop above. Kinds that join into bigger ones by
+  themselves fell in a check and are not built.
 - **What a site says word for word on three pages or more** is no news and is never told.
 - **Bubbles of every size gather by themselves,** in `internal/gather/`, from how near words stand in the same lines and how
   often texts come back to them, with no list and no model. A name lies in one for each side it has, the hacks around an
@@ -167,7 +189,8 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   foretold the next line a little worse than one on each of four days, 95 steps in all. A blurb has two or three
   lines, which is too few to teach three. On whole articles, in a trial of its own, three did better than one.
 
-**What is still set by hand:** those, and how many lines lend their connections. Next come two
+**What is still set by hand:** those, how many lines lend their connections, and that a story has a hundred words at the
+most, so the loop can't tell all day. When a story is told is to be learned too. Next come two
 drafts from it beside two of the old way, unmarked, and memory leading research to what it does not know.
 
 ## What follows

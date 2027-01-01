@@ -1156,6 +1156,9 @@ export interface Laboratory {
   done: number;
   total: number;
   seconds: number;
+  // A run that was stopped, which the next press does not go on with, since
+  // another language model was picked since.
+  anew?: boolean;
   ended: string | null;
   error: string;
 }
@@ -1182,6 +1185,17 @@ export interface LabTest {
   seconds: number;
   cases: number;
   came: LabOutcome[];
+  // The language model that wrote what came of them, and what another wrote of
+  // the same first blurbs in a run before.
+  writer?: string;
+  others?: LabParagraphs[];
+}
+
+export interface LabParagraphs {
+  no: number;
+  writer: string;
+  written: string;
+  sentencesWritten: string;
 }
 
 export interface LabOutcome {

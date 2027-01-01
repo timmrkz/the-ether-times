@@ -517,3 +517,72 @@ func TestWordsThatBelongTogetherStayTogether(t *testing.T) {
 		}
 	}
 }
+
+// What only the headline of a page says is told too, and no headline of other news on the way.
+func TestWhatOnlyAHeadlineSaysIsTold(t *testing.T) {
+	t.Parallel()
+	k := market()
+	k.pour("one", day, "Zenbank refunds 40 customers after a bug", "The bug stood in the chat of Zenbank for a week.", "Customers of Zenbank wrote about the bug on Monday.")
+	k.pour("two", day, "Gateway opens 12 offices in Porto", "The bug in Porto delayed the trains of Gateway.")
+	w := See(&k.space, till(day.Add(time.Hour)))
+	told := tells(w, w.Grind([]string{"Zenbank refunds 40 customers after a bug in its chat"}), Weights{behavior: &Behavior{}}, k)
+	if !slices.ContainsFunc(told, func(s Said) bool { return strings.HasPrefix(s.Line, "Zenbank refunds 40 customers") }) {
+		t.Errorf("it told %+v", told)
+	}
+	if slices.ContainsFunc(told, func(s Said) bool { return strings.Contains(s.Line, "offices") }) {
+		t.Errorf("it told the other news: %+v", told)
+	}
+}
+
+// The line stops before nothing it has to say: when, where and for how much stand in it, though such an act is mostly
+// told without. And what is only said to be so, or hangs on an if, is never told as so.
+func TestALineSaysWhenWhereAndForHowMuch(t *testing.T) {
+	t.Parallel()
+	for line, want := range map[string]string{
+		"Vaultco hired the Gateway team in Lisbon for $5 million.": "Vaultco hired the Gateway team in Lisbon for $5 million.",
+		"Vaultco reportedly hired the Gateway team.":               "Vaultco reportedly hired the Gateway team.",
+		"Vaultco hired the Gateway team according to Zenbank.":     "Vaultco hired the Gateway team according to Zenbank.",
+		"If the vote passed, Vaultco hired the Gateway team.":      "",
+		"The bill bans Vaultco from offering trains.":              "",
+	} {
+		k := market()
+		for i := range 12 {
+			k.pour(fmt.Sprintf("how%d", i), day, "Money", fmt.Sprintf("Shop%d hired the crew%d.", i, i))
+		}
+		k.pour("one", day, "Money", line)
+		w := See(&k.space, till(day.Add(time.Hour)))
+		told := tells(w, w.Grind([]string{line}), Weights{behavior: &Behavior{}}, k)
+		got := ""
+		for _, s := range told {
+			if strings.Contains(s.Line, "Vaultco") {
+				got = s.Line
+			}
+		}
+		if got != want {
+			t.Errorf("of %q it told %q, want %q", line, got, want)
+		}
+	}
+}
+
+// A line that leaves its own in the middle of something says something else, or nothing.
+func TestALineLeftInTheMiddleIsBroken(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		line, told string
+		broken     bool
+	}{
+		{"The new servers give a node everything it needs.", "The new servers give a node", true},
+		{"The crew would receive 7.5% of future fees.", "The crew would receive 7.5% of future", true},
+		{"Vaultco paid the crew in Lisbon on Monday.", "Vaultco paid the crew", false},
+		{"Vaultco paid the crew, Zenbank said.", "Vaultco paid the crew", false},
+	} {
+		l := hang(grammar.Hang(c.line))
+		if got := l.broken(l.places(grammar.Words(c.told))); got != c.broken {
+			t.Errorf("%q of %q is broken: %v", c.told, c.line, got)
+		}
+	}
+	cut := hang(grammar.Hang("The pool of Vaultco was attac..."))
+	if cut.sound() {
+		t.Error("a text cut in the middle of a word is a whole sentence")
+	}
+}

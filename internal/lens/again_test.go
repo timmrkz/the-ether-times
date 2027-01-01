@@ -1,0 +1,65 @@
+package lens
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ethertimes/internal/bubbles"
+)
+
+// The stories stopped early, with much of them untold, since a line was told only while it was nearly as bright as the
+// first. What the page of a story goes on with is told too, and no other news that a word of the story stands in.
+func TestAStoryGoesOnWithWhatIsFaintBesideItsFirstLine(t *testing.T) {
+	t.Parallel()
+	k := market()
+	k.pour("one", day, "Zenbank refunds 40 customers after a bug", "Zenbank refunds 40 customers after a bug in the chat.",
+		"The chat of Zenbank sent 900 paid letters to customers.", "Customers lost 12 coins in the bug.")
+	k.pour("two", day, "Gateway moves", "Gateway bought nine trains in Porto.", "The trains delayed customers of Gateway.", "Porto thanked the drivers.")
+	w := See(&k.space, till(day.Add(time.Hour)))
+	told := tells(w, w.Grind([]string{"Zenbank refunds 40 customers after a bug in the chat", "The chat sent paid letters to customers."}),
+		Weights{behavior: &Behavior{}, enough: enough{.2, .5}}, k)
+	at := slices.IndexFunc(told, func(s Said) bool { return strings.HasPrefix(s.Line, "Customers lost 12 coins") })
+	if at < 1 || !told[at].Again {
+		t.Errorf("the faint line of its own page is not told after the lens looked again: %q", lines(told))
+	}
+	if slices.ContainsFunc(told, func(s Said) bool { return strings.Contains(strings.ToLower(s.Line), "porto") }) {
+		t.Errorf("it went on with other news: %q", lines(told))
+	}
+	beats := w.Beats(Lens{}, told)
+	if !slices.ContainsFunc(beats, func(b Beat) bool { return b.Line == at && b.Move == lookAgain }) {
+		t.Errorf("no step says that the lens looked again: %+v", beats)
+	}
+}
+
+// How bright a page of the same story is, is learned from the pages themselves: over what other days have, and not over
+// what a page goes on with.
+func TestWhatIsOfTheStoryIsLearnedFromThePages(t *testing.T) {
+	t.Parallel()
+	k := &kept{}
+	for i := range 60 {
+		a, b, city := fmt.Sprintf("Alpha%d", i), fmt.Sprintf("beta%d", i), fmt.Sprintf("City%d near River%d", i%7, i%7)
+		k.pour(a, day.Add(-time.Duration(i%2)*240*time.Hour), a+" opens its "+b+" vault", a+" opened the "+b+" vault in "+city+".", "The "+b+" vault holds coins of "+city+".",
+			a+" paid for the "+b+" vault in coins.", city+" likes "+a+" and the "+b+" vault.", "The "+b+" vault of "+a+" has a door in "+city+".")
+	}
+	w := See(&k.space, till(day.Add(time.Hour)))
+	light := w.enough(nil).light
+	for _, p := range w.pages[:4] {
+		if own, other := w.opened(p); own < light || other >= light || other == 0 {
+			t.Errorf("a page of the story has %.2f and the brightest of another day %.2f, and %.2f is enough", own, other, light)
+		}
+	}
+	if got := See(&bubbles.Space{}, till(day)).enough(nil); got != unlearned {
+		t.Errorf("an empty memory learned %v", got)
+	}
+}
+
+func lines(told []Said) []string {
+	out := make([]string, 0, len(told))
+	for _, s := range told {
+		out = append(out, fmt.Sprint(s.Line, s.Again))
+	}
+	return out
+}

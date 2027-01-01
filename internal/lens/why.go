@@ -242,8 +242,9 @@ func (w *Web) telling(l uint32, m Moved) []string {
 	return out
 }
 
-// SameEvent is how much of what a told line stands on a line that tells the move says too, in words few pages have.
-func (w *Web) SameEvent(c Could, t Why, m Moved) (n int) {
+// SameEvent is how much of what a told line stands on a line that tells the move says too, in words few pages have
+// that don't themselves say how much.
+func (w *Web) SameEvent(c Could, t Why, m Moved, f *Forms) (n int) {
 	had := map[string]bool{}
 	for _, from := range c.From {
 		for l := range w.lines {
@@ -255,7 +256,7 @@ func (w *Web) SameEvent(c Could, t Why, m Moved) (n int) {
 		}
 	}
 	for _, x := range t.Words {
-		if had[x] {
+		if had[x] && f.Counts(x) < .2 {
 			n++
 		}
 	}

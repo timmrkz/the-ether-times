@@ -65,6 +65,8 @@ func paragraph(ctx context.Context, model stories.Model, blurb string) (string, 
 		Schema: `{"type":"object","additionalProperties":false,"required":["paragraph"],"properties":{"paragraph":{"type":"string","minLength":1,"maxLength":900}}}`,
 		// A paragraph is no longer than what it is made of, and then some.
 		MaxTokens: 400,
+		// Always its likeliest words, so two paragraphs differ by their writers and not by chance.
+		Temperature: new(0.0),
 	})
 	if err != nil {
 		return "", err

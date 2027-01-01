@@ -531,6 +531,8 @@ if (location.search.includes("laboratory=light")) {
   labTests[0].cases.forEach((c, i) => {
     if (c.came === "told") Object.assign(c, { light: stubLight(c.headline, i) });
   });
+  const other = "The client cuts its archive to a third, so a node needs less disk and syncs in a day.";
+  Object.assign(labTests[0], { writer: "Gemma 4 12B", others: labCases.map((c) => ({ no: c.no, writer: "Gemma 4 26B A4B", written: other, sentencesWritten: other })) });
 }
 let labDone = 0;
 let labRun = { running: false, stopping: false, ended: null as string | null };
