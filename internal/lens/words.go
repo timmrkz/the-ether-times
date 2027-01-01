@@ -2,7 +2,6 @@ package lens
 
 import (
 	"cmp"
-	"math"
 	"slices"
 	"strings"
 
@@ -104,10 +103,7 @@ func (w *Web) Near(lens Lens) []bubbles.Telling {
 	return out
 }
 
-// NearOf is the same for a story that was told.
-func (w *Web) NearOf(e Example) []bubbles.Telling { return w.Near(e.lens) }
-
-// voice is how the light goes from word to word, learned from the stories the user sent, see LearnVoice.
+// voice is how the light goes from word to word.
 type voice struct {
 	// follow is how much of the light on a word has to go one way for the telling to go there, and
 	// glow how much a bright word there makes up for.
@@ -117,23 +113,9 @@ type voice struct {
 	carry, doubt, lack float64
 }
 
-// firstVoice is the voice before anything was learned.
-var firstVoice = voice{follow: .5, glow: 2, carry: 40, doubt: .4, lack: .5}
-
-// tries are the voices next to v, one thing changed in each.
-func (v voice) tries() []voice {
-	var out []voice
-	for _, by := range []float64{.7, 1.4} {
-		for i := range 5 {
-			n := v
-			of := []*float64{&n.follow, &n.glow, &n.carry, &n.doubt, &n.lack}[i]
-			*of *= by
-			n.follow, n.doubt, n.lack = min(.9, n.follow), min(1, n.doubt), min(1, n.lack)
-			out = append(out, n)
-		}
-	}
-	return out
-}
+// plain is the voice every story is told in, set by hand. Learned from the 16 stories sent last, it told 30 later ones no
+// more like the user did, and changed what it told from day to day.
+var plain = voice{follow: .5, glow: 2, carry: 40, doubt: .4, lack: .5}
 
 // Speak tells each step from the words: the light falls on a line, takes the act it hangs on, and
 // goes on from there over the connections of all lines the story lit, for as long as most of the
@@ -144,10 +126,7 @@ func (w *Web) Speak(lens Lens, steps []Step, by Weights, sent []string, written 
 		words := grammar.Hang(one)
 		s.order.learn(words, kidsOf(words), 5)
 	}
-	if by.voice == (voice{}) {
-		by.voice = firstVoice
-	}
-	return s.tell(len(steps), by.voice)
+	return s.tell(len(steps), plain)
 }
 
 // speaker hangs the words of every line lens lights.
@@ -230,75 +209,6 @@ func (s *speaker) tell(n int, v voice) []Said {
 		out = append(out, said)
 	}
 	return out
-}
-
-// LearnVoice has by learn how the light goes from word to word: the way that tells the stories of from the most
-// like the user did, in words that stand next to each other somewhere.
-func (w *Web) LearnVoice(by *Weights, from []Example, written func(bubbles.Telling) string) {
-	by.voice = firstVoice
-	speakers := make([]*speaker, len(from))
-	side(len(from), func(i int) { speakers[i] = w.speaker(from[i].lens, *by, written) })
-	score := func(v voice) float64 {
-		of := make([]float64, len(from))
-		side(len(from), func(i int) {
-			var lines []string
-			for _, s := range speakers[i].tell(len(from[i].told), v) {
-				lines = append(lines, s.Line)
-			}
-			of[i] = speakers[i].like(lines, from[i].sent)
-		})
-		sum := 0.0
-		for _, x := range of {
-			sum += x
-		}
-		return sum
-	}
-	best := score(by.voice)
-	for range rounds {
-		better := false
-		for _, v := range by.voice.tries() {
-			if x := score(v); x > best {
-				best, by.voice, better = x, v, true
-			}
-		}
-		if !better {
-			return
-		}
-	}
-}
-
-// rounds is how often the learning goes on from the best voice found.
-const rounds = 3
-
-// like is how much lines say what was sent and nothing else, times how many of their words stand next to
-// each other in some line too, from 0 to 1.
-func (s *speaker) like(lines []string, sent Lens) float64 {
-	had := map[uint32]bool{}
-	both, said, all, near, pairs := 0.0, 0.0, 0.0, 0.0, 0.0
-	for _, l := range lines {
-		was := ""
-		for _, word := range grammar.Words(strings.ToLower(strings.TrimSuffix(l, "."))) {
-			pairs++
-			if s.next[[2]string{was, word}] {
-				near++
-			}
-			was = word
-			u, ok := s.w.find(word)
-			if !ok || had[uint32(u)] || int(u) >= len(s.w.says) {
-				continue
-			}
-			had[uint32(u)] = true
-			x := math.Sqrt(float64(s.w.says[u]))
-			said += x
-			if sent[uint32(u)] > 0 {
-				both += x
-			}
-		}
-	}
-	for u := range sent {
-		all += math.Sqrt(float64(s.w.says[u]))
-	}
-	return 2 * both / (said + all + 1e-9) * near / (pairs + 1e-9)
 }
 
 // actsTried is how many acts are told in full to see which says the most.

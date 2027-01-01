@@ -127,9 +127,9 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   from the sentences the user sent.
 - **The first blurb** is those lines, with no language model. The writer gets it alone, to make a paragraph. Beside it
   stands the blurb in the articles' own sentences with pieces left out, to see what telling from the words is worth.
-- **How the light goes from word to word is learned too,** from the last 16 stories sent: how much of it has to go one way
-  to be followed, how much a name carries into another line, and how much a line that says something else still counts.
-  The way kept is the one whose lines say the most of what the user sent and the least beside it.
+- **How the light goes from word to word is set by hand:** how much of it has to go one way to be followed, how much a
+  name carries into another line, and how much a line that says something else still counts. Learned from the last
+  16 stories sent, it told 30 later ones no more like the user did and changed what it told from day to day.
 - **A number is of one thing that one did,** so it comes only from lines where whoever is told of did that
   same act, and who did it is told before how much. What a site says
   word for word on three pages or more is no news and is never told.
@@ -147,7 +147,7 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   foretold the next line a little worse than one on each of four days, 95 steps in all. A blurb has two or three
   lines, which is too few to teach three. On whole articles, in a trial of its own, three did better than one.
 
-**What is still set by hand:** where that learning starts, and how many lines lend their connections. Next come two
+**What is still set by hand:** those, and how many lines lend their connections. Next come two
 drafts from it beside two of the old way, unmarked, and memory leading research to what it does not know.
 
 ## What follows

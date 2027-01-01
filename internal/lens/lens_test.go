@@ -221,31 +221,6 @@ func TestWhatASiteSaysEverywhereIsNotTold(t *testing.T) {
 	}
 }
 
-// Learning how the light goes from word to word never ends at a way that tells the stories sent worse.
-func TestTheVoiceLearnedTellsTheStoriesSentNoWorse(t *testing.T) {
-	t.Parallel()
-	k, w, by := learned(t)
-	var from []Example
-	for i := range 6 {
-		from = append(from, sent(w, i))
-	}
-	score := func(v voice) (sum float64) {
-		for _, e := range from {
-			s := w.speaker(e.lens, by, k.written)
-			var lines []string
-			for _, said := range s.tell(len(e.told), v) {
-				lines = append(lines, said.Line)
-			}
-			sum += s.like(lines, e.sent)
-		}
-		return sum
-	}
-	w.LearnVoice(&by, from, k.written)
-	if first, now := score(firstVoice), score(by.voice); now < first || now == 0 {
-		t.Errorf("it scores %.3f with what it learned, %.3f before", now, first)
-	}
-}
-
 // market is pages of two affairs of one shop: robbers came to it, and it gives coins away.
 func market() *kept {
 	k := pages()

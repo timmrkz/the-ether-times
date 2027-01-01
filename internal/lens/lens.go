@@ -89,7 +89,6 @@ type Weights struct {
 	// cuts is what is left out of a line, and least how likely a part has to be to stay, see cut.
 	cuts  weigh.Weights
 	least float64
-	voice voice
 }
 
 // telling is a story being told.
