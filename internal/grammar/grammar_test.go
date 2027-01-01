@@ -121,6 +121,25 @@ func TestAVoteThatIsOpenAndOneThatHasPassedAreTwoActs(t *testing.T) {
 		{"The bank began selling the fund.", Act{Word: "selling", Time: Now, Under: "began"}},
 		{"The fund failed to pay the fee.", Act{Word: "pay", Not: true, Time: Done, Under: "failed"}},
 		{"The fund plans to pay the fee.", Act{Word: "pay", Time: Coming, Under: "plans"}},
+		// A "no" can stand before the act, and not at it.
+		{"The fund pays the fee without selling tokens.", Act{Word: "selling", Not: true, Time: Now}},
+		{"The fund paid the fee without users being asked.", Act{Word: "asked", Not: true, Time: Now}},
+		{"The fund cannot pay the fee without selling tokens.", Act{Word: "selling", Time: Maybe}},
+		{"No fund pays the fee without selling tokens.", Act{Word: "selling", Time: Maybe}},
+		{"A bug blocked the chain from resuming withdrawals.", Act{Word: "resuming", Not: true, Time: Done, Under: "blocked"}},
+		{"Users are prevented from withdrawing funds.", Act{Word: "withdrawing", Not: true, Time: Now, Under: "prevented"}},
+		{"The ban will keep the bank from listing tokens.", Act{Word: "listing", Not: true, Time: Coming, Under: "keep"}},
+		{"The bug did not stop the chain from resuming withdrawals.", Act{Word: "resuming", Time: Maybe, Under: "stop"}},
+		{"Kraken stopped accepting deposits.", Act{Word: "accepting", Not: true, Time: Done, Under: "stopped"}},
+		{"Kraken did not stop accepting deposits.", Act{Word: "accepting", Time: Maybe, Under: "stop"}},
+		{"Kraken must stop accepting deposits.", Act{Word: "accepting", Time: Maybe, Under: "stop"}},
+		{"Kraken kept accepting deposits.", Act{Word: "accepting", Time: Now, Under: "kept"}},
+		{"The senate voted against advancing the bill.", Act{Word: "advancing", Not: true, Time: Maybe, Under: "voted"}},
+		{"Aave makes money from lending tokens.", Act{Word: "lending", Time: Now}},
+		// The short form of a number denies nothing, and a "no" before one still does.
+		{"The president signed Law No. 42 on Monday.", Act{Word: "signed", Time: Done}},
+		{"The bank was granted License No. 01/GP-BTC.", Act{Word: "granted", Time: Done}},
+		{"No 51% attack was found.", Act{Word: "found", Not: true, Time: Done}},
 		// Drained it was, with no warning.
 		{"The wallet was drained with no warning.", Act{Word: "drained", Time: Done}},
 	} {

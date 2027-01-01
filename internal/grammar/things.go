@@ -154,11 +154,36 @@ func (t *tree) told(i int) Act {
 	}
 	a := Act{Word: t.act(i), Time: t.time(verb, at), Not: t.denied(at)}
 	h := t.heads[at]
+	switch {
+	case h < 0:
+	case t.marked(at, "without"):
+		// The parser hangs it on the noun before as readily, "pays the fee without selling".
+		for t.tags[h] != "VERB" && t.heads[h] >= 0 {
+			h = t.heads[h]
+		}
+		if t.denied(h) {
+			a.Not, a.Time = false, Maybe // "cannot pay without selling" leaves the selling open
+		}
+		return a
+	case t.holds(h, at):
+		// "blocked the chain from resuming": it didn't, when it was blocked.
+		a.Under, a.Time = t.act(h), t.time(h, h)
+		if t.denied(h) {
+			a.Time = Maybe // "did not stop it from resuming"
+		}
+		a.Not = a.Time != Maybe // "must stop selling" says it sells, so far
+		return a
+	}
 	if h < 0 || !is(t.labels[at], "ccomp", "xcomp") && (t.labels[at] != "acl" || t.kid(at, "mark") < 0) {
 		return a
 	}
 	a.Under = t.act(h)
-	// What the act above makes of this one: it denies it, or leaves it open.
+	// What the act above makes of this one: it denies it, or leaves it open. An act with no
+	// doer of its own, "selling" in "began selling", goes by the verbs of going.
+	under := telling
+	if t.labels[at] == "xcomp" {
+		under = going
+	}
 	switch over := stem(t.words[h]); {
 	case t.tags[h] != "VERB" && t.denied(h):
 		a.Not = true // "no sign that funds were lost"
@@ -171,7 +196,7 @@ func (t *tree) told(i int) Act {
 		if a.Time == Coming && t.labels[at] == "xcomp" {
 			a.Time = t.time(h, h) // "failed to pay" is not paid, by then
 		}
-	case t.denied(h), !t.has(at, "to") && (t.tags[h] != "VERB" || !verbs().tells(t.words[h:], t.labels[at] == "xcomp")):
+	case t.denied(h), !t.has(at, "to") && (t.tags[h] != "VERB" || !verbs().among(t.words[h:], under)):
 		a.Time = Maybe // "did not say that it lost the funds", "ruled out that it approved", "considers buying"
 	}
 	return a
@@ -210,8 +235,24 @@ func (t *tree) time(verb, at int) Time {
 	return Now
 }
 
-// denied says that the sentence denies the act at i, by a word at it, "did not pass",
-// or at who does it or what it is done to: "no funds were lost", "nobody passed".
+// marked says that the act at i is led in by word, "without selling".
+func (t *tree) marked(i int, word string) bool {
+	return slices.ContainsFunc(t.kids[i], func(c int) bool { return t.labels[c] == "mark" && is(t.words[c], word) })
+}
+
+// holds says that the verb at h keeps the act at i from being done, "barred it from
+// selling" or "stopped selling". "Kept selling" goes on.
+func (t *tree) holds(h, i int) bool {
+	from := t.marked(i, "from")
+	bare := t.labels[i] == "xcomp" && strings.HasSuffix(t.words[i], "ing") && t.kid(i, "mark") < 0
+	if t.tags[h] != "VERB" || !from && !bare || !verbs().among(t.words[h:], holding) {
+		return false
+	}
+	return from || !verbs().among(t.words[h:], going)
+}
+
+// denied says that the sentence denies the act at i, by a word at it, "did not pass" or
+// "without paying", or at who does it or what it is done to: "no funds were lost", "nobody passed".
 func (t *tree) denied(i int) bool {
 	// "Did not pause the pool, freeze loans or sell" denies all three. With "and" it may
 	// be the first alone.
@@ -221,7 +262,7 @@ func (t *tree) denied(i int) bool {
 	}
 	for _, c := range t.kids[i] {
 		switch {
-		case is(t.words[c], "not", "n't", "never"):
+		case is(t.words[c], "not", "n't", "never"), t.labels[c] == "mark" && is(t.words[c], "without", "against"):
 			return true
 		case !is(t.labels[c], "nsubj", "nsubj:pass", "csubj", "obj", "iobj", "advmod", "det"):
 		case is(t.words[c], "no", "nobody", "none", "nothing", "neither", "nowhere"),

@@ -336,6 +336,17 @@ verb of its own. With "and" it may be the first alone, so that stays. "On March 
 of it is read off the tree. It changes 39 of 2,942 kept sentences. Of 34 the session read
 nearly all became right and none got worse, no exam. The older marked sets did not get worse.
 
+**A "no" before the act.** In "offers deposits without charging fees" and "blocked the chain
+from resuming withdrawals" the small fact had the fees charged and the withdrawals resumed.
+"Without" and "against" before an act now deny it, and so does a verb that keeps it from being
+done, like "bar" or "stop", read from the dictionary by ten such verbs. Where that verb is
+denied itself, or only may or must happen, the act is `Maybe`: "must stop selling" tells that
+it sells. And "Law No. 42" denies nothing. Of 140,818 facts in 61,894 sentences the session
+kept, 806 are denied now that were not, and 7 no longer. Of 16 facts another agent had marked
+as a clear no, blind, 14 are denied now and none was before. Of 10
+marked as a clear yes none is denied. The rule was made by looking at such sentences, so that
+is a first look and no exam.
+
 **A capital against a verb.** "SEC Rule 40 is set to end" had "Rule" as its act. A capital
 inside a sentence now speaks against a verb, by a weight chosen on the held out part of the
 treebank: 6 of 4,839 such words are taken for verbs there, 27 before.
