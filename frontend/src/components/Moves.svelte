@@ -38,7 +38,7 @@
     {/each}
   {/each}
   {#each moves.kinds as name, i (i)}
-    {@const up = at[i].y < 150}
+    {const up = $derived(at[i].y < 150)}
     <circle class="glow" cx={at[i].x} cy={at[i].y} r={9 + 15 * light(i)} opacity={0.35 * light(i)} />
     <circle class={{ lit: light(i) > 0.5 }} cx={at[i].x} cy={at[i].y} r={6 + 4 * light(i)} />
     {#each lines(name) as text, k (k)}
