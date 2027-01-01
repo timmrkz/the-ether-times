@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, placesTyped, letGoOf, type Heard, dragged, dropAct, dropBefore, firstLine, found, groupOf, markAct, merges, sameRow, searched, snapShare, sourceNames, stepTo, tabWork, takesDone, tally, todayKey, typeOver, unsent, walked, workOn } from "./today";
+import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, placesTyped, letGoOf, type Heard, dragged, dropAct, dropBefore, dropped, firstLine, found, groupOf, markAct, merges, sameRow, searched, snapShare, sourceNames, stepped, stepTo, tabWork, takesDone, tally, todayKey, typeOver, unsent, walked, workOn } from "./today";
 // The cases Go's internal/review reads too, so both name a story alike.
 import shared from "../../../internal/review/testdata/typed.json";
 
@@ -29,6 +29,7 @@ const today = (brief: string[], queued: string[], left: string[]): Today => ({
   in_brief: brief.map((id) => row(id, "brief")),
   queued: queued.map((id) => row(id, "queued")),
   left_out: left.map((id) => row(id, "left out")),
+  dropped_after: 3,
   undo: false,
   redo: false,
   seconds: 0,
@@ -52,6 +53,29 @@ const today = (brief: string[], queued: string[], left: string[]): Today => ({
 const ids = (rows: StoryRow[]) => rows.map((r) => r.id);
 
 describe("Today", () => {
+  // What a Collect took out of Queued stands at the foot of Queued, as Tim
+  // asked on 1 January 2027, and the keys walk it there.
+  test("a story dropped from Queued is under Queued as well as in Rejected", () => {
+    const t = today(["a"], ["q"], ["x", "d", "e", "y"]);
+    for (const r of t.left_out) if (["d", "e"].includes(r.id)) r.dropped = true;
+    expect(ids(dropped(t, "queued"))).toEqual(["d", "e"]);
+    expect(ids(stepped(t, "queued"))).toEqual(["q", "d", "e"]);
+    expect(tally(searched(t))).toEqual({ brief: 1, queued: 1, "left out": 4 });
+    // Nowhere else, and not while a search narrows the list.
+    for (const tab of ["brief", "left out"] as const) expect(dropped(t, tab)).toEqual([]);
+    expect(dropped(t, "queued", "d")).toEqual([]);
+    // Taken into the brief from there, the next one dropped follows, and
+    // after the last the story over it. From Rejected its own list goes on.
+    const now = today(["a", "d"], ["q"], ["x", "e", "y"]);
+    now.left_out[1].dropped = true;
+    expect(after(t, now, "d", "queued")).toBe("e");
+    expect(after(t, now, "d", "left out")).toBe("e");
+    const last = today(["a", "e"], ["q"], ["x", "d", "y"]);
+    last.left_out[1].dropped = true;
+    expect(after(t, last, "e", "queued")).toBe("d");
+    expect(after(t, last, "e", "left out")).toBe("y");
+  });
+
   // Another brief on Today keeps the story open at its place in its list,
   // or the last of a shorter list, as Tim asked, 12 December 2026.
   test("another brief opens the story at the same place in the same list", () => {

@@ -1042,7 +1042,10 @@ messages, pull request text, code comments and chat replies.
   to Rejected after a Collect, whoever made or queued it, and Cmd+Z brings
   it back only until the next Collect, as the user asked on 21 December
   2026, for three days rather than five on the 27th: after three days it is
-  gone. A dashboard's number and a hack get two days more, since their sites
+  gone. Until the next brief it stands at the foot of Queued too, faint, under
+  a line that says Dropped after 3 days, as the user chose on 1 January 2027
+  when five were gone at once and nothing said so, with no reason on its row.
+  Queued's tab does not count it. A dashboard's number and a hack get two days more, since their sites
   list them that late. A dashboard's number is news in the brief it came in
   alone: an old one never comes back on a new day, only a new reading does,
   as they said on 27 December too, and one in Queued waits with its story. No rule goes by whether the user wrote a note, as they said that

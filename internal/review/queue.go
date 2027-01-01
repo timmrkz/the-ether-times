@@ -1,6 +1,7 @@
 package review
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -396,6 +397,36 @@ func waited(b *store.Brief) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// dropped is the stories of brief a Collect took out of Queued, see waited,
+// and nobody put in another list since: one Tim queued again or rejected
+// himself is where he put it, also once he takes that act back to Rejected.
+// The log says it, so the brief keeps nothing of it, and taken back with Z
+// the act is no longer in the book.
+func (r *Review) dropped(brief string) (map[string]bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	bk, err := r.bookOf(brief)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, d := range bk.done {
+		if d.Act == store.ActAutoUnqueue {
+			out[d.Story] = true
+			continue
+		}
+		if !out[d.Story] {
+			continue
+		}
+		// A line that does not read moved nothing this can know of.
+		var after mark
+		if json.Unmarshal(d.After, &after) == nil && after.State != nil && *after.State != "" {
+			delete(out, d.Story)
+		}
+	}
+	return out, nil
 }
 
 // actedOn is the items of every story a line of the log, all, names in

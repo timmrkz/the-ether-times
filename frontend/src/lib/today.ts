@@ -25,6 +25,15 @@ export function rowsIn(t: Today | null, tab: Group): StoryRow[] {
   return tab === "brief" ? t.in_brief : tab === "queued" ? t.queued : t.left_out;
 }
 
+// The stories a Collect of this brief took out of Queued, which stand at
+// the foot of Queued too, under a line that says so, until the next brief,
+// as Tim asked on 1 January 2027. They are in Rejected, so its tab counts
+// them and Queued's does not, and a search finds them there alone.
+export const dropped = (t: Today | null, tab: Group, typed = ""): StoryRow[] => (t && tab === "queued" && !typed ? t.left_out.filter((r) => r.dropped) : []);
+
+// The rows the keys walk under a tab: those it lists and those dropped.
+export const stepped = (t: Today | null, tab: Group, typed = ""): StoryRow[] => [...walked(t, tab, typed), ...dropped(t, tab, typed)];
+
 // Whether a story answers what was typed in the search: the whole of it
 // in what the story says, or else every word typed in one word of it, by
 // its letters in order, so rolup finds Rollup and lido v3 finds Lido v3
@@ -91,8 +100,8 @@ export function searched(t: Today | null, typed = ""): Record<Group, StoryRow[]>
 // typed, in the same list of now: the same place, or the last story of a
 // shorter list, or null when the list has none or id was not in it.
 export function sameRow(before: Today | null, now: Today | null, id: string, tab: Group, typed = ""): string | null {
-  const at = walked(before, tab, typed).findIndex((r) => r.id === id);
-  const rows = walked(now, tab, typed);
+  const at = stepped(before, tab, typed).findIndex((r) => r.id === id);
+  const rows = stepped(now, tab, typed);
   if (at < 0 || rows.length === 0) return null;
   return rows[Math.min(at, rows.length - 1)].id;
 }
@@ -250,12 +259,14 @@ export function groupOf(t: Today, id: string): Group | null {
 
 // after is the story the list goes on to once id left its group: the one
 // that took its place, or else the one above it, or id itself when its
-// group has nothing else.
-export function after(before: Today, now: Today, id: string): string {
+// group has nothing else. A story dropped and acted on under the tab Queued
+// goes on among the rows of that tab, not to one of Rejected out of sight.
+export function after(before: Today, now: Today, id: string, tab?: Group): string {
   const from = groupOf(before, id);
   if (!from) return id;
-  const old = groups(before).find(([g]) => g === from)![1];
-  const left = groups(now).find(([g]) => g === from)![1];
+  const there = tab === "queued" && dropped(before, tab).some((r) => r.id === id);
+  const old = there ? stepped(before, tab) : rowsIn(before, from);
+  const left = there ? stepped(now, tab) : rowsIn(now, from);
   const at = old.findIndex((r) => r.id === id);
   for (const r of old.slice(at + 1)) if (left.some((l) => l.id === r.id)) return r.id;
   for (const r of old.slice(0, at).reverse()) if (left.some((l) => l.id === r.id)) return r.id;
