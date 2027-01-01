@@ -54,6 +54,8 @@ type speaker struct {
 	against map[int]float64
 	// used are the names it says so far, each of which is said once.
 	used map[string]bool
+	// named are the names said so far of each act being told, and who did it, those of the act it is at last.
+	named [][]string
 }
 
 // order is what stands before what: how often a word that is a to its head stands before one that
@@ -189,7 +191,7 @@ func (s *speaker) tell(n int, v voice) []Said {
 		best := 0.0
 		acts := s.acts()
 		for _, act := range most(acts, actsTried) {
-			s.gave, s.against, s.used = map[int]float64{}, map[int]float64{}, map[string]bool{}
+			s.gave, s.against, s.used, s.named = map[int]float64{}, map[int]float64{}, map[string]bool{}, nil
 			tried := s.grow(act, "", "", s.brightest(act), nil)
 			x := 0.0
 			tried.each(func(word string) {
@@ -423,8 +425,17 @@ func (s *speaker) grow(key, on, as string, from int, above []string) limb {
 	}
 	out := limb{id: as + " " + key, text: heaviest(texts), as: as, votes: map[[2]string]float64{}}
 	above = append(slices.Clone(above), key)
+	act := slices.ContainsFunc(all, func(a glimmer) bool { return a.line == from && s.lines[a.line].words[a.at].Kind == "VERB" })
+	if act || on == "" {
+		s.named = append(s.named, nil)
+		defer func() { s.named = s.named[:len(s.named)-1] }()
+	}
 	if own > .2 {
 		s.used[key] = true
+	}
+	// Who did it counts as a name whatever they are called.
+	if n := len(s.named); n > 0 && (own > .2 || strings.HasPrefix(as, "nsubj")) {
+		s.named[n-1] = append(s.named[n-1], key)
 	}
 	had := map[string]bool{}
 	first := slices.Clone(all)
@@ -450,7 +461,7 @@ func (s *speaker) grow(key, on, as string, from int, above []string) limb {
 					if !a.fits {
 						continue
 					}
-					light *= s.names(l)
+					light *= s.names(l, a.at)
 				}
 				if !here[slot] {
 					slots[slot] += light
@@ -466,6 +477,12 @@ func (s *speaker) grow(key, on, as string, from int, above []string) limb {
 		slot, kid, odds := "", "", 0.0
 		for _, x := range most(slots, len(slots)) {
 			k := heaviest(kids[x])
+			if strings.HasPrefix(x, "nsubj") && (slots[x]/sum >= s.follow || s.has(all, from, x, k)) {
+				// Who did it comes first, since what they did, and how much, is theirs alone. The line the light came
+				// by says it, though others tell of the same act by somebody else.
+				slot, kid, odds = x, k, 1
+				break
+			}
 			if o := slots[x] / sum * (1 + s.glow*s.bright(k)); o > odds {
 				slot, kid, odds = x, k, o
 			}
@@ -545,16 +562,37 @@ func (s *speaker) grow(key, on, as string, from int, above []string) limb {
 	for i := range out.kids {
 		out.kids[i].mark = heaviest(marks[out.kids[i].id])
 	}
+	// What stands before a colon is the heading a page gave its line, and no part of the act.
+	out.kids = slices.DeleteFunc(out.kids, func(k limb) bool {
+		if k.as == "case" && (strings.HasSuffix(k.id, " 's") || strings.HasSuffix(k.id, " ’s")) && as != "nmod:poss" {
+			return true // it belongs to where the word owned something
+		}
+		return act && on == "" && k.mark == ":" && out.votes[[2]string{k.id, ""}] > out.votes[[2]string{"", k.id}]
+	})
 	return out
 }
 
-// names is how much of the names told so far l holds, from 0 to 1.
-func (s *speaker) names(l *hung) float64 {
+// has says the line from, one of all, has kid in slot.
+func (s *speaker) has(all []glimmer, from int, slot, kid string) bool {
+	l := &s.lines[from]
+	return slices.ContainsFunc(all, func(a glimmer) bool {
+		return a.line == from && slices.ContainsFunc(l.kids[a.at], func(k int) bool { return l.keys[k] == kid && l.slot(k) == slot })
+	})
+}
+
+// names is how much of the names told so far of this act stand with the act the word at k of l belongs to, from 0
+// to 1. An act with no name yet goes by those of the act it hangs on.
+func (s *speaker) names(l *hung, k int) float64 {
+	var told []string
+	for i := len(s.named) - 1; i >= 0 && len(told) == 0; i-- {
+		told = s.named[i]
+	}
 	has, all := 0.0, 0.0
-	for name := range s.used {
-		x := s.own(name)
+	here := l.clause(k)
+	for _, name := range told {
+		x := max(s.own(name), .1)
 		all += x
-		if slices.Contains(l.keys, name) {
+		if here[name] {
 			has += x
 		}
 	}
@@ -562,6 +600,32 @@ func (s *speaker) names(l *hung) float64 {
 		return 1
 	}
 	return has / all * has / all
+}
+
+// clause is the words that stand with the act the word at k belongs to, without those of other acts. One that names
+// nobody who did it, "and sold them", shares those of the act before it.
+func (l *hung) clause(k int) map[string]bool {
+	out := map[string]bool{}
+	var take func(at int)
+	take = func(at int) {
+		out[l.keys[at]] = true
+		for _, x := range l.kids[at] {
+			if l.words[x].Kind != "VERB" {
+				take(x)
+			}
+		}
+	}
+	for range l.words {
+		for l.words[k].On >= 0 && l.words[k].Kind != "VERB" {
+			k = l.words[k].On
+		}
+		take(k)
+		if l.words[k].On < 0 || slices.ContainsFunc(l.kids[k], func(x int) bool { return strings.HasPrefix(l.words[x].As, "nsubj") }) {
+			break
+		}
+		k = l.words[k].On
+	}
+	return out
 }
 
 // nearest is the line of all with kid in slot that holds the most names told so far, below zero where none
@@ -573,15 +637,28 @@ func (s *speaker) nearest(all []glimmer, kid, slot string) int {
 		if !a.fits || !slices.ContainsFunc(l.kids[a.at], func(k int) bool { return l.keys[k] == kid && l.slot(k) == slot }) {
 			continue
 		}
-		if x := s.names(l); x > .4 && x*l.light > best {
+		if x := s.names(l, a.at); x > .4 && x*l.light > best {
 			best, line = x*l.light, a.line
 		}
 	}
 	return line
 }
 
-// lacks says l is a word that nearly always has a number, and has none: "$ million" says nothing.
+// lacks says l is a word that nearly always has a number, and has none: "$ million" says nothing. So does an act
+// with nothing on it, where nearly all lines have something, like "cases involving".
 func (s *speaker) lacks(l limb, key string) bool {
+	if len(l.kids) == 0 {
+		acts := 0
+		for _, at := range s.in[key] {
+			h := &s.lines[at.line]
+			if h.words[at.at].Kind == "VERB" && slices.ContainsFunc(h.kids[at.at], func(k int) bool { return !strings.Contains("punct aux mark case", h.words[k].As) }) {
+				acts++
+			}
+		}
+		if acts*5 > len(s.in[key])*4 {
+			return true
+		}
+	}
 	has := false
 	l.each(func(word string) { has = has || digit(strings.TrimLeft(word, "-+$")) })
 	if has {
@@ -644,6 +721,14 @@ func heaviest(of map[string]float64) string {
 // say puts a limb in words, each before or behind its head as such words stand.
 func (s *speaker) say(l limb) string {
 	words := s.words(l)
+	// Two parts may each bring the same small words, "up to up to five".
+	for n := 1; n <= 3; n++ {
+		for i := 0; i+2*n <= len(words); i++ {
+			if slices.Equal(words[i:i+n], words[i+n:i+2*n]) {
+				words = slices.Delete(words, i, i+n)
+			}
+		}
+	}
 	line := strings.Join(strings.Fields(strings.Join(words, " ")), " ")
 	for _, glued := range []string{"'s", "’s", "n't", "n’t", "%"} {
 		line = strings.ReplaceAll(line, " "+glued, glued)

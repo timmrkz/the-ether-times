@@ -292,3 +292,40 @@ func TestTheBubblesOfAStoryAreDrawn(t *testing.T) {
 		t.Errorf("the words %+v lie in the bubbles %v", p.Words, p.Bubbles)
 	}
 }
+
+// Two did the same and not as much of it, so each keeps its own number, whoever is told of first.
+func TestANumberStaysWithTheOneItIsOf(t *testing.T) {
+	t.Parallel()
+	k, _, by := learned(t)
+	for i := range 4 {
+		k.pour(fmt.Sprintf("funds%d", i), day, "Larkfund and Millfund raise money",
+			"Larkfund attracted $1.5 million, and Millfund brought in $8.7 million.")
+		k.pour(fmt.Sprintf("more%d", i), day, "Larkfund and Millfund raise money",
+			"Larkfund brought in $1.5 million, and Millfund lost clients.")
+	}
+	w := See(&k.space, day.Add(time.Hour))
+	l := w.Grind([]string{"Larkfund and Millfund raise money", "Larkfund attracted money, and Millfund brought in more."})
+	said := w.Speak(l, make([]Step, 1), by, nil, k.written)
+	if len(said) != 1 {
+		t.Fatalf("it told %d lines", len(said))
+	}
+	line := said[0].Line
+	for name, amount := range map[string]string{"Larkfund": "1.5", "Millfund": "8.7"} {
+		if at := strings.Index(line, name); at >= 0 {
+			if next := strings.IndexAny(line[at:], "0123456789"); next < 0 || !strings.HasPrefix(line[at+next:], amount) {
+				t.Errorf("%s raised %s, and it told %q", name, amount, line)
+			}
+		}
+	}
+}
+
+func TestPartsThatBringTheSameSmallWordsSayThemOnce(t *testing.T) {
+	t.Parallel()
+	s := &speaker{order: order{}}
+	up := limb{id: "case up", text: "up to", as: "case"}
+	l := limb{text: "years", kids: []limb{up, {id: "nummod five", text: "five", as: "nummod", kids: []limb{up}, votes: map[[2]string]float64{{"case up", ""}: 1}}},
+		votes: map[[2]string]float64{{"case up", ""}: 1, {"nummod five", ""}: 1, {"case up", "nummod five"}: 1}}
+	if got := s.say(l); got != "Up to five years." {
+		t.Errorf("it says %q", got)
+	}
+}

@@ -130,9 +130,9 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
 - **How the light goes from word to word is learned too,** from the last 16 stories sent: how much of it has to go one way
   to be followed, how much a name carries into another line, and how much a line that says something else still counts.
   The way kept is the one whose lines say the most of what the user sent and the least beside it.
-- **A number is of one thing that one did,** so it comes only from lines that hold the names told so far. What a site says
+- **A number is of one thing that one did,** so it comes only from lines where whoever is told of did that
+  same act, and who did it is told before how much. What a site says
   word for word on three pages or more is no news and is never told.
-
 - **Bubbles of every size gather by themselves,** in `internal/gather/`, from how near words stand in the same lines and how
   often texts come back to them, with no list and no model. A name lies in one for each side it has, the hacks around an
   exchange and its airdrop. The page draws those round a story's words, one inside another, as light goes through them.
