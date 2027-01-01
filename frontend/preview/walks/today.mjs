@@ -2147,6 +2147,14 @@ try {
   await tagIn(first[0], "go.e", "go_ethereum");
   await tagIn(first[1], "", "lido_finance", "https://x.com/lido_finance");
   await until((n) => window.__calls.filter((c) => c.name === "EditDone").length >= n + 2, editsBefore);
+  // The same box over the email: pressed, then Escape, and the preview stays.
+  await press("p");
+  await page.frameLocator(".pane iframe.email").locator("a[data-tag]").first().click();
+  await page.locator(".mail .pop .head").click();
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".mail .pop"));
+  expect(await page.evaluate(() => !!document.querySelector(".pane iframe.email")), "Escape over a tag in the email closed the preview");
+  await press("p");
   await page.locator(".today .rows .row", { hasText: first[2] }).click();
   await openIs(first[2]);
   await press("e");
@@ -2161,8 +2169,18 @@ try {
   );
   await page.keyboard.type("lido_finance");
   await until(() => [...(CSS.highlights.get("tag-out") ?? [])].map((r) => r.toString()).join() === "@lido_finance");
+  // A press on the line leaves the keyboard in the words.
+  await page.locator(".pane .card.on .pop .said").first().click();
+  expect(
+    await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Blurb" && !!document.querySelector(".pane .card.on .pop")),
+    "a press on the box about tags took the keyboard out of the words",
+  );
+  // With the keyboard in the box all the same, Escape closes the box and
+  // leaves the story open, where it closed the story, issue 766.
+  await page.locator(".pane .card.on .pop").focus();
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".pane .pop"));
+  expect((await page.evaluate(() => document.querySelector(".today .row.open .headline")?.textContent)) === first[2], "Escape in the box about tags closed the story");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await settled();
   for (const h of [first[2], first[1], first[0]]) {
