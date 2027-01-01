@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"ethertimes/internal/bubbles"
+	"ethertimes/internal/grammar"
 )
 
 // happening is one thing that happened, or is so, by all the lines that tell it, in whatever words: who did it, to
@@ -159,7 +160,7 @@ const leastSound = 12
 // a headline needs none, with nothing loose beside it, no link and no quote.
 func (l *hung) sound() bool {
 	n := len(l.words)
-	if n < 5 || n > 50 || !large(l.words[0].Text) || l.Line > 0 && !strings.Contains(".!", l.keys[n-1]) {
+	if n < 5 || n > 50 || l.keys[n-1] == "." && l.keys[n-2] == "." || !large(l.words[0].Text) || l.Line > 0 && !strings.Contains(".!", l.keys[n-1]) {
 		return false
 	}
 	for k, x := range l.words {
@@ -273,8 +274,8 @@ func (s *speaker) fits(h happening, act, form string) float64 {
 	if !passive && !slices.ContainsFunc(slots, core) && (s.forms.passive(act) > .5 || s.forms.takes(act) > .45) {
 		return 0 // what is mostly done to somebody is not done by nobody to nothing
 	}
-	if s.forms.things[act] > 2*s.forms.of[act] && !slices.Contains(slots, "cop") {
-		return 0 // it is nearly always a thing, "the exploit", and the grammar took it for an act
+	if s.forms.things[act] > 2*s.forms.of[act] && !slices.Contains(slots, "cop") && !(h.fills["nsubj"] != nil && h.fills["obj"] != nil && strings.HasSuffix(act, "s")) {
+		return 0 // it is nearly always a thing, "the exploit", and the grammar took it for an act, but "Vaultco refunds $5" is one
 	}
 	if !slices.Contains(slots, "cop") && !slices.ContainsFunc(h.in, func(at standing) bool {
 		return s.lines[at.line].keys[at.at] == act && s.lines[at.line].words[at.at].Kind == "VERB"
@@ -469,6 +470,60 @@ func (s *speaker) amount(at []standing) []standing {
 	return in[heaviest(of)]
 }
 
+// breaksOff says o leaves a line it is told from in the middle of something: "give a node" of "give a node everything
+// it needs", or "7.5% of future" of "7.5% of future fees".
+func (s *speaker) breaksOff(o own) bool {
+	told := grammar.Words(lined(slices.Clone(o.words)))
+	for _, in := range o.in {
+		l := &s.lines[in.line]
+		if at := l.places(told); at != nil {
+			return l.broken(at)
+		}
+	}
+	return false
+}
+
+// places is where words stand in l, in their order, and nil where they don't.
+func (l *hung) places(words []string) []int {
+	var at []int
+	x := 0
+	for _, word := range words {
+		if word == "." {
+			continue
+		}
+		for x < len(l.keys) && l.keys[x] != strings.ToLower(word) {
+			x++
+		}
+		if x == len(l.keys) {
+			return nil
+		}
+		at = append(at, x)
+		x++
+	}
+	return at
+}
+
+// broken says one of the places at, told without the word after it, is left in the middle of something.
+func (l *hung) broken(at []int) bool {
+	for i, p := range at {
+		if p+1 >= len(l.words) || i+1 < len(at) && at[i+1] == p+1 {
+			continue
+		}
+		last, next := l.words[p], l.words[p+1]
+		switch next.Kind {
+		case "NOUN", "PROPN", "PRON", "NUM", "SYM":
+			if strings.Contains(" NOUN PROPN ADJ NUM SYM ", " "+last.Kind+" ") && !strings.HasPrefix(next.As, "nsubj") && next.As != "nummod" {
+				return true
+			}
+		case "ADP":
+			if last.Kind == "ADV" && next.As == "fixed" || last.Kind == "ADP" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // near is how many of words say something, and how many of those the lit line has that has the most of them.
 func (s *speaker) near(words []string) (says, near int) {
 	var of []string
@@ -506,7 +561,7 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		if x == 0 {
 			continue
 		}
-		if o, ok := s.ask(h, act, form); ok {
+		if o, ok := s.ask(h, act, form); ok && !s.breaksOff(o) {
 			all = append(all, o)
 		}
 	}
@@ -521,6 +576,12 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 				sure[n] = chances[i] * math.Sqrt(s.t.pages[w.lines[l].page])
 			}
 		}
+		// A title is no step that could be learned from, so it stands beside the surest of them by its own light.
+		for n := range s.lines {
+			if l := s.lines[n].line; w.title(l) {
+				sure[n] = slices.Max(chances) * float64(s.t.names[l]) * math.Sqrt(s.t.pages[w.lines[l].page])
+			}
+		}
 		light := make([]float64, len(all))
 		at := -1
 		for i, o := range all {
@@ -528,7 +589,7 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 				light[i] += sure[in.line] * s.lines[in.line].voice
 			}
 			// What a headline of it says is the news.
-			if slices.ContainsFunc(o.in, func(in standing) bool { return s.lines[in.line].Line == 0 }) {
+			if slices.ContainsFunc(o.in, func(in standing) bool { return w.title(s.lines[in.line].line) }) {
 				light[i] *= headlined
 			}
 			fresh := 0.0
