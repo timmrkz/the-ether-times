@@ -3197,6 +3197,21 @@ try {
   // user chose on 28 December 2026, so the list has no row of it.
   expect(!ofNote.includes("Background for a newcomer") && !ofNote.includes("How do the facts connect?"), `the list says what is no longer made: ${JSON.stringify(told)}`);
 
+  // The Mac paints a long line up to 2 px wider than it measured it, which no
+  // browser here does, so what is held is the room behind the words, issue
+  // 761: 4 px before they are cut, and what follows them not moved by it.
+  const cutOff = await page.evaluate(() =>
+    [...document.querySelectorAll('.pane [aria-label="Research"] :is(.said, .history .name, .history .page)')].flatMap((el) => {
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      const end = words.getBoundingClientRect().right;
+      const room = el.getBoundingClientRect().right - end;
+      const gap = el.nextElementSibling ? el.nextElementSibling.getBoundingClientRect().left - end - (parseFloat(getComputedStyle(el.parentElement).columnGap) || 0) : 0;
+      return el.scrollWidth <= el.clientWidth && room > 3.9 && Math.abs(gap) < 0.1 ? [] : [{ words: el.textContent, room, gap }];
+    }),
+  );
+  expect(cutOff.length === 0, `the log of research cuts off ${JSON.stringify(cutOff)}`);
+
   say("A click on an answer opens the whole sentence and its page in a bubble, and one on a question the words of the note it was made from, no row moves, keys pressed in it do nothing to the story, and Escape closes it alone");
   const answer = page.locator('.pane [aria-label="Research"] .history .brief', { hasText: "The foundation, with six" });
   await answer.click();
