@@ -209,6 +209,23 @@ func weighed(ctx context.Context, as string, value any) {
 	}
 }
 
+// beside is the texts kept in the same brief as the one known by of, itself among them.
+func (in *Information) beside(of string) []string {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	id, ok := in.home[of]
+	if !ok {
+		return nil
+	}
+	var out []string
+	for name, home := range in.home {
+		if home == id {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // Written is the lines of the texts known by of as they were written, each at the place its words
 // have in the space. One that was forgotten since is not there.
 func (in *Information) Written(st Kept, of ...string) map[string][]string {

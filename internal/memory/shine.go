@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -192,8 +193,10 @@ func (x *Lenses) reader(st Kept, of ...string) func(bubbles.Telling) string {
 	return func(t bubbles.Telling) string {
 		lines, ok := texts[t.Of]
 		if !ok {
-			lines = x.then.Written(st, t.Of)[t.Of]
-			texts[t.Of] = lines
+			// With it come the others of its brief, or a brief is read again for each of its pages.
+			maps.Copy(texts, x.then.Written(st, x.then.beside(t.Of)...))
+			lines = texts[t.Of]
+			texts[t.Of] = lines // also when it is gone, or it is looked for again
 		}
 		if t.Line >= len(lines) {
 			return ""

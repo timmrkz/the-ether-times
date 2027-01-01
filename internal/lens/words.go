@@ -46,7 +46,7 @@ type hung struct {
 	within map[int]bool
 }
 
-// knit finds the words written as one with a dash between them. The last that hangs on another word stands for it.
+// knit finds the words written as one with a dash between them, and those that are one only together. The last that hangs on another word stands for it.
 func (l *hung) knit() {
 	l.whole, l.within = map[int]string{}, map[int]bool{}
 	for from := 0; from < len(l.words); from++ {
@@ -55,6 +55,13 @@ func (l *hung) knit() {
 			to += 2
 		}
 		if to == from {
+			for x := from + 1; l.words[from].As == "case" && x < len(l.words) && l.words[x].As == "fixed" && l.words[x].On == from; x++ {
+				if l.whole[from] == "" {
+					l.whole[from] = l.words[from].Text
+				}
+				l.whole[from] += " " + l.words[x].Text // "according to"
+				l.within[x] = true
+			}
 			continue
 		}
 		stands, text := to, ""
@@ -66,6 +73,10 @@ func (l *hung) knit() {
 			}
 		}
 		delete(l.within, stands)
+		for x := from - 1; x >= 0 && l.words[x].On >= from && l.words[x].On <= to && large(l.words[x].Text) && large(l.words[x+1].Text); x-- {
+			text = l.words[x].Text + " " + text // "New York-licensed"
+			l.within[x] = true
+		}
 		l.whole[stands] = text
 		from = to
 	}
@@ -113,7 +124,7 @@ func (w *Web) speaker(lens Lens, by Weights, f *Forms, written func(bubbles.Tell
 	t := w.begin(lens, by.behavior)
 	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens, forms: f}
 	for _, l := range brightest(t.light, evidence) {
-		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(t.light[l]), words: grammar.Hang(headless(written(w.lines[l].Telling), f.heads))}
+		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(t.light[l]), words: grammar.Hang(f.read(written(w.lines[l].Telling)))}
 		h.kids = kidsOf(h.words)
 		for _, x := range h.words {
 			h.keys = append(h.keys, strings.ToLower(x.Text))

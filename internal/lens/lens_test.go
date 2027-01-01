@@ -2,6 +2,7 @@ package lens
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -375,6 +376,33 @@ func TestAHeadingIsNoPartOfTheSentenceUnderIt(t *testing.T) {
 	}
 }
 
+// A headline writes every word large, and the grammar took one for a long name, so the main news was never told.
+func TestAHeadlineIsReadAsASentence(t *testing.T) {
+	t.Parallel()
+	c := learnCases([]string{"On Monday Vaultco moved the money to a new bridge.", "They say Zenbank loses money on the bridge.", "He said the Gateway team loses money again.", "A gateway to the market opened, and the gateway closed.", "Vaultco Loses Money on the Gateway Team Bridge"})
+	for text, want := range map[string]string{
+		"Vaultco Loses Money on the Gateway Team Bridge": "Vaultco loses money on the Gateway team bridge",
+		"Zenbank's New Bridge Loses ETH Money":           "Zenbank's new bridge loses ETH money",
+		"Zenbank moved the money to Vaultco":             "Zenbank moved the money to Vaultco",
+	} {
+		if got := c.plain(text); got != want {
+			t.Errorf("%q was read as %q", text, got)
+		}
+	}
+}
+
+// "The crew" says nothing to who hasn't read the page it stands on.
+func TestTheCrewIsCalledWhatItsPageCallsItFirst(t *testing.T) {
+	t.Parallel()
+	k := market()
+	k.pour("one", day, "Money", "In Lisbon the Gateway crew met on Monday.", "The crew removed 40 servers from Lisbon.")
+	w := See(&k.space, till(day.Add(time.Hour)))
+	told := tells(w, w.Grind([]string{"The crew removed 40 servers from Lisbon."}), Weights{behavior: &Behavior{}}, k)
+	if !slices.ContainsFunc(told, func(s Said) bool { return strings.HasPrefix(s.Line, "The Gateway crew removed 40 servers") }) {
+		t.Errorf("it told %q and more", told[0].Line)
+	}
+}
+
 // One report on twenty sites is one voice, and two sites with words of their own are two.
 func TestTheSameWordsAreOneVoice(t *testing.T) {
 	t.Parallel()
@@ -472,5 +500,20 @@ func TestAWordThatNeedsANumberHasOne(t *testing.T) {
 	said := first(t, k, "Vaultco lost money")
 	if said.Line != "Vaultco lost $77 million." {
 		t.Errorf("it told %q", said.Line)
+	}
+}
+
+// "According to" is one word in two, and "York-licensed" is none.
+func TestWordsThatBelongTogetherStayTogether(t *testing.T) {
+	for line, want := range map[string]string{
+		"According to Vaultco, the fees fell.":            "According to",
+		"New York-licensed issuers won a case.":           "New York-licensed",
+		"The plan-of-record changed after the last vote.": "plan-of-record",
+	} {
+		l := hang(grammar.Hang(line))
+		l.knit()
+		if !slices.Contains(slices.Collect(maps.Values(l.whole)), want) {
+			t.Errorf("%q is read with %v together, want %q", line, l.whole, want)
+		}
 	}
 }

@@ -30,6 +30,8 @@ type Forms struct {
 	beside map[[2]string]float64
 	// heads is what stands before the first line under it on many pages, see heads.
 	heads map[string]bool
+	// cases is how plain sentences write words, for reading headlines.
+	cases cases
 	// usual are the forms any act is mostly told in.
 	usual []string
 }
@@ -54,7 +56,7 @@ func (w *Web) LearnForms(read int, written func(bubbles.Telling) string) *Forms 
 			texts = append(texts, every[len(every)-1])
 		}
 	}
-	f.heads, f.whom = heads(every), whom(every)
+	f.heads, f.whom, f.cases = heads(every), whom(every), learnCases(every)
 	hangs := make([][]grammar.Hung, len(texts))
 	var all sync.WaitGroup
 	at := make(chan int)
@@ -62,7 +64,7 @@ func (w *Web) LearnForms(read int, written func(bubbles.Telling) string) *Forms 
 		// No recover: hangSafely recovers from each line by itself.
 		all.Go(func() {
 			for i := range at {
-				hangs[i] = hangSafely(headless(texts[i], f.heads))
+				hangs[i] = hangSafely(f.read(texts[i]))
 			}
 		})
 	}
@@ -77,6 +79,9 @@ func (w *Web) LearnForms(read int, written func(bubbles.Telling) string) *Forms 
 	f.usual = most(f.any, usualForms)
 	return f
 }
+
+// read is a line as the grammar should read it, without the heading before it and a headline as a sentence.
+func (f *Forms) read(text string) string { return f.cases.plain(headless(text, f.heads)) }
 
 // hangSafely hangs the words of one line. One the grammar falls over teaches nothing.
 func hangSafely(text string) (words []grammar.Hung) {
@@ -94,6 +99,9 @@ func (f *Forms) learn(words []grammar.Hung, counts float64) {
 	for k := range words {
 		if on := words[k].On; on >= 0 && words[k].As == "conj" && words[k].Kind == "VERB" && words[on].Kind == "VERB" {
 			f.beside[[2]string{l.ending(on), l.ending(k)}] += counts
+		}
+		if words[k].As == "parataxis" && !slices.ContainsFunc(l.kids[k], func(x int) bool { return core(words[x].As) }) {
+			continue // in "fees fell, they said" what they said is the line around it
 		}
 		if l.acts(k) {
 			form := strings.Join(l.form(k), "|")
@@ -210,4 +218,12 @@ func (f *Forms) takes(act string) float64 {
 // needs is how often a thing is said with a part of that kind, where it is known well enough.
 func (f *Forms) needs(thing, slot string) float64 {
 	return f.with[thing][slot] / (f.things[thing] + 2)
+}
+
+// misread says the grammar took an act of l for a thing, "the budget omits taxes" for taxes of some kind.
+func (f *Forms) misread(l *hung) bool {
+	return slices.ContainsFunc(l.words, func(x grammar.Hung) bool {
+		key := strings.ToLower(x.Text)
+		return x.Kind != "VERB" && x.Kind != "AUX" && strings.HasSuffix(key, "s") && f.of[key] > 3 && f.of[key] > f.things[key]
+	})
 }

@@ -136,8 +136,12 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   agent found 13 of 60 such lines false, mostly where two things with one word were taken for one.
 - **A heading is no part of a line,** `internal/lens/heads.go`. A page is kept as one run of words, so "The short version"
   stood before its first sentence and was told as who did it. What a heading is, memory learns from all pages.
+- **A headline is read as a sentence,** `internal/lens/case.go`. It Writes Every Word Large, so the grammar took it for one
+  long name and the main news was often missing. Which words stand small elsewhere is learned from all lines, and what a
+  headline says gets twice the light. Somebody called only "the crew" gets the name its own page gives first.
+- **A line with a hole is left out:** what was given is said where something is given, and "a total" says of what.
 - **The same words are one voice,** on however many sites, since copies of one report outvoted all others.
-- **The page says how much one sentence has of each line,** in any order. On four earlier days, 128 lines, 119 had all
+- **The page says how much one sentence has of each line,** in any order. On four earlier days, 100 lines, 92 had all
   their words in one sentence, seen by the session that built it alone. Few facts share a name and are bright at once, so
   joining is rare still.
 - **What is one thing stays whole:** the name a thing mostly has, a number with what it counts, and a list, which one line

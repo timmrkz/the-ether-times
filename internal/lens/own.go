@@ -101,6 +101,9 @@ func (s *speaker) happenings() []happening {
 	var all []found
 	for i := range s.lines {
 		l := &s.lines[i]
+		if s.forms.misread(l) {
+			continue
+		}
 		for k := range l.words {
 			if !l.acts(k) || l.light <= 0 || l.words[k].As == "xcomp" || l.asked(k) || l.within[k] || s.cutOff(l) || !l.sound() && anySound ||
 				slices.ContainsFunc(l.kids[k], func(x int) bool { return core(l.words[x].As) && l.stands(x) }) {
@@ -152,11 +155,11 @@ func (s *speaker) happenings() []happening {
 // leastSound is how many whole sentences a story needs for the others not to be read for what happened.
 const leastSound = 12
 
-// sound says l is one whole sentence, told by nobody of themselves: one that opens large and ends in a mark, with
-// nothing loose beside it, no link and no quote.
+// sound says l is one whole sentence, told by nobody of themselves: one that opens large and ends in a mark, as
+// a headline needs none, with nothing loose beside it, no link and no quote.
 func (l *hung) sound() bool {
 	n := len(l.words)
-	if n < 5 || n > 50 || !large(l.words[0].Text) || !strings.Contains(".!", l.keys[n-1]) {
+	if n < 5 || n > 50 || !large(l.words[0].Text) || l.Line > 0 && !strings.Contains(".!", l.keys[n-1]) {
 		return false
 	}
 	for k, x := range l.words {
@@ -281,6 +284,9 @@ func (s *speaker) fits(h happening, act, form string) float64 {
 	frame := s.frame(h, act, slots, passive)
 	if frame == nil {
 		return 0 // no line tells all of it together
+	}
+	if slices.Contains(slots, "iobj") && !slices.Contains(slots, "obj") && !slices.Contains(slots, "ccomp") && !slices.Contains(slots, "xcomp") {
+		return 0 // "the snapshots give a node" misses what they give it
 	}
 	if !passive && slices.Contains(slots, "nsubj:pass") {
 		return 0 // "$64.7 million paid" misses its "was"
@@ -485,7 +491,10 @@ func (s *speaker) near(words []string) (says, near int) {
 }
 
 // faded is the light under which nothing more is told, against the brightest line of the story.
-const faded = .02
+const faded = .05
+
+// headlined is how much more light is on what a headline says.
+const headlined = 2
 
 // Tell tells a story in memory's own words: what happened as all the lines the lens lights know it together, said in
 // the form such an act mostly has. It goes on with what the light goes on with, until about that many words are told.
@@ -517,6 +526,10 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		for i, o := range all {
 			for _, in := range o.in {
 				light[i] += sure[in.line] * s.lines[in.line].voice
+			}
+			// What a headline of it says is the news.
+			if slices.ContainsFunc(o.in, func(in standing) bool { return s.lines[in.line].Line == 0 }) {
+				light[i] *= headlined
 			}
 			fresh := 0.0
 			for _, u := range slices.Compact(slices.Sorted(slices.Values(o.words))) {

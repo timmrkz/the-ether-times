@@ -2,6 +2,7 @@ package memory
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -91,6 +92,40 @@ func TestAStoryIsToldFromWhatWasKnownThen(t *testing.T) {
 		if _, ok := x.then.Find(word); ok != want {
 			t.Errorf("%q is in the memory of that evening: %v, want %v", word, ok, want)
 		}
+	}
+}
+
+// counted says how often each brief was read.
+type counted struct {
+	Kept
+	read map[string]int
+}
+
+func (c counted) Brief(id string) (store.Brief, error) {
+	c.read[id]++
+	return c.Kept.Brief(id)
+}
+
+// Learning reads a brief no more often for having more pages in it: read again for each, it took twice as long as
+// telling the stories.
+func TestABriefIsNotReadAgainForEachOfItsPages(t *testing.T) {
+	t.Parallel()
+	reads := func(pages int) int {
+		w := newWorld(t)
+		brief := w.posts("one", "Vaultone opened its Gateone bridge to everyone.")
+		var kept []store.ResearchPage
+		for i := range pages {
+			kept = append(kept, store.ResearchPage{Link: fmt.Sprintf("https://%d.example/vault", i), Title: "Vaultone", Text: "Vaultone opened its Gateone bridge to everyone."})
+		}
+		w.reads(brief, "one", kept...)
+		st := counted{w.Store, map[string]int{}}
+		if _, err := (&Lenses{}).Shine(t.Context(), st, brief, "one"); err != nil {
+			t.Fatal(err)
+		}
+		return st.read[brief]
+	}
+	if few, many := reads(1), reads(20); many > few {
+		t.Errorf("a brief of 20 pages was read %d times, and one of 1 page %d times", many, few)
 	}
 }
 

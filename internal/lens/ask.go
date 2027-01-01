@@ -139,6 +139,10 @@ func (s *speaker) ask(h happening, act, form string) (own, bool) {
 	for _, k := range root.kids {
 		if ok && k.slot == "nsubj" && len(s.slots(root)) > 0 && strings.HasPrefix(s.slots(root)[0], "nsubj") && root.does(s.slots(root)[0]) == k {
 			words, _ := s.spell(k)
+			if full := s.inFull(words, k.at); len(full) > 0 {
+				out.words = slices.Concat(full, out.words[len(words):])
+				words = full
+			}
 			out.who, out.does = len(words), one{words, k.at}
 			if strings.Contains(" its their his her our my your ", " "+strings.ToLower(words[0])+" ") {
 				return out, false // whose it is stands in another line
@@ -158,10 +162,14 @@ func (s *speaker) ask(h happening, act, form string) (own, bool) {
 // hangs are words nothing ends with, since what they lead to was too faint.
 var hangs = map[string]bool{"of": true, "to": true, "in": true, "on": true, "at": true, "for": true, "from": true, "with": true, "by": true, "than": true, "more": true, "worth": true, "as": true, "the": true, "a": true, "an": true, "and": true, "or": true, "into": true, "under": true, "over": true, "about": true}
 
-// commas is words with one comma where several came together, and none at the end.
+// commas is words with one comma where several came together, none at the end, and no word again that the next has in it,
+// "criminal criminal-liability".
 func commas(words []string) []string {
 	var out []string
 	for i, w := range words {
+		if i < len(words)-1 && strings.HasPrefix(words[i+1], w+"-") {
+			continue
+		}
 		if w != "," || i < len(words)-1 && len(out) > 0 && out[len(out)-1] != "," {
 			out = append(out, w)
 		}
@@ -219,6 +227,40 @@ func (s *speaker) answer(q question) *word {
 		return nil
 	}
 	return s.thing(out, q.of.h != nil && part(q.slot))
+}
+
+// inFull is what "the team" was called where its page spoke of it first, "the Metis team". It is none where words say
+// more than that by themselves, or the page never does.
+func (s *speaker) inFull(words []string, at []standing) []string {
+	if len(words) != 2 || !strings.EqualFold(words[0], "the") || len(at) == 0 || s.named(one{words, at}) {
+		return nil
+	}
+	a := at[0]
+	first := -1
+	var out []string
+	for i := range s.lines {
+		l := &s.lines[i]
+		if l.Of != s.lines[a.line].Of || l.Line >= s.lines[a.line].Line || first >= 0 && l.Line > s.lines[first].Line {
+			continue
+		}
+		for k := range l.words {
+			if l.keys[k] != s.lines[a.line].keys[a.at] {
+				continue
+			}
+			from, name := k, false
+			for from > 0 && l.words[from-1].On >= from && l.words[from-1].On <= k && strings.Contains(" det compound amod nmod:poss case flat ", " "+l.words[from-1].As+" ") {
+				from--
+				name = name || l.words[from].Kind == "PROPN"
+			}
+			if name && k-from < 6 {
+				first, out = i, nil
+				for x := from; x <= k; x++ {
+					out = append(out, l.plain(x))
+				}
+			}
+		}
+	}
+	return out
 }
 
 // thing has w stand only where all of its voices speak of the same, nil where the word says nothing by itself.
@@ -311,6 +353,9 @@ func (s *speaker) opens(w *word, light float64) ([]question, bool) {
 		}
 		if as == "amod" && strings.Contains(" first second third last only next ", " "+q.answer+" ") && q.light > 0 {
 			q.light, q.must = max(faint, q.light), true // "the network" is not "the first network"
+		}
+		if q.slot == "nmod of" && share > .5 {
+			q.light, q.must = max(faint, q.light), true // nor does "a total" say of what
 		}
 		if as == "nummod" && share > .5 {
 			q.light, q.must = max(faint, q.light), true // nor are "rubles" 3.5 million rubles
