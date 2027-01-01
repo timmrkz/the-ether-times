@@ -109,14 +109,16 @@ const (
 // its end counts: a read that failed or work that was stopped says nothing
 // of how fast it goes.
 func (r *Reading) measure(run Run, steps []line) {
-	var lit, learnt []int64
-	stories := 0
+	var lit []int64
+	var learnt []line
 	perRun := func(key string, ms int64, of int) {
 		// A run is one point: the language model loaded twice in it is the
 		// longer of the two.
 		if n := len(r.points[key]); n > 0 && r.points[key][n-1].Run == run.Key {
 			last := &r.points[key][n-1]
-			last.Value = max(last.Value, float64(ms))
+			if float64(ms) > last.Value {
+				last.Value, last.Of = float64(ms), of
+			}
 			return
 		}
 		r.points[key] = append(r.points[key], Point{At: run.Began, Value: float64(ms), Run: run.Key, Of: of, Build: run.Build})
@@ -144,7 +146,7 @@ func (r *Reading) measure(run Run, steps []line) {
 		case learning:
 			// Until 1 January 2027 it held the pouring and the bubbles too, and said no pages.
 			if s.Pages > 0 {
-				learnt, stories = append(learnt, s.MS), s.Stories
+				learnt = append(learnt, s)
 			}
 		case shining:
 			lit = append(lit, s.MS)
@@ -156,7 +158,9 @@ func (r *Reading) measure(run Run, steps []line) {
 	}
 	// A run of the Laboratory tells many stories, of which the one in the middle says how long one takes.
 	if len(learnt) > 0 {
-		perRun("learn", median(learnt), stories)
+		slices.SortStableFunc(learnt, func(a, b line) int { return cmp.Compare(a.MS, b.MS) })
+		one := middle(learnt)
+		perRun("learn", one.MS, one.Stories)
 	}
 	if len(lit) > 0 {
 		perRun("light", median(lit), len(lit))

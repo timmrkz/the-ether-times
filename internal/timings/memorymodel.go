@@ -1,6 +1,7 @@
 package timings
 
 import (
+	"maps"
 	"slices"
 
 	"ethertimes/engine/trace"
@@ -40,10 +41,8 @@ type MemoryModel struct {
 	// Bubbles is how many it has, of every size, and Gathering how long they took the last time.
 	Bubbles   int   `json:"bubbles"`
 	Gathering int64 `json:"gathering"`
-	// Learned is how many sent stories the light learned from the last time.
-	Learned int `json:"learned"`
-	// Told is how long one story took by its light, the one in the middle, and Wording how long the
-	// language model then took to word it.
+	// Told is how long one story took by its light, the one in the middle of the last run that told any, as
+	// its card says, and Wording how long the language model then took to word it.
 	Told    int64 `json:"told"`
 	Wording int64 `json:"wording"`
 
@@ -57,7 +56,7 @@ type MemoryModel struct {
 // remembered is what MemoryModel is worked out from.
 type remembered struct {
 	MemoryModel
-	told, wording, drafts []int64
+	drafts []int64
 }
 
 // remembers takes in a run of the days looked at.
@@ -70,6 +69,7 @@ func (r *Reading) remembers(run Run, steps []line) {
 		}
 	}
 	wording := map[string]int64{}
+	var told []int64
 	for _, s := range steps {
 		if s.End != trace.Done {
 			continue
@@ -92,12 +92,8 @@ func (r *Reading) remembers(run Run, steps []line) {
 			}
 		case gathering:
 			m.Bubbles, m.Gathering = s.Bubbles, s.MS
-		case learning:
-			if s.Pages > 0 {
-				m.Learned = s.Stories
-			}
 		case shining:
-			m.told = append(m.told, s.MS)
+			told = append(told, s.MS)
 		case drafting:
 			if s.Wanted > 0 {
 				m.drafts = append(m.drafts, s.MS/int64(s.Wanted))
@@ -111,14 +107,17 @@ func (r *Reading) remembers(run Run, steps []line) {
 			}
 		}
 	}
-	for _, ms := range wording {
-		m.wording = append(m.wording, ms)
+	if len(told) > 0 {
+		m.Told = median(told)
+	}
+	if len(wording) > 0 {
+		m.Wording = median(slices.Collect(maps.Values(wording)))
 	}
 }
 
 // model is what was read of the memory, worked out.
 func (m remembered) model() MemoryModel {
-	m.Told, m.Wording, m.Draft = median(m.told), median(m.wording), median(m.drafts)
+	m.Draft = median(m.drafts)
 	return m.MemoryModel
 }
 

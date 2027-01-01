@@ -8,7 +8,7 @@ export const aRun = (more: Partial<TimedRunRow>): TimedRunRow => ({
 });
 
 // A memory of words nobody timed yet.
-export const untimed: MemoryModelTimes = { texts: 0, words: 0, bytes: 0, telling: 0, changed: 0, poured: 0, pouring: 0, bubbles: 0, gathering: 0, learned: 0, told: 0, wording: 0, read: 0, reading: 0, draft: 0 };
+export const untimed: MemoryModelTimes = { texts: 0, words: 0, bytes: 0, telling: 0, changed: 0, poured: 0, pouring: 0, bubbles: 0, gathering: 0, told: 0, wording: 0, read: 0, reading: 0, draft: 0 };
 
 export const aPage = (more: Partial<PerformancePage>): PerformancePage => ({
   runs: [], kinds: [], measures: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, memory_model: untimed, sources: { 1: "Lido", 2: "Aave" }, stories: {}, lost: [], ...more,
