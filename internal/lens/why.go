@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"ethertimes/internal/bubbles"
 	"ethertimes/internal/grammar"
@@ -36,9 +38,10 @@ const because = "caus"
 
 // Whys is every line of the pages of the days of m that says something of why, of who and of the move itself, and the
 // pages that tell a move of theirs at all.
-func (w *Web) Whys(m Moved, until time.Time, board func(of string) bool, f *Forms, way map[string]bool, who []string, written func(bubbles.Telling) string) (out []Why, tell map[string]bool) {
+func (w *Web) Whys(move Moved, until time.Time, board func(of string) bool, f *Forms, way map[string]bool, who []string, written func(bubbles.Telling) string) (out []Why, tell map[string]bool) {
 	tell = map[string]bool{}
 	for _, p := range w.pages {
+		m := move.onPage(w, p)
 		if board(w.lines[p.first].Of) || !w.ofDays(m, p, until) {
 			continue
 		}
@@ -46,7 +49,7 @@ func (w *Web) Whys(m Moved, until time.Time, board func(of string) bool, f *Form
 		// A share is believed where the page is about the move by its title, "Who made the rise on X". Of all pages, 7 in 50
 		// lines that read like a share were one of a move.
 		title := w.spelledIn(p.first)
-		titled := run(title, m.Of) && slices.ContainsFunc(title, f.moves)
+		titled := m.named(title) && slices.ContainsFunc(title, f.moves)
 		for l := p.first; l < p.end; l++ {
 			if w.lines[l].worn {
 				continue
@@ -95,7 +98,7 @@ func (w *Web) ofDays(m Moved, p page, until time.Time) bool {
 	named, then := false, false
 	for l := p.first; l < p.end && !(named && then); l++ {
 		words := w.spelledIn(l)
-		named = named || run(words, m.Of)
+		named = named || m.named(words)
 		at := dayIn(words, until)
 		if at.IsZero() {
 			at = w.lines[l].Day
@@ -157,7 +160,7 @@ func (l *hung) movesOf(m Moved, f *Forms, way map[string]bool) int {
 		}
 		if slices.ContainsFunc(l.kids[k], func(x int) bool {
 			from, to := l.reach(x)
-			return strings.HasPrefix(l.words[x].As, "nsubj") && run(l.keys[from:to+1], m.Of)
+			return strings.HasPrefix(l.words[x].As, "nsubj") && m.named(l.keys[from:to+1])
 		}) {
 			return k
 		}
@@ -235,7 +238,7 @@ func (f *Forms) Shifts() []string {
 func (w *Web) telling(l uint32, m Moved) []string {
 	var out []string
 	for _, u := range w.lines[l].words {
-		if word := w.space.Spelled(bubbles.Word(u)); !w.small[u] && !slices.Contains(m.Of, word) && !digit(strings.TrimLeft(word, "$")) && !monthly(word) {
+		if word := w.space.Spelled(bubbles.Word(u)); !w.small[u] && !m.holds(word) && !digit(strings.TrimLeft(word, "$")) && !monthly(word) {
 			out = append(out, word)
 		}
 	}
@@ -263,6 +266,157 @@ func (w *Web) SameEvent(c Could, t Why, m Moved, f *Forms) (n int) {
 	return n
 }
 
+// Beside is what a page puts right beside the move in one sentence: "after" and "its maker opened a new factory".
+type Beside struct {
+	bubbles.Telling
+	Said, Join, Event string
+}
+
+// Besides is every line of the pages of the days of m that tells the move first and then, joined by one word, what
+// happened. The join is the page's own, so what it claims is kept and nothing is added. It goes by the order of the words,
+// since the grammar takes now the one and now the other for what the line tells.
+func (w *Web) Besides(move Moved, until time.Time, board func(of string) bool, f *Forms, way map[string]bool, written func(bubbles.Telling) string) (out []Beside) {
+	for _, p := range w.pages {
+		m := move.onPage(w, p)
+		if board(w.lines[p.first].Of) || !w.ofDays(m, p, until) {
+			continue
+		}
+		// Where the title tells the move, its size is how the lines under it tell it, "is up 80%".
+		var size string
+		for l := p.first; l < p.end; l++ {
+			if w.lines[l].worn {
+				continue
+			}
+			said := f.read(written(w.lines[l].Telling))
+			h := hang(hangSafely(said))
+			h.done()
+			if l == p.first {
+				size = h.size(m, f, way)
+			}
+			if k := h.turns(m, f, way, size); k > 0 {
+				if event := after(said, h.keys, k, h.ends(k)); event != "" {
+					out = append(out, Beside{w.lines[l].Telling, said, h.keys[k], event})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// order is the second word given by hand, the one that says what came first and claims no more. Of 154 lines that go on
+// from a move to somebody's act, "while" and "as" mostly set another number beside it.
+const order = "after"
+
+// ends is where the part that begins behind k ends: at a comma another part follows, or with the line.
+func (l *hung) ends(k int) int {
+	for x := k + 1; x+1 < len(l.keys); x++ {
+		if l.keys[x] == "," && (l.words[x+1].As == "cc" || l.words[x+1].As == "mark") {
+			return x
+		}
+	}
+	return len(l.keys)
+}
+
+// moved is the word that says whose number moved did, -1 for none or for one that went the other way. It goes by who is
+// named between the last comma and it, since "unlike X, Y fell" is of Y.
+func (l *hung) moved(m Moved, f *Forms, way map[string]bool) int {
+	from := 0
+	for k, word := range l.keys {
+		if word == "," {
+			from = k + 1
+		}
+		with, known := way[word]
+		if known && !with {
+			return -1
+		}
+		if (with || f.Counts(word) >= .2) && m.named(l.keys[from:k]) && !l.denies(k) {
+			return k
+		}
+	}
+	return -1
+}
+
+// size is the percent a line tells the move with, "" for none.
+func (l *hung) size(m Moved, f *Forms, way map[string]bool) string {
+	if k := l.moved(m, f, way); k >= 0 {
+		for x := k + 1; x+1 < len(l.keys); x++ {
+			if l.keys[x+1] == "%" {
+				return l.keys[x]
+			}
+		}
+	}
+	return ""
+}
+
+// turns is where a line goes from the move to what came before it, 0 for a line that does not. size is how much the page
+// says it moved.
+func (l *hung) turns(m Moved, f *Forms, way map[string]bool, size string) int {
+	k := slices.Index(l.keys, order)
+	if k < 1 || !l.links(k) {
+		return 0
+	}
+	told, amount := l.moved(m, f, way), false
+	if told < 0 && size != "" && m.named(l.keys[:k]) {
+		told = slices.Index(l.keys, size)
+		amount = told >= 0
+	}
+	for x := range k {
+		amount = amount || l.amounts(x)
+	}
+	if told < 0 || told > k || !amount {
+		return 0
+	}
+	// What follows has to tell of somebody doing something, and not how much again. It goes by the order of the words too:
+	// somebody named right behind the word, and then what they did, with nothing set off between the two.
+	named := false
+	for x := k + 1; x < len(l.keys) && !slices.Contains([]string{",", ";", ":", "("}, l.keys[x]); x++ {
+		if key := l.keys[x]; named && l.acts(x) && f.of[key] > 0 {
+			if how, known := way[key]; known && how || f.Counts(key) >= .2 && f.of[key] >= 5 {
+				return 0
+			}
+			return k
+		}
+		r, _ := utf8.DecodeRuneInString(l.words[x].Text)
+		named = named || unicode.IsUpper(r)
+	}
+	return 0
+}
+
+// after is the words of a text that stand after the key at k and before the one at end.
+func after(text string, keys []string, k, end int) string {
+	nth := 0
+	for _, key := range keys[:k+1] {
+		if key == keys[k] {
+			nth++
+		}
+	}
+	words := strings.Fields(text)
+	for i, word := range words {
+		if strings.EqualFold(strings.Trim(word, ",.;:"), keys[k]) {
+			if nth--; nth == 0 {
+				rest := strings.Join(words[i+1:], " ")
+				if end < len(keys) { // the comma it ends at, counted from k
+					commas := 0
+					for _, key := range keys[k+1 : end+1] {
+						if key == "," {
+							commas++
+						}
+					}
+					for at := 0; at < len(rest); at++ {
+						if rest[at] == ',' && at+1 < len(rest) && rest[at+1] == ' ' {
+							if commas--; commas == 0 {
+								return rest[:at]
+							}
+						}
+					}
+				}
+				return strings.TrimRight(rest, ".")
+			}
+		}
+	}
+	return ""
+}
+
 // Past is how much memory holds of somebody at all, with some of its lines.
 type Past struct {
 	Lines, Pages int
@@ -278,7 +432,7 @@ func (w *Web) Of(m Moved, board func(of string) bool) Past {
 		}
 		n := 0
 		for l := p.first; l < p.end; l++ {
-			if !w.lines[l].worn && run(w.spelledIn(l), m.Of) {
+			if !w.lines[l].worn && m.named(w.spelledIn(l)) {
 				if n++; n == 1 {
 					out.Some = append(out.Some, w.lines[l].Telling)
 				}

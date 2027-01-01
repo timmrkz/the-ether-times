@@ -20,9 +20,46 @@ type Moved struct {
 	// Money says the number is an amount of money.
 	Money bool
 	Of    []string
-	Days  map[string]float64
+	// Also is what else it goes by, as a token does by the letters it trades under. Who gives the number says them.
+	Also [][]string
+	Days map[string]float64
 	// Began is the first day that made much of it.
 	Began time.Time
+}
+
+// named says words name whose number moved, by any of its names.
+func (m Moved) named(words []string) bool {
+	return run(words, m.Of) || slices.ContainsFunc(m.Also, func(of []string) bool { return run(words, of) })
+}
+
+// holds says the word is one of any of its names.
+func (m Moved) holds(word string) bool {
+	return slices.Contains(m.Of, word) || slices.ContainsFunc(m.Also, func(of []string) bool { return slices.Contains(of, word) })
+}
+
+// onPage is m as a page may speak of it. One other name can be somebody else's too, as UNI is a network's token and an
+// exchange's. Two names of it on one page are hardly ever, so only such a page is read by all of them.
+func (m Moved) onPage(w *Web, p page) Moved {
+	if len(m.Also) == 0 {
+		return m
+	}
+	had := map[int]bool{}
+	for l := p.first; l < p.end; l++ {
+		words := w.spelledIn(l)
+		for i, of := range append([][]string{m.Of}, m.Also...) {
+			had[i] = had[i] || run(words, of)
+		}
+	}
+	n := 0
+	for _, has := range had {
+		if has {
+			n++
+		}
+	}
+	if n < 2 {
+		m.Also = nil
+	}
+	return m
 }
 
 const dayForm = "2006-01-02"
@@ -130,10 +167,10 @@ type Shown struct {
 // Around is the lens of a move: the words that stand with whose it is in its days and not in others, and by, how much
 // light each line has then, none for one that speaks of something else or of other days. board says a text is a
 // dashboard's own.
-func (w *Web) Around(m Moved, until time.Time, board func(of string) bool) (lens Lens, by map[uint32]float32, shown []Shown) {
+func (w *Web) Around(move Moved, until time.Time, board func(of string) bool) (lens Lens, by map[uint32]float32, shown []Shown) {
 	by, lens = map[uint32]float32{}, Lens{}
 	own := map[uint32]bool{}
-	for _, word := range m.Of {
+	for _, word := range slices.Concat(append([][]string{move.Of}, move.Also...)...) {
 		if u, ok := w.find(word); ok {
 			lens[uint32(u)], own[uint32(u)] = 1, true
 		}
@@ -144,12 +181,13 @@ func (w *Web) Around(m Moved, until time.Time, board func(of string) bool) (lens
 		if board(w.lines[p.first].Of) {
 			continue
 		}
-		titled := run(w.spelledIn(p.first), m.Of)
+		m := move.onPage(w, p)
+		titled := m.named(w.spelledIn(p.first))
 		type count struct{ lit, dark float64 }
 		had, all := map[uint32]count{}, count{}
 		for l := p.first; l < p.end; l++ {
 			words := w.spelledIn(l)
-			names := run(words, m.Of)
+			names := m.named(words)
 			if !names && !titled || w.lines[l].worn {
 				continue
 			}
@@ -293,7 +331,7 @@ func (w *Web) Coulds(m Moved, until time.Time, lens Lens, by map[uint32]float32,
 			on := map[string]bool{}
 			for i := range s.lines {
 				l := &s.lines[i]
-				if !slices.Contains(l.keys, key) || !run(l.keys, m.Of) || slices.Contains(m.Of, key) {
+				if !slices.Contains(l.keys, key) || !m.named(l.keys) || m.holds(key) {
 					continue
 				}
 				for k := range l.words {
@@ -309,7 +347,7 @@ func (w *Web) Coulds(m Moved, until time.Time, lens Lens, by map[uint32]float32,
 							return false
 						}
 						from, to := l.reach(x)
-						return run(l.keys[from:to+1], m.Of) && !slices.Contains(l.keys[from:to+1], key)
+						return m.named(l.keys[from:to+1]) && !slices.Contains(l.keys[from:to+1], key)
 					}) {
 						on[l.Of] = true
 						if c.Ties == "" {
@@ -324,7 +362,7 @@ func (w *Web) Coulds(m Moved, until time.Time, lens Lens, by map[uint32]float32,
 			l := s.lines[a.line]
 			c.From = append(c.From, l.Telling)
 			words := w.spelledIn(l.line)
-			c.Own = c.Own || run(words, m.Of)
+			c.Own = c.Own || m.named(words)
 			if c.Day.IsZero() {
 				c.Day = dayIn(words, until)
 				c.Dated = !c.Day.IsZero()
