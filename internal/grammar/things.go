@@ -154,11 +154,50 @@ func (t *tree) told(i int) Act {
 	}
 	a := Act{Word: t.act(i), Time: t.time(verb, at), Not: t.denied(at)}
 	h := t.heads[at]
+	switch {
+	case h < 0:
+	case t.holds(h, at):
+		// "Blocked the chain from resuming": it didn't, when it was blocked. It names no act
+		// above it, as the blocking is the news and not who tells it.
+		up := t.told(h)
+		a.Time = up.Time
+		if t.labels[at] == "xcomp" {
+			a.Under = t.act(h)
+		}
+		// Not so where the blocking isn't: "refused to bar it from selling", "asked the court
+		// to bar it", "no law that bars it".
+		none := strings.HasPrefix(t.labels[h], "acl") && (t.denied(t.heads[h]) || is(t.words[t.heads[h]], "none", "nothing", "nobody"))
+		if up.Not || none || up.Time == Coming && is(t.labels[h], "xcomp", "ccomp") {
+			a.Time = Maybe
+		}
+		a.Not = a.Time != Maybe // "must stop selling" says it sells, so far
+		return a
+	case a.Not && t.marked(at, "without", "against"):
+		// The parser hangs it on the noun before as readily, "pays the fee without selling".
+		for range t.words {
+			if t.tags[h] == "VERB" || t.heads[h] < 0 {
+				break
+			}
+			h = t.heads[h]
+		}
+		if t.told(h).Not {
+			a.Not, a.Time = false, Maybe // "cannot pay without selling" leaves the selling open
+		}
+		if t.marked(at, "without") {
+			return a
+		}
+		h = t.heads[at]
+	}
 	if h < 0 || !is(t.labels[at], "ccomp", "xcomp") && (t.labels[at] != "acl" || t.kid(at, "mark") < 0) {
 		return a
 	}
 	a.Under = t.act(h)
-	// What the act above makes of this one: it denies it, or leaves it open.
+	// What the act above makes of this one: it denies it, or leaves it open. An act with no
+	// doer of its own, "selling" in "began selling", goes by the verbs of going.
+	under := telling
+	if t.labels[at] == "xcomp" {
+		under = going
+	}
 	switch over := stem(t.words[h]); {
 	case t.tags[h] != "VERB" && t.denied(h):
 		a.Not = true // "no sign that funds were lost"
@@ -171,7 +210,7 @@ func (t *tree) told(i int) Act {
 		if a.Time == Coming && t.labels[at] == "xcomp" {
 			a.Time = t.time(h, h) // "failed to pay" is not paid, by then
 		}
-	case t.denied(h), !t.has(at, "to") && (t.tags[h] != "VERB" || !verbs().tells(t.words[h:], t.labels[at] == "xcomp")):
+	case t.denied(h), !t.has(at, "to") && (t.tags[h] != "VERB" || !verbs().among(t.words[h:], under)):
 		a.Time = Maybe // "did not say that it lost the funds", "ruled out that it approved", "considers buying"
 	}
 	return a
@@ -210,13 +249,35 @@ func (t *tree) time(verb, at int) Time {
 	return Now
 }
 
-// denied says that the sentence denies the act at i, by a word at it, "did not pass",
-// or at who does it or what it is done to: "no funds were lost", "nobody passed".
+// marked says that the act at i is led in by one of these words, "without selling" or
+// "without being asked". The parser hangs "without staking" on another verb at times, so an
+// act of another form has none.
+func (t *tree) marked(i int, by ...string) bool {
+	return (strings.HasSuffix(t.words[i], "ing") || t.has(i, "being")) &&
+		slices.ContainsFunc(t.kids[i], func(c int) bool { return t.labels[c] == "mark" && is(t.words[c], by...) })
+}
+
+// holds says that the verb at h keeps the act at i from being done, "barred it from
+// selling" or "stopped selling". "Kept selling" goes on.
+func (t *tree) holds(h, i int) bool {
+	from := t.marked(i, "from")
+	bare := t.labels[i] == "xcomp" && strings.HasSuffix(t.words[i], "ing") && t.kid(i, "mark") < 0 && t.kid(h, "aux:pass") < 0
+	if t.tags[h] != "VERB" || !from && !bare || !verbs().among(t.words[h:], holding) {
+		return false
+	}
+	return from || !verbs().among(t.words[h:], going)
+}
+
+// denied says that the sentence denies the act at i, by a word at it, "did not pass" or
+// "without paying", or at who does it or what it is done to: "no funds were lost", "nobody passed".
 func (t *tree) denied(i int) bool {
 	// "Did not pause the pool, freeze loans or sell" denies all three. With "and" it may
 	// be the first alone.
 	if h := t.heads[i]; h >= 0 && t.labels[i] == "conj" && t.kid(i, "nsubj", "nsubj:pass", "aux", "aux:pass") < 0 && t.denied(h) &&
 		slices.ContainsFunc(slices.Concat(t.kids[h], t.kids[i]), func(c int) bool { return c >= i && t.labels[c] == "conj" && t.has(c, "or", "nor") }) {
+		return true
+	}
+	if t.marked(i, "without", "against") {
 		return true
 	}
 	for _, c := range t.kids[i] {

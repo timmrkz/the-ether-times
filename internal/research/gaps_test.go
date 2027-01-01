@@ -163,6 +163,7 @@ func TestWhyItHappenedNamesTheNews(t *testing.T) {
 		want                 string
 	}{
 		"the headline":            {headline: "Aave retired its old market", want: "Why did Aave retire its old market?"},
+		"what is kept from being": {headline: "The court barred Klarna from misleading users", want: "Why did the court bar Klarna?"},
 		"a sentence of the posts": {headline: "Aave: goodbye to the old market", said: "Aave: goodbye to the old market\nLido raised its fee. Aave retired its old market on Monday.", want: "Why did Aave retire its old market?"},
 		"no clause of who":        {headline: "The year of hardware wallets, by experts who spoke with Kraken", want: ""},
 		"a sure one first":        {headline: "Lido Refunds $9,000 to 700 Addresses After a Bug in Its Chat", said: "Lido Refunds $9,000 to 700 Addresses After a Bug in Its Chat\nLido closed the chat with the bug.", want: "Why did Lido close the chat with the bug?"},

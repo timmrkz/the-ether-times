@@ -78,22 +78,19 @@ func (d *dictionary) tie(a, b string) tie {
 }
 
 // telling are verbs that give what hangs under them as so.
-// Of going are those that say an act goes on, "began selling", or let it be done.
+// Of going are those that say an act goes on, "began selling", or let it be done. Of
+// holding are those that keep one from being done, "barred it from selling".
 var (
 	telling = []string{"say", "announce", "confirm", "show", "find", "report", "reveal", "know", "note", "add", "write", "rule", "determine", "stress"}
 	going   = []string{"begin", "continue", "keep", "remain", "help", "let", "make"}
+	holding = []string{"prevent", "stop", "keep", "bar", "block", "prohibit", "discourage", "refrain", "ban", "avoid"}
 )
 
-// tells says that the verb words begin with gives what hangs under it as so, "states" or
-// "discloses": one of its two usual meanings is one of a verb of telling. "Claims" and
-// "fears" have none, and neither has a word the dictionary lacks. The word behind the verb
-// counts, since "ruled that" and "ruled out that" are two verbs. An act with no doer of its
-// own, "selling" in "began selling", goes by the verbs of going.
-func (d *dictionary) tells(words []string, own bool) bool {
-	by := telling
-	if own {
-		by = going
-	}
+// among says that the verb words begin with is one of those of kind: "states" and
+// "discloses" are of telling, since one of their two usual meanings is one of a verb of
+// telling. "Claims" and "fears" have none, and neither has a word the dictionary lacks. The
+// word behind the verb counts, since "ruled that" and "ruled out that" are two verbs.
+func (d *dictionary) among(words, kind []string) bool {
 	usual := func(v string) []uint16 { return d.senses[v][:min(2, len(d.senses[v]))] }
 	verb := d.lemma(words[0])
 	if len(words) > 1 {
@@ -102,7 +99,7 @@ func (d *dictionary) tells(words []string, own bool) bool {
 		}
 	}
 	of := usual(verb)
-	return slices.ContainsFunc(by, func(v string) bool {
+	return slices.ContainsFunc(kind, func(v string) bool {
 		return slices.ContainsFunc(usual(v), func(m uint16) bool { return slices.Contains(of, m) })
 	})
 }

@@ -74,7 +74,8 @@ func fill(a, b Fact, verbs *Verbs) filled {
 		if !bare[verb] {
 			act = grammar.SameAct(verb, f.Act.Word, verbs.near(verb, f.Act.Word))
 		}
-		denies := f.Act.Not != a.Asks.Act.Not
+		// "What did Kraken stop listing?" asks for what is not listed any more.
+		denies := f.Act.Not != a.Asks.Act.Not && (f.Act.Under == "" || grammar.Lemma(f.Act.Under) != grammar.Lemma(verb))
 		open := f.Act.Time == grammar.Maybe // "Coinbase fears that Kraken runs Ink"
 		in := count(a.Nodes, func(node string) bool {
 			return slices.ContainsFunc(f.Places, func(p grammar.Place) bool { return spelledOf(p.Words).has(node) })
