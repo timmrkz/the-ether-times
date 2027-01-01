@@ -1193,18 +1193,19 @@ export interface LabOutcome {
 }
 
 // A story told by its light, see internal/memory/shine.go: every line with the
-// page it stands on, the first blurb, the writer's paragraph of it, what the
-// user sent, and both spaces as the light went through them.
+// pages its connections came from, the first blurb and the writer's paragraph
+// of it, the same out of the articles' own sentences, what the user sent, and
+// both spaces as the light went through them.
 export interface LightTold {
   headline: string;
-  steps: { line: string; from: string; sure: number; left: number }[];
+  steps: { line: string; from: string[]; pages: number }[];
   blurb: string;
   written?: string;
+  sentences: string;
+  sentencesWritten?: string;
   sent?: string;
   information: LightPicture;
   behavior: LightPicture;
-  stories: number;
-  pages: number;
 }
 
 // A part of a space: its words from -1 to 1 each way, the ties between them,

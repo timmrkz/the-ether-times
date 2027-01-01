@@ -514,8 +514,8 @@ if (location.search.includes("laboratory=light")) {
   });
   labTests[0].cases.forEach((c, i) => {
     if (c.came !== "told") return;
-    const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, from: "https://example.org/a", sure: 0.5, left: 0.9 }));
-    Object.assign(c, { light: { headline: c.headline, steps, blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", sent: "A client cuts its archive to a third.", information: made(0, 10, i), behavior: made(10, 18, i), stories: 60, pages: 60 } });
+    const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, from: ["https://example.org/a", "https://example.net/b"], pages: 7 }));
+    Object.assign(c, { light: { headline: c.headline, steps, blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", sentences: steps[0].line, sentencesWritten: steps[0].line, sent: "A client cuts its archive to a third.", information: made(0, 10, i), behavior: made(10, 18, i) } });
   });
 }
 let labDone = 0;

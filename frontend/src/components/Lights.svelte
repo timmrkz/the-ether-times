@@ -1,8 +1,9 @@
 <script lang="ts">
   // What the light told of past stories, in the Laboratory: the stories on the
   // left, and of the one picked the light going through both spaces, the lines
-  // it told one after another, then the first blurb, the writer's paragraph of
-  // it and what the user sent. The user asked for it on 1 January 2027, "so
+  // it told from the words one after another, then the first blurb and the
+  // writer's paragraph of it, the same out of whole sentences, and what the
+  // user sent. The user asked for it on 1 January 2027, "so
   // that we can try out the whole thing in its rough shape". A click on a line
   // goes to where the light told it. It plays once, and Play again does again.
   import { onMount, untrack } from "svelte";
@@ -65,7 +66,18 @@
       return "";
     }
   };
+  // Where a line's connections came from: the site that gave the most, and how many pages more.
+  const pages = (s: { from: string[]; pages: number }) => [site(s.from[0] ?? ""), s.pages > 1 ? `and ${s.pages - 1} more` : ""].filter(Boolean).join(" ");
 </script>
+
+{#snippet text(head: string, first: string, written?: string)}
+  <section class="card">
+    <h3>{head}</h3>
+    <p class="muted">{first || "The light told nothing"}</p>
+    <h3>The writer's paragraph of it</h3>
+    <p>{written || "Not written"}</p>
+  </section>
+{/snippet}
 
 <div class="lights">
   <ul class="stories" aria-label="Stories told">
@@ -93,15 +105,15 @@
             <li>
               <button class={{ item: true, line: true, on: telling === i + 1, yet: telling < i + 1 }} data-log={`line ${i + 1}`} onclick={() => go(i + 1)}>
                 <span data-private>{s.line}</span>
-                <span class="muted">{site(s.from)}</span>
+                <span class="muted">{pages(s)}</span>
               </button>
             </li>
           {/each}
         </ol>
       </section>
       <div class="texts" data-private>
-        <section class="card"><h3>First blurb, in the articles' own sentences</h3><p>{light.blurb || "The light told nothing"}</p></section>
-        <section class="card"><h3>The writer's paragraph</h3><p>{light.written || "Not written"}</p></section>
+        {@render text("From the words", light.blurb, light.written)}
+        {@render text("In the articles' own sentences", light.sentences, light.sentencesWritten)}
         <section class="card"><h3>What you sent</h3><p>{light.sent || "It did not go out"}</p></section>
       </div>
     </div>

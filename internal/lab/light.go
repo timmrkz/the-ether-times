@@ -15,9 +15,9 @@ var light = Test{
 	Key:     "light",
 	Tab:     "Light",
 	Name:    "Does the new memory tell a story by itself?",
-	Does:    "Pours every post and page the app kept into one memory of words, learns from the briefs you sent before, and lets the light of each story tell it. Your language model only makes a paragraph of the first blurb.",
+	Does:    "Pours every post and page the app kept into one memory of words, learns from the briefs you sent before, and lets the light of each story tell it. Your language model only makes a paragraph of each first blurb.",
 	Costs:   "No cost, it writes to no story",
-	Seconds: 10,
+	Seconds: 15,
 	Says:    Words{Told: "Told"},
 	Head:    "First blurb",
 	Means:   "Told is a story the light told.",
@@ -44,6 +44,9 @@ func shine(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 		return Outcome{}, err
 	}
 	if told.Written, err = paragraph(ctx, l.Model, told.Blurb); err != nil {
+		return Outcome{}, err
+	}
+	if told.SentencesWritten, err = paragraph(ctx, l.Model, told.Sentences); err != nil {
 		return Outcome{}, err
 	}
 	return Outcome{Came: Told, Said: told.Blurb, Light: &told}, nil

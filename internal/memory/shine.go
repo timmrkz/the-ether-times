@@ -16,32 +16,34 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// Shone is a story told by its light: what it told, line by line, the first blurb made of that, and
-// how the light went through both spaces.
+// Shone is a story told by its light, from the words of the memory and their connections, and how the
+// light went through both spaces. Beside it stands the same story told in the articles' own sentences.
 type Shone struct {
 	// Headline is the name of the page the lens lights the most.
 	Headline string `json:"headline"`
 	Steps    []Lit  `json:"steps"`
-	// Blurb is the first blurb, no language model asked.
-	Blurb string `json:"blurb"`
-	// Written is the writer's paragraph of it, and Sent the user's own of the story.
-	Written     string       `json:"written,omitempty"`
+	// Blurb is the first blurb, no language model asked, and Written the writer's paragraph of it.
+	Blurb   string `json:"blurb"`
+	Written string `json:"written,omitempty"`
+	// Sentences is the first blurb out of whole sentences, with pieces left out, and its paragraph.
+	Sentences        string `json:"sentences"`
+	SentencesWritten string `json:"sentencesWritten,omitempty"`
+	// Sent is the user's own blurb of the story.
 	Sent        string       `json:"sent,omitempty"`
 	Information lens.Picture `json:"information"`
 	Behavior    lens.Picture `json:"behavior"`
-	// Learned is from how many stories the user sent and how many pages the light learned.
-	Stories int `json:"stories"`
-	Pages   int `json:"pages"`
 }
 
-// Lit is one line the light told: as it was written, by whom, how sure the light was of it, and how
-// much light there was still to tell, both from 0 to 1.
+// Lit is one line the light told, the pages its connections came from, the one that gave most first, and
+// how many they are.
 type Lit struct {
-	Line string  `json:"line"`
-	From string  `json:"from"`
-	Sure float64 `json:"sure"`
-	Left float64 `json:"left"`
+	Line  string   `json:"line"`
+	From  []string `json:"from"`
+	Pages int      `json:"pages"`
 }
+
+// namedPages is how many of the pages of a line are named.
+const namedPages = 5
 
 // Lenses tells stories by their light. What it learned it learned from briefs before the story's own,
 // so a story is never told by what was learned from it. Its zero value with an Information is ready.
@@ -49,11 +51,11 @@ type Lenses struct {
 	*Information
 	mu sync.Mutex
 	// of is the web and what was learned, for the brief told last.
-	of   string
-	web  *lens.Web
-	by   lens.Weights
-	sent int
-	read int
+	of  string
+	web *lens.Web
+	by  lens.Weights
+	// told are the sentences of those briefs, which say how words are put in order.
+	told []string
 }
 
 // pagesRead is how many pages the light learns from, out of all, as far apart as they come.
@@ -89,13 +91,28 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 	_, step := trace.Start(ctx, "shine a light")
 	defer step.End(nil)
 	l := x.web.Grind(own)
-	written := x.reader(st)
-	steps := x.web.Shine(l, x.by)
-	out := Shone{Information: x.web.Draw(l, steps), Behavior: x.by.Draw(x.web, steps), Stories: x.sent, Pages: x.read, Steps: []Lit{}}
-	for _, s := range steps {
-		out.Steps = append(out.Steps, Lit{Line: written(s.Telling), From: s.Of, Sure: s.Chance, Left: s.Left})
+	var near []string
+	for _, t := range x.web.Near(l) {
+		near = append(near, t.Of)
 	}
-	out.Blurb = strings.Join(x.web.Blurb(l, steps, x.by, written), " ")
+	written := x.reader(st, near...)
+	steps := x.web.Shine(l, x.by)
+	said := x.web.Speak(l, steps, x.by, x.told, written)
+	out := Shone{Steps: []Lit{}, Sentences: strings.Join(x.web.Blurb(l, steps, x.by, written), " ")}
+	var lines []string
+	var places [][]bubbles.Place
+	for _, s := range said {
+		from := []string{}
+		for _, t := range s.From {
+			if !slices.Contains(from, t.Of) {
+				from = append(from, t.Of)
+			}
+		}
+		out.Steps = append(out.Steps, Lit{Line: s.Line, From: from[:min(namedPages, len(from))], Pages: len(from)})
+		lines, places = append(lines, s.Line), append(places, s.Places)
+	}
+	out.Blurb = strings.Join(lines, " ")
+	out.Information, out.Behavior = x.web.Draw(l, places), x.by.Draw(x.web, places)
 	if t, ok := x.web.Headline(steps); ok {
 		out.Headline = written(t)
 	}
@@ -107,8 +124,8 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 }
 
 // reader gives a line as it was written, and keeps the texts it read.
-func (x *Lenses) reader(st Kept) func(bubbles.Telling) string {
-	texts := map[string][]string{}
+func (x *Lenses) reader(st Kept, of ...string) func(bubbles.Telling) string {
+	texts := x.Written(st, of...)
 	return func(t bubbles.Telling) string {
 		lines, ok := texts[t.Of]
 		if !ok {
@@ -139,6 +156,7 @@ func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) (err error) 
 		}
 	}
 	read := len(from)
+	x.told = nil
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -156,11 +174,12 @@ func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) (err error) 
 			if ok {
 				from = append(from, e)
 			}
+			x.told = append(x.told, stories.Sentences(store.ToldAs(id, &s).Blurb)...)
 		}
 	}
 	by := web.Learn(from)
 	web.LearnCuts(&by, from[read:], x.reader(st))
-	x.of, x.web, x.by, x.sent, x.read = b.ID, web, by, len(from)-read, read
+	x.of, x.web, x.by = b.ID, web, by
 	return nil
 }
 

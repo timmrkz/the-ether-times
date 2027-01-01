@@ -120,11 +120,17 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   say how a thing is told and not what happened, like because, but and will, and a number.
 - **What is learned,** from the pages that came in and the stories the user sent before: which line comes next, how
   much light and news count, when it is over, and what is left out of a line. No number of steps is set.
-- **The first blurb** is what the light told, with no language model. The writer gets it alone, to make a paragraph.
+- **A line is told from the words,** not taken from an article. Light falls on an act and goes on to who did it,
+  to what, how much and when, over the connections of every line the story lit, for as long as most of the light goes the
+  same way. So one line is made of up to dozens of pages. A line with another number there tells of something else and
+  lends nothing more, and what "it" is stays in its own line. The order of the words is learned from the lines and
+  from the sentences the user sent.
+- **The first blurb** is those lines, with no language model. The writer gets it alone, to make a paragraph. Beside it
+  stands the blurb in the articles' own sentences with pieces left out, to see what telling from the words is worth.
 
-**What it is not yet:** every line it tells is an article's own sentence with pieces left out. The idea is a line told
-from the words and their connections, which no article holds. That, the roles of words and the bubbles of every size come
-next, then two drafts from it beside two of the old way, unmarked, and memory leading research to what it does not know.
+**What is still set by hand:** that a connection is taken when half of the light goes that way, how much a name
+carries light into another line, and how many lines lend their connections. Next come the bubbles of every size, then two
+drafts from it beside two of the old way, unmarked, and memory leading research to what it does not know.
 
 ## What follows
 

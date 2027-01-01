@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"ethertimes/internal/bubbles"
 	"ethertimes/internal/weigh"
@@ -138,19 +139,17 @@ func (w *Web) Learn(from []Example) Weights {
 		}
 	}
 	made := make([][]weigh.Choice, len(from))
+	// One the code cannot read teaches nothing, and the others do.
 	var wait sync.WaitGroup
-	next := make(chan int)
+	var next atomic.Int64
 	for range runtime.GOMAXPROCS(0) {
 		wait.Go(func() {
-			for i := range next {
+			defer func() { _ = recover() }()
+			for i := next.Add(1) - 1; i < int64(len(from)); i = next.Add(1) - 1 {
 				made[i] = w.cases(from[i], others[i%folds])
 			}
 		})
 	}
-	for i := range from {
-		next <- i
-	}
-	close(next)
 	wait.Wait()
 	var read, sent []weigh.Choice
 	for i, e := range from {

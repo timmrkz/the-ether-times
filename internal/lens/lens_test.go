@@ -128,16 +128,21 @@ func TestALensOnNothingTellsNothing(t *testing.T) {
 // frame, and the same telling is always drawn the same.
 func TestBothSpacesAreDrawnAsTheLightWentThroughThem(t *testing.T) {
 	t.Parallel()
-	_, w, by := learned(t)
+	k, w, by := learned(t)
 	l := w.Grind([]string{"Alpha35 opens its beta35 vault", "The gamma35 team runs it."})
 	steps := w.Shine(l, by)
-	information, behavior := w.Draw(l, steps), by.Draw(w, steps)
-	if again := w.Draw(l, steps); !slices.Equal(information.Words, again.Words) || !slices.Equal(information.Ties, again.Ties) {
+	said := w.Speak(l, steps, by, nil, k.written)
+	var told [][]bubbles.Place
+	for _, s := range said {
+		told = append(told, s.Places)
+	}
+	information, behavior := w.Draw(l, told), by.Draw(w, told)
+	if again := w.Draw(l, told); !slices.Equal(information.Words, again.Words) || !slices.Equal(information.Ties, again.Ties) {
 		t.Error("the same telling was drawn in another way")
 	}
 	for name, p := range map[string]Picture{"information": information, "behavior": behavior} {
-		if len(p.Glow) != len(steps)+1 {
-			t.Fatalf("%s has %d moments of %d", name, len(p.Glow), len(steps)+1)
+		if len(p.Glow) != len(told)+1 {
+			t.Fatalf("%s has %d moments of %d", name, len(p.Glow), len(told)+1)
 		}
 		for k, g := range p.Glow {
 			most := 0
@@ -161,5 +166,28 @@ func TestBothSpacesAreDrawnAsTheLightWentThroughThem(t *testing.T) {
 				t.Errorf("%s has the tie %+v", name, tie)
 			}
 		}
+	}
+}
+
+// A line is told over the connections of all pages: the one that says what was paid and the one that says
+// when make one that stands in neither. A number never goes to another thing.
+func TestALineIsToldFromTheWordsOfSeveralPages(t *testing.T) {
+	t.Parallel()
+	k := pages()
+	k.pour("first", day, "Vaultco pays the Gateway team 40 million dollars.", "Nothing else was said.")
+	k.pour("second", day, "Vaultco pays the Gateway team 40 million dollars in March.", "Nothing else was said.")
+	k.pour("third", day, "Yesterday Vaultco pays the Gateway team 40 million dollars in March.", "Nothing else was said.")
+	k.pour("other", day, "Zenbank pays 90 million dollars.", "Nothing else was said.")
+	w := See(&k.space, day.Add(time.Hour))
+	l := w.Grind([]string{"Vaultco pays Gateway"})
+	said := w.Speak(l, make([]Step, 1), Weights{behavior: &Behavior{}}, nil, k.written)
+	if len(said) != 1 {
+		t.Fatalf("it told %+v", said)
+	}
+	if got := said[0].Line; got != "Vaultco pays the Gateway team 40 million dollars in March." {
+		t.Errorf("it told %q", got)
+	}
+	if len(said[0].From) < 3 {
+		t.Errorf("its connections came from %v", said[0].From)
 	}
 }

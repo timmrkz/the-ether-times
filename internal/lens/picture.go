@@ -41,8 +41,8 @@ const (
 	tied  = 2
 )
 
-// Draw is the information space round a story that was told.
-func (w *Web) Draw(lens Lens, steps []Step) Picture {
+// Draw is the information space round a story that was told in steps, each the words it said.
+func (w *Web) Draw(lens Lens, steps [][]bubbles.Place) Picture {
 	light := map[uint32]float64{}
 	add := func(u uint32, x float64) {
 		if !w.small[u] && w.says[u] > 0 && spoken(w.space.Spelled(bubbles.Word(u))) {
@@ -62,12 +62,12 @@ func (w *Web) Draw(lens Lens, steps []Step) Picture {
 		}
 	}
 	for _, s := range steps {
-		for _, p := range s.Places {
+		for _, p := range s {
 			add(uint32(p.Word()), 2)
 		}
 	}
 	words := most(light, drawn)
-	pic := Picture{Glow: make([][]int, len(steps)+1)}
+	pic := Picture{Words: []Spot{}, Ties: []Tie{}, Glow: make([][]int, len(steps)+1)}
 	top := 0.0
 	for _, u := range words {
 		top = max(top, math.Sqrt(float64(w.says[u])))
@@ -82,7 +82,7 @@ func (w *Web) Draw(lens Lens, steps []Step) Picture {
 	for k := range pic.Glow {
 		now := map[uint32]bool{}
 		if k > 0 {
-			for _, p := range steps[k-1].Places {
+			for _, p := range steps[k-1] {
 				now[uint32(p.Word())] = true
 			}
 		}
@@ -122,7 +122,7 @@ func (w *Web) Draw(lens Lens, steps []Step) Picture {
 }
 
 // Draw is the space of behavior as the steps went through it: what each did, and what leads to what.
-func (by Weights) Draw(w *Web, steps []Step) Picture {
+func (by Weights) Draw(w *Web, steps [][]bubbles.Place) Picture {
 	b := by.behavior
 	light := map[string]float64{}
 	for k := range b.at {
@@ -132,7 +132,7 @@ func (by Weights) Draw(w *Web, steps []Step) Picture {
 	}
 	does := make([][]string, len(steps))
 	for i, s := range steps {
-		for _, p := range s.Places {
+		for _, p := range s {
 			u := uint32(p.Word())
 			spelled := w.space.Spelled(p.Word())
 			if digit(spelled) {
@@ -150,7 +150,7 @@ func (by Weights) Draw(w *Web, steps []Step) Picture {
 		}
 	}
 	words := most(light, 60)
-	pic := Picture{Glow: make([][]int, len(steps)+1)}
+	pic := Picture{Words: []Spot{}, Ties: []Tie{}, Glow: make([][]int, len(steps)+1)}
 	for _, u := range words {
 		if u == number {
 			u = "a number"

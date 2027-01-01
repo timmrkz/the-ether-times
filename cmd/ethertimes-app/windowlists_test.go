@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"reflect"
 	"slices"
@@ -129,6 +130,22 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent = append(sent, empty, story, researched, preview)
+	// A story told by its light.
+	if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
+		b.Items = []istore.Item{{ID: "i", URL: "https://news.example/fork", Text: "Vaultco opened its Gateway bridge to everyone on Monday."}}
+		for i := range 40 {
+			b.Items = append(b.Items, istore.Item{ID: fmt.Sprintf("o%d", i), URL: fmt.Sprintf("https://news.example/%d", i), Text: fmt.Sprintf("Other%d says word%d.", i, i)})
+		}
+		b.Stories[0].Items = []string{"i"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	shone, err := (&memory.Lenses{Information: &memory.Information{}}).Shine(t.Context(), s.store.data, b.ID, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent = append(sent, shone)
 	// Once the brief went out, its thread on X, with no post in it yet.
 	if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
 		b.Step = istore.StepSent
