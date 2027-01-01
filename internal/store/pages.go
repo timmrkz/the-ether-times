@@ -126,6 +126,30 @@ func (s *Store) PagesOf(story string) []ResearchPage {
 	return out
 }
 
+// PagesIn is every page research kept in brief, of a story that is no longer in it too.
+func (s *Store) PagesIn(brief string) []ResearchPage {
+	dir, err := s.pagesDir(brief)
+	if err != nil {
+		return nil
+	}
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	names, err := afero.ReadDir(s.files, dir)
+	if err != nil {
+		return nil
+	}
+	var out []ResearchPage
+	for _, info := range names {
+		if info.IsDir() || !strings.HasSuffix(info.Name(), ".json") {
+			continue
+		}
+		if path, err := fileio.SafeChildIn(s.files, dir, info.Name()); err == nil {
+			out = append(out, s.readPages(path)...)
+		}
+	}
+	return out
+}
+
 // readPages is the pages of the file at path, none when there is none
 // or it cannot be read, with the briefs lock held.
 func (s *Store) readPages(path string) []ResearchPage {
@@ -179,11 +203,13 @@ func (s *Store) PagesBytes(brief string) (map[string][]byte, error) {
 	return out, nil
 }
 
-// removePages takes the pages of brief away, with the briefs lock held.
+// removePages takes the pages of brief away, with the briefs lock held. It counts as a write of
+// the brief, so what was made of its pages and kept in memory is made again, see Writes.
 func (s *Store) removePages(brief string) error {
 	dir, err := s.pagesDir(brief)
 	if err != nil {
 		return err
 	}
+	s.wrote(brief)
 	return s.files.RemoveAll(dir)
 }

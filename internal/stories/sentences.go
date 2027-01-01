@@ -99,6 +99,8 @@ func month(s string) bool {
 }
 
 // titles are the short words a full stop follows inside a sentence, the
-// months too, Dec. 26.
+// months too, Dec. 26, and those news of crypto and of Congress is full of, Mt. Gox,
+// Sen. Warren, H.R. 1919 and J.P. Morgan.
 var titles = []string{"mr", "mrs", "ms", "dr", "st", "jr", "sr", "inc", "ltd", "co", "corp", "vs", "no", "approx", "e.g", "i.e", "etc", "u.s", "u.k",
+	"mt", "sen", "rep", "gov", "pte", "h.r", "j.p",
 	"jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"}

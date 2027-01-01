@@ -27,14 +27,17 @@ type word struct {
 
 // words cuts a text into words the way the treebank the parser learned on
 // does: marks, signs of money and hyphens stand alone, 's too.
-func words(s string) []word {
-	line, at := plainly(s)
+func words(s string) []word { return whole(pieces(s, plainly)) }
+
+// pieces is s as its words, each mark still one of its own, once plain made it plain.
+func pieces(s string, plain func(string) (string, []int)) []word {
+	line, at := plain(s)
 	var out []word
 	joined := false
 	for i := 0; ; {
 		gap := strings.IndexFunc(line[i:], func(r rune) bool { return !unicode.IsSpace(r) })
 		if gap < 0 {
-			return whole(out)
+			return out
 		}
 		i += gap
 		joined = joined && gap == 0
@@ -89,6 +92,19 @@ func whole(w []word) []word {
 // plainly is s with one form of each mark and without what is no part of it, see
 // listMark, and the byte of s each of its own comes from.
 func plainly(s string) (line string, at []int) {
+	line, at = evenly(s)
+	for _, mark := range []*regexp.Regexp{listMark, factMark} {
+		for _, m := range slices.Backward(mark.FindAllStringIndex(line, -1)) {
+			from, to := m[0], m[1]
+			line, at = line[:from]+line[to:], slices.Delete(at, from, to)
+		}
+	}
+	return line, at
+}
+
+// evenly is s with one form of each mark, with nothing taken out of it but the stars that make
+// a word bold.
+func evenly(s string) (line string, at []int) {
 	var b strings.Builder
 	for i, r := range s {
 		x, ok := plain[r]
@@ -100,19 +116,14 @@ func plainly(s string) (line string, at []int) {
 			at = append(at, i)
 		}
 	}
-	line = b.String()
-	for _, mark := range []*regexp.Regexp{listMark, factMark} {
-		for _, m := range slices.Backward(mark.FindAllStringIndex(line, -1)) {
-			from, to := m[0], m[1]
-			line, at = line[:from]+line[to:], slices.Delete(at, from, to)
-		}
-	}
-	return line, at
+	return b.String(), at
 }
 
-// Words is a sentence as its words in order, every mark a word of its own, the way the
-// parser reads it, so what it says of the third word is said of the third one here.
-func Words(sentence string) []string { return plainWords(words(sentence)) }
+// Words is a sentence as its words in order, with all of it there and every mark a word of its
+// own: the sign of "$ETH", the stop of "Dec." and the number a list gives it, which the
+// parser joins to a word or passes over. What the parser says of a word it says of the bytes
+// it stands at, so that is found here too.
+func Words(sentence string) []string { return plainWords(pieces(sentence, evenly)) }
 
 func plainWords(w []word) []string {
 	out := make([]string, len(w))

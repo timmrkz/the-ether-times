@@ -21,18 +21,42 @@ import (
 // has to be right for a sentence to go in. What the words mean to each other comes on top, see
 // docs/decisions/2027-01-01-one-memory-of-words.md. Its zero value is ready to use.
 type Information struct {
-	bubbles.Space
+	// space is changed by Pour alone, which knows what is in it.
+	space bubbles.Space
+	// mu lets one Pour work at a time: a Collect and a research end side by side.
 	mu   sync.Mutex
 	held store.PerBrief[map[string]version]
 	// poured is the version of each text that is in the space.
 	poured map[string]version
 }
 
-// version is one of the texts a name has over the briefs: a page is a teaser in one and
-// whole in the next.
+// Find is the word spelled so, see bubbles.Space.
+func (in *Information) Find(spelled string) (bubbles.Word, bool) { return in.space.Find(spelled) }
+
+// Spelled is w in small letters, see bubbles.Space.
+func (in *Information) Spelled(w bubbles.Word) string { return in.space.Spelled(w) }
+
+// Tellings is every line w stands in, see bubbles.Space.
+func (in *Information) Tellings(w bubbles.Word) []bubbles.Telling { return in.space.Tellings(w) }
+
+// version is one of the texts a name has over the briefs, and day the second it came out, 0 for
+// not known.
 type version struct {
 	letters int
 	sum     uint64
+	day     int64
+}
+
+// after is the version a text has once v was kept after had: what a page says now comes before
+// what it said, but for a teaser of it, which is not half as long. Its day is any of the two
+// that knows one.
+func (v version) after(had version) version {
+	day := cmp.Or(v.day, had.day)
+	if 2*v.letters < had.letters {
+		v, day = had, cmp.Or(had.day, v.day)
+	}
+	v.day = day
+	return v
 }
 
 var seed = maphash.MakeSeed()
@@ -44,15 +68,19 @@ type keptText struct {
 }
 
 func (t keptText) version() version {
-	return version{len(t.title) + len(t.text), maphash.String(seed, t.title+"\n"+t.text)}
+	v := version{letters: len(t.title) + len(t.text), sum: maphash.String(seed, t.title+"\n"+t.text)}
+	if !t.day.IsZero() {
+		v.day = t.day.Unix()
+	}
+	return v
 }
 
 // Kept is where the texts are: the store.
 type Kept interface {
 	store.BriefReader
 	Briefs() ([]string, error)
-	// Pages is the pages research read for a story of brief.
-	Pages(brief, story string) []store.ResearchPage
+	// PagesIn is every page research kept in brief.
+	PagesIn(brief string) []store.ResearchPage
 }
 
 // Poured is what one Pour changed, and what the space holds after it.
@@ -62,107 +90,112 @@ type Poured struct {
 }
 
 // Pour brings the space to what st keeps now: the texts that are new, in the order of their
-// briefs, and out with those forgotten since. Only briefs written since the last Pour are read.
-func (in *Information) Pour(ctx context.Context, st Kept) (Poured, error) {
+// briefs, and out with those forgotten since. Only briefs written since the last Pour are read,
+// one at a time, and no text is held on to. One stopped halfway goes on with the next.
+func (in *Information) Pour(ctx context.Context, st Kept) (p Poured, err error) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
+	defer func() { p.Size = in.space.Size() }()
 	ids, err := st.Briefs()
 	if err != nil {
-		return Poured{}, err
+		return p, err
 	}
 	in.held.Keep(ids)
-	// read is the texts of the briefs this Pour reads, and fullest the version of each text
-	// that says the most, with the brief it is in.
-	read := map[string]map[string]keptText{}
-	of := func(id string) (map[string]version, error) {
-		return in.held.Of(st, id, func(b store.Brief) map[string]version {
-			read[id] = textsOf(st, b)
+	// kept is the version of each text that counts, and from the brief it is in.
+	kept, from := map[string]version{}, map[string]string{}
+	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
+			return p, err
+		}
+		has, err := in.held.Of(st, id, func(b store.Brief) map[string]version {
 			out := map[string]version{}
-			for name, t := range read[id] {
+			for name, t := range textsOf(st, b) {
 				out[name] = t.version()
 			}
 			return out
 		})
-	}
-	type best struct {
-		version
-		brief string
-	}
-	fullest := map[string]best{}
-	for _, id := range ids {
-		if err := ctx.Err(); err != nil {
-			return Poured{}, err
-		}
-		has, err := of(id)
 		if err != nil {
-			// A damaged brief holds nothing until it is mended.
+			// A damaged brief costs its own words alone.
 			continue
 		}
 		for name, v := range has {
-			if had, ok := fullest[name]; !ok || v.letters > had.letters {
-				fullest[name] = best{v, id}
+			now := v.after(kept[name])
+			if now.sum == v.sum {
+				from[name] = id
 			}
+			kept[name] = now
 		}
 	}
 	var out []string
 	for name, v := range in.poured {
-		if fullest[name].version != v {
+		if kept[name] != v {
 			out = append(out, name)
 			delete(in.poured, name)
 		}
 	}
-	in.Forget(out...)
+	in.space.Forget(out...)
+	p.Out = len(out)
 	wanted := map[string][]string{}
-	for name, b := range fullest {
+	for name, id := range from {
 		if _, ok := in.poured[name]; !ok {
-			wanted[b.brief] = append(wanted[b.brief], name)
+			wanted[id] = append(wanted[id], name)
 		}
 	}
 	if in.poured == nil {
 		in.poured = map[string]version{}
 	}
-	p := Poured{Out: len(out)}
 	for _, id := range ids {
 		if len(wanted[id]) == 0 {
 			continue
 		}
-		if read[id] == nil {
-			b, err := st.Brief(id)
-			if err != nil {
-				continue
-			}
-			read[id] = textsOf(st, b)
+		b, err := st.Brief(id)
+		if err != nil {
+			continue
 		}
-		texts := read[id]
+		texts := textsOf(st, b)
 		slices.SortFunc(wanted[id], func(x, y string) int {
-			return cmp.Or(texts[x].day.Compare(texts[y].day), cmp.Compare(x, y))
+			return cmp.Or(cmp.Compare(kept[x].day, kept[y].day), cmp.Compare(x, y))
 		})
 		for _, name := range wanted[id] {
 			if err := ctx.Err(); err != nil {
-				return Poured{}, err
+				return p, err
 			}
 			t, ok := texts[name]
 			if !ok {
 				continue
 			}
-			in.Space.Pour(bubbles.Text{Of: name, Day: t.day, Lines: linesOf(t)})
-			in.poured[name] = t.version()
+			v := t.version()
+			v.day = kept[name].day
+			var day time.Time
+			if v.day != 0 {
+				day = time.Unix(v.day, 0).UTC()
+			}
+			in.space.Pour(bubbles.Text{Of: name, Day: day, Lines: linesOf(t)})
+			in.poured[name] = v
 			p.In++
 		}
 	}
-	p.Size = in.Size()
 	return p, nil
 }
 
 // textsOf is the posts and pages b holds, by their links, and by its ID a post without one and a
-// finding, since many share the page of their dashboard. Changes to code are left out, which are no news. So is every
+// finding, since many share the page of their dashboard. Of a page kept twice it is the
+// longer, with the day either knows. Changes to code are left out, which are no news. So is every
 // page of an earlier brief, which has no link: a language model wrote it.
 func textsOf(st Kept, b store.Brief) map[string]keptText {
 	out, code := map[string]keptText{}, map[string]bool{}
 	add := func(name string, t keptText) {
-		if name != "" && len(t.title)+len(t.text) > len(out[name].title)+len(out[name].text) {
-			out[name] = t
+		had := out[name]
+		if name == "" || len(t.title)+len(t.text) == 0 {
+			return
 		}
+		if len(had.title)+len(had.text) >= len(t.title)+len(t.text) {
+			t, had = had, t
+		}
+		if t.day.IsZero() {
+			t.day = had.day
+		}
+		out[name] = t
 	}
 	for _, it := range b.Items {
 		link := store.PageLink(it.URL)
@@ -178,10 +211,8 @@ func textsOf(st Kept, b store.Brief) map[string]keptText {
 			add(store.PageLink(l.URL), keptText{l.Title, l.Text, time.Time{}})
 		}
 	}
-	for _, s := range b.Stories {
-		for _, p := range st.Pages(b.ID, s.ID) {
-			add(store.PageLink(p.Link), keptText{p.Title, p.Text, p.Day})
-		}
+	for _, p := range st.PagesIn(b.ID) {
+		add(store.PageLink(p.Link), keptText{p.Title, p.Text, p.Day})
 	}
 	maps.DeleteFunc(out, func(name string, _ keptText) bool { return code[name] })
 	return out

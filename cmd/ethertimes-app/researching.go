@@ -332,13 +332,7 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 		return review.Today{}, err
 	}
 	// The pages it read go into memory beside the drafts, which wait for nothing of it.
-	poured := make(chan struct{})
-	// No recover: pour has its own.
-	go func() {
-		defer close(poured)
-		s.pour(ctx)
-	}()
-	defer func() { <-poured }()
+	defer s.collecting.pouring(ctx)()
 	if c.Dates > 0 || c.PastDue {
 		theLog.line(zerolog.InfoLevel, "research").Str("story", id).Int("dates", c.Dates).Int("old_hacks", c.OldHacks).Bool("past_due", c.PastDue).Bool("old_news", res.Happened != nil).Bool("latest", res.Happened != nil && res.Happened.Latest).Bool("failed", c.WhenFailed).Msg("the day the news happened was asked for")
 	}

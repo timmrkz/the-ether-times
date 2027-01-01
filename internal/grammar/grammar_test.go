@@ -911,6 +911,19 @@ func TestAQuestionCanAskForTheAct(t *testing.T) {
 	}
 }
 
+// Memory keeps every word and mark there is, those the parser passes over too.
+func TestTheWordsOfASentenceAreAllOfIt(t *testing.T) {
+	for sentence, want := range map[string]string{
+		"On Dec. 6 **$ETH** fell, Inc. said (see fact 2).": "On|Dec|.|6|$|ETH|fell|,|Inc|.|said|(|see|fact|2|)|.",
+		"R1 Chains grow":              "R1|Chains|grow",
+		"3. Law No. 42 wasn’t passed": "3|.|Law|No|.|42|was|n't|passed",
+	} {
+		if got := strings.Join(Words(sentence), "|"); got != want {
+			t.Errorf("%q is %s, want %s", sentence, got, want)
+		}
+	}
+}
+
 func TestAStopBelongsToAShortFormAndASignToItsToken(t *testing.T) {
 	w := words("It rose to $5 as of Dec. 6. Then $ETH fell, Inc. said.")
 	if got := strings.Join(plainWords(w), "|"); got != "It|rose|to|$|5|as|of|Dec|6|.|Then|ETH|fell|,|Inc|said|." {

@@ -37,7 +37,9 @@ A sentence goes in as its words in order, the marks between them too, and nothin
 A word is there once. Who did what, which words belong together and what is a name come later,
 as what is known of a word's place in a sentence, each with how sure it is, so a wrong one is
 outweighed and never costs a word. It needs the words of `internal/grammar/`, one new name there, `Words`,
-so that what the grammar says of the third word is said of the third one here.
+which takes nothing out: the sign of $ETH, the stop of Dec. and the number of a list stand there as words of
+their own. The grammar joins or passes over those, and what it says of a word it says of the bytes it stands at,
+which are the same here.
 
 ### 2. Where state lives and how long: made again or kept in a file
 
@@ -47,13 +49,18 @@ have to reach into it. Made from the briefs once after each start it costs 1.8 s
 below, and can never be out of date. What speaks for the file is that a memory that reshapes keeps
 a trace of the order the news came in. Poured brief by brief, oldest first, it gets that order again.
 
+The store could also tell the memory of every change, in place of being asked. That is one more listener
+for the store to keep, called under its lock. Asking how often a brief was written is what every other part made
+of the briefs does, `store.PerBrief`, and it holds as long as everything that takes words away counts as a write.
+Taking the pages of a brief away did not, and does now.
+
 ### 3. What changes together: the web, and what is poured into it
 
 How words hang together changes with every trial. Which texts count, what a page's teaser is next to
 the whole page, and what is forgotten change with what the app keeps. And the user wants two
 spaces that "should look the same in principle", one of knowledge and one of actions. So the web
 knows nothing of news: it is handed lines of words, and a second one can be handed something else. That is two
-parts, and five names between them: a space, a text, pour, forget and how much is held.
+parts, with five names to fill it: a space, a text, pour, forget and how much is held. The rest is for reading.
 
 ### 4. Who may know about whom: under research, or in it
 
@@ -91,8 +98,10 @@ internal/store       the posts and the pages, as they are
   each line, since "Optimism" and "optimism" are two things.
 - **A line is what connects its words.** It is whole: small words, a "not" and marks are there, and a word
   leads to each line it stands in. Headings, entries and rows of tables are lines too, none joined to the next.
-- **No text is kept,** only which text and which line of it, so the sentence can be found again.
-- **One page is poured once,** the version that says the most, whichever stories and briefs it is in.
+- **No sentence is kept as text,** only its words in order and which text and line it is, so it can be found as it
+  was written. Its words in order still tell it, so it is forgotten like a text.
+- **One page is poured once,** whichever stories and briefs it is in, as it was read last. A version not half as
+  long as the one before is a teaser of it and does not count. Its day is the one any version has.
 - **Changes to code stay out,** and every page of an earlier brief, which a language model wrote.
 - **Forgotten means gone,** words told nowhere else too. Names of people are words.
 - **Bubbles of several words, roles and weights are not in this step.** What was tried on the day gives no
@@ -106,10 +115,11 @@ behavior. Memory leading research to what it does not know.
 
 ## What follows
 
-On a copy of four weeks of briefs, to 30 December 2026, on 4 cores of a cloud machine, three runs: 6,425 posts and
-pages, 89,073 lines and 1.6 million words, 48,118 of them different. Pouring them all takes 1.7 to 1.8 seconds once
-after each start of the app, beside other work of the first Collect or research, and holds 43 MB. After
-that a brief that changed takes 0.03 seconds.
+On a copy of three weeks of briefs, 10 to 30 December 2026, on 4 cores of a cloud machine, three runs: 6,435 posts and
+pages, 89,180 lines and 1.6 million words, 48,176 of them different. Pouring them all takes 1.6 seconds once
+after each start of the app, beside other work of the first Collect or research, and holds 29 MB, 66 MB at its
+highest meanwhile. It grows: the last six days, which have the pages of research, added 1.7 MB a day, so
+60 days come to about 100 MB, by multiplying and not measured.
 
 A lens was tried outside the app on this form, with words and sentences alone. Light that starts on one page of a story and
 may go everywhere lands on the story's other pages with 4 of 100 parts of what leaves the page. Through a

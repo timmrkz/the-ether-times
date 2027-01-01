@@ -1494,11 +1494,16 @@ func (s *Store) writeBrief(b Brief) error {
 			s.putIndex(filepath.Join(filepath.Dir(path), IndexFile), info, s.index[b.ID])
 		}
 	}
+	s.wrote(b.ID)
+	return nil
+}
+
+// wrote counts one more write of the brief id, with the briefs lock held.
+func (s *Store) wrote(id string) {
 	if s.writes == nil {
 		s.writes = map[string]uint64{}
 	}
-	s.writes[b.ID]++
-	return nil
+	s.writes[id]++
 }
 
 // Writes is how often the brief id was written since the app started,

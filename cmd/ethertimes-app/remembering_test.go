@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"ethertimes/internal/memory"
 	istore "ethertimes/internal/store"
@@ -48,5 +49,64 @@ func TestWhatIsCollectedAndReadIsPouredIntoMemory(t *testing.T) {
 	text := fmt.Sprint(log())
 	if !strings.Contains(text, "the news was poured into memory") || strings.Contains(text, "Nethermind joins") {
 		t.Error("the log has to say the news was poured, and no word of it")
+	}
+}
+
+// Work never goes on unseen, so a Collect and a research run until memory took in what they
+// brought.
+func TestARunLastsUntilItsNewsIsInMemory(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, idle, _ := todayWith(t)
+		release := make(chan struct{})
+		s.collecting.pour = func(context.Context) { <-release }
+		s.Collect()
+		synctest.Wait()
+		if !s.Collection().Running {
+			t.Error("the Collect ended before its news was in memory")
+		}
+		close(release)
+		ended(t, s, idle)
+
+		release = make(chan struct{})
+		over := make(chan struct{})
+		go func() {
+			defer close(over)
+			if _, err := s.Research(mustToday(t, s).LeftOut[0].ID); err != nil {
+				t.Error(err)
+			}
+		}()
+		synctest.Wait()
+		select {
+		case <-over:
+			t.Error("the research ended before what it read was in memory")
+		default:
+		}
+		close(release)
+		<-over
+	})
+}
+
+// A run is the same without memory, whatever goes wrong in it.
+func TestAPourThatGoesWrongCostsTheRunNothing(t *testing.T) {
+	_, log := testLog(t)
+	said := func() string {
+		var out []string
+		for _, l := range log() {
+			out = append(out, fmt.Sprint(l["level"], " ", l["msg"]))
+		}
+		return strings.Join(out, "\n")
+	}
+	s, _, _ := todayWith(t)
+	s.memory = &memory.Memory{Store: s.store.data}
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	s.pour(stopped)
+	(&EtherTimes{}).pour(t.Context())
+	if got := said(); got != "info the news was poured into memory" {
+		t.Errorf("for a run stopped and one without a memory the log says %q, want no warning and nothing", got)
+	}
+	(&EtherTimes{memory: s.memory, store: &store{}}).pour(t.Context())
+	if got := said(); !strings.Contains(got, "error pouring the news into memory stopped unexpectedly") {
+		t.Errorf("the log says %q, want why the pour stopped", got)
 	}
 }

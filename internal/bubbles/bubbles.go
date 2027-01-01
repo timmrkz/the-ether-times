@@ -3,8 +3,9 @@
 // left out: a Telling is all its words in their order, the marks between them too. So a
 // telling is what connects its words, and each word leads to everything told with it.
 //
-// It knows nothing of news, of grammar or of what a word means, and keeps no text: a telling
-// says which text it is of, and whoever holds the texts holds the sentence. It lives
+// It knows nothing of news, of grammar or of what a word means. It keeps no sentence as text,
+// but its words in their order are the sentence, so they are forgotten with it: a telling
+// says which text it is of, and whoever holds the texts holds the sentence as it was written. It lives
 // in memory alone and is made again from the texts, so nothing in it can be out of date, and
 // what is forgotten there is forgotten here.
 // See docs/decisions/2027-01-01-one-memory-of-words.md.
@@ -58,7 +59,11 @@ type Space struct {
 	mu    sync.RWMutex
 	known map[string]Word
 	words []word
-	texts map[string]*text
+	// texts is where each text stands in all, and free the places there of those
+	// forgotten, for the next to take.
+	texts map[string]uint32
+	all   []text
+	free  []uint32
 }
 
 type word struct {
@@ -66,11 +71,9 @@ type word struct {
 	in      []at
 }
 
-// at is the line of a text a word stands in.
-type at struct {
-	text *text
-	line uint32
-}
+// at is the line of a text a word stands in. There is one for every word of every line, so it is two
+// numbers and no pointer.
+type at struct{ text, line uint32 }
 
 type text struct {
 	of     string
@@ -92,19 +95,22 @@ func (t *text) line(i int) []Place {
 func (s *Space) Pour(t Text) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.texts[t.Of] != nil {
-		s.forget([]string{t.Of})
-	}
+	s.forget([]string{t.Of})
 	if s.known == nil {
-		s.known, s.texts = map[string]Word{}, map[string]*text{}
+		s.known, s.texts = map[string]Word{}, map[string]uint32{}
 	}
+	if len(s.free) == 0 {
+		s.all, s.free = append(s.all, text{}), append(s.free, uint32(len(s.all)))
+	}
+	stands := s.free[len(s.free)-1]
+	s.free = s.free[:len(s.free)-1]
 	n := 0
 	for _, l := range t.Lines {
 		n += len(l)
 	}
-	in := &text{of: t.Of, day: t.Day, places: make([]Place, 0, n), ends: make([]uint32, 0, len(t.Lines))}
+	in := text{of: t.Of, day: t.Day, places: make([]Place, 0, n), ends: make([]uint32, 0, len(t.Lines))}
 	for i, l := range t.Lines {
-		from := len(in.places)
+		here := at{stands, uint32(i)}
 		for _, spelled := range l {
 			w := s.word(spelled)
 			p := Place(w)
@@ -112,14 +118,14 @@ func (s *Space) Pour(t Text) {
 				p |= large
 			}
 			// A word said twice in a line leads to it once.
-			if !slices.ContainsFunc(in.places[from:], func(p Place) bool { return p.Word() == w }) {
-				s.words[w].in = append(s.words[w].in, at{in, uint32(i)})
+			if had := s.words[w].in; len(had) == 0 || had[len(had)-1] != here {
+				s.words[w].in = append(had, here)
 			}
 			in.places = append(in.places, p)
 		}
 		in.ends = append(in.ends, uint32(len(in.places)))
 	}
-	s.texts[t.Of] = in
+	s.texts[t.Of], s.all[stands] = stands, in
 }
 
 // word is the node of spelled, made when it is new.
@@ -145,14 +151,20 @@ func (s *Space) Forget(of ...string) {
 // forget is Forget under mu. Every word is looked at once, however many texts go, since a
 // common word stands in thousands of lines.
 func (s *Space) forget(of []string) {
-	gone := map[*text]bool{}
+	var gone []bool
 	for _, o := range of {
-		if t := s.texts[o]; t != nil {
-			gone[t] = true
-			delete(s.texts, o)
+		i, ok := s.texts[o]
+		if !ok {
+			continue
 		}
+		if gone == nil {
+			gone = make([]bool, len(s.all))
+		}
+		gone[i] = true
+		delete(s.texts, o)
+		s.all[i], s.free = text{}, append(s.free, i)
 	}
-	if len(gone) == 0 {
+	if gone == nil {
 		return
 	}
 	for i := range s.words {
@@ -196,7 +208,8 @@ func (s *Space) Tellings(w Word) []Telling {
 	}
 	out := make([]Telling, len(s.words[w].in))
 	for i, a := range s.words[w].in {
-		out[i] = Telling{Of: a.text.of, Day: a.text.day, Line: int(a.line), Places: a.text.line(int(a.line))}
+		t := &s.all[a.text]
+		out[i] = Telling{Of: t.of, Day: t.day, Line: int(a.line), Places: t.line(int(a.line))}
 	}
 	return out
 }
@@ -209,7 +222,7 @@ func (s *Space) Size() Size {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	n := Size{Texts: len(s.texts), Words: len(s.known)}
-	for _, t := range s.texts {
+	for _, t := range s.all {
 		n.Tellings += len(t.ends)
 		n.Places += len(t.places)
 	}

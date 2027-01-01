@@ -100,6 +100,17 @@ func TestATextPouredAgainTakesItsOwnPlace(t *testing.T) {
 	}
 }
 
+// What a reader adds to a line it was given is its own.
+func TestALineIsNotWrittenInto(t *testing.T) {
+	var s Space
+	s.Pour(textOf("a", "Lido pays", "Aave votes"))
+	lido, _ := s.Find("lido")
+	_ = append(s.Tellings(lido)[0].Places, Place(lido))
+	if got, want := saidWith(&s, "votes"), []string{"a 1 Aave votes"}; !slices.Equal(got, want) {
+		t.Errorf("votes leads to %q, want %q", got, want)
+	}
+}
+
 // A story reads the space while a Collect pours and forgets.
 func TestASpaceReadWhileItIsPouredInto(t *testing.T) {
 	var s Space
