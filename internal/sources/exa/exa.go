@@ -335,7 +335,7 @@ func Parse(doc []byte, search Search, from time.Time) ([]store.Item, int64, erro
 			continue
 		}
 		title := sources.Plain(r.Title, sources.MaxTitle)
-		text := sources.Plain(r.Text, sources.MaxText)
+		text := sources.Lines(r.Text, sources.MaxText)
 		if title == "" && text == "" {
 			continue
 		}

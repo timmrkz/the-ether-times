@@ -70,7 +70,7 @@ func (r Run) gapsOf(ctx context.Context, st *state, room int) ([]raisedOne, erro
 			facts, told = append(facts, graph.Fact{Words: words, Given: f.Given}), append(told, f)
 		}
 	}
-	for _, line := range firstOf(stories.Sentences(st.said), newsLines) {
+	for _, line := range firstOf(stories.Sentences(st.lines), newsLines) {
 		add(store.Fact{Quote: line})
 	}
 	for _, f := range st.res.Facts {
@@ -178,7 +178,7 @@ const whyNear = 2
 func (st *state) newsWhy() string {
 	news := stories.Terms(st.news())
 	doubted := ""
-	for i, line := range slices.Concat([]string{st.news(), st.headline}, firstOf(stories.Sentences(st.said), newsLines)) {
+	for i, line := range slices.Concat([]string{st.news(), st.headline}, firstOf(stories.Sentences(st.lines), newsLines)) {
 		facts := grammar.Facts(line)
 		over := map[string]bool{}
 		for _, f := range facts {
@@ -210,7 +210,7 @@ var ownNumber = regexp.MustCompile(`(?m)^(.{3,90}?)(?: was |: )\$?\d`)
 // numberMoved is whose number a data story tells, in the app's own words for it, and empty
 // where they don't say.
 func (st *state) numberMoved() string {
-	if m := ownNumber.FindStringSubmatch(st.said); m != nil {
+	if m := ownNumber.FindStringSubmatch(st.lines); m != nil {
 		return m[1]
 	}
 	return ""

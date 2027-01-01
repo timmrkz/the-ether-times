@@ -143,7 +143,7 @@ func HackedOn(s store.Story, items map[string]store.Item) []string {
 		}
 	}
 	var told strings.Builder
-	for sentence := range strings.SplitSeq(sentenceEnd.ReplaceAllString(first.Title+"\n"+first.Text, "\n"), "\n") {
+	for sentence := range strings.SplitSeq(sentenceEnd.ReplaceAllString(first.Title+"\n"+first.OneLine(), "\n"), "\n") {
 		if loss.MatchString(sentence) {
 			told.WriteString(sentence + "\n")
 		}

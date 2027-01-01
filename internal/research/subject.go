@@ -216,7 +216,7 @@ func subjectIn(headline string, items []store.Item, text string, finding bool, w
 		return s
 	}
 	var out subject
-	head := items[0].Title + "\n" + items[0].Text + "\n" + poster(items[0])
+	head := items[0].Title + "\n" + items[0].OneLine() + "\n" + poster(items[0])
 	for _, it := range items[1:] {
 		o := subjectOf(withoutLinks(it.Title), text, finding, written)
 		if slices.ContainsFunc(slices.Concat(o.names, o.plain), func(term string) bool { return mentioned(head, term) > 0 }) {

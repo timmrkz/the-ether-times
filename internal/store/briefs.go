@@ -36,8 +36,11 @@ type Item struct {
 	At    time.Time `json:"at"`
 	URL   string    `json:"url"`
 	Title string    `json:"title,omitempty"`
-	Text  string    `json:"text,omitempty"`
-	Links []string  `json:"links,omitempty"`
+	// Text is what it says, in the lines it was written in, see sources.Lines,
+	// and on one line for an item read before 2 January 2027. OneLine is it for
+	// what compares words or asks a model.
+	Text  string   `json:"text,omitempty"`
+	Links []string `json:"links,omitempty"`
 	// Linked is what some of Links lead to, as far as the collection
 	// read it: what the source sent beside a link, or what the kind that
 	// knows its site read behind it. Other people's words, kept as long
@@ -129,6 +132,11 @@ type Item struct {
 	// does, and is no bookmark of his.
 	Answered bool `json:"answered,omitempty"`
 }
+
+// OneLine is the text of the item with a space for the end of each line, as the
+// app kept it before it kept the lines. What grouping, the judge, research and
+// the drafts go by was measured on it. What cuts small facts reads Text.
+func (it Item) OneLine() string { return strings.ReplaceAll(it.Text, "\n", " ") }
 
 // Series is a number a source gives day by day: Values, one a day from
 // the day First, in Unit, usd or count. A day the source left out has

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -152,6 +153,24 @@ func TestANameIsAskedForWhereTheNewsHardlyKnowsIt(t *testing.T) {
 	}
 }
 
+// Why the news happened is asked of a post's sentence as it stands on its line, issue
+// 784: run together it asked "Why did News from the DAO of Lido Aave retire its old
+// market?" What the model reads, and what the story is about, is on one line, as ever.
+func TestAPostIsCutAtItsLinesAndReadOnOne(t *testing.T) {
+	t.Parallel()
+	lined := store.Item{ID: "a", Kind: "post", URL: "https://x.com/a/status/1", Author: "@a", Text: "News from the DAO of Lido\nAave retired its old market"}
+	flat := lined
+	flat.Text = "News from the DAO of Lido Aave retired its old market"
+	s := store.Story{ID: "s", Headline: "Aave: goodbye to the old market", Items: []string{"a"}}
+	st, was := newState(&store.Research{}, s, []store.Item{lined}, nil, nil), newState(&store.Research{}, s, []store.Item{flat}, nil, nil)
+	if got, want := st.newsWhy(), "Why did Aave retire its old market?"; got != want {
+		t.Errorf("it asks %q, want %q", got, want)
+	}
+	if st.said != was.said || st.story != was.story || !reflect.DeepEqual(st.items, was.items) || !reflect.DeepEqual(st.subject, was.subject) {
+		t.Errorf("in lines it is read as %q, %q, %+v, %+v, on one line as %q, %q, %+v, %+v", st.said, st.story, st.items, st.subject, was.said, was.story, was.items, was.subject)
+	}
+}
+
 // Why the news happened is asked in the news' own words, and of a number by whose it is,
 // so that what is asked can be found. Another thing the posts tell is not the news. Where
 // the news names nothing to ask about, nothing is asked.
@@ -173,7 +192,7 @@ func TestWhyItHappenedNamesTheNews(t *testing.T) {
 		"a coin off its peg":      {headline: "USDX lost its peg to the dollar", core: "USDX lost its peg to the dollar", said: "USDX lost its peg to the dollar.", want: "Why did USDX lose its peg to the dollar?"},
 		"a number of one day":     {headline: "Ink enters the top 10", core: "Ink enters the top 10", day: day, said: "Ink: $294 million now, 9th of 54.", want: "What moved Ink so much on " + day.Format("2 January 2006") + "?"},
 	} {
-		st := &state{res: &store.Research{}, headline: c.headline, said: c.said, core: c.core, day: c.day}
+		st := &state{res: &store.Research{}, headline: c.headline, said: c.said, lines: c.said, core: c.core, day: c.day}
 		st.askReason()
 		asked := ""
 		if q := st.reason(); q != nil {

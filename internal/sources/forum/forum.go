@@ -290,7 +290,7 @@ func parseLatest(doc []byte, base *url.URL, after time.Time) (out []Topic, page 
 			At:     t.CreatedAt.UTC(),
 			URL:    link,
 			Title:  title,
-			Text:   sources.PlainHTML(t.Excerpt, sources.MaxText),
+			Text:   sources.LinesHTML(t.Excerpt, sources.MaxText),
 			Kind:   "topic",
 		}})
 	}
@@ -326,7 +326,7 @@ func ParseTopic(doc []byte) (First, error) {
 		if strings.TrimSpace(name) == "" {
 			name = p.Username
 		}
-		return First{Author: sources.Plain(name, sources.MaxTitle), Text: sources.PlainHTML(p.Cooked, sources.MaxText)}, nil
+		return First{Author: sources.Plain(name, sources.MaxTitle), Text: sources.LinesHTML(p.Cooked, sources.MaxText)}, nil
 	}
 	return First{}, errors.New("the topic has no first post")
 }

@@ -127,8 +127,8 @@ func TestTheFirstReadLooksTheAccountUpOnceAndReadsItsPosts(t *testing.T) {
 		t.Fatalf("%d items, want the two posts with words", len(res.Items))
 	}
 	long, out := res.Items[0], res.Items[1]
-	if !strings.HasPrefix(long.Text, "A long post that X cut short in its text field") {
-		t.Errorf("text %q: want the whole long post", long.Text)
+	if long.Text != "A long post that X cut short in its text field, and whose whole words are in note_tweet.\nIt explains the fork's timeline in detail." {
+		t.Errorf("text %q: want the whole long post in its lines", long.Text)
 	}
 	if out.URL != "https://x.com/example_client/status/1866000000000000003" || out.Author != "@example_client" || out.Name != "Example Client" || out.Kind != "post" || out.Source != 9 {
 		t.Errorf("item %+v", out)
@@ -297,7 +297,7 @@ func FuzzParsePosts(f *testing.F) {
 			if c := strings.TrimPrefix(it.Continues, "https://x.com/example_client/status/"); it.Continues != "" && (c == it.Continues || !number.MatchString(c)) {
 				t.Fatalf("carries on %q", it.Continues)
 			}
-			if it.Text == "" || !utf8.ValidString(it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.Text, "\n\r\t") {
+			if it.Text == "" || !utf8.ValidString(it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.OneLine(), "\n\r\t") {
 				t.Fatalf("text %q", it.Text)
 			}
 			for _, l := range it.Links {

@@ -219,6 +219,51 @@ func TestPlainHTML(t *testing.T) {
 	}
 }
 
+// A post keeps the lines its writer gave it, and nothing else of its space.
+func TestLines(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"Security update\n\nWe paused  the bridge.\r\nLoss:\t$3M\n", "Security update\nWe paused the bridge.\nLoss: $3M"},
+		{"Shipped:\n- a &amp; b\n \n- <c>", "Shipped:\n- a & b\n- <c>"},
+		{"\n\n one line ", "one line"},
+		{"bad \xff\x00\n\x00\nbytes", "bad\nbytes"},
+	} {
+		if got := Lines(c.in, 100); got != c.want {
+			t.Errorf("Lines(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+	for most, want := range map[int]string{0: "", 4: "one…", 5: "one…", 6: "one\nt…", 7: "one\ntwo"} {
+		if got := Lines("one\n\ntwo", most); got != want {
+			t.Errorf("cut to %d it is %q, want %q", most, got, want)
+		}
+	}
+}
+
+// An article keeps the lines a page shows it in. Where the HTML alone goes to a
+// new line its sentence goes on, and so it does past a picture in it.
+func TestLinesHTML(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"<h2>Security update</h2><p>We paused\nthe <b>bridge</b>.</p>\n<p>Loss: $3M</p>", "Security update\nWe paused the bridge.\nLoss: $3M"},
+		{"Shipped:<ul><li>Proofs</li><li><p>Blobs</p></li></ul>More on Monday.", "Shipped:\nProofs\nBlobs\nMore on Monday."},
+		{"a line<br>a break<br/><br>and one", "a line\na break\nand one"},
+		{"<table><tr><th>Chain</th><th>Fees</th></tr><tr><td>Base</td><td>$4M</td></tr></table>", "Chain Fees\nBase $4M"},
+		{`We ship <img src="rocket.png"> today`, "We ship today"},
+		{"<p>before<script>\nx\n</script>after</p>", "before after"},
+	} {
+		if got := LinesHTML(c.in, 100); got != c.want {
+			t.Errorf("LinesHTML(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// inLines holds what Lines and LinesHTML promise beside the text on one line: the
+// same words, as long, and no line empty or with space at an end.
+func inLines(t *testing.T, got, plain string) {
+	t.Helper()
+	if strings.ReplaceAll(got, "\n", " ") != plain {
+		t.Fatalf("in lines %q, on one line %q", got, plain)
+	}
+}
+
 // oneLine is what Plain and PlainHTML promise of any text: valid UTF-8,
 // one line, no space at either end, and no more than most runes.
 func oneLine(t *testing.T, got string, most int) {
@@ -235,8 +280,10 @@ func FuzzPlain(f *testing.F) {
 	f.Add("gas <1 gwei &amp; more", 50)
 	f.Add("\xff\x00 a", 0)
 	f.Add("𝟲𝟴 ℎ", 9)
+	f.Add("one\n\ntwo&#10;three", 6)
 	f.Fuzz(func(t *testing.T, s string, most int) {
 		oneLine(t, Plain(s, most), most)
+		inLines(t, Lines(s, most), Plain(s, most))
 	})
 }
 
@@ -245,8 +292,10 @@ func FuzzPlainHTML(f *testing.F) {
 	f.Add("\xff\x00<style", 3)
 	f.Add(`ETH < 3000 <a title="x>y">link</a><!-- a > b -->`, 20)
 	f.Add("<p>text", -1)
+	f.Add("<h2>a</h2>\n<p>b<img>c<br><br>d", 6)
 	f.Fuzz(func(t *testing.T, s string, most int) {
 		oneLine(t, PlainHTML(s, most), most)
+		inLines(t, LinesHTML(s, most), PlainHTML(s, most))
 	})
 }
 

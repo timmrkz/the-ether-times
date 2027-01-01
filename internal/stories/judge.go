@@ -356,7 +356,7 @@ func spokenOf(word *regexp.Regexp, s store.Story, items map[string]store.Item) (
 		}
 		headed = headed || word.MatchString(it.Title)
 		count(it.Title)
-		count(it.Text)
+		count(it.OneLine())
 		for _, l := range it.Linked {
 			count(l.Title)
 			count(l.Text)

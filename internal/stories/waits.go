@@ -138,7 +138,7 @@ func waitText(s store.Story, items map[string]store.Item) string {
 	parts := []string{s.Headline}
 	for _, id := range s.Told() {
 		it := items[id]
-		parts = append(parts, it.Title, runes.Prefix(it.Text, 600))
+		parts = append(parts, it.Title, runes.Prefix(it.OneLine(), 600))
 	}
 	return strings.ToLower(strings.Join(parts, "\n"))
 }

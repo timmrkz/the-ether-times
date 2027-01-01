@@ -136,8 +136,8 @@ func TestALongListIsReadToTheMost(t *testing.T) {
 	}
 }
 
-// Research, which follows a page, gets its lines, and nobody else pays for
-// them. The text everybody reads stays one line.
+// Research, which follows a page, gets its lines with their marks, and an article
+// the app keeps gets them with none. The text everybody reads stays one line.
 func TestFollowingAPageGivesItsLines(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -149,8 +149,8 @@ func TestFollowingAPageGivesItsLines(t *testing.T) {
 	if err != nil || !strings.Contains(l.Laid, "\n* Ethereum $1.691b\n") || l.Whole != l.Laid || strings.Contains(l.Text, "\n") {
 		t.Errorf("followed: %v, lines %q, text %q", err, l.Laid, l.Text)
 	}
-	if l, _, err = r.Article(t.Context(), srv.URL); err != nil || l.Laid != "" {
-		t.Errorf("an article: %v, lines %q, want none", err, l.Laid)
+	if l, _, err = r.Article(t.Context(), srv.URL); err != nil || !strings.Contains(l.Laid, "\nEthereum $1.691b\n") || strings.ReplaceAll(l.Laid, "\n", " ") != l.Text {
+		t.Errorf("an article: %v, lines %q, want those of %q with no marks", err, l.Laid, l.Text)
 	}
 }
 

@@ -19,6 +19,7 @@ package site
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -195,7 +196,7 @@ func (r Reader) article(ctx context.Context, reader page.Reader, l Link, since t
 	if words := sources.Plain(l.Words, sources.MaxTitle); len(strings.Fields(words)) >= headline || it.Title == "" {
 		it.Title = words
 	}
-	it.Text = sources.Plain(got.Text, sources.MaxText)
+	it.Text = sources.Lines(cmp.Or(got.Laid, got.Text), sources.MaxText)
 	if it.Title == "" && it.Text == "" {
 		return store.Item{}, err
 	}
