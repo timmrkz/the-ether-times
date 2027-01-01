@@ -128,10 +128,12 @@
     }
   }
 
+  // The keyboard is let go of before the panel goes, as in fieldKey.
   function panelKey(e: KeyboardEvent) {
     if (e.key !== "Escape") return;
     e.preventDefault();
     e.stopPropagation();
+    (e.currentTarget as HTMLElement).blur();
     onclose?.();
   }
 </script>

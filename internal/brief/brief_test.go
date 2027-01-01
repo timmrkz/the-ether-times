@@ -524,13 +524,13 @@ func TestAStoryOfAHackLinksToWhoReportedIt(t *testing.T) {
 func TestABookmarkedPostIsTheMainSource(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
-	article := store.Item{ID: "article", Kind: "article", URL: "https://news.example/a?b=1&c=2", At: at.Add(-time.Hour)}
+	article := store.Item{ID: "article", Kind: "article", URL: "https://news.example/a_(b)?b=1&c=2", At: at.Add(-time.Hour)}
 	first := store.Item{ID: "first", Kind: "post", URL: "https://x.com/one/status/1", At: at.Add(-time.Minute)}
 	post := store.Item{ID: "post", Kind: "post", URL: "https://x.com/dev/status/2", At: at, Bookmarked: true}
 	reply := store.Item{ID: "reply", Kind: "post", URL: "https://x.com/other/status/3", At: at, Bookmarked: true}
 	answered := store.Item{ID: "answered", Kind: "post", URL: "https://x.com/dev/status/4", At: at, Answered: true}
-	out := func(link string) *store.Brief {
-		return &store.Brief{Step: store.StepSent, Sent: &store.Email{HTML: `<h3><a href="` + link + `">A headline</a></h3>`}}
+	out := func(email string) *store.Brief {
+		return &store.Brief{Step: store.StepSent, Sent: &store.Email{HTML: email}}
 	}
 	for _, c := range []struct {
 		name  string
@@ -544,12 +544,14 @@ func TestABookmarkedPostIsTheMainSource(t *testing.T) {
 		{"another chosen by hand", &store.Brief{}, store.Story{Items: []string{"article", "first", "post"}, Main: "first"}, "first"},
 		{"none bookmarked", &store.Brief{}, store.Story{Items: []string{"first", "article"}}, "article"},
 		{"about other news", &store.Brief{}, store.Story{Items: []string{"article", "post"}, Beside: []string{"post"}}, "article"},
-		{"gone out with the article", out("https://news.example/a?b=1&amp;c=2"), store.Story{Items: []string{"article", "post"}}, "article"},
-		{"gone out with the post", out(post.URL), store.Story{Items: []string{"article", "post"}}, "post"},
-		{"left out of an email that went out", out("https://news.example/other"), store.Story{Items: []string{"article", "post"}}, "post"},
+		{"gone out with the article", out(HTML("[A headline](" + escapeURL(article.URL) + ")")), store.Story{Items: []string{"article", "post"}}, "article"},
+		{"bookmarked with no page on the web", &store.Brief{}, store.Story{Items: []string{"article", "nowhere"}}, "article"},
+		{"gone out with the post", out(HTML("[A headline](" + post.URL + ")")), store.Story{Items: []string{"article", "post"}}, "post"},
+		{"left out of an email that went out", out(HTML("[A headline](https://news.example/other)")), store.Story{Items: []string{"article", "post"}}, "post"},
 	} {
 		items := map[string]store.Item{"article": article, "first": first, "post": post, "reply": reply, "answered": answered,
-			"by": {ID: "by", Kind: "post", URL: "https://x.com/dev/status/5", At: at, ByBookmark: true}}
+			"by":      {ID: "by", Kind: "post", URL: "https://x.com/dev/status/5", At: at, ByBookmark: true},
+			"nowhere": {ID: "nowhere", Kind: "post", At: at, Bookmarked: true}}
 		if got := Main(c.brief, &c.story, items); got != c.want {
 			t.Errorf("%s: the headline links to %q, want %q", c.name, got, c.want)
 		}

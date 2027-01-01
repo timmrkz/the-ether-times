@@ -376,10 +376,22 @@ func Links(b *store.Brief, s *store.Story, items map[string]store.Item, srcs map
 // Tim bookmarked, stories.PickedIn, as he asked on 31 December 2026, or
 // else the original before what was said of it: a release, an issue, a
 // forum topic or an article before a post or a cast about it, and the
-// earliest of a kind. Empty for a story with no item on the web.
+// earliest of a kind. In a brief that went out it is the one its email
+// links to, whatever would be picked now. Empty for a story with no item on
+// the web.
 func Main(b *store.Brief, s *store.Story, items map[string]store.Item) string {
 	if it, ok := items[s.Main]; ok && slices.Contains(s.Items, s.Main) && web(it.URL) {
 		return s.Main
+	}
+	if b.Out() && b.Sent != nil {
+		for _, id := range s.Told() {
+			if it := items[id]; web(it.URL) && linked(b.Sent, it) {
+				return id
+			}
+		}
+	}
+	if post := stories.PickedIn(*s, items); slices.Contains(s.Told(), post) && web(items[post].URL) {
+		return post
 	}
 	best := ""
 	for _, id := range s.Told() {
@@ -391,21 +403,12 @@ func Main(b *store.Brief, s *store.Story, items map[string]store.Item) string {
 			best = id
 		}
 	}
-	post := stories.PickedIn(*s, items)
-	if post == best || !slices.Contains(s.Told(), post) || !web(items[post].URL) {
-		return best
-	}
-	// An email that went out before the post came first links what it
-	// linked, and its story says the same.
-	if b.Out() && linked(b.Sent, items[best]) && !linked(b.Sent, items[post]) {
-		return best
-	}
-	return post
+	return best
 }
 
 // linked says the email e, as it went out, links to the page of it.
 func linked(e *store.Email, it store.Item) bool {
-	return e != nil && strings.Contains(e.HTML, `href="`+html.EscapeString(it.URL)+`"`)
+	return strings.Contains(e.HTML, `href="`+html.EscapeString(escapeURL(it.URL))+`"`)
 }
 
 // kindRank is how near a kind of item is to the news itself: the thing

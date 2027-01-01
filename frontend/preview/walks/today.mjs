@@ -2147,7 +2147,8 @@ try {
   await tagIn(first[0], "go.e", "go_ethereum");
   await tagIn(first[1], "", "lido_finance", "https://x.com/lido_finance");
   await until((n) => window.__calls.filter((c) => c.name === "EditDone").length >= n + 2, editsBefore);
-  // The same box over the email: pressed, then Escape, and the preview stays.
+  // The same box over the email, pressed, then Escape: the preview stays,
+  // as it did before issue 766.
   await press("p");
   await page.frameLocator(".pane iframe.email").locator("a[data-tag]").first().click();
   await page.locator(".mail .pop .head").click();
