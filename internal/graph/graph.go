@@ -1,8 +1,8 @@
 // Package graph is what the app knows and how it hangs together: facts, each a
 // sentence as its page says it, and the things they name. Every part of the app
 // that asks "do we know something like this" asks here, Find for the facts most
-// like one and Compare for what two say of each other, so there is one answer to
-// each. Whether a question is answered, news was told before or a draft holds is
+// like one, Compare for what two say of each other and Web for the way from one to
+// the next, so there is one answer to each. Whether a question is answered, news was told before or a draft holds is
 // for who asks to make of it.
 //
 // It keeps nothing of its own: the briefs hold the facts, and a Graph is made of
@@ -131,29 +131,43 @@ const named = 0.5
 func names(things []grammar.Thing) []string {
 	var out []string
 	for _, t := range things {
-		var run []string
-		end := func() {
-			if k := key(strings.Join(run, " ")); k != "" && !slices.Contains(out, k) {
+		for _, run := range runs(t.Words, func(w grammar.Word) bool { return w.Name >= named }) {
+			if k := joinedKey(run); k != "" && !slices.Contains(out, k) {
 				out = append(out, k)
 			}
-			run = run[:0]
 		}
-		for i, w := range t.Words {
-			// A site's address is no name, and of what stands beside one in the words of
-			// a link the grammar can't tell where it ends.
-			if w.Name < named || !strings.ContainsFunc(w.Text, unicode.IsLetter) || siteLike.MatchString(w.Text) {
-				end()
-				continue
-			}
-			if i > 0 && len(run) > 0 && t.Words[i-1].To < w.From-1 {
-				end()
-			}
-			run = append(run, w.Text)
-		}
-		end()
 	}
 	return out
 }
+
+// runs are the words that stand side by side and are each part of a name, as is says.
+func runs(words []grammar.Word, is func(grammar.Word) bool) [][]grammar.Word {
+	var out [][]grammar.Word
+	from := 0
+	end := func(to int) {
+		if to > from {
+			out = append(out, words[from:to])
+		}
+	}
+	for i, w := range words {
+		// A site's address is no name, and of what stands beside one in the words of
+		// a link the grammar can't tell where it ends.
+		if !is(w) || !strings.ContainsFunc(w.Text, unicode.IsLetter) || siteLike.MatchString(w.Text) {
+			end(i)
+			from = i + 1
+			continue
+		}
+		if i > from && words[i-1].To < w.From-1 {
+			end(i)
+			from = i
+		}
+	}
+	end(len(words))
+	return out
+}
+
+// joinedKey is the key of words as one name.
+func joinedKey(words []grammar.Word) string { return key(textOf(words)) }
 
 // siteLike is the address of a site or a page as it stands in a text.
 var siteLike = regexp.MustCompile(`(?i)^(?:https?://\S+|(?:[a-z0-9-]+\.)+(?:com|org|net|io|xyz|fi|eth|app|co|dev|news|finance|exchange|network)(?:/\S*)?)$`)
