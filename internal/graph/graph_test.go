@@ -75,6 +75,7 @@ func TestWhatHappenedIsAnAct(t *testing.T) {
 		{"What did Aave do?", "Attackers drained Aave.", "", Unknown},
 		{"What happened to Aave?", "Aave is a lending market.", "", Unknown},
 		{"What happened to Aave?", "Curve paused withdrawals.", "", Unknown},
+		{"What did Kraken stop listing?", "Kraken stopped listing the token.", "token", Unknown},
 	} {
 		got := Compare(Ask("q", c.question, day(22)), fact("a", c.words, 22), nil)
 		if got.Is != c.is || got.Filled != c.filled {
@@ -172,6 +173,7 @@ func TestAFactFillsWhatAQuestionAsksFor(t *testing.T) {
 		{"Who audited Panoptic?", "Panoptic was audited by CertiK.", Fills},
 		{"How much did Binance recover from Arbitrum?", "Binance has recovered $12.61 million in ETH from Arbitrum.", Fills},
 		{"What did Aave pause?", "Aave paused its V2 markets.", Fills},
+		{"What does Kraken offer?", "The court refused to bar Kraken from offering staking.", Unknown},
 		{"Who bought Deribit?", "Deribit was bought in May.", Unknown},
 		{"Who audited Panoptic?", "CertiK audited Euler.", Unknown},
 	} {

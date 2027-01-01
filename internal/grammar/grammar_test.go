@@ -135,6 +135,17 @@ func TestAVoteThatIsOpenAndOneThatHasPassedAreTwoActs(t *testing.T) {
 		{"Kraken must stop accepting deposits.", Act{Word: "accepting", Time: Maybe, Under: "stop"}},
 		{"Kraken kept accepting deposits.", Act{Word: "accepting", Time: Now, Under: "kept"}},
 		{"The senate voted against advancing the bill.", Act{Word: "advancing", Not: true, Time: Maybe, Under: "voted"}},
+		// Two of them make no "no", and one that is only asked for is none yet.
+		{"The court refused to bar Kraken from selling tokens.", Act{Word: "selling", Time: Maybe}},
+		{"Regulators failed to keep Kraken from selling tokens.", Act{Word: "selling", Time: Maybe}},
+		{"The agency stopped blocking Kraken from selling tokens.", Act{Word: "selling", Time: Maybe}},
+		{"Kraken denied that it stopped accepting deposits.", Act{Word: "accepting", Time: Maybe, Under: "stopped"}},
+		{"Nobody voted against raising the fee.", Act{Word: "raising", Time: Maybe}},
+		{"There is no law that bars banks from holding crypto.", Act{Word: "holding", Time: Maybe}},
+		{"The agency asked the court to bar Kraken from selling tokens.", Act{Word: "selling", Time: Maybe}},
+		// A "without" that leads in another act denies this one not.
+		{"An investor who held the token without staking saw a loss.", Act{Word: "saw", Time: Done}},
+		{"The attack was stopped using a patch.", Act{Word: "using", Time: Maybe, Under: "stopped"}},
 		{"Aave makes money from lending tokens.", Act{Word: "lending", Time: Now}},
 		// The short form of a number denies nothing, and a "no" before one still does.
 		{"The president signed Law No. 42 on Monday.", Act{Word: "signed", Time: Done}},
@@ -726,7 +737,7 @@ func TestTheKindIsLearnedFromTheAnswers(t *testing.T) {
 }
 
 func FuzzFacts(f *testing.F) {
-	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $", "What happened to Aave?", "What did Aave do?", "sign extension |", "Built by Aave, Morpho is a rollup network that uses a proof system to compress data.", "Monday afternoon kicked-off with an ice cream social.", "5:30 p.m.-8:30 a.m.", "the a must today As Friday , sold"} {
+	for _, s := range []string{"Curve’s pool — on Base — lost “$1.3M”.", "No bank under Law No. 42 voted against barring Aave from lending without being asked.", "Ink, a rollup (fact 3) by Kraken, rose 20% on 12 December", "How much of X's is?", "\xff\u0085x was, and is, $", "What happened to Aave?", "What did Aave do?", "sign extension |", "Built by Aave, Morpho is a rollup network that uses a proof system to compress data.", "Monday afternoon kicked-off with an ice cream social.", "5:30 p.m.-8:30 a.m.", "the a must today As Friday , sold"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
