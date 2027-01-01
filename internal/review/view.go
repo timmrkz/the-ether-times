@@ -603,7 +603,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	// The main item first, the one the headline links to, see
 	// brief.Main, then the rest it is told from, then those that tell
 	// other news, each in the story's own order.
-	main := thebrief.Main(s, byID)
+	main := thebrief.Main(&b, s, byID)
 	told := s.Told()
 	ids := slices.Clone(told)
 	for _, i := range s.Items {
@@ -617,7 +617,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	if s.Own() {
 		// Its sources are the links of the note, in Tim's order, each
 		// named as the email credits it.
-		for n, l := range thebrief.Links(s, byID, nil) {
+		for n, l := range thebrief.Links(&b, s, byID, nil) {
 			out.Items = append(out.Items, Item{ID: fmt.Sprintf("note-%d", n), Main: n == 0, Source: l.Name, Kind: "page", URL: l.URL, Title: l.URL})
 		}
 	}

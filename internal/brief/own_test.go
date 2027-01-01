@@ -16,7 +16,7 @@ func TestAStoryOfYourOwnLinksItsNote(t *testing.T) {
 	s := &store.Story{ID: "own-1",
 		Note: "Why 0x02: https://x.com/donnoh_/status/1, then http://www.eips.ethereum.org/EIPS/eip-7251 and ftp://files.example/a"}
 	var got []string
-	for _, l := range Links(s, nil, nil) {
+	for _, l := range Links(&store.Brief{}, s, nil, nil) {
 		got = append(got, l.Name+" "+l.URL)
 	}
 	want := []string{"@donnoh_ https://x.com/donnoh_/status/1", "eips.ethereum.org https://www.eips.ethereum.org/EIPS/eip-7251"}

@@ -571,8 +571,8 @@ type Story struct {
 	Edits []Edit `json:"edits,omitempty"`
 	Note  string `json:"note,omitempty"`
 	// Main is the item the story's headline links to, chosen by hand,
-	// empty for the one brief.Main picks: the original before posts
-	// about it.
+	// empty for the one brief.Main picks: the post Tim bookmarked, or
+	// the original before posts about it.
 	Main string `json:"main,omitempty"`
 	// Again is the story of a recent brief whose news this one tells
 	// again, one that brief ran or Tim rejected in it, nil for news of

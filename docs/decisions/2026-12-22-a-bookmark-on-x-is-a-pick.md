@@ -127,6 +127,10 @@ internal/review      TakeBookmarked takes its story in and clears the mark
   another 104 s later. The research on it still waits for the model
   until the judge is done. The judge's own picks go in under every
   bookmarked story the user has done nothing with yet.
+- **It is the main source.** The headline links to the post bookmarked,
+  before an article about it, until the user chooses another by hand,
+  `brief.Main`, as they asked on 31 December 2026. A brief that went out
+  with the article first stays as it went.
 - **The user's own picks are not held back.** `Kind.Picked` takes the
   kind out of the cut-off and out of the day's share of the month. The
   month itself holds, and one read asks for four at most.
