@@ -31,6 +31,11 @@ func (k *kept) pour(of string, at time.Time, lines ...string) {
 	k.space.Pour(t)
 }
 
+// till is what had come out by at.
+func till(at time.Time) func(bubbles.Telling) bool {
+	return func(t bubbles.Telling) bool { return !t.Day.After(at) }
+}
+
 func (k *kept) written(t bubbles.Telling) string { return k.lines[t.Of][t.Line] }
 
 // pages are news that have no rare word in common, told the same way: what happened, what it cost
@@ -63,7 +68,7 @@ func sent(w *Web, i int) Example {
 func learned(t *testing.T) (*kept, *Web, Weights) {
 	t.Helper()
 	k := pages()
-	w := See(&k.space, day.Add(time.Hour))
+	w := See(&k.space, till(day.Add(time.Hour)))
 	var from []Example
 	for i := range 30 {
 		from = append(from, sent(w, i))
@@ -105,17 +110,20 @@ func TestTheWebIsAsItStoodThatDay(t *testing.T) {
 	t.Parallel()
 	k := pages()
 	k.pour("later", day.Add(48*time.Hour), "Alpha1 closed the beta1 vault again on Wednesday.")
-	w := See(&k.space, day.Add(time.Hour))
+	w := See(&k.space, till(day.Add(time.Hour)))
 	if got := w.Pages(); got != 40 {
 		t.Errorf("the web of that day holds %d pages", got)
 	}
+	// Words only the later page has are none of this web, however a story came by them.
+	w.Sent(Story{Own: []string{"Alpha1 closed the vault again on Wednesday."}, Sent: []string{"Alpha1 closed the vault again on Wednesday."}})
+	w.Shine(w.Grind([]string{"Alpha1 closed again on Wednesday"}), Weights{Weights: start().Weights, behavior: &Behavior{}})
 }
 
 // Nobody told it anything and the memory knows nothing: no light, and nothing that fails.
 func TestALensOnNothingTellsNothing(t *testing.T) {
 	t.Parallel()
 	_, w, by := learned(t)
-	for name, of := range map[string]*Web{"words nobody said": w, "an empty memory": See(&bubbles.Space{}, day)} {
+	for name, of := range map[string]*Web{"words nobody said": w, "an empty memory": See(&bubbles.Space{}, till(day))} {
 		l := of.Grind([]string{"Zebras walk."})
 		if steps := of.Shine(l, by); len(steps) != 0 {
 			t.Errorf("%s told %v", name, steps)
@@ -184,7 +192,7 @@ func TestALineIsToldFromTheWordsOfSeveralPages(t *testing.T) {
 	k.pour("fourth", day, "Today Vaultco pays the Gateway team 40 million dollars in March.", "Nothing else was said.")
 	k.pour("fifth", day, "On Monday Vaultco pays the Gateway team 40 million dollars in March.", "Nothing else was said.")
 	k.pour("other", day, "Zenbank pays 90 million dollars.", "Nothing else was said.")
-	w := See(&k.space, day.Add(time.Hour))
+	w := See(&k.space, till(day.Add(time.Hour)))
 	l := w.Grind([]string{"Vaultco pays Gateway"})
 	said := w.Speak(l, make([]Step, 1), Weights{behavior: &Behavior{}}, nil, k.written)
 	if len(said) != 1 {
@@ -205,7 +213,7 @@ func TestWhatASiteSaysEverywhereIsNotTold(t *testing.T) {
 	for i := range 3 {
 		k.pour(fmt.Sprintf("https://news.example/%d", i), day, "A title", fmt.Sprintf("Vaultco opened room%d to everyone.", i), "Vaultco pays Newsdesk for every link.")
 	}
-	w := See(&k.space, day.Add(time.Hour))
+	w := See(&k.space, till(day.Add(time.Hour)))
 	for _, l := range w.Near(w.Grind([]string{"Vaultco pays Newsdesk"})) {
 		if said := k.written(l); strings.Contains(said, "every link") {
 			t.Errorf("it lights %q", said)
@@ -258,7 +266,7 @@ func market() *kept {
 func TestLightKnowsTheSideOfANameItsStoryIsOn(t *testing.T) {
 	t.Parallel()
 	k := market()
-	w := See(&k.space, day.Add(time.Hour))
+	w := See(&k.space, till(day.Add(time.Hour)))
 	s := w.begin(w.Grind([]string{"police seek Bigmart robbers"}), &Behavior{})
 	for l := range w.lines {
 		switch said := k.written(w.lines[l].Telling); said {
@@ -278,7 +286,7 @@ func TestLightKnowsTheSideOfANameItsStoryIsOn(t *testing.T) {
 func TestTheBubblesOfAStoryAreDrawn(t *testing.T) {
 	t.Parallel()
 	k := market()
-	w := See(&k.space, day.Add(time.Hour))
+	w := See(&k.space, till(day.Add(time.Hour)))
 	p := w.Draw(w.Grind([]string{"police seek Bigmart robbers", "claim the airdrop with points"}), nil)
 	at := func(word string) int {
 		return slices.IndexFunc(p.Words, func(s Spot) bool { return s.Word == word })
@@ -303,7 +311,7 @@ func TestANumberStaysWithTheOneItIsOf(t *testing.T) {
 		k.pour(fmt.Sprintf("more%d", i), day, "Larkfund and Millfund raise money",
 			"Larkfund brought in $1.5 million, and Millfund lost clients.")
 	}
-	w := See(&k.space, day.Add(time.Hour))
+	w := See(&k.space, till(day.Add(time.Hour)))
 	l := w.Grind([]string{"Larkfund and Millfund raise money", "Larkfund attracted money, and Millfund brought in more."})
 	said := w.Speak(l, make([]Step, 1), by, nil, k.written)
 	if len(said) != 1 {

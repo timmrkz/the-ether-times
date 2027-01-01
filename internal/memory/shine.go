@@ -46,10 +46,12 @@ type Lit struct {
 const namedPages = 5
 
 // Lenses tells stories by their light. What it learned it learned from briefs before the story's own,
-// so a story is never told by what was learned from it. Its zero value with an Information is ready.
+// so a story is never told by what was learned from it. Its zero value is ready.
 type Lenses struct {
-	*Information
 	mu sync.Mutex
+	// then is the memory as it stood when that brief was made, poured for it. The one of today also holds what was read
+	// since, and of a page read again only what it says now.
+	then *Information
 	// of is the web and what was learned, for the brief told last.
 	of  string
 	web *lens.Web
@@ -71,9 +73,6 @@ const readCounts = .2
 func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone, error) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	if _, err := x.Pour(ctx, st); err != nil {
-		return Shone{}, err
-	}
 	b, err := st.Brief(brief)
 	if err != nil {
 		return Shone{}, err
@@ -128,11 +127,11 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 
 // reader gives a line as it was written, and keeps the texts it read.
 func (x *Lenses) reader(st Kept, of ...string) func(bubbles.Telling) string {
-	texts := x.Written(st, of...)
+	texts := x.then.Written(st, of...)
 	return func(t bubbles.Telling) string {
 		lines, ok := texts[t.Of]
 		if !ok {
-			lines = x.Written(st, t.Of)[t.Of]
+			lines = x.then.Written(st, t.Of)[t.Of]
 			texts[t.Of] = lines
 		}
 		if t.Line >= len(lines) {
@@ -142,16 +141,32 @@ func (x *Lenses) reader(st Kept, of ...string) func(bubbles.Telling) string {
 	}
 }
 
+// until is what the app keeps with no brief after id.
+type until struct {
+	Kept
+	id string
+}
+
+func (u until) Briefs() ([]string, error) {
+	ids, err := u.Kept.Briefs()
+	return slices.DeleteFunc(ids, func(id string) bool { return id > u.id }), err
+}
+
 // learn makes the web as it stood when b was collected, and has the light learn from the briefs sent
 // before and the pages that had come in.
 func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) (err error) {
 	ctx, step := trace.Start(ctx, "learn how stories are told")
 	defer func() { step.End(err) }()
-	web := lens.See(x.Space(), b.Window.To)
-	ids, err := st.Briefs()
+	then := until{st, b.ID}
+	ids, err := then.Briefs()
 	if err != nil {
 		return err
 	}
+	x.then, x.of = &Information{}, ""
+	if _, err := x.then.Pour(ctx, then); err != nil {
+		return err
+	}
+	web := lens.See(x.then.Space(), func(t bubbles.Telling) bool { return !t.Day.After(b.Window.To) })
 	var from []lens.Example
 	for i := 0; i < web.Pages(); i += max(1, web.Pages()/pagesRead) {
 		if e, ok := web.Page(i, readCounts); ok {

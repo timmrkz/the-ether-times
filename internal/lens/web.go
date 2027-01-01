@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	"ethertimes/internal/bubbles"
@@ -38,8 +37,10 @@ type line struct {
 	// words is each of its words once, and mass how much they say together.
 	words []uint32
 	mass  float32
-	// worn says its site has it on many pages.
+	// worn says its site has it on many pages. form is the first line its site says with the same words and any numbers,
+	// as a dashboard says "up 12 % in a week" of everything.
 	worn bool
+	form uint32
 }
 
 // page is one text, from its first line up to the one before end.
@@ -52,23 +53,37 @@ const smallIn = .04
 // links pay, or whom to write to.
 const oftenOn = 3
 
-// worn finds those lines.
+// worn finds those lines, and those that only change their numbers.
 func (w *Web) worn() {
 	type said struct{ site, words string }
-	on := map[said][]uint32{}
+	on, form := map[said][]uint32{}, map[said][]uint32{}
+	pour := func(on map[said][]uint32, key said, l int) {
+		if same := on[key]; len(same) == 0 || w.lines[same[len(same)-1]].page != w.lines[l].page {
+			on[key] = append(same, uint32(l))
+		}
+	}
 	for l := range w.lines {
 		at := &w.lines[l]
+		at.form = uint32(l)
 		u, err := url.Parse(at.Of)
 		if err != nil || u.Host == "" {
 			continue
 		}
-		b := make([]byte, 0, 4*len(at.Places))
+		b, blank := make([]byte, 0, 4*len(at.Places)), make([]byte, 0, 4*len(at.Places))
 		for _, p := range at.Places {
 			b = binary.LittleEndian.AppendUint32(b, uint32(p.Word()))
+			if digit(w.space.Spelled(p.Word())) {
+				blank = binary.LittleEndian.AppendUint32(blank, math.MaxUint32)
+			} else {
+				blank = binary.LittleEndian.AppendUint32(blank, uint32(p.Word()))
+			}
 		}
-		key := said{u.Host, string(b)}
-		if same := on[key]; len(same) == 0 || w.lines[same[len(same)-1]].page != at.page {
-			on[key] = append(same, uint32(l))
+		pour(on, said{u.Host, string(b)}, l)
+		pour(form, said{u.Host, string(blank)}, l)
+	}
+	for _, same := range form {
+		for _, l := range same {
+			w.lines[l].form = same[0]
 		}
 	}
 	for _, same := range on {
@@ -80,13 +95,13 @@ func (w *Web) worn() {
 	}
 }
 
-// See is the space as it stood at until: what came out later is not in it.
-func See(s *bubbles.Space, until time.Time) *Web {
+// See is the space as it stood on a day: a line known says no to, one that came later, is not in it.
+func See(s *bubbles.Space, known func(bubbles.Telling) bool) *Web {
 	w := &Web{space: s}
 	texts := 0
 	last := ""
 	for t := range s.All() {
-		if t.Day.After(until) {
+		if !known(t) {
 			continue
 		}
 		if t.Of != last || texts == 0 {
@@ -133,7 +148,7 @@ func See(s *bubbles.Space, until time.Time) *Web {
 		}
 	}
 	w.worn()
-	w.gathered = gather.Gather(s, until, nil, nil)
+	w.gathered = gather.Gather(s, known, nil, nil)
 	w.numbers = (w.numbers + 1) / float64(len(w.lines)+1)
 	for i := range w.lines {
 		l := &w.lines[i]
@@ -142,6 +157,12 @@ func See(s *bubbles.Space, until time.Time) *Web {
 		}
 	}
 	return w
+}
+
+// find is a word the web holds. The space may hold more: words of later days, and those poured in since.
+func (w *Web) find(spelled string) (bubbles.Word, bool) {
+	u, ok := w.space.Find(spelled)
+	return u, ok && int(u) < len(w.says)
 }
 
 // title says l is what its page is called: the first of several lines, with no full stop.

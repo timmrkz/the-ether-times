@@ -178,12 +178,8 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 		return nil, errors.New("The tests need the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.
 	}
 	embed, stop := e.Asking()
-	in := &memory.Information{}
-	if s.memory != nil {
-		in = &s.memory.Information
-	}
 	return &lab.Lab{
-		Lenses: &memory.Lenses{Information: in},
+		Lenses: &memory.Lenses{},
 		Store:  s.store.data, Build: runningVersion(), Model: e.Model,
 		Embed: embed, Close: stop,
 		Turn: func(ctx context.Context) (func(), error) {

@@ -195,7 +195,7 @@ func (s *speaker) tell(n int, v voice) []Said {
 			tried := s.grow(act, "", "", s.brightest(act), nil)
 			x := 0.0
 			tried.each(func(word string) {
-				if u, ok := w.space.Find(word); ok && !t.said[uint32(u)] {
+				if u, ok := w.find(word); ok && !t.said[uint32(u)] {
 					x += s.bright(strings.ToLower(word))
 				}
 			})
@@ -209,7 +209,7 @@ func (s *speaker) tell(n int, v voice) []Said {
 		}
 		said := Said{Line: s.say(grown)}
 		grown.each(func(word string) {
-			if u, ok := w.space.Find(word); ok {
+			if u, ok := w.find(word); ok {
 				t.said[uint32(u)] = true
 				said.Places = append(said.Places, bubbles.Place(u))
 			}
@@ -283,7 +283,7 @@ func (s *speaker) like(lines []string, sent Lens) float64 {
 				near++
 			}
 			was = word
-			u, ok := s.w.space.Find(word)
+			u, ok := s.w.find(word)
 			if !ok || had[uint32(u)] || int(u) >= len(s.w.says) {
 				continue
 			}
@@ -308,7 +308,11 @@ const actsTried = 8
 func (s *speaker) acts() map[string]float64 {
 	lines, of := s.t.choice()
 	chances := s.by.Chances(of)
-	acts := map[string]float64{}
+	type voiced struct {
+		act  string
+		form uint32
+	}
+	voices := map[voiced]float64{}
 	for i, line := range lines {
 		n, ok := s.at[line]
 		if !ok {
@@ -317,9 +321,15 @@ func (s *speaker) acts() map[string]float64 {
 		l := &s.lines[n]
 		for at, h := range l.words {
 			if h.On < 0 && slices.ContainsFunc(l.kids[at], func(k int) bool { return strings.HasPrefix(l.words[k].As, "nsubj") }) {
-				acts[l.keys[at]] += chances[i]
+				one := voiced{l.keys[at], s.w.lines[line].form}
+				voices[one] = max(voices[one], chances[i])
 			}
 		}
+	}
+	// What one site says of everything in the same words is one voice, and many sites are many.
+	acts := map[string]float64{}
+	for one, x := range voices {
+		acts[one.act] += x
 	}
 	return acts
 }
@@ -337,7 +347,7 @@ func (s *speaker) brightest(act string) int {
 
 // bright is how much of the lens lies on a word, from 0 to 1.
 func (s *speaker) bright(key string) float64 {
-	u, ok := s.w.space.Find(key)
+	u, ok := s.w.find(key)
 	if !ok {
 		return 0
 	}
@@ -365,7 +375,7 @@ func (l limb) each(do func(word string)) {
 // own is how much a word is one thing wherever it stands, from 0 to 1: a name is, and carries the light
 // into another line, a common word is another thing in each.
 func (s *speaker) own(key string) float64 {
-	u, ok := s.w.space.Find(key)
+	u, ok := s.w.find(key)
 	if !ok || int(u) >= len(s.w.says) || digit(key) {
 		return 0
 	}

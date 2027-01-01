@@ -29,8 +29,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"time"
-
 	"ethertimes/internal/bubbles"
 )
 
@@ -207,9 +205,9 @@ func (g *Gathered) Words(zoom int, b Bubble) []bubbles.Word {
 func (g *Gathered) Bubbles(zoom int) int { return len(g.words[zoom]) }
 
 // Gather works the bubbles out. Tree may be nil, and before is the evening before, or nil. The same
-// web and the same evening before give the same bubbles. What came out after until is not in them.
-func Gather(s *bubbles.Space, until time.Time, tree Tree, before *Gathered) *Gathered {
-	r := read(s, until, tree)
+// web and the same evening before give the same bubbles. Lines known says no to are not in them.
+func Gather(s *bubbles.Space, known func(bubbles.Telling) bool, tree Tree, before *Gathered) *Gathered {
+	r := read(s, known, tree)
 	g := &Gathered{spelled: make([]string, len(r.word)), node: r.node, word: r.word, weight: r.weights()}
 	for i, w := range r.word {
 		g.spelled[i] = s.Spelled(w)
@@ -236,14 +234,14 @@ type lines struct {
 
 type stand struct{ line, at int32 }
 
-func read(s *bubbles.Space, until time.Time, tree Tree) *lines {
+func read(s *bubbles.Space, known func(bubbles.Telling) bool, tree Tree) *lines {
 	var all []bubbles.Telling
 	r := &lines{node: map[bubbles.Word]int32{}}
 	// A line another text copies word for word says nothing new.
 	seen, seed, number := map[uint64]bool{}, maphash.MakeSeed(), map[string]int32{}
 	in, last := map[bubbles.Word]int32{}, map[bubbles.Word]int32{}
 	for t := range s.All() {
-		if len(t.Places) < shortest || t.Day.After(until) {
+		if len(t.Places) < shortest || !known(t) {
 			continue
 		}
 		var h maphash.Hash

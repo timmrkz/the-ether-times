@@ -100,7 +100,7 @@ func (w *Web) kept(line string, sent Lens, on onWord) []weigh.Case {
 	for _, b := range branching(s, on) {
 		in, all := float32(0), float32(0)
 		for _, i := range b.words {
-			u, ok := w.space.Find(s[i].Text)
+			u, ok := w.find(s[i].Text)
 			if !ok || int(u) >= len(w.says) {
 				continue
 			}
@@ -174,7 +174,7 @@ func cut(line string, on onWord, by weigh.Weights, least float64) string {
 // on is the light of lens on a word, where told were told before.
 func (w *Web) on(lens Lens, told map[uint32]bool) onWord {
 	return func(spelled string) (float64, bool) {
-		u, ok := w.space.Find(spelled)
+		u, ok := w.find(spelled)
 		if !ok || int(u) >= len(w.says) {
 			return 0, false
 		}

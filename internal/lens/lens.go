@@ -66,7 +66,7 @@ func (w *Web) Grind(own []string) Lens {
 	for i, l := range own {
 		had := map[uint32]bool{}
 		for _, spelled := range grammar.Words(l) {
-			u, ok := w.space.Find(spelled)
+			u, ok := w.find(spelled)
 			if !ok || had[uint32(u)] {
 				continue
 			}

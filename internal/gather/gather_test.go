@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"ethertimes/internal/bubbles"
 )
@@ -226,13 +225,12 @@ func BenchmarkGather(b *testing.B) {
 	}
 }
 
-// always is later than any text of these tests.
-var always = time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+func always(bubbles.Telling) bool { return true }
 
-// What came out after the day asked for is no part of its bubbles.
+// What wasn't known yet on the day asked for is no part of its bubbles.
 func TestWhatCameLaterIsInNoBubble(t *testing.T) {
 	s := web(news()...)
-	if g := Gather(s, time.Time{}.Add(-time.Hour), nil, nil); g.Weight(find(t, s, "vault")) != 0 {
+	if g := Gather(s, func(bubbles.Telling) bool { return false }, nil, nil); g.Weight(find(t, s, "vault")) != 0 {
 		t.Error("a word of a later day weighs something")
 	}
 }

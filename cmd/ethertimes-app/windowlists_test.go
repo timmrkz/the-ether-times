@@ -141,7 +141,7 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	shone, err := (&memory.Lenses{Information: &memory.Information{}}).Shine(t.Context(), s.store.data, b.ID, "a")
+	shone, err := (&memory.Lenses{}).Shine(t.Context(), s.store.data, b.ID, "a")
 	if err != nil {
 		t.Fatal(err)
 	}

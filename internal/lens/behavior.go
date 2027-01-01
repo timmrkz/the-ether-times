@@ -114,7 +114,7 @@ func (w *Web) often(spelled string) float64 {
 	if spelled == number {
 		return w.numbers
 	}
-	if u, ok := w.space.Find(spelled); ok && int(u) < len(w.in) {
+	if u, ok := w.find(spelled); ok && int(u) < len(w.in) {
 		return (float64(len(w.in[u])) + 1) / (float64(len(w.lines)) + 1)
 	}
 	return 1 / (float64(len(w.lines)) + 1)
