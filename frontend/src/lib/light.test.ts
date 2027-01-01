@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LightPicture } from "./api";
-import { at, bright, reaches, skin, stands, times, travels, when } from "./light";
+import { at, bright, reaches, skin, stands, stepped, times, travels, when } from "./light";
 
 const picture: LightPicture = {
   words: [
@@ -33,6 +33,28 @@ describe("the light going through a space", () => {
     expect(at(when(1), 2)).toEqual({ step: 1, gone: 0 });
     expect(at(when(2) + 60, 2)).toEqual({ step: 2, gone: 0 });
     expect(at(0, 0)).toEqual({ step: 0, gone: 0 });
+  });
+
+  it("stands on every step exactly where it arrives, however long the story", () => {
+    for (let k = 0; k <= 40; k++) expect(at(when(k), 40)).toEqual({ step: k, gone: 0 });
+  });
+
+  it("goes one step on or back at a press, and never waits out what stands", () => {
+    // On, from a step that stands, the light leaves at once.
+    const on = stepped(when(1), 3, 1);
+    expect(at(on.from, 3)).toEqual({ step: 1, gone: 0 });
+    expect(at(on.from + 0.1, 3).gone).toBeGreaterThan(0);
+    expect(at(on.to, 3)).toEqual({ step: 2, gone: 0 });
+    // Back, the same way the other way round.
+    const back = stepped(when(2), 3, -1);
+    expect(back).toEqual({ from: on.to, to: on.from });
+    // On its way it ends what is under way, or turns round.
+    const between = when(1) + stands + travels / 2;
+    expect(stepped(between, 3, 1)).toEqual({ from: between, to: when(2) });
+    expect(at(stepped(between, 3, -1).to, 3)).toEqual({ step: 1, gone: 0 });
+    // Neither end goes further.
+    expect(stepped(when(3), 3, 1).to).toBe(when(3));
+    expect(stepped(0, 3, -1).to).toBe(0);
   });
 
   it("goes on from a word once it came there, and ends where a connection doesn't hold", () => {

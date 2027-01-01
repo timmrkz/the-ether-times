@@ -160,6 +160,28 @@ try {
   await goTo("Memory");
   await here.getByText("Nothing to do on Background right now").waitFor();
 
+  say("Light shows how the light of a story goes through both spaces: every story is there to find, it plays, and goes a step back and on, as the user asked on 1 January 2027");
+  await button("Light").click();
+  const told = here.getByLabel("Where the light is");
+  await told.waitFor();
+  await here.getByText("Information", { exact: true }).waitFor();
+  await here.getByText("Behavior", { exact: true }).waitFor();
+  const along = () => told.evaluate((el) => ({ at: el.valueAsNumber, end: Number(el.max) }));
+  const lands = (on) => page.waitForFunction((on) => document.querySelector(".player .num").textContent.startsWith(`${on} of`), on);
+  await told.press("End");
+  const end = await along();
+  expect(end.end > 0 && end.at === end.end, `the track stands at ${end.at} of ${end.end}`);
+  await button("Play backwards").click();
+  await lands(0);
+  await button("One step on").click();
+  await lands(1);
+  await page.keyboard.press("h");
+  await lands(0);
+  await here.getByLabel("Find a story").fill("no story says this");
+  await here.getByText("Nothing matches", { exact: true }).waitFor();
+  await here.getByLabel("Find a story").fill("bridge");
+  await here.locator(".hit mark").first().waitFor();
+
   say("What was said is still said once the app is opened again");
   await page.reload();
   await page.evaluate(() => window.__listening);

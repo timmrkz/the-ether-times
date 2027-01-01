@@ -1616,7 +1616,7 @@ const Answers = {
       case "OpenMemory":
         return null;
       case "LightStories":
-        return stubTold.toReversed();
+        return stubTold.toSorted((a, b) => b.brief.localeCompare(a.brief));
       case "StoryLight": {
         const at = stubTold.findIndex((t) => t.story === args[1]);
         return new Promise((done) => setTimeout(() => done(stubLight(stubTold[at].headline, at)), 600));

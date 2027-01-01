@@ -80,7 +80,7 @@
     {:else if storyLight.why}
       <Failed head="Could not follow its light" why={storyLight.why} again={storyLight.again} report="The light of a story could not be followed" />
     {:else if picked}
-      <p class="waits muted" role="status"><Mark done={false} busy label="" bare /><span>Following its light through the memory of {dayOfBrief(picked.brief)}. The first story of a day takes about ten seconds.</span></p>
+      <p class="waits muted" role="status"><Mark done={false} busy label="" bare /><span>Following its light through the memory of {dayOfBrief(picked.brief)}. The first story of a day takes longest, since the memory is filled the way it was that day.</span></p>
     {/if}
   {/if}
 </div>

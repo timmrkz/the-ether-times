@@ -16,6 +16,9 @@ class StoryLight {
   why = $state("");
   working = $derived(!!this.picked && !this.told && !this.why);
   #asked = 0;
+  // What was told while the app is open, so a story is never worked out twice. A
+  // brief still being made changes, so its stories are told again.
+  #kept = new Map<string, LightTold>();
 
   load = (): Promise<void> =>
     api
@@ -33,9 +36,16 @@ class StoryLight {
     this.picked = of;
     this.told = null;
     this.why = "";
+    const key = `${of.brief}/${of.story}`;
+    const kept = this.#kept.get(key);
+    if (kept) {
+      this.told = kept;
+      return Promise.resolve();
+    }
     return api
       .storyLight(of.brief, of.story)
       .then((told) => {
+        if (of.brief !== this.all?.[0]?.brief) this.#kept.set(key, told);
         if (ticket === this.#asked) this.told = told;
       })
       .catch((e) => {

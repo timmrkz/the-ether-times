@@ -28,6 +28,9 @@ func aMemory(t *testing.T, s *EtherTimes) (brief string, first istore.Press) {
 			t.Fatal(err)
 		}
 		if err := st.UpdateBrief(b.ID, func(b *istore.Brief) error {
+			// The post it came from, whose words its light begins on.
+			story.Items = []string{"post of " + story.ID}
+			b.Items = append(b.Items, istore.Item{ID: story.Items[0], At: at, Text: story.Drafts[0].Headline + " on Monday.\nAcme opened the bridge to everyone on Monday."})
 			b.Stories, b.Order = append(b.Stories, story), append(b.Order, story.ID)
 			return nil
 		}); err != nil {

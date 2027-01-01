@@ -309,6 +309,19 @@ func TestPartsThatBringTheSameSmallWordsSayThemOnce(t *testing.T) {
 	}
 }
 
+// A limb can stand for a word no line has in writing. An article before one ended the telling, on a story of 31
+// December 2026.
+func TestALimbWithNoWordIsPassedOver(t *testing.T) {
+	t.Parallel()
+	s := &speaker{order: order{}}
+	kid := func(id, text string) limb { return limb{id: id, text: text, as: id} }
+	l := limb{text: "years", kids: []limb{kid("det", "an"), kid("amod", "")},
+		votes: map[[2]string]float64{{"det", ""}: 1, {"amod", ""}: 1, {"det", "amod"}: 1}}
+	if got := s.say(l); got != "A years." {
+		t.Errorf("it says %q", got)
+	}
+}
+
 // toldOnce is the one line told of the lens own in k.
 func toldOnce(t *testing.T, k *kept, own ...string) (*Web, Said, Actions) {
 	t.Helper()

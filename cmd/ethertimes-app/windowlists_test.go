@@ -100,6 +100,14 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	}
 	sent = append(sent, dashboards)
 	s.review = &review.Review{Store: s.store.data}
+	// Light of Memory, before any brief has a story.
+	lights, err := s.LightStories()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lights == nil {
+		t.Error("LightStories gives null where it has none")
+	}
 	empty, err := s.Today()
 	if err != nil {
 		t.Fatal(err)

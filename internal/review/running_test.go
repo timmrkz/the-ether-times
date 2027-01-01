@@ -338,6 +338,28 @@ func TestTheClosestStoriesAreOfferedFirst(t *testing.T) {
 	}
 }
 
+// Every story of every brief is there to follow the light of, the newest brief
+// first and each in its brief's order, and nothing is one list with nothing in it.
+func TestEveryStoryOfEveryBriefIsThereNewestFirst(t *testing.T) {
+	t.Parallel()
+	empty, _ := briefAt(t, now)
+	none, err := empty.Briefed()
+	must(t, err)
+	if none == nil || len(none) != 0 {
+		t.Errorf("with no story it gives %v", none)
+	}
+	r, _ := days(t, []string{"a", "k"}, []string{"b", "c from a"}, []string{"d"})
+	got, err := r.Briefed()
+	must(t, err)
+	var is []string
+	for _, c := range got {
+		is = append(is, c.Story)
+	}
+	if want := []string{"d", "b", "c", "a", "k"}; !slices.Equal(is, want) {
+		t.Errorf("it gives %q, want %q", is, want)
+	}
+}
+
 // Opening a story reads which others it goes on from out of every brief kept,
 // here 30 days of 200 stories, 12 of them told.
 func BenchmarkStoryOfThirtyBriefs(b *testing.B) {

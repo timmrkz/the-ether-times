@@ -838,7 +838,8 @@ func heaviest(of map[string]float64) string {
 
 // say puts a limb in words, each before or behind its head as such words stand.
 func (s *speaker) say(l limb) string {
-	words := s.words(l)
+	// A limb nobody has a word for is an empty one.
+	words := slices.DeleteFunc(s.words(l), func(word string) bool { return word == "" })
 	for i, word := range words[:max(len(words)-1, 0)] {
 		if word == "a" || word == "an" {
 			words[i] = "a"
