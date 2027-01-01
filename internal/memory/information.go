@@ -10,8 +10,10 @@ import (
 	"sync"
 	"time"
 
+	"ethertimes/engine/trace"
 	"ethertimes/internal/bubbles"
 	"ethertimes/internal/grammar"
+	"ethertimes/internal/holds"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -87,19 +89,30 @@ type Kept interface {
 	PagesIn(brief string) []store.ResearchPage
 }
 
-// Poured is what one Pour changed, and what the space holds after it.
+// Poured is what one Pour changed, the texts and the words in them, and what the space holds after it.
 type Poured struct {
 	In, Out int
+	Read    int
 	bubbles.Size
 }
 
 // Pour brings the space to what st keeps now: the texts that are new, in the order of their
 // briefs, and out with those forgotten since. Only briefs written since the last Pour are read,
-// one at a time, and no text is held on to. One stopped halfway goes on with the next.
+// one at a time, and no text is held on to. One stopped halfway goes on with the next. It is a step
+// of the run it is a part of, which says how much went in and what the space holds after it.
 func (in *Information) Pour(ctx context.Context, st Kept) (p Poured, err error) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	defer func() { p.Size = in.space.Size() }()
+	run := ctx
+	ctx, step := trace.Start(ctx, "pour the news into memory")
+	defer func() {
+		p.Size = in.space.Size()
+		step.Know(trace.Int("texts", p.In), trace.Int("texts_out", p.Out), trace.Int("words", p.Read), trace.Int("knows", p.Words), trace.Int("of_texts", p.Texts))
+		step.End(err)
+		if p.In+p.Out > 0 {
+			weighed(run, "kept", in)
+		}
+	}()
 	ids, err := st.Briefs()
 	if err != nil {
 		return p, err
@@ -175,12 +188,25 @@ func (in *Information) Pour(ctx context.Context, st Kept) (p Poured, err error) 
 			if v.day != 0 {
 				day = time.Unix(v.day, 0).UTC()
 			}
-			in.space.Pour(bubbles.Text{Of: name, Day: day, Lines: linesOf(t)})
+			lines := linesOf(t)
+			in.space.Pour(bubbles.Text{Of: name, Day: day, Lines: lines})
 			in.poured[name], in.home[name] = v, id
 			p.In++
+			for _, l := range lines {
+				p.Read += len(l)
+			}
 		}
 	}
 	return p, nil
+}
+
+// weighed has the run of ctx say how much memory value holds, which is the memory as it is kept or as
+// a story is told from it. It is a step of its own, so what it takes is in no other.
+func weighed(ctx context.Context, as string, value any) {
+	if _, step := trace.Start(ctx, "weigh the memory", trace.Word("as", as)); step != nil {
+		step.Know(trace.Int("bytes", holds.Of(value)))
+		step.End(nil)
+	}
 }
 
 // Written is the lines of the texts known by of as they were written, each at the place its words

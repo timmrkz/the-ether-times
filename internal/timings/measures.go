@@ -16,6 +16,7 @@ const (
 	Tokens    Unit = "tokens"
 	Percent   Unit = "percent"
 	Megabytes Unit = "mb"
+	Words     Unit = "words"
 )
 
 // Measure is how one part of the app does, run by run or day by day.
@@ -73,6 +74,10 @@ var measured = []Measure{
 	{Key: "slot", Unit: Percent, Daily: true},
 	{Key: "kept", Unit: Percent, Daily: true, More: true},
 	{Key: "load", Unit: Millis},
+	{Key: "knows", Unit: Words, More: true, mixed: true},
+	{Key: "pour", Unit: Millis, mixed: true},
+	{Key: "learn", Unit: Millis, mixed: true},
+	{Key: "light", Unit: Millis},
 	{Key: "memory", Unit: Megabytes, Daily: true},
 	{Key: "rest", Unit: Percent, Daily: true},
 }
@@ -101,6 +106,8 @@ const (
 // its end counts: a read that failed or work that was stopped says nothing
 // of how fast it goes.
 func (r *Reading) measure(run Run, steps []line) {
+	var lit, learnt []int64
+	stories := 0
 	perRun := func(key string, ms int64, of int) {
 		// A run is one point: the language model loaded twice in it is the
 		// longer of the two.
@@ -126,11 +133,30 @@ func (r *Reading) measure(run Run, steps []line) {
 			}
 		case loading:
 			perRun("load", s.MS, 0)
+		case pouring:
+			if s.Knows > 0 && s.Words > 0 {
+				perRun("knows", int64(s.Knows), s.OfTexts)
+				perRun("pour", s.MS, s.Texts)
+			}
+		case learning:
+			// Until 1 January 2027 it held the pouring and the bubbles too, and said no pages.
+			if s.Pages > 0 {
+				learnt, stories = append(learnt, s.MS), s.Stories
+			}
+		case shining:
+			lit = append(lit, s.MS)
 		case writeRest:
 			r.daily("dictate", run.at, s.MS, run.Key)
 		case asking, waitForSlot, readPrompt, writeAnswer:
 			r.spoke(s, run.Key)
 		}
+	}
+	// A run of the Laboratory tells many stories, of which the one in the middle says how long one takes.
+	if len(learnt) > 0 {
+		perRun("learn", median(learnt), stories)
+	}
+	if len(lit) > 0 {
+		perRun("light", median(lit), len(lit))
 	}
 	if run.End != trace.Done || run.Before {
 		return

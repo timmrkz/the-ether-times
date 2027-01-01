@@ -150,10 +150,8 @@ func (u until) Briefs() ([]string, error) {
 }
 
 // learn makes the web as it stood when b was collected, and has the light learn from the briefs sent
-// before and the pages that had come in.
-func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) (err error) {
-	ctx, step := trace.Start(ctx, "learn how stories are told")
-	defer func() { step.End(err) }()
+// before and the pages that had come in. Pouring, gathering and learning are a step each.
+func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) error {
 	then := until{st, b.ID}
 	ids, err := then.Briefs()
 	if err != nil {
@@ -163,7 +161,22 @@ func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) (err error) 
 	if _, err := x.then.Pour(ctx, then); err != nil {
 		return err
 	}
+	_, seeing := trace.Start(ctx, "gather the words into bubbles")
 	web := lens.See(x.then.Space(), func(t bubbles.Telling) bool { return !t.Day.After(b.Window.To) })
+	seeing.Know(trace.Int("bubbles", web.Bubbles()))
+	seeing.End(nil)
+	if err := x.follow(ctx, st, b, ids, web); err != nil {
+		return err
+	}
+	x.of = b.ID
+	weighed(ctx, "told from", x)
+	return nil
+}
+
+// follow has the light learn in web from the briefs ids before b and the pages that had come in.
+func (x *Lenses) follow(ctx context.Context, st Kept, b store.Brief, ids []string, web *lens.Web) (err error) {
+	ctx, step := trace.Start(ctx, "learn how stories are told")
+	defer step.EndWith(&err)
 	var from []lens.Example
 	for i := 0; i < web.Pages(); i += max(1, web.Pages()/pagesRead) {
 		if e, ok := web.Page(i, readCounts); ok {
@@ -194,7 +207,8 @@ func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) (err error) 
 	}
 	by := web.Learn(from)
 	web.LearnCuts(&by, from[read:], x.reader(st))
-	x.of, x.web, x.by = b.ID, web, by
+	x.web, x.by = web, by
+	step.Know(trace.Int("stories", len(from)-read), trace.Int("pages", read))
 	return nil
 }
 

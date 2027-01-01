@@ -36,6 +36,8 @@ type Page struct {
 	Starts []Start `json:"starts"`
 	// Builds is how the parts do over the builds of the app.
 	Builds Builds `json:"builds"`
+	// Memory is the memory of words beside the language model.
+	Memory MemoryModel `json:"memory_model"`
 }
 
 // Run is one run: a Collect, a Research, a Write.
@@ -133,6 +135,8 @@ type Reading struct {
 	why map[string][]Cause
 	// researched are the stories researched to the end so far.
 	researched map[string]bool
+	// memory is what the memory of words took.
+	memory remembered
 }
 
 // going is a run whose end was not read yet, with the steps that ended.
@@ -230,6 +234,7 @@ func (r *Reading) Page() Page {
 	p.Starts = r.mac()
 	p.Measures = r.measures(p.Kinds)
 	p.Builds = r.builds()
+	p.Memory = r.memory.model()
 	return p
 }
 
@@ -283,6 +288,7 @@ func (r *Reading) ended(key string, g *going) {
 	r.runs = append(r.runs, run)
 	if !b.Began.Before(r.from) {
 		r.count(run, g.steps)
+		r.remembers(run, g.steps)
 	}
 }
 
