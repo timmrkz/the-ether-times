@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"sync"
@@ -133,5 +134,17 @@ func TestTellingSaysWhatItTook(t *testing.T) {
 	kept, telling := heard["weigh the memory"][0], heard["weigh the memory"][1]
 	if kept["as"] != "kept" || telling["as"] != "told from" || kept["bytes"].(int64) < 4*int64(size.Places) || telling["bytes"].(int64) <= kept["bytes"].(int64) {
 		t.Errorf("it weighs %v as it is kept and %v as a story is told from it", kept, telling)
+	}
+}
+
+// The Laboratory shows what an earlier build told until it is run again, and the page reads every list as there.
+func TestAStoryToldByAnEarlierBuildIsStillShown(t *testing.T) {
+	t.Parallel()
+	var s Shone
+	if err := json.Unmarshal([]byte(`{"steps":[{"line":"Vaultco pays."}],"information":{"glow":[[1],[2]]}}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.Steps[0].Parts == nil || s.Information.Bubbles == nil || len(s.Information.Ways) != 2 || s.Information.Ways[1] == nil || s.Steps[0].Line != "Vaultco pays." {
+		t.Errorf("it is shown as %+v", s)
 	}
 }

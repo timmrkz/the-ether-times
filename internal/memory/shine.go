@@ -3,6 +3,7 @@ package memory
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -32,6 +33,29 @@ type Shone struct {
 	Sent        string       `json:"sent,omitempty"`
 	Information lens.Picture `json:"information"`
 	Behavior    lens.Picture `json:"behavior"`
+}
+
+// UnmarshalJSON reads one the Laboratory kept. An earlier build may have told it with less: what it didn't know is
+// empty, never missing.
+func (s *Shone) UnmarshalJSON(b []byte) error {
+	type plain Shone
+	if err := json.Unmarshal(b, (*plain)(s)); err != nil {
+		return err
+	}
+	for i := range s.Steps {
+		if s.Steps[i].Parts == nil {
+			s.Steps[i].Parts = []Part{}
+		}
+	}
+	for _, p := range []*lens.Picture{&s.Information, &s.Behavior} {
+		if p.Bubbles == nil {
+			p.Bubbles = [][]int{}
+		}
+		for len(p.Ways) < len(p.Glow) {
+			p.Ways = append(p.Ways, []lens.Went{})
+		}
+	}
+	return nil
 }
 
 // Lit is one line the light told, the pages its connections came from, the one that gave most first, and
