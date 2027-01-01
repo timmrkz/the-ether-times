@@ -11,7 +11,7 @@ import (
 )
 
 // The stories stopped early, with much of them untold, since a line was told only while it was nearly as bright as the
-// first. What the page of a story goes on with is told too, and no other news that a word of the story stands in.
+// first. What is connected to a story is told too, and no other news that a word of the story stands in.
 func TestAStoryGoesOnWithWhatIsFaintBesideItsFirstLine(t *testing.T) {
 	t.Parallel()
 	k := market()
@@ -62,4 +62,23 @@ func lines(told []Said) []string {
 		out = append(out, fmt.Sprint(s.Line, s.Again))
 	}
 	return out
+}
+
+// What belongs to a story is what its words are connected to, wherever that was said, and a word in common is no connection.
+func TestALineIsConnectedToWhatSaysTheSameElsewhere(t *testing.T) {
+	t.Parallel()
+	k := market()
+	k.pour("one", day, "Zenbank refunds customers", "Zenbank refunds 40 customers after a bug in the chat.", "Customers lost 12 coins.")
+	k.pour("two", day, "Coins", "The bug in the chat of Zenbank cost 12 coins.", "The zoo fed a tiger.", "The tiger slept.", "The tiger woke.")
+	w := See(&k.space, till(day.Add(time.Hour)))
+	line := func(says string) uint32 {
+		return uint32(slices.IndexFunc(w.lines, func(l line) bool { return k.written(l.Telling) == says }))
+	}
+	ties := w.ties(line("Zenbank refunds 40 customers after a bug in the chat."))
+	if !slices.Contains(ties, line("The bug in the chat of Zenbank cost 12 coins.")) {
+		t.Errorf("what another text says of the same bug is not connected: %v", ties)
+	}
+	if slices.Contains(ties, line("The tiger slept.")) {
+		t.Errorf("what has nothing to do with it is connected: %v", ties)
+	}
 }

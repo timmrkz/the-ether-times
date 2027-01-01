@@ -21,11 +21,11 @@ type Web struct {
 	space    *bubbles.Space
 	lines    []line
 	pages    []page
-	// in is the lines each word stands in, and says how much the word says: nothing where every page
+	// in is the lines each word stands in, and says how much the word says: nothing where every line
 	// has it, the most where one does.
 	in   [][]uint32
 	says []float32
-	// small is the words so many pages have that they tell no story, only how one is told.
+	// small is the words so many lines have that they tell no story, only how one is told.
 	small []bool
 	// by is how much of the light each line may take, nil for all of it, see under.
 	by map[uint32]float32
@@ -48,7 +48,11 @@ type line struct {
 // page is one text, from its first line up to the one before end.
 type page struct{ first, end uint32 }
 
-// smallIn is the share of pages a word stands in to be one that only says how a story is told.
+// breath is how many lines in a row count once for a word: what a story is about is said again and again in it, and a word
+// of every story is said everywhere.
+const breath = 12
+
+// smallIn is the share of those a word stands in to be one that only says how a story is told.
 const smallIn = .04
 
 // oftenOn is on how many pages of one site a line stands word for word to be the site's and no news: what its
@@ -131,17 +135,18 @@ func See(s *bubbles.Space, known func(bubbles.Telling) bool) *Web {
 		w.pages[len(w.pages)-1].end = uint32(len(w.lines))
 	}
 	w.says, w.small = make([]float32, len(w.in)), make([]bool, len(w.in))
+	row := min(breath, math.Sqrt(float64(len(w.lines)))) // a memory of a few lines has no rows as long
 	for u, in := range w.in {
-		pages, had := 0, uint32(math.MaxUint32)
-		for _, l := range in {
-			if p := w.lines[l].page; p != had {
-				pages, had = pages+1, p
-			}
-		}
-		if pages == 0 {
+		if len(in) == 0 {
 			continue
 		}
-		share := float64(pages) / float64(len(w.pages))
+		times, last := 0, -row
+		for _, l := range in {
+			if at := float64(l); at-last >= row {
+				times, last = times+1, at
+			}
+		}
+		share := min(1, float64(times)*row/float64(len(w.lines)))
 		w.small[u] = share > smallIn
 		says := -math.Log(share)
 		w.says[u] = float32(says * says)
@@ -249,10 +254,28 @@ func (w *Web) shared(a, b uint32) float64 {
 
 // brightest is the n lines of light with the most, the brightest first.
 func brightest(light map[uint32]float32, n int) []uint32 {
-	out := make([]uint32, 0, len(light))
-	for l := range light {
-		out = append(out, l)
+	type lit struct {
+		l uint32
+		x float32
 	}
-	slices.SortFunc(out, func(a, b uint32) int { return cmp.Or(cmp.Compare(light[b], light[a]), cmp.Compare(a, b)) })
-	return out[:min(n, len(out))]
+	by := func(a, b lit) int { return cmp.Or(cmp.Compare(b.x, a.x), cmp.Compare(a.l, b.l)) }
+	// Most of light is faint, so only what is brighter than the n found so far is sorted in, n at a time.
+	top := make([]lit, 0, min(2*n, len(light)))
+	floor := float32(math.Inf(-1))
+	for l, x := range light {
+		if x < floor {
+			continue
+		}
+		if top = append(top, lit{l, x}); len(top) >= 2*n && n > 0 {
+			slices.SortFunc(top, by)
+			top = top[:n]
+			floor = top[n-1].x
+		}
+	}
+	slices.SortFunc(top, by)
+	out := make([]uint32, 0, min(n, len(top)))
+	for _, t := range top[:min(n, len(top))] {
+		out = append(out, t.l)
+	}
+	return out
 }

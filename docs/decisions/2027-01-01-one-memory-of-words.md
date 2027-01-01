@@ -132,22 +132,22 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   broken or false, by another agent's count. More about a thing, which one and how large, may come from any page.
 - **Two things that happened are one line where they share somebody,** `internal/lens/join.go`, and what another page knows
   comes first. What one did goes on with "and", and what a line ends with goes on with "who" or "which", learned from how
-  all lines go on about it. Only a name is the same wherever it stands, "the protocol" only within one page, since another
+  all lines go on about it. Only a name is the same wherever it stands, "the protocol" only in lines that are connected, since another
   agent found 13 of 60 such lines false, mostly where two things with one word were taken for one.
 - **A heading is no part of a line,** `internal/lens/heads.go`. A page is kept as one run of words, so "The short version"
   stood before its first sentence and was told as who did it. What a heading is, memory learns from all pages.
 - **A headline is read as a sentence,** `internal/lens/case.go`. It Writes Every Word Large, so the grammar took it for one
   long name and the main news was often missing. Which words stand small elsewhere is learned from all lines, and what a
   headline says gets twice the light. It is no step the light learns from, so it lends its words by how the lens lies on
-  it, and one far fainter than the brightest is of other news. Somebody called only "the crew" gets the name its own page gives first.
+  it, and one far fainter than the brightest is of other news. Somebody called only "the crew" gets the name the line most connected to it gives.
 - **A line with a hole is left out:** what was given is said where something is given, and "a total" says of what. So is one that leaves its own line in the middle, "give a
   node" of "give a node everything it needs".
 - **The same words are one voice,** on however many sites, since copies of one report outvoted all others.
 - **The light looks again,** `internal/lens/again.go`, as the user asked: "looping should be a primitive". A story was over
   once nothing left was a twentieth as bright as its first line, and all twelve of the Laboratory ended so, with 29 to 147
-  things untold. Now the lens is laid on what is not told yet again, and the story goes on while that is of a page that
-  tells the same story and says something new. How bright such a page is, memory learns from its own pages: the
-  opening of one lights the rest of it, and hardly ever a page of another day as much. One line alone could not tell, its
+  things untold. Now the lens is laid on what is not told yet again, and the story goes on while that is connected to
+  the story and says something new. How bright that is, memory learns from what came in: an
+  opening lights what goes on with it, and hardly ever the news of another day as much. One line alone could not tell, its
   light is less than that of the brightest lines of other days. How new a line has to be is learned from the stories sent.
 - **Looking again makes a story longer, not better.** Another agent read its lines without knowing which were which: of 43
   told before the lens looked again 10 were whole and worth telling, and of 62 told after it 7.
@@ -160,7 +160,14 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   it, by how much the word says. So do "sold by Vaultco" and "nearly". Another agent read 144 lines told before and 120
   told after that, mixed, of three days nobody tuned on: 27 of the 120 were good where 23 of the 144 were, and 13 false where 20 were.
 - **Nothing is pointed to that nobody named.** "The relief" and "these exploits" were the commonest fault left. A line with such
-  a word gets the name its page gave first, or waits until a line told has it. No agent has read these lines yet.
+  a word gets the name a connected line gives, or waits until a line told has it. No agent has read these lines yet.
+- **No page decides what belongs,** `ties` in `again.go`. A page is where a line was read, for its link and to check it. A
+  line is connected to the lines that share its rarest words, wherever they stand, and to the two said right before and after it. How bright
+  those are says how much it belongs to the story, whether the story goes on with it, which "team" is meant and when "the protocol"
+  is the same one. How much a word says follows from how many stretches of twelve lines have it, so a word said again and again in
+  one place still says a lot: counted by pages 572 words say little, this way 523, nearly all the same. On 18 stories of earlier days
+  126 lines are told where 125 were, and they read about as well, by the builder's eye alone. What is still read by page: which
+  line opens a text, as a title and to learn the order of a story from, and the days of a number.
 - **A sentence is read for what its own part says,** `clear` in `own.go`. Of the 50 brightest sentences of each of 18 stories,
   900, memory told 267. 184 of the others were left out whole for one colon, one quote or a second sentence beside it, and 119
   since "trade" in "would trade" is mostly a thing. Those are read now, and "Zenbank said" stays with what Zenbank said.

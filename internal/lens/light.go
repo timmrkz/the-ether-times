@@ -60,17 +60,11 @@ func (w *Web) Blurb(lens Lens, steps []Step, by Weights, written func(bubbles.Te
 	return out
 }
 
-// Headline is the name of the page the light told first from, none where that page has none.
-func (w *Web) Headline(steps []Step) (bubbles.Telling, bool) {
-	for _, s := range steps {
-		for _, l := range w.in[s.Places[0].Word()] {
-			if at := &w.lines[l]; at.Of == s.Of && at.Line == s.Line {
-				if first := w.pages[at.page].first; w.title(first) {
-					return w.lines[first].Telling, true
-				}
-			}
-		}
-		break
+// Headline is the title lens lights the most, none where it lights none.
+func (w *Web) Headline(lens Lens) (bubbles.Telling, bool) {
+	top := brightest(w.begin(lens, &Behavior{}).names, 1)
+	if len(top) == 0 {
+		return bubbles.Telling{}, false
 	}
-	return bubbles.Telling{}, false
+	return w.lines[top[0]].Telling, true
 }

@@ -21,7 +21,7 @@ import (
 // Shone is a story told by its light, from the words of the memory and their connections, and how the
 // light went through both spaces. Beside it stands the same story told in the articles' own sentences.
 type Shone struct {
-	// Headline is the name of the page the lens lights the most.
+	// Headline is the title the lens lights the most.
 	Headline string `json:"headline"`
 	Steps    []Lit  `json:"steps"`
 	// Blurb is the first blurb, no language model asked, and Written the writer's paragraph of it.
@@ -187,7 +187,7 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 	}
 	out.Blurb = strings.Join(lines, " ")
 	out.Information, out.Beats, out.Moves = x.web.Draw(l, said), x.web.Beats(l, said), behavior
-	if t, ok := x.web.Headline(steps); ok && out.Headline == "" {
+	if t, ok := x.web.Headline(l); ok && out.Headline == "" {
 		out.Headline = written(t)
 	}
 	out.Headline = cmp.Or(out.Headline, b.Stories[i].Headline)

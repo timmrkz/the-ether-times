@@ -100,7 +100,7 @@ func (s *speaker) named(o one) bool {
 	return len(o.at) > 0 && !slices.ContainsFunc(o.at, func(a standing) bool { return s.lines[a.line].words[a.at].Kind != "PROPN" })
 }
 
-// same says a and b are one thing: one name ends with the other, or both are "the" same thing of one page.
+// same says a and b are one thing: one name ends with the other, or both are "the" same thing in lines that are connected.
 func (s *speaker) same(a, b one) bool {
 	if len(a.words) == 0 || len(b.words) == 0 {
 		return false
@@ -114,8 +114,19 @@ func (s *speaker) same(a, b one) bool {
 		return x == y || strings.HasSuffix(x, " "+y) || strings.HasSuffix(y, " "+x)
 	}
 	return x == y && strings.HasPrefix(x, "the ") && slices.ContainsFunc(a.at, func(p standing) bool {
-		return slices.ContainsFunc(b.at, func(q standing) bool { return s.lines[p.line].Of == s.lines[q.line].Of })
+		return slices.ContainsFunc(b.at, func(q standing) bool { return s.connected(p.line, q.line) })
 	})
+}
+
+// connected says the lines a and b of s are.
+func (s *speaker) connected(a, b int) bool {
+	l := s.lines[a].line
+	ties, ok := s.ties[l]
+	if !ok {
+		ties = s.w.ties(l)
+		s.ties[l] = ties
+	}
+	return a == b || slices.Contains(ties, s.lines[b].line)
 }
 
 // whoIs is who or which for o. Where memory never went on about it with either, the grammar says it: the words of a

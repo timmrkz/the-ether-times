@@ -635,13 +635,13 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		sure := map[int]float64{}
 		for i, l := range lines {
 			if n, ok := s.at[l]; ok {
-				sure[n] = chances[i] * math.Sqrt(s.t.pages[w.lines[l].page])
+				sure[n] = chances[i] * math.Sqrt(s.t.belongs(l))
 			}
 		}
 		// A title is no step that could be learned from, so it stands beside the surest of them by its own light.
 		for n := range s.lines {
 			if l := s.lines[n].line; w.title(l) {
-				sure[n] = slices.Max(chances) * float64(s.t.names[l]) * math.Sqrt(s.t.pages[w.lines[l].page])
+				sure[n] = slices.Max(chances) * float64(s.t.names[l]) * math.Sqrt(s.t.belongs(l))
 			}
 		}
 		light := make([]float64, len(all))
@@ -700,9 +700,6 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 				continue
 			}
 			x := light[i]
-			if s.sites(append(slices.Clone(o.in), p.in...)) < 2 {
-				x /= 2 // what another page knows of it is worth more
-			}
 			if _, ok := s.join(o, p, 0); ok && x > much {
 				more, much = i, x
 			}

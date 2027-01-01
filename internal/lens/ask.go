@@ -241,18 +241,28 @@ func (s *speaker) answer(q question) *word {
 	return s.thing(out, q.of.h != nil && part(q.slot))
 }
 
-// inFull is what "the team" was called where its page spoke of it first, "the Zenbank team". It is none where words say
-// more than that by themselves, or the page never does.
+// loosely is how much a line shares at the least with one that calls a thing by its name.
+const loosely = .1
+
+// inFull is what "the team" is called, "the Zenbank team", in the line most connected to this one or to what is said right
+// before and after it. It is none where words say more than that by themselves, or no such line does.
 func (s *speaker) inFull(words []string, at []standing) []string {
 	if len(words) != 2 || !pointing[strings.ToLower(words[0])] || len(at) == 0 || s.named(one{words, at}) {
 		return nil
 	}
 	a := at[0]
-	first := -1
+	most := 0.0
 	var out []string
 	for i := range s.lines {
 		l := &s.lines[i]
-		if l.Of != s.lines[a.line].Of || l.Line >= s.lines[a.line].Line || first >= 0 && l.Line > s.lines[first].Line {
+		if i == a.line || !slices.Contains(l.keys, s.lines[a.line].keys[a.at]) {
+			continue
+		}
+		much := s.w.shared(s.lines[a.line].line, l.line)
+		for _, x := range s.w.beside(s.lines[a.line].line) {
+			much = max(much, s.w.shared(x, l.line))
+		}
+		if much <= max(most, loosely) {
 			continue
 		}
 		for k := range l.words {
@@ -265,7 +275,7 @@ func (s *speaker) inFull(words []string, at []standing) []string {
 				name = name || l.words[from].Kind == "PROPN"
 			}
 			if name && k-from < 6 {
-				first, out = i, nil
+				most, out = much, nil
 				for x := from; x <= k; x++ {
 					out = append(out, l.plain(x))
 				}

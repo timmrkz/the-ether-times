@@ -102,6 +102,10 @@ type speaker struct {
 	forms *Forms
 	// faint is the light under which a question is not asked any more.
 	faint float64
+	// rounds is how bright it is round each line that was asked about, see round.
+	rounds map[uint32]float64
+	// ties is what the lines asked about are connected to.
+	ties map[uint32][]uint32
 	// points is what the line being spelled only points to, see own.
 	points []string
 }
@@ -125,21 +129,15 @@ func (w *Web) Near(lens Lens) []bubbles.Telling {
 	return out
 }
 
-// evidence is the brightest lines, and the brightest titles of their pages.
+// evidence is the brightest lines, and the brightest titles.
 func (t *telling) evidence() []uint32 {
 	out := brightest(t.light, evidence)
-	on := map[uint32]bool{}
-	for _, l := range out {
-		on[t.w.lines[l].page] = true
+	most := float32(0)
+	for _, x := range t.names {
+		most = max(most, x)
 	}
 	names := maps.Clone(t.names)
-	most := float32(0)
-	for l, x := range names {
-		if on[t.w.lines[l].page] {
-			most = max(most, x)
-		}
-	}
-	maps.DeleteFunc(names, func(l uint32, x float32) bool { return !on[t.w.lines[l].page] || x < max(aside, most/2) })
+	maps.DeleteFunc(names, func(_ uint32, x float32) bool { return x < max(aside, most/2) })
 	return append(out, brightest(names, titles)...)
 }
 
@@ -155,7 +153,7 @@ const alike = 4
 // speaker hangs the words of every line lens lights.
 func (w *Web) speaker(lens Lens, by Weights, f *Forms, written func(bubbles.Telling) string) *speaker {
 	t := w.begin(lens, by.behavior)
-	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens, forms: f, faint: faint}
+	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens, forms: f, faint: faint, rounds: map[uint32]float64{}, ties: map[uint32][]uint32{}}
 	for _, l := range t.evidence() {
 		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(max(t.light[l], t.names[l])), words: grammar.Hang(f.read(written(w.lines[l].Telling)))}
 		h.kids = kidsOf(h.words)

@@ -98,13 +98,13 @@ type telling struct {
 	w        *Web
 	behavior *Behavior
 	// light is the lens on every line, wide that of what the lens throws back, each against its
-	// brightest, and pages how bright each page is.
+	// brightest, and held how bright each line asked about is among those it is connected to.
 	light, wide map[uint32]float32
 	// back is what the brightest lines throw back: the words many of them hold beside the story's.
 	back Lens
 	// names is that light on the titles, which are no step of a story and say its news all the same.
 	names map[uint32]float32
-	pages map[uint32]float64
+	held  map[uint32]float64
 	// open are the lines that can be told, the brightest.
 	open []uint32
 	told []uint32
@@ -124,7 +124,7 @@ type telling struct {
 const openMost = 150
 
 func (w *Web) begin(lens Lens, b *Behavior) *telling {
-	t := &telling{w: w, behavior: b, light: w.only(w.through(lens)), names: map[uint32]float32{}, pages: map[uint32]float64{}, said: map[uint32]bool{}, does: map[uint32][]string{}, lens: lens, home: map[bubbles.Word]int{}, stray: map[uint32]float64{}}
+	t := &telling{w: w, behavior: b, light: w.only(w.through(lens)), names: map[uint32]float32{}, said: map[uint32]bool{}, does: map[uint32][]string{}, lens: lens, home: map[bubbles.Word]int{}, stray: map[uint32]float64{}, held: map[uint32]float64{}}
 	for u := range lens {
 		t.own = append(t.own, bubbles.Word(u))
 	}
@@ -161,14 +161,6 @@ func (w *Web) begin(lens Lens, b *Behavior) *telling {
 	}
 	scale(t.light)
 	scale(t.wide)
-	in := map[uint32]int{}
-	for _, l := range top {
-		p := w.lines[l].page
-		if in[p] < 3 {
-			t.pages[p] += float64(t.light[l]) / 3
-			in[p]++
-		}
-	}
 	t.open = top
 	had := map[uint32]bool{}
 	for _, l := range top {
@@ -228,7 +220,7 @@ func (t *telling) hints(l uint32) []float64 {
 	at := &w.lines[l]
 	// What was told is spent: a line shines by what it still has to say.
 	left := t.fresh(l)
-	out[seen], out[around], out[context] = lit(float64(t.light[l])*left), lit(float64(t.wide[l])*left), lit(t.pages[at.page])
+	out[seen], out[around], out[context] = lit(float64(t.light[l])*left), lit(float64(t.wide[l])*left), lit(t.along(l))
 	out[fresh] = left
 	for i, was := range t.told {
 		x := w.shared(l, was)
@@ -259,6 +251,29 @@ func (t *telling) hints(l uint32) []float64 {
 	out[place], out[follows] = t.behavior.fits(w, does, len(t.told), before)
 	out[strays] = t.strays(l)
 	return out
+}
+
+// along is how bright l is with the two brightest of the lines said right before and after it.
+func (t *telling) along(l uint32) float64 { return t.with(l, t.w.beside(l)) }
+
+// belongs is how bright l is with the two brightest of the lines it is connected to: a line of other news may be bright by
+// a word or two, and what it is connected to is not.
+func (t *telling) belongs(l uint32) float64 {
+	x, ok := t.held[l]
+	if !ok {
+		x = t.with(l, t.w.ties(l))
+		t.held[l] = x
+	}
+	return x
+}
+
+func (t *telling) with(l uint32, ties []uint32) float64 {
+	var one, two float32
+	for _, x := range ties {
+		x := t.light[x]
+		one, two = max(one, x), max(two, min(one, x))
+	}
+	return float64(max(t.light[l], t.names[l])+one+two) / 3
 }
 
 // strays is the share of the light on l that lies on words of another side there than in the story.

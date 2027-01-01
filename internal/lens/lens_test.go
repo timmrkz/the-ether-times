@@ -97,7 +97,7 @@ func TestTheLightTellsAStoryTheWayTheUserDoes(t *testing.T) {
 	if steps[0].Left <= steps[1].Left {
 		t.Errorf("telling took no light: %.2f, then %.2f", steps[0].Left, steps[1].Left)
 	}
-	head, ok := w.Headline(steps)
+	head, ok := w.Headline(l)
 	if !ok || k.written(head) != "Alpha35 opens its beta35 vault" {
 		t.Errorf("its headline is %v %v", head, ok)
 	}

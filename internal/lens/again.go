@@ -1,14 +1,15 @@
 package lens
 
 import (
+	"cmp"
 	"slices"
 	"time"
 )
 
-// enough is when a story has more to tell. Light is how much of the lens has to fall on a page, beside the brightest
-// line, for the page to tell the same story, learned from the pages that came in: how bright the opening of a page
-// makes the rest of it, and how bright the brightest page of other days. One line alone says little of it, since among
-// so many lines some of other news are bright by chance. Fresh is how much of a line has to be untold, learned from the
+// enough is when a story has more to tell. Light is how much of the lens has to fall on what a line is connected to, beside
+// the brightest line, for it to be of the story, learned from what came in: how bright three lines said after each other
+// make what goes on with them, and how bright the brightest of other days. A line by itself says little of it, since
+// among so many some of other news are bright by chance. Fresh is how much of a line has to be untold, learned from the
 // stories the user sent.
 type enough struct{ light, fresh float64 }
 
@@ -16,10 +17,10 @@ type enough struct{ light, fresh float64 }
 // few of them stand on a line that hardly says what the user wrote.
 const oneIn = 10
 
-// leastSteps is how many steps or pages have to be seen before they say what is enough.
+// leastSteps is how many steps or openings have to be seen before they say what is enough.
 const leastSteps = 20
 
-// halfOther is how much fainter a page may be where the line itself is bright, as on one of many short news.
+// halfOther is how much fainter what a line is connected to may be where the line itself is bright, as among many short news.
 const halfOther = .25
 
 // unlearned is what is enough before anything was learned.
@@ -32,7 +33,10 @@ const (
 	apart   = 5 * 24 * time.Hour
 )
 
-// lenses is how many pages are laid over the web to learn what is of one story.
+// tried is how many lines of each side are asked about.
+const tried = 4
+
+// lenses is how many openings are laid over the web to learn what is of one story.
 const lenses = 120
 
 // enough learns it, from the stories sent in from and the pages of w.
@@ -87,12 +91,18 @@ func (w *Web) opened(p page) (own, other float64) {
 	w.tellable(light)
 	scale(light)
 	day := w.lines[p.first].Day
-	for _, q := range w.pages {
-		if w.lines[q.first].Day.Sub(day).Abs() >= apart {
-			other = max(other, lightOn(light, q))
+	n := 0
+	for _, l := range brightest(light, openMost) {
+		if w.lines[l].Day.Sub(day).Abs() >= apart && n < tried {
+			other, n = max(other, w.round(light, l)), n+1
 		}
 	}
-	return lightOn(light, page{p.first + opening, p.end}), other
+	every := max(1, int(p.end-p.first-opening)/tried)
+	n = 0
+	for l := p.first + opening; l < p.end && n < tried; l += uint32(every) {
+		own, n = own+w.round(light, l), n+1
+	}
+	return own / float64(max(n, 1)), other
 }
 
 // tellable takes the lines out of light that are no step of a story: the name of a page is a headline, and what a site
@@ -105,11 +115,68 @@ func (w *Web) tellable(light map[uint32]float32) {
 	}
 }
 
-// lightOn is how bright p is: its second and third brightest lines, since one alone may be bright by chance, as in a
-// page of many short news.
-func lightOn(light map[uint32]float32, p page) float64 {
+// A line is connected to those that say the same of the same, wherever they stand, and to those said right before and
+// after it: nearby on either side of it, and alikes.
+const (
+	nearby = 2
+	alikes = 8
+)
+
+// beside is the lines said right before and after l, in the words of one telling.
+func (w *Web) beside(l uint32) []uint32 {
+	var out []uint32
+	for x := max(int(l)-nearby, 0); x <= min(int(l)+nearby, len(w.lines)-1); x++ {
+		if x := uint32(x); x != l && w.lines[x].page == w.lines[l].page {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// ties is the lines l is connected to. What is nearly the same line, a copy of it, is none.
+func (w *Web) ties(l uint32) []uint32 {
+	words := slices.Clone(w.lines[l].words)
+	slices.SortFunc(words, func(a, b uint32) int { return cmp.Or(cmp.Compare(w.says[b], w.says[a]), cmp.Compare(a, b)) })
+	// The words that say the most are in few lines, so the lines that share the most with l are among theirs.
+	had := map[uint32]int{}
+	seen := 0
+	for _, u := range words {
+		if seen += len(w.in[u]); seen > within || w.says[u] == 0 {
+			break
+		}
+		for _, x := range w.in[u] {
+			had[x]++
+		}
+	}
+	like := map[uint32]float32{}
+	for x, words := range had {
+		// One word alone joins two lines by chance.
+		if words > 1 && x != l && !w.title(x) && !w.lines[x].worn {
+			if much := w.shared(l, x); much < copied {
+				like[x] = float32(much)
+			}
+		}
+	}
+	out := brightest(like, alikes)
+	for _, x := range w.beside(l) {
+		if !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// within is how many places of its words are looked at for the lines like a line.
+const within = 2000
+
+// copied is how much two lines share that are one line told twice.
+const copied = .8
+
+// round is how bright it is round l: the second and third brightest of the lines it is connected to, since one alone may
+// be bright by chance.
+func (w *Web) round(light map[uint32]float32, l uint32) float64 {
 	var most [3]float32
-	for l := p.first; l < p.end; l++ {
+	for _, l := range w.ties(l) {
 		x := light[l]
 		for i := range most {
 			if x > most[i] {
@@ -141,7 +208,13 @@ func (s *speaker) goesOn(o own, light float64, by enough) bool {
 		least *= halfOther
 	}
 	return s.unsaid(o.words) >= by.fresh && slices.ContainsFunc(o.in, func(in standing) bool {
-		return lightOn(s.t.light, s.w.pages[s.w.lines[s.lines[in.line].line].page]) >= least
+		l := s.lines[in.line].line
+		x, ok := s.rounds[l]
+		if !ok {
+			x = s.w.round(s.t.light, l)
+			s.rounds[l] = x
+		}
+		return x >= least
 	})
 }
 
