@@ -295,28 +295,19 @@ func (a *Archive) asks(question string) rarity {
 		if _, had := out.rare[w]; had {
 			continue
 		}
-		out.in[w] = a.having(w)
-		out.rare[w] = a.rareIn(len(out.in[w]))
+		var in []int64
+		for i, p := range a.parts {
+			for _, ps := range p.terms[w] {
+				if a.holds(i, ps.page) {
+					in = append(in, at(i, ps.page))
+				}
+			}
+		}
+		out.in[w], out.rare[w] = in, math.Log(1+float64(a.all)/float64(max(len(in), 1)))
 		out.whole += out.rare[w]
 	}
 	return out
 }
-
-// having is every page that counts and has word, see holds.
-func (a *Archive) having(word string) []int64 {
-	var in []int64
-	for i, p := range a.parts {
-		for _, ps := range p.terms[word] {
-			if a.holds(i, ps.page) {
-				in = append(in, at(i, ps.page))
-			}
-		}
-	}
-	return in
-}
-
-// rareIn is how rare a word is that n pages have, of those that count.
-func (a *Archive) rareIn(n int) float64 { return math.Log(1 + float64(a.all)/float64(max(n, 1))) }
 
 // share is how much of the question's words texts have between them, each counted by
 // how rare it is.
