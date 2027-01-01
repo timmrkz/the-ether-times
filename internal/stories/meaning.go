@@ -84,12 +84,13 @@ const sameNews = 0.80
 // nearSteps are the cosines Result.Near counts the pairs of items from.
 var nearSteps = [...]float32{0.70, 0.75, 0.80, 0.85, 0.90}
 
-// meaningText is what an item is embedded from: its title and its text.
+// meaningText is what an item is embedded from: its title and its text, on one
+// line, as every cosine here was measured.
 func meaningText(it store.Item) string {
 	if it.Title == "" {
-		return it.Text
+		return it.Flat()
 	}
-	return it.Title + "\n" + it.Text
+	return it.Title + "\n" + it.Flat()
 }
 
 // asksOf is what the embedding model is asked about it: its text for

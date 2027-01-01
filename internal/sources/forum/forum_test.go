@@ -96,7 +96,7 @@ func TestTheFirstReadGivesTheTopicsStartedInTheWindow(t *testing.T) {
 	if a.URL != f.URL+"/t/peerdas-lowering-the-custody-requirement/24117" {
 		t.Errorf("link %q", a.URL)
 	}
-	if a.Text != "We propose lowering the custody requirement to 4 columns. custody = 4 Details below." {
+	if a.Text != "We propose lowering the custody requirement to 4 columns.\ncustody = 4\nDetails below." {
 		t.Errorf("text %q: want the first post's words, not a reply", a.Text)
 	}
 	if b.Author != "potuz" || !b.At.Equal(time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)) {
@@ -235,7 +235,7 @@ func FuzzParseTopic(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if !utf8.ValidString(first.Text+first.Author) || utf8.RuneCountInString(first.Text) > sources.MaxText || strings.ContainsAny(first.Text+first.Author, "\n\r\t") {
+		if !utf8.ValidString(first.Text+first.Author) || utf8.RuneCountInString(first.Text) > sources.MaxText || strings.ContainsAny(first.Text, "\r\t") || strings.ContainsAny(first.Author, "\n\r\t") {
 			t.Fatalf("first post %+v", first)
 		}
 	})

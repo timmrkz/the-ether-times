@@ -36,8 +36,11 @@ type Item struct {
 	At    time.Time `json:"at"`
 	URL   string    `json:"url"`
 	Title string    `json:"title,omitempty"`
-	Text  string    `json:"text,omitempty"`
-	Links []string  `json:"links,omitempty"`
+	// Text is what it says, in the lines it was written in, see sources.Lines,
+	// and on one line for an item read before 2 January 2027. Flat is it for
+	// what compares words or asks a model.
+	Text  string   `json:"text,omitempty"`
+	Links []string `json:"links,omitempty"`
 	// Linked is what some of Links lead to, as far as the collection
 	// read it: what the source sent beside a link, or what the kind that
 	// knows its site read behind it. Other people's words, kept as long
@@ -128,6 +131,23 @@ type Item struct {
 	// asked on 29 December 2026. It leads the story, as a bookmarked post
 	// does, and is no bookmark of his.
 	Answered bool `json:"answered,omitempty"`
+}
+
+// Flat is the text of the item with a space for the end of each line, as the app
+// kept it before it kept the lines: what grouping, the judge, research and the
+// drafts go by was measured on it, and a short line needs the marks of
+// Linked.Laid to be read by itself, which a post has not. Two texts that the app
+// put into one, parted by an empty line, which no source gives, stay apart by the
+// end of a line.
+func (it Item) Flat() string {
+	if !strings.Contains(it.Text, "\n") {
+		return it.Text
+	}
+	texts := strings.Split(it.Text, "\n\n")
+	for i, t := range texts {
+		texts[i] = strings.ReplaceAll(t, "\n", " ")
+	}
+	return strings.Join(texts, "\n")
 }
 
 // Series is a number a source gives day by day: Values, one a day from
@@ -232,7 +252,9 @@ type Linked struct {
 	// starts with EntryMark, a number with its name with NumberMark, and a
 	// row with RowMark, its cells CellMark apart. A row that starts with
 	// ColumnsMark names the columns of those under it, which have as many
-	// cells, and one with LooseMark has numbers the page does not name.
+	// cells, and one with LooseMark has numbers the page does not name. Of a
+	// page not read for research, page.Reader.Article and Cites, it is Text in
+	// its lines with no marks, which research would not know a heading by.
 	Laid string `json:"-"`
 	// Whole is the page's text further than Text, which is its start, as
 	// far as its reader keeps one, laid out as Laid where that is given,

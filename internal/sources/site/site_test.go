@@ -162,7 +162,7 @@ func TestAFirstReadTakesOnlyWhatIsDatedNew(t *testing.T) {
 	}
 	it := got.Items[0]
 	if it.Source != 7 || it.Kind != "article" || it.URL != s.URL+"/insights/glamsterdam-keeps-january-target" ||
-		!it.At.Equal(time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)) || it.Title != "Glamsterdam keeps 26 January mainnet target" || it.Text == "" {
+		!it.At.Equal(time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)) || it.Title != "Glamsterdam keeps 26 January mainnet target" || !strings.Contains(it.Text, "\nWhere Glamsterdam stands\nMainnet confirmed only after Hoodi succeeds and releases ship.\n") {
 		t.Errorf("the article was read as %+v", it)
 	}
 	if n := len(readCursor(got.Cursor).Seen); n != 10 {

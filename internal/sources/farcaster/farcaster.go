@@ -298,7 +298,7 @@ func parseCasts(doc []byte, after time.Time) ([]store.Item, sources.Paged, strin
 		if !hash.MatchString(h) || !username.MatchString(name) || !c.Timestamp.After(after) {
 			continue
 		}
-		text := sources.Plain(c.Text, sources.MaxText)
+		text := sources.Lines(c.Text, sources.MaxText)
 		var links []string
 		var linked []store.Linked
 		for _, e := range c.Embeds {

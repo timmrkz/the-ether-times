@@ -196,7 +196,7 @@ func TestTheArchiveGivesItsSentences(t *testing.T) {
 	// A link two briefs have is read as the newer has it, and a row of a table that
 	// lost its columns says nothing.
 	twice := ArchiveFrom(slices.Values([]store.Brief{
-		{Items: []store.Item{{URL: "https://a.example", Text: "Acme audited the farm.\n\n" + store.RowMark + "Acme audited bridges for 3 years"}}},
+		{Items: []store.Item{{URL: "https://a.example", Text: "Acme audited the farm."}, {URL: "https://t.example", Text: store.RowMark + "Acme audited bridges for 3 years"}}},
 		{Items: []store.Item{{URL: "https://a.example", Text: "Acme audited the bank."}}},
 	}), nil)
 	if got := twice.said(twice.asks("Who audited it, Acme?"), 9, nil); len(got) != 1 || got[0].words != "Acme audited the farm." {

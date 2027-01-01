@@ -116,12 +116,12 @@ func incidentsOf(items []store.Item) []incident {
 	return out
 }
 
-// headOf is the headline of it, a post's its first line, without its links.
+// headOf is the headline of it, without its links, and of a post the start of
+// its text. Its first line alone often names nobody yet, "JUST IN:".
 func headOf(it store.Item) string {
 	head := strings.TrimSpace(it.Title)
 	if head == "" {
-		head, _, _ = strings.Cut(strings.TrimSpace(it.Text), "\n")
-		head = runes.Prefix(head, 300)
+		head = runes.Prefix(strings.TrimSpace(it.Flat()), 300)
 	}
 	return link.ReplaceAllString(head, " ")
 }

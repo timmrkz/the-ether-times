@@ -131,7 +131,7 @@ func storyOf(s *store.Story, items map[string]store.Item, marks func(source int6
 		}
 		its = append(its, &it)
 		if slices.Contains(told, id) {
-			text.WriteString(it.Title + "\n" + it.Text + "\n")
+			text.WriteString(it.Title + "\n" + it.Flat() + "\n")
 			finding = finding || it.Kind == "finding"
 		}
 	}

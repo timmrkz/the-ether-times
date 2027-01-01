@@ -31,9 +31,25 @@ const MaxTitle = 300
 // What it gives is text, not markup: it is escaped wherever it becomes
 // HTML, by Svelte on a screen and by the brief's template in an email.
 func Plain(s string, most int) string {
-	var w words
-	w.most = most
+	w := words{most: most}
 	w.put(html.UnescapeString(s))
+	return w.text()
+}
+
+// Lines is the text of an item, a post or a cast, as Plain gives it, but in
+// the lines it was written in: a heading, an entry of a list and a paragraph end
+// where their writer ended them. Empty lines are left out. On one line a heading
+// ran into the sentence after it, and the small facts made of the two were
+// false, issue 784. What reads it on one line asks store.Item.Flat.
+func Lines(s string, most int) string {
+	w := words{most: most, lines: true}
+	for l := range strings.Lines(html.UnescapeString(s)) {
+		if w.full() {
+			break
+		}
+		w.put(l)
+		w.end()
+	}
 	return w.text()
 }
 
@@ -46,8 +62,22 @@ func Plain(s string, most int) string {
 //
 // What it gives is text, not markup, see Plain.
 func PlainHTML(s string, most int) string {
-	var w words
-	w.most = most
+	w := words{most: most}
+	w.html(s)
+	return w.text()
+}
+
+// LinesHTML is the text of a piece of HTML as PlainHTML gives it, but in the
+// lines a page shows it in, see Lines: a paragraph, a heading, an entry of a
+// list and a row of a table end one. Where only the HTML itself goes to a new
+// line there is a space, in a piece of code too.
+func LinesHTML(s string, most int) string {
+	w := words{most: most, lines: true}
+	w.html(s)
+	return w.text()
+}
+
+func (w *words) html(s string) {
 	z := xhtml.NewTokenizer(strings.NewReader(s))
 	skip := false
 	for !w.full() {
@@ -56,7 +86,7 @@ func PlainHTML(s string, most int) string {
 		case xhtml.ErrorToken:
 			// The end of the text, or a document broken past reading,
 			// which keeps what was read before it.
-			return w.text()
+			return
 		case xhtml.TextToken:
 			if !skip {
 				w.put(string(z.Text()))
@@ -67,12 +97,30 @@ func PlainHTML(s string, most int) string {
 			if a == atom.Script || a == atom.Style {
 				skip = tt == xhtml.StartTagToken
 			}
-			if !Inline(a) {
+			switch {
+			case EndsLine(a):
+				w.end()
+			case !Inline(a):
 				w.part()
 			}
 		}
 	}
-	return w.text()
+}
+
+// EndsLine says a page shows a on a line of its own. What parts words and is no
+// such element, a picture, a button or a cell of a table, can stand in the middle
+// of a sentence.
+func EndsLine(a atom.Atom) bool { return endsLine[a] }
+
+var endsLine = map[atom.Atom]bool{
+	atom.Address: true, atom.Article: true, atom.Aside: true, atom.Blockquote: true,
+	atom.Br: true, atom.Caption: true, atom.Dd: true, atom.Details: true, atom.Div: true,
+	atom.Dl: true, atom.Dt: true, atom.Figcaption: true, atom.Figure: true,
+	atom.Footer: true, atom.Form: true, atom.H1: true, atom.H2: true, atom.H3: true,
+	atom.H4: true, atom.H5: true, atom.H6: true, atom.Header: true, atom.Hr: true,
+	atom.Li: true, atom.Main: true, atom.Nav: true, atom.Ol: true, atom.P: true,
+	atom.Pre: true, atom.Section: true, atom.Summary: true, atom.Table: true,
+	atom.Tr: true, atom.Ul: true,
 }
 
 // Inline says a sits inside a word or a sentence, so taking it out must
@@ -87,20 +135,37 @@ var inline = map[atom.Atom]bool{
 	atom.Sub: true, atom.Sup: true, atom.Time: true, atom.U: true,
 }
 
-// words gathers text as one line, and stops taking it once it has more
-// than most runes, so a long document costs no more than a short one past
-// that point.
+// words gathers text as one line, or with lines in the lines it has, and stops
+// taking it once it has more than most runes, so a long document costs no more
+// than a short one past that point. Both ways give the same words: the end of a
+// line stands where the one line has a space.
 type words struct {
 	out   strings.Builder
 	runes int
 	most  int
-	space bool
+	lines bool
+	// gap is what stands before the next word, a space or the end of a line,
+	// 0 for nothing.
+	gap byte
 }
 
 func (w *words) full() bool { return w.runes > w.most }
 
 // part puts a space before the next word, if there is one.
-func (w *words) part() { w.space = w.runes > 0 }
+func (w *words) part() {
+	if w.runes > 0 && w.gap == 0 {
+		w.gap = ' '
+	}
+}
+
+// end puts the next word on a line of its own where the lines are kept, and
+// else a space before it.
+func (w *words) end() {
+	w.part()
+	if w.lines && w.gap != 0 {
+		w.gap = '\n'
+	}
+}
 
 func (w *words) put(text string) {
 	styled := runes.Styled(text)
@@ -118,10 +183,10 @@ func (w *words) put(text string) {
 			w.part()
 			continue
 		}
-		if w.space {
-			w.out.WriteByte(' ')
+		if w.gap != 0 {
+			w.out.WriteByte(w.gap)
 			w.runes++
-			w.space = false
+			w.gap = 0
 		}
 		w.out.WriteRune(r)
 		w.runes++
