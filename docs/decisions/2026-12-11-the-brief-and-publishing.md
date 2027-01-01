@@ -237,7 +237,8 @@ Brief, Undecided and Rejected, as Sources already shows its lists.
   is undone with Z.
 - A story's main source is what its headline links to, in the pane
   and in the email: one the user picked, `Story.Main` set by the act
-  `main`, or else the original over what was said of it, a release or
+  `main`, then the post they bookmarked on X, since 31 December 2026, or
+  else the original over what was said of it, a release or
   an issue first, then a forum topic, then an article, then a post,
   the earliest on a tie, `brief.Main`.
 - The email's subject, its heading at the top and the line under it are
