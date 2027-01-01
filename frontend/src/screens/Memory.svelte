@@ -9,6 +9,7 @@
   import Empty from "../components/Empty.svelte";
   import Failed from "../components/Failed.svelte";
   import Info from "../components/Info.svelte";
+  import StoryLight from "../components/StoryLight.svelte";
   import Tabs from "../components/Tabs.svelte";
   import type { MemoryKind, MemorySide } from "../lib/api";
   import { BAD, did, fromSaid, GRADES, GUIDED, guidedOf, saidOf, keyDoes } from "../lib/guiding";
@@ -16,18 +17,27 @@
   import { asleep, keysElsewhere, pressedAlone } from "../lib/keys";
   import { onePress } from "../lib/press";
   import { shows } from "../lib/shows";
+  import { storyLight } from "../lib/storylight.svelte";
   import { onMount } from "svelte";
 
   let here = $state<HTMLElement>();
   const now = $derived(guidedOf(guiding.tab));
-  const tabs: { value: MemoryKind; label: string; about: string }[] = GUIDED.map((g) => ({ value: g.kind, label: g.tab, about: g.about }));
+  // Light stands last and asks nothing: it shows how the light of a story goes through
+  // the memory, see StoryLight.svelte.
+  const LIGHT = "light";
+  const light = { value: LIGHT, label: "Light", about: "How the light of a story goes through the memory and what it tells on the way. You only watch, and nothing changes." } as const;
+  const tabs: { value: MemoryKind | typeof LIGHT; label: string; about: string; count?: number }[] = $derived([...GUIDED.map((g) => ({ value: g.kind, label: g.tab, about: g.about, count: guiding.waiting(g.kind) })), light]);
+  function show(tab: MemoryKind | typeof LIGHT) {
+    storyLight.on = tab === LIGHT;
+    if (tab !== LIGHT) guiding.show(tab);
+  }
   const card = $derived(guiding.card);
 
   onMount(() => void guiding.open());
-  $effect(() => shows("memory tab", now.tab));
+  $effect(() => shows("memory tab", storyLight.on ? light.label : now.tab));
 
   function key(e: KeyboardEvent) {
-    if (e.defaultPrevented || keysElsewhere() || asleep(here)) return;
+    if (storyLight.on || e.defaultPrevented || keysElsewhere() || asleep(here)) return;
     if (e.key === "Escape" && guiding.marked) {
       e.preventDefault();
       return guiding.unmark();
@@ -78,10 +88,12 @@
 <section class="page listing" aria-label="Memory" bind:this={here}>
   <div class="bar">
     <span class="tabs">
-      <Tabs tabs={tabs.map((t) => ({ ...t, count: guiding.waiting(t.value) }))} value={guiding.tab} onpick={(t) => guiding.show(t)} />
+      <Tabs {tabs} value={storyLight.on ? LIGHT : guiding.tab} onpick={show} />
     </span>
   </div>
-  {#if card}
+  {#if storyLight.on}
+    <StoryLight />
+  {:else if card}
     <div class="asks">
       <h1>{now.asks}</h1>
       <Info label="What this does" side="left"
@@ -102,7 +114,7 @@
   {:else if guiding.cards}
     <Empty head="Nothing to do on {now.tab} right now" line={now.about} />
   {/if}
-  <div class="last muted">
+  {#if !storyLight.on}<div class="last muted">
     {#if guiding.marked}
       <span><strong>You marked the answer.</strong></span>
       <button class="quiet" onclick={onePress(() => guiding.undo())}>Undo</button>
@@ -110,7 +122,7 @@
       <span><strong>Last card: {saidOf(guiding.last.grade)}.</strong> {did(guiding.last.card, guiding.last.grade)}</span>
       <button class="quiet" onclick={onePress(() => guiding.undo())}>Undo</button>
     {/if}
-  </div>
+  </div>{/if}
 </section>
 
 <style>

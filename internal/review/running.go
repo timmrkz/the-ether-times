@@ -33,7 +33,7 @@ type Continued struct {
 }
 
 // Connectable is a story of another day the user may connect the one open
-// with, with the words its brief tells it in.
+// with, with the words its brief tells it in. Briefed lists every one.
 type Connectable struct {
 	Continued
 	Blurb string `json:"blurb"`
@@ -240,6 +240,31 @@ func (r *Review) Connectable(brief, id string) ([]Connectable, error) {
 		return 0
 	}
 	slices.SortStableFunc(out, func(a, b Connectable) int { return cmp.Compare(place(a), place(b)) })
+	return out, nil
+}
+
+// Briefed is every story of every brief, the newest brief first and each
+// brief's in its order, for the page Memory to follow the light of one.
+func (r *Review) Briefed() ([]Connectable, error) {
+	told, err := r.Store.Told()
+	if err != nil {
+		return nil, err
+	}
+	briefs, err := r.Store.Briefs()
+	if err != nil {
+		return nil, err
+	}
+	out, all := []Connectable{}, runsOf(told, nil)
+	for _, t := range told {
+		c, err := r.continued(all, t, briefs)
+		if err != nil {
+			return nil, err
+		}
+		if c.Headline != "" {
+			out = append(out, Connectable{Continued: c, Blurb: t.Blurb})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Connectable) int { return cmp.Compare(b.Brief, a.Brief) })
 	return out, nil
 }
 

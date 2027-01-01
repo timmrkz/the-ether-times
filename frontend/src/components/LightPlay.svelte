@@ -1,0 +1,250 @@
+<script lang="ts">
+  // The light of one story, played: both spaces of the memory side by side, under
+  // them what plays it, and the lines it told. Space plays and pauses, the arrows or
+  // H and L go a step, and the track is dragged to any moment, which both spaces
+  // follow as it moves. Played backwards it is the same light the other way
+  // round, see lib/lightplay.svelte.ts. Nothing here is made up for the
+  // picture: what it draws is what internal/memory/shine.go hands over.
+  import { onMount, untrack } from "svelte";
+  import type { LightTold } from "../lib/api";
+  import { onFrame } from "../lib/frames";
+  import { asleep, keysElsewhere, pressedAlone } from "../lib/keys";
+  import { when } from "../lib/light";
+  import { LightPlay } from "../lib/lightplay.svelte";
+  import Icon from "./Icon.svelte";
+  import Info from "./Info.svelte";
+  import Light from "./Light.svelte";
+
+  let { light }: { light: LightTold } = $props();
+
+  const play = new LightPlay();
+  play.still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let here = $state<HTMLElement>();
+  const now = $derived(play.now);
+
+  $effect(() => {
+    const steps = light.steps.length;
+    untrack(() => play.open(steps));
+  });
+
+  onMount(() => {
+    let last = 0;
+    return onFrame((t) => {
+      // A frame that came late moves it no further than one in time would.
+      play.tick(last ? Math.min(0.06, t - last) : 0);
+      last = t;
+    });
+  });
+
+  const toggle = () => (play.runs ? play.pause() : play.play());
+
+  function does(e: KeyboardEvent): (() => void) | undefined {
+    if (e.key === " ") return toggle;
+    if (e.key === "ArrowLeft" || e.key === "h") return () => play.step(-1);
+    if (e.key === "ArrowRight" || e.key === "l") return () => play.step(1);
+  }
+  function key(e: KeyboardEvent) {
+    const act = does(e);
+    if (e.defaultPrevented || !act || !pressedAlone(e) || asleep(here)) return;
+    // The track has the keys every other place has. Of a button the keyboard went
+    // to, the space bar presses that button.
+    if (e.target !== track && (keysElsewhere() || (e.key === " " && document.activeElement?.closest("button")))) return;
+    e.preventDefault();
+    act();
+  }
+  let track = $state<HTMLInputElement>();
+
+  const site = (from: string) => {
+    try {
+      return new URL(from).host.replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  };
+  // Where a line's connections came from: the site that gave the most, and how many pages more.
+  const pages = (s: { from: string[]; pages: number }) => [site(s.from[0] ?? ""), s.pages > 1 ? `and ${s.pages - 1} more` : ""].filter(Boolean).join(" ");
+</script>
+
+<svelte:window onkeydown={key} />
+
+<div class="play" bind:this={here}>
+  <div class="spaces">
+    <Light picture={light.information} step={now.step} gone={now.gone} label="Information" />
+    <Light picture={light.behavior} step={now.step} gone={now.gone} label="Behavior" />
+  </div>
+  <div class="player">
+    <button aria-label="One step back" disabled={play.seconds <= 0} onclick={() => play.step(-1)}><Icon name="step-back" size={14} /></button>
+    <button class="other-way" aria-label={play.runs === "back" ? "Pause" : "Play backwards"} data-log="Play backwards" onclick={() => (play.runs === "back" ? play.pause() : play.back())}><Icon name={play.runs === "back" ? "pause" : "play"} size={14} /></button>
+    <button aria-label={play.runs === "on" ? "Pause" : "Play"} data-log="Play" onclick={() => (play.runs === "on" ? play.pause() : play.play())}><Icon name={play.runs === "on" ? "pause" : "play"} size={14} /></button>
+    <button aria-label="One step on" disabled={play.seconds >= play.end} onclick={() => play.step(1)}><Icon name="step-on" size={14} /></button>
+    <!-- The places where a line was told are marked on the track, over the full length of it. -->
+    <span class="track" style:--at={play.end ? play.seconds / play.end : 0}>
+      {#each light.steps as _, i (i)}<i class={{ past: play.seconds >= when(i + 1) }} style:--on={(i + 1) / light.steps.length}></i>{/each}
+      <input type="range" aria-label="Where the light is" min="0" max={play.end} step="any" value={play.seconds} bind:this={track} oninput={(e) => play.drag(e.currentTarget.valueAsNumber)} onpointerup={(e) => e.currentTarget.blur()} />
+    </span>
+    <span class="num muted">{play.telling} of {light.steps.length}</span>
+    <Info label="What this shows" side="left"
+      >The light begins on the story's own words, which are gold. With each step it goes along the connections to the words of the next line, and what was told goes dark. The space bar plays and pauses, the arrow keys or H and L go one step, and the track can be dragged.</Info
+    >
+  </div>
+  <ol>
+    {#each light.steps as s, i (i)}
+      <li>
+        <button class={{ item: true, line: true, on: play.telling === i + 1, yet: play.telling < i + 1 }} data-log={`line ${i + 1}`} onclick={() => play.go(i + 1)}>
+          <span data-private>{s.line}</span>
+          <span class="muted">{pages(s)}</span>
+        </button>
+      </li>
+    {:else}
+      <li class="muted none">The light told nothing of this story</li>
+    {/each}
+  </ol>
+</div>
+
+<style>
+  /* The spaces take the room there is, and the lines the height they need, until
+     they would leave the spaces too little to see. */
+  .play {
+    display: grid;
+    grid-template-rows: minmax(240px, 1fr) auto fit-content(38%);
+    gap: var(--gap);
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .spaces {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap);
+    min-height: 0;
+  }
+
+  .player {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+  }
+
+  .player button {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: calc(var(--control-h) + 8px);
+    padding: 0;
+  }
+
+  .other-way :global(svg) {
+    scale: -1 1;
+  }
+
+  .track {
+    --knob: 14px;
+    position: relative;
+    flex: 1;
+    min-width: 80px;
+    height: var(--control-h);
+  }
+
+  /* The line of the track, full as far as the light came. */
+  .track::before,
+  .track::after {
+    content: "";
+    position: absolute;
+    top: calc(50% - 1px);
+    left: calc(var(--knob) / 2);
+    width: calc(100% - var(--knob));
+    height: 2px;
+    border-radius: 1px;
+    background: var(--line);
+  }
+
+  .track::after {
+    background: var(--text);
+    transform: scaleX(var(--at));
+    transform-origin: left;
+  }
+
+  .track i {
+    position: absolute;
+    z-index: 1;
+    top: calc(50% - 4px);
+    left: calc(var(--knob) / 2 + (100% - var(--knob)) * var(--on) - 1px);
+    width: 2px;
+    height: 8px;
+    border-radius: 1px;
+    background: var(--muted);
+  }
+
+  .track i.past {
+    background: var(--text);
+  }
+
+  .track input {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: none;
+    appearance: none;
+    cursor: pointer;
+  }
+
+  .track input::-webkit-slider-thumb {
+    width: var(--knob);
+    height: var(--knob);
+    border: 0;
+    border-radius: 50%;
+    background: var(--text);
+    appearance: none;
+  }
+
+  ol {
+    margin: 0;
+    padding: 4px 0;
+    min-height: 0;
+    overflow: hidden auto;
+    border-radius: 10px;
+    background: var(--ink-2);
+    list-style: none;
+  }
+
+  .line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--gap);
+    align-items: baseline;
+    width: 100%;
+    height: auto;
+    padding: 7px 14px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    white-space: normal;
+    transition: opacity 0.3s;
+  }
+
+  .line:hover {
+    background: var(--ink-3);
+  }
+
+  .line.on {
+    font-weight: 600;
+  }
+
+  .line.yet {
+    opacity: var(--dimmed);
+  }
+
+  .line .muted {
+    font-size: var(--size-s);
+    font-weight: 400;
+  }
+
+  .none {
+    padding: 7px 14px;
+  }
+</style>

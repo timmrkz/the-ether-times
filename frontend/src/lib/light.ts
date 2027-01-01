@@ -22,6 +22,18 @@ export function at(seconds: number, steps: number): { step: number; gone: number
 // When the light arrives on a step, in seconds.
 export const when = (step: number): number => step * (travels + stands);
 
+// Where a press one step on or back takes the light from and to. What it told
+// stands for a while, which looks the same all along, so a press goes at once and
+// never waits that out. Pressed on the way, it ends what is under way or turns
+// round.
+export function stepped(seconds: number, steps: number, by: 1 | -1): { from: number; to: number } {
+  const { step, gone } = at(seconds, steps);
+  const leaves = (k: number) => Math.min(when(k) + stands, when(steps));
+  if (by > 0) return step >= steps ? { from: seconds, to: seconds } : { from: gone > 0 ? seconds : leaves(step), to: when(step + 1) };
+  if (gone > 0) return { from: seconds, to: leaves(step) };
+  return step === 0 ? { from: 0, to: 0 } : { from: when(step), to: leaves(step - 1) };
+}
+
 // The paths light takes to the words the step after step lights anew, each
 // from the two nearest it lay on.
 export function paths(p: LightPicture, step: number): [from: number, to: number][] {

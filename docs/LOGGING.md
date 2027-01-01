@@ -319,6 +319,8 @@ What the steps are, each inside the one before it:
   the drafts, check the facts.
 - **mark the answers**: opening Memory has the reading model mark the answers of cards
   from before the app had it: start the reading model, ask it.
+- **follow a story's light**: a story picked on the tab Light of Memory: pour the
+  news into memory as it stood that day, learn how stories are told, shine a light.
 - **find sources**, `after` a collection or not, then begun once its turn
   behind the research came: follow the trails, search
   where stories started, ask the sites, read what was found.

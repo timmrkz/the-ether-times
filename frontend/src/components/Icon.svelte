@@ -38,6 +38,8 @@
   import Pause from "@lucide/svelte/icons/pause";
   import Square from "@lucide/svelte/icons/square";
   import Play from "@lucide/svelte/icons/play";
+  import StepBack from "@lucide/svelte/icons/step-back";
+  import StepForward from "@lucide/svelte/icons/step-forward";
   import Clock from "@lucide/svelte/icons/clock";
   import Eject from "@lucide/svelte/icons/eject";
   import Pencil from "@lucide/svelte/icons/pencil";
@@ -150,6 +152,9 @@
     // player, filled as Frame Fairy drew them.
     pause: Pause,
     play: Play,
+    // One step back and one on, as players and video editors draw them.
+    "step-back": StepBack,
+    "step-on": StepForward,
     // The acts on a story, alone in a pane too narrow for their words,
     // as Tim asked on 15 December 2026: a clock for Queue, which keeps
     // the story for later, as Mail's Remind Me draws it, eject for
@@ -174,7 +179,7 @@
 
   // The marks drawn filled, as Frame Fairy drew play and pause, and those
   // of a story's kind, small and to be told apart at a glance.
-  const solid = new Set<string>(["pause", "play", "news", "bookmark"]);
+  const solid = new Set<string>(["pause", "play", "step-back", "step-on", "news", "bookmark"]);
 </script>
 <script lang="ts">
   // They take the colour of the text around them, and a line one and a

@@ -505,6 +505,8 @@ type EtherTimes struct {
 	searches func() (discover.Listed, error)
 	// laboratory runs the tests this build has, see laboratory.go.
 	laboratory laboratory
+	// shining tells a story by its light on Memory, see shining.go.
+	shining shining
 	// memory is what the app learns from its own work, nil in a test without
 	// one, see remembering.go.
 	memory *memory.Memory

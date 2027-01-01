@@ -23,6 +23,7 @@ const kinds: [key: string, label: string, of: string][] = [
   ["open the app", "Open the app", "until Today is on the screen"],
   ["check the user's words", "Check your words", "a card you typed in"],
   ["mark the answers", "Mark the answers", "opening Memory"],
+  ["follow a story's light", "Follow a story's light", "a story picked on Light of Memory"],
   ["work on the stories", "Work on the stories", "a Collect carried on, or asked for by what you did on Today"],
   ["load the language model", "Load the language model", "a start of the program that runs it"],
   ["load the speech model", "Load the speech model", "a start of it"],

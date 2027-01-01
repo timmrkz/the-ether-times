@@ -462,6 +462,10 @@ export const api = {
   memoryLearnt: () => call<MemoryLearnt[]>("MemoryLearnt"),
   pressMemory: (brief: string, press: MemoryPress) => call<void>("PressMemory", brief, press),
   unpressMemory: (brief: string, press: MemoryPress) => call<void>("UnpressMemory", brief, press),
+  // The tab Light there, see shining.go: every story of every brief, the newest
+  // first, and one of them told by its light.
+  lightStories: () => call<Connectable[]>("LightStories"),
+  storyLight: (brief: string, story: string) => call<LightTold>("StoryLight", brief, story),
   openMemory: (brief: string, press: MemoryPress) => call<void>("OpenMemory", brief, press),
   // The Searches page, see searches.go: every search Find asks,
   // the user's own added, paused or resumed, removed and put back, and

@@ -15,11 +15,10 @@
   import { onMount, untrack } from "svelte";
   import { api, errorText, type Connectable } from "../lib/api";
   import { offered } from "../lib/connect";
-  import { marked } from "../lib/match";
-  import { dayOfBrief } from "../lib/research";
   import { today } from "../lib/today.svelte";
   import Failed from "./Failed.svelte";
   import SearchField from "./SearchField.svelte";
+  import StoryHit from "./StoryHit.svelte";
 
   let { story, onclose }: { story: string; onclose: () => void } = $props();
 
@@ -74,8 +73,6 @@
 
 <svelte:window onpointerdowncapture={away} />
 
-{#snippet words(text: string, at: number[])}{#each marked(text, at) as p, i (i)}{#if p.hit}<mark>{p.text}</mark>{:else}{p.text}{/if}{/each}{/snippet}
-
 <div class="over"></div>
 <div class="connect panel" bind:this={box} role="dialog" aria-label="Connect a story" tabindex="-1" onkeydown={key}>
   <SearchField bind:value={typed} bind:field placeholder="Search the stories of other days" aria-label="Search the stories of other days" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="connectable" aria-activedescendant={hits.length > 0 ? `connectable-${lit}` : undefined} />
@@ -84,10 +81,7 @@
   {:else}
     <div class="list" id="connectable" role="listbox" aria-label="Stories of other days" bind:this={list}>
       {#each hits as h, i (`${h.of.brief}/${h.of.story}`)}
-        <button id={`connectable-${i}`} class={["hit", { lit: i === lit }]} role="option" aria-selected={i === lit} tabindex="-1" data-log="A story to connect" onpointermove={() => (lit = i)} onclick={() => pick(h.of)}>
-          <span class="top"><span class="headline">{@render words(h.of.headline, h.headline)}</span><span class="day num">{dayOfBrief(h.of.brief)}</span></span>
-          <span class="blurb">{@render words(h.of.blurb, h.blurb)}</span>
-        </button>
+        <StoryHit {h} id={`connectable-${i}`} role="option" aria-selected={i === lit} tabindex={-1} data-log="A story to connect" onpointermove={() => (lit = i)} onclick={() => pick(h.of)} lit={i === lit} />
       {:else}
         {#if all}<p class="none">{typed.trim() ? "Nothing matches" : "No other day has a story to connect"}</p>{/if}
       {/each}
@@ -131,60 +125,6 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-  }
-
-  .hit {
-    display: block;
-    width: 100%;
-    height: auto;
-    padding: 10px 14px;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    text-align: left;
-    white-space: normal;
-  }
-
-  .hit.lit {
-    background: var(--ink-3);
-  }
-
-  .top {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-  }
-
-  .headline {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-family: var(--serif);
-    font-size: var(--size-m);
-    font-weight: 700;
-    line-height: 20px;
-    color: var(--text);
-  }
-
-  .day {
-    flex: none;
-    font-size: var(--size-s);
-    color: var(--muted);
-  }
-
-  .blurb {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-    margin-top: 2px;
-    font-size: var(--size-s);
-    font-weight: 400;
-    line-height: 17px;
-    color: var(--muted);
   }
 
   .none {

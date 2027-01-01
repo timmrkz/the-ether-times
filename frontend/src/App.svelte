@@ -21,6 +21,7 @@
   import Sources from "./screens/Sources.svelte";
   import Searches from "./screens/Searches.svelte";
   import Tags from "./screens/Tags.svelte";
+  import { storyLight } from "./lib/storylight.svelte";
   import MemoryScreen from "./screens/Memory.svelte";
   import SettingsScreen from "./screens/Settings.svelte";
   import PerformanceScreen from "./screens/Performance.svelte";
@@ -285,7 +286,7 @@
       // whatever page.
       else if (what === "undo" && preview.undo()) return;
       else if (nav.view.name === "today") void today.step(what);
-      else if (nav.view.name === "memory" && what === "undo") guiding.undo();
+      else if (nav.view.name === "memory" && what === "undo" && !storyLight.on) guiding.undo();
     });
     // The keys Today's acts have, chosen in Settings, see lib/shortcuts.ts.
     void keymap.load();

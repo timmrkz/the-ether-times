@@ -18,7 +18,7 @@
 import noticeList from "../../notices/notices.json";
 import timed from "./performance.json";
 import counted from "./briefs.json";
-import type { MemorySide, Need, OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
+import type { LightTold, MemorySide, Need, OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
   query: "?raw",
@@ -503,20 +503,22 @@ const labCases = (["told", "whole", "told", "told", "gone", "failed", "told"] as
   ms: 121000 + 17000 * i,
 }));
 const labTests = [{ key: "made", tab: "Made up", name: "Does the model answer about past stories?", does: "Asks the language model once for each of 7 stories. Your stories stay as they are.", costs: "Costs nothing.", says: { told: "Answered", whole: "Nothing to ask" }, means: "Answered is a story the model said something of.", head: "Facts", seconds: 80, cases: labCases }];
-// With ?laboratory=light the test tells stories by their light, in words made
-// up, as internal/memory/shine.go hands them over.
-if (location.search.includes("laboratory=light")) {
+// A story told by its light, in words made up, as internal/memory/shine.go hands
+// it over: on Light of Memory, and with ?laboratory=light in the test.
+function stubLight(headline: string, seed: number): LightTold {
   const names = ["client", "archive", "third", "disk", "release", "nodes", "sync", "prune", "history", "state", "the", "to", "its", "cuts", "after", "before", "says", "of"];
-  const made = (from: number, to: number, seed: number) => ({
+  const made = (from: number, to: number) => ({
     words: names.slice(from, to).map((word, i) => ({ word, x: Math.cos(i * 2.4 + seed) * Math.sqrt((i + 1) / (to - from)), y: Math.sin(i * 2.4 + seed) * Math.sqrt((i + 1) / (to - from)), own: i % 3 === 0 || undefined })),
     ties: names.slice(from + 1, to).map((_, i) => ({ a: i, b: i + 1, strong: ((i * 7) % 10) / 10 })),
     bubbles: [[0, 1, 2, 3, 4], [1, 2, 3], [5, 6, 7]],
     glow: [0, 1, 2].map((step) => names.slice(from, to).map((_, i) => (step === 0 ? (i % 3 ? 10 : 60) : i % 3 === step ? 100 : 30))),
   });
+  const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, from: ["https://example.org/a", "https://example.net/b"], pages: 7 }));
+  return { headline, steps, blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", sentences: steps[0].line, sentencesWritten: steps[0].line, sent: "A client cuts its archive to a third.", information: made(0, 10), behavior: made(10, 18) };
+}
+if (location.search.includes("laboratory=light")) {
   labTests[0].cases.forEach((c, i) => {
-    if (c.came !== "told") return;
-    const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, from: ["https://example.org/a", "https://example.net/b"], pages: 7 }));
-    Object.assign(c, { light: { headline: c.headline, steps, blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", sentences: steps[0].line, sentencesWritten: steps[0].line, sent: "A client cuts its archive to a third.", information: made(0, 10, i), behavior: made(10, 18, i) } });
+    if (c.came === "told") Object.assign(c, { light: stubLight(c.headline, i) });
   });
 }
 let labDone = 0;
@@ -1612,6 +1614,12 @@ const Answers = {
         return null;
       case "OpenMemory":
         return null;
+      case "LightStories":
+        return stubTold.toReversed();
+      case "StoryLight": {
+        const at = stubTold.findIndex((t) => t.story === args[1]);
+        return new Promise((done) => setTimeout(() => done(stubLight(stubTold[at].headline, at)), 600));
+      }
       // Ten made up briefs counted by the Go side itself, written by
       // internal/quality/preview_test.go, the last seven or all of them.
       // ?unsent is an app that has sent no brief yet.

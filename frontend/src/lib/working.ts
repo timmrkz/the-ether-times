@@ -33,6 +33,7 @@ export const runsSaid: Record<string, RunSaid> = {
   polish: { page: "today", says: "Polishing", why: "You pressed Polish." },
   "check the user's words": { page: "today", says: "Checking your words", why: "Looks for what the sources contradict." },
   "mark the answers": { page: "memory", says: "Marking the answers", why: "In cards from before the app had the reading model." },
+  "follow a story's light": { page: "memory", says: "Following a story's light", why: "You picked it on Light. The first of a day pours the memory as it stood then." },
   "find sources": { page: "sources", says: "Finding sources", why: "Reads the sites your stories came from." },
   dictate: { page: "today", says: "Listening", why: "You pressed Dictate." },
   laboratory: { page: "laboratory", says: "Running the tests", why: "You started them." },
