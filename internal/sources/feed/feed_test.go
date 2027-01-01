@@ -334,7 +334,7 @@ func FuzzParse(f *testing.F) {
 			if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(it.URL) > sources.MaxLink {
 				t.Fatalf("link %q is no page on the web", it.URL)
 			}
-			for _, s := range []string{it.Title, it.OneLine(), it.Author} {
+			for _, s := range []string{it.Title, it.Flat(), it.Author} {
 				if !utf8.ValidString(s) || strings.ContainsAny(s, "\n\r\t") {
 					t.Fatalf("%q is not one line of text", s)
 				}

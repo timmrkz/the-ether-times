@@ -40,7 +40,7 @@ func Plain(s string, most int) string {
 // the lines it was written in: a heading, an entry of a list and a paragraph end
 // where their writer ended them. Empty lines are left out. On one line a heading
 // ran into the sentence after it, and the small facts made of the two were
-// false, issue 784. What reads it on one line asks store.Item.OneLine.
+// false, issue 784. What reads it on one line asks store.Item.Flat.
 func Lines(s string, most int) string {
 	w := words{most: most, lines: true}
 	for l := range strings.Lines(html.UnescapeString(s)) {

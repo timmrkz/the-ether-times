@@ -2,6 +2,7 @@ package stories
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -74,4 +75,27 @@ func readsOf(b *store.Brief, day time.Time) map[string]string {
 		say("chain", ours, theirs)
 	}
 	return out
+}
+
+// What a regulator's page says of crypto is put after the start of the page, see
+// collect's lede, and the two are no one sentence, as they were before the lines
+// were kept.
+func TestTwoTextsTheAppPutTogetherStayApart(t *testing.T) {
+	t.Parallel()
+	it := store.Item{ID: "a", Kind: "article", URL: "https://cftc.example/1", Title: "Open meeting", Text: "The agency meets on\nMonday to talk about the publi\n\nIt will propose a rule for stablecoins."}
+	got := newsLines(store.Story{ID: "s", Headline: it.Title, Items: []string{"a"}}, map[string]store.Item{"a": it})
+	if want := []string{"The agency meets on Monday to talk about the publi", "It will propose a rule for stablecoins."}; !slices.Equal(got, want) {
+		t.Errorf("the news is picked from %q, want %q", got, want)
+	}
+}
+
+// The day the news happened is read in the lines of a post, so what the model is
+// asked about is the line that names it.
+func TestTheDayOfTheNewsIsReadInItsLines(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	got := DatesToAsk(store.Item{Kind: "post", Text: "Examplefi report\nFunds were taken on 12 October 2026\nThe team is well"}, nil, nil, now)
+	if len(got) != 1 || len(got[0].Facts) != 1 || got[0].Facts[0].Quote != "Funds were taken on 12 October 2026" {
+		t.Errorf("the days to ask of are %+v, want the one line with its day", got)
+	}
 }

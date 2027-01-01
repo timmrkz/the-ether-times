@@ -30,6 +30,7 @@ func TestTwoStrangersAreOneStoryOnlyByWhatTheyMoved(t *testing.T) {
 		{"one address", "Wallet 0x61AB12 withdrew $8.03M", "Wallet 0x61ab…77 sold 9,999 ETH", true},
 		{"two traders", "Trader long on 6,000 ZEC ($4.55M)", "Smart trader made $2.56M on ZEC", false},
 		{"two wallets", "A dormant Bitcoin wallet moved 3,901 BTC", "Another wallet withdrew $80 million", false},
+		{"two whales under a line that names nobody", "JUST IN:\n" + swapped, "WHALE ALERT\n🐋\n" + rebuys, false},
 		{"small numbers they share by chance", "Whale buys 5,000 ETH in 48 hours", "Whale sells 9,000 BTC after 48 hours", false},
 		{"a link's number", "Whale buys 5,000 ETH https://t.co/7000", "Whale sells 7,000 BTC", false},
 		{"a trade in the lines under it", "WHALE UNSTAKES $8.84M\nIt sent 60,000 HYPE to Binance.", "WHALE SELLS ANOTHER 60,000 HYPE", true},

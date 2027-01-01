@@ -208,10 +208,10 @@ func TestARegulatorsTitleGetsTheFirstLinesOfItsPage(t *testing.T) {
 	if got["refused"].Text != "" || got["told"].Text != "What the feed says." || got["wire"].Text != "" {
 		t.Errorf("refused %q, told %q, wire %q: want each as its feed gave it", got["refused"].Text, got["told"].Text, got["wire"].Text)
 	}
-	if y := got["year"].Text; !strings.HasPrefix(y, "A year of work. ") || !strings.HasSuffix(y, "\nRules for tokenized collateral\nThey came first. Then came stablecoins, and the first bitcoin perpetual.") {
+	if y := got["year"].Text; !strings.HasPrefix(y, "A year of work. ") || !strings.HasSuffix(y, "\n\nRules for tokenized collateral\n\nThey came first. Then came stablecoins, and the first bitcoin perpetual.") {
 		t.Errorf("the year says %q, want its first lines and where it comes to crypto", y)
 	}
-	if r := got["rule"].Text; !strings.HasPrefix(r, "The price rule ends.\nIt opens the way for tokenized stocks. Trading on a blockchain") || len(r) != len("The price rule ends.\n")+ledeMost {
+	if r := got["rule"].Text; !strings.HasPrefix(r, "The price rule ends.\n\nIt opens the way for tokenized stocks. Trading on a blockchain") || len(r) != len("The price rule ends.\n\n")+ledeMost {
 		t.Errorf("the rule says %q, want what its feed said and %d letters from where its page comes to crypto", r, ledeMost)
 	}
 	if m := got["market"].Text; strings.Contains(m, "\n") {

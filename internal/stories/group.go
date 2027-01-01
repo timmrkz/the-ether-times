@@ -186,7 +186,7 @@ func eips(it store.Item) []string {
 	if it.Title != "" {
 		return eipsIn(it.Title)
 	}
-	if in := eipsIn(it.OneLine()); len(in) <= mostEIPs {
+	if in := eipsIn(it.Flat()); len(in) <= mostEIPs {
 		return in
 	}
 	return nil
@@ -202,7 +202,7 @@ func inPassing(it store.Item) string {
 	if it.Title == "" || it.Kind == "finding" || it.Kind == "event" || len(eipsIn(it.Title)) > 0 {
 		return ""
 	}
-	if in := eipsIn(it.OneLine()); len(in) == 1 {
+	if in := eipsIn(it.Flat()); len(in) == 1 {
 		return "eip:" + in[0]
 	}
 	return ""
@@ -471,7 +471,7 @@ func itemWords(items []store.Item) []map[string]bool {
 
 // textOf is what an item says, its title and its text.
 func textOf(it store.Item) string {
-	return strings.TrimSpace(it.Title + " " + it.OneLine())
+	return strings.TrimSpace(it.Title + " " + it.Flat())
 }
 
 // StoryID is the ID of a story whose first item is it: a hash of the

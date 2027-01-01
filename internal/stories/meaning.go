@@ -88,9 +88,9 @@ var nearSteps = [...]float32{0.70, 0.75, 0.80, 0.85, 0.90}
 // line, as every cosine here was measured.
 func meaningText(it store.Item) string {
 	if it.Title == "" {
-		return it.OneLine()
+		return it.Flat()
 	}
-	return it.Title + "\n" + it.OneLine()
+	return it.Title + "\n" + it.Flat()
 }
 
 // asksOf is what the embedding model is asked about it: its text for

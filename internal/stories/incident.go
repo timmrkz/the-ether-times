@@ -121,7 +121,7 @@ func incidentsOf(items []store.Item) []incident {
 func headOf(it store.Item) string {
 	head := strings.TrimSpace(it.Title)
 	if head == "" {
-		head = runes.Prefix(strings.TrimSpace(it.OneLine()), 300)
+		head = runes.Prefix(strings.TrimSpace(it.Flat()), 300)
 	}
 	return link.ReplaceAllString(head, " ")
 }

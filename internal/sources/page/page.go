@@ -101,8 +101,8 @@ func (r Reader) Cites(ctx context.Context, link string) (store.Linked, []Cite, e
 	return l, cites, err
 }
 
-// read reads the page link leads to, in lines too where lay says so, see
-// store.Linked.Laid: that reads the page a second time, and only research
+// read reads the page link leads to, its lines with their marks where lay says
+// so, see store.Linked.Laid: that reads the page a second time, and only research
 // has a use for it.
 func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, Date, []Cite, error) {
 	if !r.Follows(link) {

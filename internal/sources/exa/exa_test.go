@@ -209,7 +209,7 @@ func FuzzParse(f *testing.F) {
 			if !(strings.HasPrefix(it.URL, "https://") || strings.HasPrefix(it.URL, "http://")) || len(it.URL) > sources.MaxLink || !it.At.After(since) {
 				t.Fatalf("item %+v", it)
 			}
-			if !utf8.ValidString(it.Title+it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.OneLine()+it.Title, "\n\r\t") {
+			if !utf8.ValidString(it.Title+it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.Flat()+it.Title, "\n\r\t") {
 				t.Fatalf("item %+v", it)
 			}
 		}

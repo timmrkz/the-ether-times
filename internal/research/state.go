@@ -296,7 +296,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	}
 	var text, lines strings.Builder
 	for _, it := range items {
-		text.WriteString(it.Title + "\n" + it.OneLine() + "\n")
+		text.WriteString(it.Title + "\n" + it.Flat() + "\n")
 		lines.WriteString(it.Title + "\n" + it.Text + "\n")
 		link := clean(it.URL)
 		if link == "" {
@@ -1867,7 +1867,7 @@ func (st *state) settle(turn int) int {
 // which of its short lines belong together, and linesOf takes none of them for a
 // fact.
 func itemKept(it store.Item) Page {
-	p := Page{Link: clean(it.URL), Title: it.Title, Text: it.OneLine(), Links: it.Links, Given: it.Given}
+	p := Page{Link: clean(it.URL), Title: it.Title, Text: it.Flat(), Links: it.Links, Given: it.Given}
 	if it.Kind != "finding" {
 		return p
 	}

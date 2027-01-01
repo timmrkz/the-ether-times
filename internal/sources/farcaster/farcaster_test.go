@@ -188,7 +188,7 @@ func FuzzParseCasts(f *testing.F) {
 			if h, ok := strings.CutPrefix(it.URL, Explorer); !ok || !hash.MatchString(h) || len(it.URL) > sources.MaxLink {
 				t.Fatalf("link %q", it.URL)
 			}
-			if !it.At.After(since) || !utf8.ValidString(it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.OneLine(), "\n\r\t") {
+			if !it.At.After(since) || !utf8.ValidString(it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.Flat(), "\n\r\t") {
 				t.Fatalf("item %+v", it)
 			}
 		}

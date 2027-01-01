@@ -297,7 +297,7 @@ func FuzzParsePosts(f *testing.F) {
 			if c := strings.TrimPrefix(it.Continues, "https://x.com/example_client/status/"); it.Continues != "" && (c == it.Continues || !number.MatchString(c)) {
 				t.Fatalf("carries on %q", it.Continues)
 			}
-			if it.Text == "" || !utf8.ValidString(it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.OneLine(), "\n\r\t") {
+			if it.Text == "" || !utf8.ValidString(it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.Flat(), "\n\r\t") {
 				t.Fatalf("text %q", it.Text)
 			}
 			for _, l := range it.Links {
