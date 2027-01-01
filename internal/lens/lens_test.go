@@ -139,12 +139,8 @@ func TestBothSpacesAreDrawnAsTheLightWentThroughThem(t *testing.T) {
 	k, w, by := learned(t)
 	l := w.Grind([]string{"Alpha35 opens its beta35 vault", "The gamma35 team runs it."})
 	steps := w.Shine(l, by)
-	said := w.Speak(l, steps, by, nil, k.written)
-	var told [][]bubbles.Place
-	for _, s := range said {
-		told = append(told, s.Places)
-	}
-	information, behavior := w.Draw(l, told), by.Draw(w, told)
+	told, actions := w.Speak(l, steps, by, nil, k.written)
+	information, behavior := w.Draw(l, told), actions.Draw(told)
 	if again := w.Draw(l, told); !slices.Equal(information.Words, again.Words) || !slices.Equal(information.Ties, again.Ties) {
 		t.Error("the same telling was drawn in another way")
 	}
@@ -194,7 +190,7 @@ func TestALineIsToldFromTheWordsOfSeveralPages(t *testing.T) {
 	k.pour("other", day, "Zenbank pays 90 million dollars.", "Nothing else was said.")
 	w := See(&k.space, till(day.Add(time.Hour)))
 	l := w.Grind([]string{"Vaultco pays Gateway"})
-	said := w.Speak(l, make([]Step, 1), Weights{behavior: &Behavior{}}, nil, k.written)
+	said, _ := w.Speak(l, make([]Step, 1), Weights{behavior: &Behavior{}}, nil, k.written)
 	if len(said) != 1 {
 		t.Fatalf("it told %+v", said)
 	}
@@ -288,7 +284,7 @@ func TestANumberStaysWithTheOneItIsOf(t *testing.T) {
 	}
 	w := See(&k.space, till(day.Add(time.Hour)))
 	l := w.Grind([]string{"Larkfund and Millfund raise money", "Larkfund attracted money, and Millfund brought in more."})
-	said := w.Speak(l, make([]Step, 1), by, nil, k.written)
+	said, _ := w.Speak(l, make([]Step, 1), by, nil, k.written)
 	if len(said) != 1 {
 		t.Fatalf("it told %d lines", len(said))
 	}
@@ -310,5 +306,130 @@ func TestPartsThatBringTheSameSmallWordsSayThemOnce(t *testing.T) {
 		votes: map[[2]string]float64{{"case up", ""}: 1, {"nummod five", ""}: 1, {"case up", "nummod five"}: 1}}
 	if got := s.say(l); got != "Up to five years." {
 		t.Errorf("it says %q", got)
+	}
+}
+
+// toldOnce is the one line told of the lens own in k.
+func toldOnce(t *testing.T, k *kept, own ...string) (*Web, Said, Actions) {
+	t.Helper()
+	w := See(&k.space, till(day.Add(time.Hour)))
+	said, actions := w.Speak(w.Grind(own), make([]Step, 1), Weights{behavior: &Behavior{}}, nil, k.written)
+	if len(said) != 1 {
+		t.Fatalf("it told %+v", said)
+	}
+	return w, said[0], actions
+}
+
+// What several pages each add to the same act is told in one line. The user saw lines of the memory that were one
+// article's, word for word, since a page that left a word out lost its say.
+func TestALineJoinsWhatSeveralPagesSay(t *testing.T) {
+	t.Parallel()
+	k := market()
+	for i, said := range []string{
+		"Vaultco pays Gateway on Friday.", "Vaultco pays Gateway on Friday after a vote of owners.", "The board met and Vaultco pays Gateway on Friday.",
+		"Vaultco pays Gateway for servers.", "Yesterday Vaultco pays Gateway for servers.", "Vaultco pays Gateway for servers and cables.",
+	} {
+		k.pour(fmt.Sprintf("page%d", i), day, "Money", said)
+	}
+	_, said, _ := toldOnce(t, k, "Vaultco pays Gateway for servers on Friday")
+	if !strings.Contains(said.Line, "on Friday") || !strings.Contains(said.Line, "for servers") {
+		t.Errorf("it told %q", said.Line)
+	}
+	if len(said.Parts) < 2 {
+		t.Errorf("no text has %q, and its parts are %+v", said.Line, said.Parts)
+	}
+}
+
+// One report on twenty sites is one voice, and two sites with words of their own are two.
+func TestTheSameWordsAreOneVoice(t *testing.T) {
+	t.Parallel()
+	k := market()
+	for i := range 20 {
+		k.pour(fmt.Sprintf("copy%d", i), day, "Money", "Vaultco pays Gateway in Lisbon.")
+	}
+	k.pour("own", day, "Money", "Gateway engineers moved servers from Porto once Vaultco paid.")
+	w := See(&k.space, till(day.Add(time.Hour)))
+	copies, own := 0.0, 0.0
+	for _, l := range w.speaker(w.Grind([]string{"Vaultco pays Gateway in Lisbon"}), Weights{behavior: &Behavior{}}, k.written).lines {
+		if l.Of == "own" {
+			own = l.voice
+		} else if strings.HasPrefix(l.Of, "copy") {
+			copies += l.voice
+		}
+	}
+	if copies > 1.001 || copies < .8 || own < .8 {
+		t.Errorf("twenty copies are %.2f voices, and the one in words of its own %.2f", copies, own)
+	}
+}
+
+// A line that lost its "no" says the opposite.
+func TestANoIsNeverLostOnTheWay(t *testing.T) {
+	t.Parallel()
+	k := market()
+	k.pour("one", day, "Banks", "Zenbank no longer needs Gateway licences.")
+	k.pour("two", day, "Banks", "Zenbank does not need Gateway licences.")
+	_, said, _ := toldOnce(t, k, "Zenbank Gateway licences")
+	if !strings.Contains(said.Line, "no longer") && !strings.Contains(said.Line, "not") {
+		t.Errorf("it told %q", said.Line)
+	}
+}
+
+func TestPartsSayWhichTextHasWhichWords(t *testing.T) {
+	t.Parallel()
+	k := market()
+	k.pour("one", day, "Money", "Vaultco pays the Gateway team.")
+	k.pour("two", day, "Money", "It sends 40 million in March.")
+	w := See(&k.space, till(day.Add(time.Hour)))
+	for _, c := range []struct {
+		line string
+		want []string
+	}{
+		{"Vaultco pays the Gateway team.", []string{"one: Vaultco pays the Gateway team"}},
+		{"Vaultco pays the Gateway team 40 million in March.", []string{"one: Vaultco pays the Gateway team", "two: 40 million in March"}},
+		// A word no text has is in no part.
+		{"Zyx, the Gateway team.", []string{"one: the Gateway team"}},
+		{"Zyx.", nil},
+		{"", nil},
+	} {
+		var got []string
+		for _, p := range w.Parts(c.line) {
+			got = append(got, p.From.Of+": "+p.Text)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%q is %q, not %q", c.line, got, c.want)
+		}
+	}
+}
+
+// Light comes to a word from one it came to before, never brighter than it was there, and both pictures hold
+// every way it went.
+func TestLightFadesAlongItsWays(t *testing.T) {
+	t.Parallel()
+	k := market()
+	for i, said := range []string{"Vaultco pays the Gateway team 40 million dollars in March.", "Vaultco pays the Gateway team for servers in Lisbon.", "Vaultco pays the Gateway team 40 million dollars after a vote in Lisbon."} {
+		k.pour(fmt.Sprintf("more%d", i), day, "Money", said)
+	}
+	w, said, actions := toldOnce(t, k, "Vaultco pays Gateway in Lisbon")
+	for i, way := range said.Ways {
+		if i == 0 {
+			if way.On != -1 || way.Light != 1 || !way.Held {
+				t.Errorf("the light fell on %+v", way)
+			}
+			continue
+		}
+		if way.On < 0 || way.On >= i {
+			t.Fatalf("the light came to %q from nowhere, %+v", way.Word, way)
+		}
+		if on := said.Ways[way.On]; !on.Held || way.Light > on.Light {
+			t.Errorf("light %+v came from %+v", way, on)
+		}
+	}
+	p := w.Draw(w.Grind([]string{"Vaultco pays Gateway in Lisbon"}), []Said{said})
+	if len(p.Ways) != 2 || len(p.Ways[0]) != 0 || len(p.Ways[1]) != len(said.Ways)-1 {
+		t.Errorf("of %d ways it drew %v", len(said.Ways)-1, p.Ways)
+	}
+	b := actions.Draw([]Said{said})
+	if at := slices.IndexFunc(b.Words, func(s Spot) bool { return s.Word == said.Ways[0].Word }); at < 0 || b.Glow[1][at] != 100 {
+		t.Errorf("the act %q is not lit in %+v", said.Ways[0].Word, b)
 	}
 }

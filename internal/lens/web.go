@@ -159,6 +159,15 @@ func See(s *bubbles.Space, known func(bubbles.Telling) bool) *Web {
 	return w
 }
 
+// Bubbles is how many bubbles its words lie in, of every size together.
+func (w *Web) Bubbles() int {
+	n := 0
+	for zoom := range gather.Zooms {
+		n += w.gathered.Bubbles(zoom)
+	}
+	return n
+}
+
 // find is a word the web holds. The space may hold more: words of later days, and those poured in since.
 func (w *Web) find(spelled string) (bubbles.Word, bool) {
 	u, ok := w.space.Find(spelled)

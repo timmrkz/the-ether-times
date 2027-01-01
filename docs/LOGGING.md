@@ -315,6 +315,14 @@ What the steps are, each inside the one before it:
   user connects or takes out by hand is a line of the decision log, `connect` or
   `disconnect`, which also holds how the app saw the two: whether it had tied them
   itself, their place among the ten closest, how close and whether a name is shared.
+- **pour the news into memory**, in a collect, a research and the Laboratory:
+  how many `texts` went in and out, `texts_out`, how many `words` stood in them, and how many
+  different ones the memory `knows` after it, in `of_texts` texts. After it **weigh the memory** says
+  the `bytes` it holds, `as` it is kept or as a story is told from it.
+- **laboratory**: try a case, each with its `test` and its number, `case`. For the light of a story
+  the first case of an evening pours the memory as it stood then, gathers the words into `bubbles` and learns
+  how stories are told, from so many sent `stories` and `pages`. Then each shines a light, and the
+  language model words what it found.
 - **write**, **polish** and **check the user's words**: read a page, write
   the drafts, check the facts.
 - **mark the answers**: opening Memory has the reading model mark the answers of cards
@@ -379,6 +387,8 @@ jq -sc 'map(select(.in == null and .end != "running")) | sort_by(-.ms)[] | {bega
 jq -sc 'map(select(.in == null)) | group_by([.run, .span])[] | select(length == 1)[0] | {began, name, story, build, span, run}' timings.log
 # where the time of one run went, by step
 jq -sc 'map(select(.of == "<span>" and .run == "<run>")) | group_by(.name)[] | {name: .[0].name, times: length, ms: (map(.ms) | add)}' timings.log
+# what the memory of words took, by step
+jq -sc 'map(select(.name | IN("pour the news into memory", "gather the words into bubbles", "learn how stories are told", "shine a light")))[] | {began, name, ms, texts, words, knows, bubbles, stories}' timings.log
 # what each kind of ask costs the language model
 jq -sc 'map(select(.name == "ask")) | group_by(.ask)[] | {ask: .[0].ask, times: length, ms: (map(.ms) | add), unfit: (map(select(.fits == false)) | length)}' timings.log
 # what the app held of memory over each start, in MB

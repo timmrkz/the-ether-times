@@ -5,7 +5,9 @@
   // follow as it moves. Played backwards it is the same light the other way
   // round, see lib/lightplay.svelte.ts. Nothing here is made up for the
   // picture: what it draws is what internal/memory/shine.go hands over.
-  import { onMount, untrack } from "svelte";
+  // Another story is another one of these, by a key where it is used, so news of
+  // running work, which replaces the object, never starts it over.
+  import { onMount } from "svelte";
   import type { LightTold } from "../lib/api";
   import { onFrame } from "../lib/frames";
   import { asleep, keysElsewhere, pressedAlone } from "../lib/keys";
@@ -22,12 +24,8 @@
   let here = $state<HTMLElement>();
   const now = $derived(play.now);
 
-  $effect(() => {
-    const steps = light.steps.length;
-    untrack(() => play.open(steps));
-  });
-
   onMount(() => {
+    play.open(light.steps.length);
     let last = 0;
     return onFrame((t) => {
       // A frame that came late moves it no further than one in time would.
@@ -36,6 +34,8 @@
     });
   });
 
+  const onward = $derived(play.runs === "on");
+  const backward = $derived(play.runs === "back");
   const toggle = () => (play.runs ? play.pause() : play.play());
 
   function does(e: KeyboardEvent): (() => void) | undefined {
@@ -61,6 +61,10 @@
       return "";
     }
   };
+  // How much of a line stands like that in one text, so nobody takes a sentence a
+  // person wrote for one the light joined.
+  const put = (parts: { words: number; from: string }[]) =>
+    parts.length === 1 ? `Stands like this in one text${site(parts[0].from) && `, ${site(parts[0].from)}`}` : `Joined from ${parts.length} pieces, the longest has ${Math.max(...parts.map((p) => p.words))} of ${parts.reduce((n, p) => n + p.words, 0)} words`;
   // Where a line's connections came from: the site that gave the most, and how many pages more.
   const pages = (s: { from: string[]; pages: number }) => [site(s.from[0] ?? ""), s.pages > 1 ? `and ${s.pages - 1} more` : ""].filter(Boolean).join(" ");
 </script>
@@ -74,8 +78,8 @@
   </div>
   <div class="player">
     <button aria-label="One step back" disabled={play.seconds <= 0} onclick={() => play.step(-1)}><Icon name="step-back" size={14} /></button>
-    <button class="other-way" aria-label={play.runs === "back" ? "Pause" : "Play backwards"} data-log="Play backwards" onclick={() => (play.runs === "back" ? play.pause() : play.back())}><Icon name={play.runs === "back" ? "pause" : "play"} size={14} /></button>
-    <button aria-label={play.runs === "on" ? "Pause" : "Play"} data-log="Play" onclick={() => (play.runs === "on" ? play.pause() : play.play())}><Icon name={play.runs === "on" ? "pause" : "play"} size={14} /></button>
+    <button class="other-way" aria-label={backward ? "Pause" : "Play backwards"} data-log="Play backwards" onclick={() => (backward ? play.pause() : play.back())}><Icon name={backward ? "pause" : "play"} size={14} /></button>
+    <button aria-label={onward ? "Pause" : "Play"} data-log="Play" onclick={() => (onward ? play.pause() : play.play())}><Icon name={onward ? "pause" : "play"} size={14} /></button>
     <button aria-label="One step on" disabled={play.seconds >= play.end} onclick={() => play.step(1)}><Icon name="step-on" size={14} /></button>
     <!-- The places where a line was told are marked on the track, over the full length of it. -->
     <span class="track" style:--at={play.end ? play.seconds / play.end : 0}>
@@ -84,14 +88,22 @@
     </span>
     <span class="num muted">{play.telling} of {light.steps.length}</span>
     <Info label="What this shows" side="left"
-      >The light begins on the story's own words, which are gold. With each step it goes along the connections to the words of the next line, and what was told goes dark. The space bar plays and pauses, the arrow keys or H and L go one step, and the track can be dragged.</Info
+      >A dot is a word, and a gold one is of the story itself. The brighter it is, the more light lies on it. Light goes along a connection as broad as what of it arrives, and where the connection doesn't hold, it ends on the way. What was told goes dark again. The space bar plays and pauses, and the arrow keys or H and L go one step.</Info
     >
   </div>
   <ol>
     {#each light.steps as s, i (i)}
       <li>
         <button class={{ item: true, line: true, on: play.telling === i + 1, yet: play.telling < i + 1 }} data-log={`line ${i + 1}`} onclick={() => play.go(i + 1)}>
-          <span data-private>{s.line}</span>
+          <span class="said" data-private>
+            <span>{s.line}</span>
+            {#if s.parts.length}<span class="muted">{put(s.parts)}</span>{/if}
+            {#if s.parts.length > 1}
+              <span class="parts">
+                {#each s.parts as p, j (j)}<span class="part"><span>{p.text}</span><span class="muted">{site(p.from) || "a post"}</span></span>{/each}
+              </span>
+            {/if}
+          </span>
           <span class="muted">{pages(s)}</span>
         </button>
       </li>
@@ -231,8 +243,27 @@
     background: var(--ink-3);
   }
 
-  .line.on {
+  .line.on .said > :first-child {
     font-weight: 600;
+  }
+
+  .said {
+    display: grid;
+    gap: 4px;
+  }
+
+  .parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .part {
+    display: grid;
+    padding: 4px 8px;
+    border-radius: var(--radius-m);
+    background: var(--ink-3);
+    font-size: var(--size-s);
   }
 
   .line.yet {
@@ -241,7 +272,6 @@
 
   .line .muted {
     font-size: var(--size-s);
-    font-weight: 400;
   }
 
   .none {

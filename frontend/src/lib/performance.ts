@@ -3,15 +3,16 @@
 // a page inside the app that says at a glance how it is doing, 25 December 2026.
 // How a run is told is lib/timedruns.ts. See screens/Performance.svelte.
 
-import type { Measure, MeasurePoint, ModelSum } from "./api";
+import { languageMemory, languageSize, memorySize, type LanguageModel, type Measure, type MeasurePoint, type ModelSum, type PerformancePage } from "./api";
 
-export type PerformanceTab = "overview" | "memory" | "briefs" | "runs" | "model" | "mac" | "builds";
+export type PerformanceTab = "overview" | "memory" | "briefs" | "runs" | "model" | "memorymodel" | "mac" | "builds";
 export const tabs: [PerformanceTab, string][] = [
   ["overview", "Overview"],
   ["memory", "Memory"],
   ["briefs", "Briefs"],
   ["runs", "Runs"],
-  ["model", "Model"],
+  ["model", "Language model"],
+  ["memorymodel", "Memory model"],
   ["mac", "Mac"],
   ["builds", "Builds"],
 ];
@@ -77,6 +78,10 @@ const words: Record<string, { label: string; of: (p: Pick<MeasurePoint, "of">) =
   slot: { label: "Waiting for the model", of: () => "of the time of its asks", up: "more", down: "less" },
   kept: { label: "Prompts read before", of: () => "of every prompt", up: "more", down: "less" },
   load: { label: "Load the language model", of: () => "a start of it", up: "slower", down: "faster" },
+  knows: { label: "Words it knows", of: (p) => `in ${counted(p.of, "text")}`, up: "more", down: "fewer" },
+  pour: { label: "Pouring in news", of: (p) => counted(p.of, "text"), up: "slower", down: "faster" },
+  learn: { label: "Learning how you tell", of: (p) => `from ${counted(p.of, "story", "stories")} you sent`, up: "slower", down: "faster" },
+  light: { label: "Light of a story", of: () => "a story", up: "slower", down: "faster" },
   memory: { label: "Memory", of: () => "the most of a day", up: "more", down: "less" },
   rest: { label: "Processor at rest", of: () => "of a core", up: "more", down: "less" },
 };
@@ -93,8 +98,11 @@ export const onOverview = ["collect", "research", "dictate", "batch", "speed", "
 // Those left beside so many tiles of what needs the user, so there are eight at most.
 export const beside = (needs: number): string[] => onOverview.filter((key) => !["batch", "speed"].slice(0, needs).includes(key));
 
-// The measures of the language model that are told on Model.
+// The measures of the language model that are told on Language model.
 export const ofTheModel = ["speed", "slot", "kept", "load"];
+
+// Those of the memory of words, which are told on Memory model.
+export const ofTheMemory = ["knows", "pour", "learn", "light"];
 
 // Those of the Mac, which are told on Mac.
 export const ofTheMac = ["memory", "rest"];
@@ -110,6 +118,7 @@ export function valued(m: Measure, value: number): string {
 // The same, as short as a bar is wide.
 function short(m: Measure, value: number): string {
   if (m.unit === "mb") return grouped(value, 0);
+  if (m.unit === "words") return value < 1000 ? grouped(value, 0) : `${grouped(value / 1000, 0)}k`;
   if (m.unit !== "ms") return valued(m, value).replace(" ", "");
   const s = value / 1000;
   return s < 0.995 ? grouped(s, 1) : s < 9.95 ? grouped(s, 1) : grouped(s, 0);
@@ -181,4 +190,67 @@ export function shares(of: ModelSum[], unnamed: string): { name: string; ms: num
   const all = of.reduce((n, s) => n + s.all, 0) || 1;
   const top = of[0]?.all || 1;
   return of.filter((s) => s.all > 0).map((s) => ({ name: s.name ? named(s.name) : unnamed, ms: s.all, times: s.times, part: Math.round((100 * s.all) / all), bar: s.all / top }));
+}
+
+// One thing the memory of words and the language model both need or do, side by
+// side. What the app did not time is "", which the page says.
+export interface SideBySide {
+  name: string;
+  memory: string;
+  language: string;
+  why: string;
+}
+
+// The two beside each other, of the days shown, with the language model in
+// use, undefined before it is known. why says what each number covers, since the
+// memory does not do yet all that the app does with the language model.
+export function besideTheModel(page: Pick<PerformancePage, "memory_model" | "kinds">, language?: LanguageModel): SideBySide[] {
+  const m = page.memory_model;
+  const all = (...parts: [boolean | number, string][]) => parts.filter(([is]) => is).map(([, says]) => says).join(", ");
+  const rate = (n: number, ms: number) => grouped((1000 * n) / ms, 0);
+  const research = page.kinds.find((k) => k.key === "research")?.usual ?? 0;
+  return [
+    {
+      name: "On disk",
+      memory: m.words ? "No file of its own" : "",
+      language: language?.installed ? languageSize(language) : "",
+      why: "The memory is made again from the posts and pages the app keeps anyway, each time the app starts. What it knows of grammar, about 11 MB, is in the app itself. The language model is a file, here with its helper.",
+    },
+    {
+      name: "Memory it takes",
+      memory: all([m.bytes, memorySize(m.bytes)], [m.telling, `${memorySize(m.telling)} while it tells`]),
+      language: language ? languageMemory(language) : "",
+      why: "The memory's is counted from what it holds, at the last time news was poured in, and as it last told stories in the Laboratory. The language model's is what Settings says it needs.",
+    },
+    {
+      name: "Reads in a second",
+      memory: m.pouring ? `${rate(m.poured, m.pouring)} words` : "",
+      language: m.reading ? `${rate(m.read, m.reading)} tokens` : "",
+      why: "A token is a short word or a piece of a long one, so the two are close. The memory only files each word where it stands. The language model works out what the text says.",
+    },
+    {
+      name: "Writes one text from it",
+      memory: all([m.told, `${seconds(m.told)} by its light`], [m.wording, `${seconds(m.wording)} for the language model to word it`]),
+      language: m.draft ? `${seconds(m.draft)} a draft` : "",
+      why: "The light finds the lines of a story in the memory, and the language model makes a paragraph of them. A draft of today is one of the few written together. How good each is, no time says.",
+    },
+    {
+      name: "Takes in what is new",
+      memory: m.changed ? counted(m.changed, "time") : "",
+      language: "Never",
+      why: "How often news changed the memory in these days, after a Collect or a research, without the Laboratory. The language model stays as it was made, and is handed the pages anew each time.",
+    },
+    {
+      name: "Makes its bubbles",
+      memory: m.bubbles ? `${grouped(m.bubbles, 0)} in ${seconds(m.gathering)}` : "",
+      language: "Has none",
+      why: "Bubbles of every size, over all its words. Only the Laboratory makes them so far, from the beginning for each evening it tells of.",
+    },
+    {
+      name: "A story, first page to drafts",
+      memory: "",
+      language: research ? seconds(research) : "",
+      why: "What a first research usually takes, its drafts too, without waiting in line. The memory opens no pages, follows no links and asks no questions yet, so it has no time of its own here.",
+    },
+  ];
 }

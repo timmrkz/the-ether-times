@@ -1,21 +1,23 @@
 <script lang="ts">
   // Light going through one space of the memory, drawn: every word a dot, the
-  // brighter the more light lies on it, and light on its way from the words
-  // told to the words told next. Words that belong together lie in bubbles, which
+  // brighter the more light lies on it, and light on its way from word to word,
+  // each way as broad as what of it arrived. Where a connection doesn't hold,
+  // the light ends on the way. Words that belong together lie in bubbles, which
   // light up with what is in them. It is always dark, in the light theme too,
   // since light shows on nothing else. The story's own words are gold.
   // Where the light is comes from outside, step and gone, so both spaces
-  // move as one, see Lights.svelte. Sizes are only read, to give the canvas
+  // move as one, see LightPlay.svelte. Sizes are only read, to give the canvas
   // its pixels.
   import { onMount } from "svelte";
-  import type { LightPicture } from "../lib/api";
-  import { bright, ease, paths, skin } from "../lib/light";
+  import type { LightPicture, LightWay } from "../lib/api";
+  import { bright, ease, reaches, skin, times } from "../lib/light";
 
   let { picture, step, gone, label }: { picture: LightPicture; step: number; gone: number; label: string } = $props();
 
   let canvas = $state<HTMLCanvasElement>();
   let size = $state({ w: 0, h: 0 });
-  const ways = $derived(paths(picture, step));
+  const next = $derived(picture.ways[step + 1] ?? []);
+  const when = $derived(times(next));
 
   onMount(() => {
     const watch = new ResizeObserver(([e]) => (size = { w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) }));
@@ -47,17 +49,13 @@
       bubble(c, skin(held.map((i) => [x(i), y(i)]), 10 + 2 * Math.sqrt(held.length)), lit);
     }
     for (const t of picture.ties) {
-      c.strokeStyle = `rgba(140, 150, 180, ${0.05 + 0.1 * t.strong + 0.25 * Math.min(light[t.a], light[t.b])})`;
+      c.lineWidth = 0.5 + 1.5 * t.strong;
+      c.strokeStyle = `rgba(140, 150, 180, ${0.05 + 0.3 * t.strong})`;
       line(c, x(t.a), y(t.a), x(t.b), y(t.b));
     }
-    if (gone > 0) {
-      const run = ease(Math.min(1, gone / 0.75));
-      for (const [from, to] of ways) {
-        c.strokeStyle = `rgba(210, 214, 228, ${0.3 * Math.sin(Math.PI * gone)})`;
-        line(c, x(from), y(from), x(to), y(to));
-        if (run < 1) dot(c, x(from) + (x(to) - x(from)) * run, y(from) + (y(to) - y(from)) * run, 2.4, "rgba(255, 244, 214, 0.95)");
-      }
-    }
+    // What was told before is still seen, and the way told last stands.
+    for (let k = 1; k <= step; k++) for (const o of picture.ways[k]) if (o.held || (k === step && !gone)) way(c, o, 1, k < step ? 0.15 : 1 - 0.85 * ease(gone), x, y);
+    if (gone > 0) next.forEach((o, i) => way(c, o, Math.min(1, Math.max(0, (gone - when[i][0]) / (when[i][1] - when[i][0]))), 1, x, y));
     const order = light.map((_, i) => i).sort((a, b) => light[a] - light[b]);
     for (const i of order) {
       const v = light[i];
@@ -75,6 +73,22 @@
       dot(c, x(i), y(i), r, `rgba(${hue}, ${0.25 + 0.75 * Math.min(1, v * 1.5)})`);
     }
     words(c, w, order.reverse(), light, x, y);
+  }
+
+  // One way of the light, so far along, as strong as shown says.
+  function way(c: CanvasRenderingContext2D, o: LightWay, along: number, shown: number, x: (i: number) => number, y: (i: number) => number) {
+    if (along <= 0) return;
+    const much = Math.sqrt(o.light / 100);
+    const far = ease(along) * reaches(o);
+    const [x0, y0] = [x(o.a), y(o.a)];
+    const [x1, y1] = [x0 + (x(o.b) - x0) * far, y0 + (y(o.b) - y0) * far];
+    const fades = c.createLinearGradient(x0, y0, x1, y1);
+    fades.addColorStop(0, `rgba(255, 236, 190, ${shown * (0.25 + 0.6 * much)})`);
+    fades.addColorStop(1, `rgba(255, 236, 190, ${o.held ? shown * (0.25 + 0.6 * much) : 0})`);
+    c.strokeStyle = fades;
+    c.lineWidth = 0.8 + 2.6 * much;
+    line(c, x0, y0, x1, y1);
+    if (along < 1) dot(c, x1, y1, 1.2 + 2 * much, `rgba(255, 244, 214, ${o.held ? 0.95 : 0.95 * (1 - along)})`);
   }
 
   // The names of the brightest, each where no brighter one stands.

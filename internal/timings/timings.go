@@ -89,6 +89,20 @@ type line struct {
 	// on a wait for a slot, as a number, how many asks stood before it.
 	After any `json:"after"`
 
+	// What the memory of words did, see memorymodel.go.
+	Texts    int    `json:"texts"`
+	TextsOut int    `json:"texts_out"`
+	OfTexts  int    `json:"of_texts"`
+	Words    int64  `json:"words"`
+	Knows    int    `json:"knows"`
+	As       string `json:"as"`
+	Bytes    int64  `json:"bytes"`
+	Bubbles  int    `json:"bubbles"`
+	Stories  int    `json:"stories"`
+	Pages    int    `json:"pages"`
+	// Wanted is how many drafts were asked for.
+	Wanted int `json:"wanted"`
+
 	// What the app and the page in its window took of the Mac by then, 0
 	// where the line does not say.
 	AppMB     int64 `json:"app_mb"`

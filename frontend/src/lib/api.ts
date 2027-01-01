@@ -1197,12 +1197,13 @@ export interface LabOutcome {
 }
 
 // A story told by its light, see internal/memory/shine.go: every line with the
-// pages its connections came from, the first blurb and the writer's paragraph
+// pages its connections came from and the parts of it that stand like that in
+// one text, the first blurb and the writer's paragraph
 // of it, the same out of the articles' own sentences, what the user sent, and
 // both spaces as the light went through them.
 export interface LightTold {
   headline: string;
-  steps: { line: string; from: string[]; pages: number }[];
+  steps: { line: string; from: string[]; pages: number; parts: { text: string; words: number; from: string }[] }[];
   blurb: string;
   written?: string;
   sentences: string;
@@ -1214,12 +1215,22 @@ export interface LightTold {
 
 // A part of a space: its words from -1 to 1 each way, the ties between them,
 // the bubbles that hold some of them, the largest first, and how bright each
-// word is at each step, to 100. The first step is the lens.
+// word is at each step, to 100. The first step is the lens. ways are the
+// connections the light went over at each step, how much of it arrived, to
+// 100, and whether the connection held.
 export interface LightPicture {
   words: { word: string; x: number; y: number; own?: boolean }[];
   ties: { a: number; b: number; strong: number }[];
   bubbles: number[][];
   glow: number[][];
+  ways: LightWay[][];
+}
+
+export interface LightWay {
+  a: number;
+  b: number;
+  light: number;
+  held?: boolean;
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {
@@ -1297,9 +1308,30 @@ export interface PerformancePage {
   // newest first.
   starts: MacStart[];
   builds: Builds;
+  memory_model: MemoryModelTimes;
   sources: Record<string, string>;
   stories: Record<string, string>;
   lost: LostSource[];
+}
+
+// What the memory of words took in those days beside the language model, see
+// memorymodel.go, which says what each number is. 0 is what was not timed.
+export interface MemoryModelTimes {
+  texts: number;
+  words: number;
+  bytes: number;
+  telling: number;
+  changed: number;
+  poured: number;
+  pouring: number;
+  bubbles: number;
+  gathering: number;
+  learned: number;
+  told: number;
+  wording: number;
+  read: number;
+  reading: number;
+  draft: number;
 }
 
 // read is when the source was last read, and times how many Collects failed on
@@ -1428,7 +1460,7 @@ export interface ModelSum {
 // that higher is better, and usual is 0 until there is enough to say.
 export interface Measure {
   key: string;
-  unit: "ms" | "tokens" | "percent" | "mb";
+  unit: "ms" | "tokens" | "percent" | "mb" | "words";
   daily: boolean;
   more: boolean;
   usual: number;

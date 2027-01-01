@@ -3,6 +3,7 @@ package memory
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -34,12 +35,44 @@ type Shone struct {
 	Behavior    lens.Picture `json:"behavior"`
 }
 
+// UnmarshalJSON reads one the Laboratory kept. An earlier build may have told it with less: what it didn't know is
+// empty, never missing.
+func (s *Shone) UnmarshalJSON(b []byte) error {
+	type plain Shone
+	if err := json.Unmarshal(b, (*plain)(s)); err != nil {
+		return err
+	}
+	for i := range s.Steps {
+		if s.Steps[i].Parts == nil {
+			s.Steps[i].Parts = []Part{}
+		}
+	}
+	for _, p := range []*lens.Picture{&s.Information, &s.Behavior} {
+		if p.Bubbles == nil {
+			p.Bubbles = [][]int{}
+		}
+		for len(p.Ways) < len(p.Glow) {
+			p.Ways = append(p.Ways, []lens.Went{})
+		}
+	}
+	return nil
+}
+
 // Lit is one line the light told, the pages its connections came from, the one that gave most first, and
 // how many they are.
 type Lit struct {
 	Line  string   `json:"line"`
 	From  []string `json:"from"`
 	Pages int      `json:"pages"`
+	// Parts are the runs of words of the line that stand like that in one text, in their order.
+	Parts []Part `json:"parts"`
+}
+
+// Part is that many words of a line, and the text they stand in.
+type Part struct {
+	Text  string `json:"text"`
+	Words int    `json:"words"`
+	From  string `json:"from"`
 }
 
 // namedPages is how many of the pages of a line are named.
@@ -96,10 +129,9 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 	}
 	written := x.reader(st, near...)
 	steps := x.web.Shine(l, x.by)
-	said := x.web.Speak(l, steps, x.by, x.told, written)
+	said, actions := x.web.Speak(l, steps, x.by, x.told, written)
 	out := Shone{Steps: []Lit{}, Sentences: strings.Join(x.web.Blurb(l, steps, x.by, written), " ")}
 	var lines []string
-	var places [][]bubbles.Place
 	for _, s := range said {
 		from := []string{}
 		for _, t := range s.From {
@@ -107,11 +139,15 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 				from = append(from, t.Of)
 			}
 		}
-		out.Steps = append(out.Steps, Lit{Line: s.Line, From: from[:min(namedPages, len(from))], Pages: len(from)})
-		lines, places = append(lines, s.Line), append(places, s.Places)
+		parts := []Part{}
+		for _, p := range s.Parts {
+			parts = append(parts, Part{p.Text, p.Words, p.From.Of})
+		}
+		out.Steps = append(out.Steps, Lit{Line: s.Line, From: from[:min(namedPages, len(from))], Pages: len(from), Parts: parts})
+		lines = append(lines, s.Line)
 	}
 	out.Blurb = strings.Join(lines, " ")
-	out.Information, out.Behavior = x.web.Draw(l, places), x.by.Draw(x.web, places)
+	out.Information, out.Behavior = x.web.Draw(l, said), actions.Draw(said)
 	if t, ok := x.web.Headline(steps); ok {
 		out.Headline = written(t)
 	}
@@ -150,10 +186,8 @@ func (u until) Briefs() ([]string, error) {
 }
 
 // learn makes the web as it stood when b was collected, and has the light learn from the briefs sent
-// before and the pages that had come in.
-func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) (err error) {
-	ctx, step := trace.Start(ctx, "learn how stories are told")
-	defer func() { step.End(err) }()
+// before and the pages that had come in. Pouring, gathering and learning are a step each.
+func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) error {
 	then := until{st, b.ID}
 	ids, err := then.Briefs()
 	if err != nil {
@@ -163,7 +197,22 @@ func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) (err error) 
 	if _, err := x.then.Pour(ctx, then); err != nil {
 		return err
 	}
+	_, seeing := trace.Start(ctx, "gather the words into bubbles")
 	web := lens.See(x.then.Space(), func(t bubbles.Telling) bool { return !t.Day.After(b.Window.To) })
+	seeing.Know(trace.Int("bubbles", web.Bubbles()))
+	seeing.End(nil)
+	if err := x.follow(ctx, st, b, ids, web); err != nil {
+		return err
+	}
+	x.of = b.ID
+	weighed(ctx, "told from", x)
+	return nil
+}
+
+// follow has the light learn in web from the briefs ids before b and the pages that had come in.
+func (x *Lenses) follow(ctx context.Context, st Kept, b store.Brief, ids []string, web *lens.Web) (err error) {
+	ctx, step := trace.Start(ctx, "learn how stories are told")
+	defer step.EndWith(&err)
 	var from []lens.Example
 	for i := 0; i < web.Pages(); i += max(1, web.Pages()/pagesRead) {
 		if e, ok := web.Page(i, readCounts); ok {
@@ -194,7 +243,8 @@ func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) (err error) 
 	}
 	by := web.Learn(from)
 	web.LearnCuts(&by, from[read:], x.reader(st))
-	x.of, x.web, x.by = b.ID, web, by
+	x.web, x.by = web, by
+	step.Know(trace.Int("stories", len(from)-read), trace.Int("pages", read))
 	return nil
 }
 

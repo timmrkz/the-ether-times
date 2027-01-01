@@ -121,15 +121,28 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
 - **What is learned,** from the pages that came in and the stories the user sent before: which line comes next, how
   much light and news count, when it is over, and what is left out of a line. No number of steps is set.
 - **A line is told from the words,** not taken from an article. Light falls on an act and goes on to who did it,
-  to what, how much and when, over the connections of every line the story lit, for as long as most of the light goes the
-  same way. So one line is made of up to dozens of pages. A line with another number there tells of something else and
-  lends nothing more, and what "it" is stays in its own line. The order of the words is learned from the lines and
-  from the sentences the user sent.
+  to what, how much and when, over the connections of every line the story lit. Who and what stay as bright as the act.
+  Any other word gets what its head has, times the share of lines that have it there with the lens on it, times
+  how many voices tell the two words together. Under a set rest the connection doesn't hold and the light ends.
+- **A line keeps its say when it leaves a word out.** It lost half of it at first, so after a few words only the longest
+  line was left and was told word for word: of 36 lines the user saw, 23 stood so in one text, which they were
+  told only after they wondered how words alone could read so well. On four earlier days, 79 lines, it went from 43 to 29.
+- **The same words are one voice,** on however many sites, since copies of one report outvoted all others.
+- **The page shows how each line came about:** its longest runs of words that stand like that in one text, and where,
+  looked up in the whole web afterwards and not taken from what the light says of itself.
+- **What is one thing stays whole:** the parts of a name, a list, and a "no", which its line always brings along. An
+  act that lost who did it, or whom it was done to, is left out. A line with another number there tells of something
+  else and lends nothing more, and what "it" is stays in its own line. The order of the words is learned from the
+  lines and from the sentences the user sent.
 - **The first blurb** is those lines, with no language model. The writer gets it alone, to make a paragraph. Beside it
   stands the blurb in the articles' own sentences with pieces left out, to see what telling from the words is worth.
-- **How the light goes from word to word is set by hand:** how much of it has to go one way to be followed, how much a
-  name carries into another line, and how much a line that says something else still counts. Learned from the last
-  16 stories sent, it told 30 later ones no more like the user did and changed what it told from day to day.
+- **How the light goes from word to word is set by hand:** how much a name carries into another line, how much the lens
+  adds, how many voices a connection needs, and where it stops holding. Learning it from the last 16 stories sent
+  told 30 later ones no more like the user did and changed what it told from day to day.
+- **Both pictures are drawn from that light:** the ways it went, how much of it arrived, and the ways that didn't hold.
+  The space of behavior is drawn by its acts, the verbs of the lines the story lit, with bubbles gathered the same way as
+  those of words, from what is told in one breath and with whom. Those bubbles are only drawn, the light does not go
+  by them yet.
 - **A number is of one thing that one did,** so it comes only from lines where whoever is told of did that
   same act, and who did it is told before how much. What a site says
   word for word on three pages or more is no news and is never told.

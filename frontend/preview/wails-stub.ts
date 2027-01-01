@@ -512,8 +512,9 @@ function stubLight(headline: string, seed: number): LightTold {
     ties: names.slice(from + 1, to).map((_, i) => ({ a: i, b: i + 1, strong: ((i * 7) % 10) / 10 })),
     bubbles: [[0, 1, 2, 3, 4], [1, 2, 3], [5, 6, 7]],
     glow: [0, 1, 2].map((step) => names.slice(from, to).map((_, i) => (step === 0 ? (i % 3 ? 10 : 60) : i % 3 === step ? 100 : 30))),
+    ways: [[], [{ a: 0, b: 1, light: 90, held: true }, { a: 1, b: 4, light: 40, held: true }, { a: 1, b: 3, light: 6 }], [{ a: 4, b: 2, light: 70, held: true }, { a: 2, b: 5, light: 20, held: true }]],
   });
-  const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, from: ["https://example.org/a", "https://example.net/b"], pages: 7 }));
+  const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, from: ["https://example.org/a", "https://example.net/b"], pages: 7, parts: line.startsWith("The") ? [{ text: "The client cuts", words: 3, from: "https://example.org/a" }, { text: "its archive to a third", words: 5, from: "https://example.net/b" }] : [{ text: line.slice(0, -1), words: 8, from: "https://example.org/a" }] }));
   return { headline, steps, blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", sentences: steps[0].line, sentencesWritten: steps[0].line, sent: "A client cuts its archive to a third.", information: made(0, 10), behavior: made(10, 18) };
 }
 if (location.search.includes("laboratory=light")) {
@@ -1584,7 +1585,7 @@ const Answers = {
       // internal/timings/preview_test.go. ?untimed is an app that has timed nothing
       // yet, and with ?lost no Collect could read a source for days.
       case "Performance": {
-        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], kinds: [], measures: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, sources: {}, stories: {}, lost: [] };
+        if (new URLSearchParams(location.search).has("untimed")) return { runs: [], kinds: [], measures: [], asks: [], work: [], behind: [], starts: [], builds: { build: "", parts: [], changes: [] }, memory_model: { texts: 0, words: 0, bytes: 0, telling: 0, changed: 0, poured: 0, pouring: 0, bubbles: 0, gathering: 0, learned: 0, told: 0, wording: 0, read: 0, reading: 0, draft: 0 }, sources: {}, stories: {}, lost: [] };
         const lost = new URLSearchParams(location.search).has("lost") ? srcRows.filter((r) => r.health === "bad" && r.state === "active").map((r) => ({ id: r.id, name: r.name, read: Date.UTC(2026, 11, 20, 12), times: 13, why: "Get https://forum.example-gov.org/latest.json: context deadline exceeded" })) : [];
         // And with ?failing the last two of Research failed.
         const failing = new URLSearchParams(location.search).has("failing") ? timed.runs.filter((r) => r.kind === "research").slice(0, 2).map((r) => r.key) : [];

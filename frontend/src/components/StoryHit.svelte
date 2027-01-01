@@ -8,12 +8,12 @@
   import { marked } from "../lib/match";
   import { dayOfBrief } from "../lib/research";
 
-  let { h, lit, ...rest }: { h: Offer; lit: boolean } & HTMLButtonAttributes = $props();
+  let { h, lit, log, ...rest }: { h: Offer; lit: boolean; log: string } & HTMLButtonAttributes = $props();
 </script>
 
 {#snippet words(text: string, at: number[])}{#each marked(text, at) as p, i (i)}{#if p.hit}<mark>{p.text}</mark>{:else}{p.text}{/if}{/each}{/snippet}
 
-<button {...rest} class={["hit", { lit }]}>
+<button {...rest} data-log={log} class={["hit", { lit }]}>
   <span class="top"><span class="headline">{@render words(h.of.headline, h.headline)}</span><span class="day num">{dayOfBrief(h.of.brief)}</span></span>
   <span class="blurb">{@render words(h.of.blurb, h.blurb)}</span>
 </button>

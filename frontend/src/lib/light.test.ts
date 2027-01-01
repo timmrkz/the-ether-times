@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LightPicture } from "./api";
-import { at, bright, paths, skin, stands, travels, when } from "./light";
+import { at, bright, reaches, skin, stands, times, travels, when } from "./light";
 
 const picture: LightPicture = {
   words: [
@@ -15,6 +15,14 @@ const picture: LightPicture = {
     [80, 60, 50, 0],
     [40, 0, 0, 100],
   ],
+  ways: [
+    [],
+    [
+      { a: 0, b: 1, light: 90, held: true },
+      { a: 1, b: 3, light: 40, held: true },
+      { a: 1, b: 2, light: 5 },
+    ],
+  ],
 };
 
 describe("the light going through a space", () => {
@@ -27,18 +35,21 @@ describe("the light going through a space", () => {
     expect(at(0, 0)).toEqual({ step: 0, gone: 0 });
   });
 
-  it("goes to a word told next from the two nearest it lay on", () => {
-    expect(paths(picture, 0)).toEqual([
-      [1, 3],
-      [0, 3],
+  it("goes on from a word once it came there, and ends where a connection doesn't hold", () => {
+    expect(times(picture.ways[1])).toEqual([
+      [0, 0.5],
+      [0.5, 1],
+      [0.5, 1],
     ]);
-    // The last step leads nowhere.
-    expect(paths(picture, 1)).toEqual([]);
+    const [whole, , lost] = picture.ways[1].map(reaches);
+    expect(whole).toBe(1);
+    expect(lost).toBeLessThan(0.5);
+    expect(times([])).toEqual([]);
   });
 
-  it("lights a word as the light arrives and lets the one before fade", () => {
+  it("lights a word as the light comes to it and lets the one before fade", () => {
     expect(bright(picture, 0, 0, 3)).toBe(0);
-    expect(bright(picture, 0, 0.4, 3)).toBe(0);
+    expect(bright(picture, 0, 0.8, 3)).toBe(0);
     expect(bright(picture, 0, 1, 3)).toBeCloseTo(1);
     expect(bright(picture, 0, 1, 0)).toBeCloseTo(0.4);
     expect(bright(picture, 1, 0, 0)).toBeCloseTo(0.4);

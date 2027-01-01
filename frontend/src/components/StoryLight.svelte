@@ -69,14 +69,14 @@
       <SearchField framed bind:value={storyLight.typed} bind:field aria-label="Find a story" placeholder="Find a story" autocomplete="off" onkeydown={typing} />
       <div class="list" role="group" aria-label="Stories" bind:this={list} data-private>
         {#each hits as h (`${h.of.brief}/${h.of.story}`)}
-          <StoryHit {h} lit={sameStory(picked, h.of)} aria-pressed={sameStory(picked, h.of)} data-log="A story to watch" onclick={() => void storyLight.pick(h.of)} />
+          <StoryHit {h} lit={sameStory(picked, h.of)} aria-pressed={sameStory(picked, h.of)} log="A story to watch" onclick={() => void storyLight.pick(h.of)} />
         {:else}
           <p class="muted none">Nothing matches</p>
         {/each}
       </div>
     </div>
     {#if storyLight.told}
-      <LightPlay light={storyLight.told} />
+      {#key storyLight.told}<LightPlay light={storyLight.told} />{/key}
     {:else if storyLight.why}
       <Failed head="Could not follow its light" why={storyLight.why} again={storyLight.again} report="The light of a story could not be followed" />
     {:else if picked}

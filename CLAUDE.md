@@ -1175,7 +1175,9 @@ messages, pull request text, code comments and chat replies.
   memory behind until the app closes. Its tab Builds answers whether a pull
   request made a part faster: it names the build where a time moved and
   stayed there, five runs on either side at least, since nearly every
-  Collect runs on a build of its own. A press that takes less than
+  Collect runs on a build of its own. Its tab Memory model holds what the memory of words
+  takes beside the language model, as they asked on 1 January 2027, and says of what no run
+  timed yet that it was not timed. A press that takes less than
   150 ms is not worth a place on it. Every start of the app is timed until
   Today is on the screen, as they asked on 26 December 2026 after the window
   stood empty for a second or two. The window comes into sight only once

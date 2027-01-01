@@ -3,71 +3,18 @@
   // left, and of the one picked the light going through both spaces, the lines
   // it told from the words one after another, then the first blurb and the
   // writer's paragraph of it, the same out of whole sentences, and what the
-  // user sent. The user asked for it on 1 January 2027, "so
-  // that we can try out the whole thing in its rough shape". A click on a line
-  // goes to where the light told it. It plays once, and Play again does again.
-  import { onMount, untrack } from "svelte";
+  // user sent. LightPlay.svelte plays it, as on Memory. The user asked for it on 1 January 2027, "so
+  // that we can try out the whole thing in its rough shape".
   import type { LabOutcome } from "../lib/api";
-  import { onFrame } from "../lib/frames";
-  import { at, travels, when } from "../lib/light";
   import { shows } from "../lib/shows";
-  import Light from "./Light.svelte";
+  import LightPlay from "./LightPlay.svelte";
 
   let { cases }: { cases: LabOutcome[] } = $props();
 
-  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   let picked = $state(0);
   const told = $derived(cases.find((c) => c.no === picked) ?? cases.find((c) => c.light) ?? cases[0]);
   const light = $derived(told?.light);
-  const steps = $derived(light?.steps.length ?? 0);
-  let seconds = $state(0);
-  let playing = $state(true);
-  const now = $derived(at(seconds, steps));
-  // The line being told is the one the light is on its way to.
-  const telling = $derived(now.gone > 0 ? now.step + 1 : now.step);
   $effect(() => shows("story told by light", told ? `case ${told.no}` : "none"));
-
-  $effect(() => {
-    void told?.no;
-    untrack(play);
-  });
-
-  function play() {
-    seconds = still ? when(steps) : 0;
-    playing = !still;
-  }
-
-  // Seen from the line before, so the light is seen going to it.
-  function go(step: number) {
-    seconds = still ? when(step) : Math.max(0, when(step) - travels);
-    until = when(step);
-    playing = !still;
-  }
-  let until = Infinity;
-
-  onMount(() => {
-    let last = 0;
-    return onFrame((t) => {
-      const gone = last ? Math.min(0.06, t - last) : 0;
-      last = t;
-      if (!playing) return;
-      seconds = Math.min(seconds + gone, until, when(steps));
-      if (seconds >= Math.min(until, when(steps))) {
-        playing = false;
-        until = Infinity;
-      }
-    });
-  });
-
-  const site = (from: string) => {
-    try {
-      return new URL(from).host.replace(/^www\./, "");
-    } catch {
-      return "";
-    }
-  };
-  // Where a line's connections came from: the site that gave the most, and how many pages more.
-  const pages = (s: { from: string[]; pages: number }) => [site(s.from[0] ?? ""), s.pages > 1 ? `and ${s.pages - 1} more` : ""].filter(Boolean).join(" ");
 </script>
 
 {#snippet text(head: string, first: string, written?: string)}
@@ -91,26 +38,7 @@
   </ul>
   {#if light}
     <div class="told">
-      <div class="spaces">
-        <Light picture={light.information} step={now.step} gone={now.gone} label="Information" />
-        <Light picture={light.behavior} step={now.step} gone={now.gone} label="Behavior" />
-      </div>
-      <section class="card">
-        <div class="head">
-          <h3>What the light told, line by line</h3>
-          <button onclick={play}>Play again</button>
-        </div>
-        <ol>
-          {#each light.steps as s, i (i)}
-            <li>
-              <button class={{ item: true, line: true, on: telling === i + 1, yet: telling < i + 1 }} data-log={`line ${i + 1}`} onclick={() => go(i + 1)}>
-                <span data-private>{s.line}</span>
-                <span class="muted">{pages(s)}</span>
-              </button>
-            </li>
-          {/each}
-        </ol>
-      </section>
+      <div class="played">{#key told.no}<LightPlay {light} />{/key}</div>
       <div class="texts" data-private>
         {@render text("From the words", light.blurb, light.written)}
         {@render text("In the articles' own sentences", light.sentences, light.sentencesWritten)}
@@ -142,8 +70,7 @@
     list-style: none;
   }
 
-  .story,
-  .line {
+  .story {
     display: grid;
     gap: 2px;
     height: auto;
@@ -157,8 +84,7 @@
   }
 
   .story.on,
-  .story:hover,
-  .line:hover {
+  .story:hover {
     background: var(--ink-3);
   }
 
@@ -173,11 +99,9 @@
     border-radius: 10px;
   }
 
-  .spaces {
+  .played {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--gap);
-    height: round(clamp(240px, 42dvh, 560px), 1px);
+    height: round(clamp(460px, 76dvh, 1000px), 1px);
   }
 
   .card {
@@ -190,46 +114,9 @@
     background: var(--ink-2);
   }
 
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--gap);
-  }
-
   h3 {
     font-size: var(--size-m);
     font-weight: 600;
-  }
-
-  ol {
-    display: grid;
-    margin: 0 -14px;
-    padding: 0;
-    list-style: none;
-  }
-
-  .line {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--gap);
-    align-items: baseline;
-    padding-block: 7px;
-    border-radius: var(--radius-m);
-    white-space: normal;
-    transition: opacity 0.3s;
-  }
-
-  .line.on {
-    font-weight: 600;
-  }
-
-  .line.yet {
-    opacity: var(--dimmed);
-  }
-
-  .line .muted {
-    font-size: var(--size-s);
-    font-weight: 400;
   }
 
   .texts {
