@@ -84,6 +84,7 @@ it("asks in words what a word is to the one it is of", () => {
   expect(question("nummod", "wallets")).toBe("How many wallets?");
   expect(question("obl in", "pays")).toBe("Pays in what?");
   expect(question("nmod:poss", "contract")).toBe("Whose contract?");
+  expect(question("which", "cftc")).toBe("What else is known of cftc?");
   expect(question("compound", "million")).toBe("How many million?");
   expect(question("compound", "contract")).toBe("Which contract?");
 });

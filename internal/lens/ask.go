@@ -5,6 +5,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"ethertimes/internal/grammar"
 )
 
 // Open is a question a told word opened: what its Slot is to the word Of, who did it or how many of them. Light is how
@@ -73,9 +75,10 @@ type own struct {
 	words []string
 	asked []Asked
 	open  []Open
-	// who is how many of its words say who does it, at its start, and whose what they are.
-	who   int
-	whose string
+	// who is how many of its words say who does it, at its start.
+	who int
+	// does is who does it, and last what the line ends with.
+	does, last one
 }
 
 // ask tells what happened by the questions its words open. The act opens the first, those such an act is mostly told
@@ -123,6 +126,10 @@ func (s *speaker) ask(h happening, act, form string) (own, bool) {
 	}
 	out.open = opened(open)
 	out.words, ok = s.spell(root)
+	out.words = commas(out.words)
+	if n := len(out.words); n > 0 && hangs[strings.ToLower(out.words[n-1])] {
+		return out, false
+	}
 	for i, one := range out.words[min(1, len(out.words)):] {
 		// "$5 billion 809.1 million" is two numbers of a table read as one.
 		if was := out.words[i]; digit(one) && (was == "million" || was == "billion" || was == "trillion") {
@@ -132,13 +139,34 @@ func (s *speaker) ask(h happening, act, form string) (own, bool) {
 	for _, k := range root.kids {
 		if ok && k.slot == "nsubj" && len(s.slots(root)) > 0 && strings.HasPrefix(s.slots(root)[0], "nsubj") && root.does(s.slots(root)[0]) == k {
 			words, _ := s.spell(k)
-			out.who, out.whose = len(words), strings.Join(words, " ")
+			out.who, out.does = len(words), one{words, k.at}
 			if strings.Contains(" its their his her our my your ", " "+strings.ToLower(words[0])+" ") {
 				return out, false // whose it is stands in another line
 			}
 		}
+		if slots := s.slots(root); ok && k.h == nil && len(k.at) > 0 && root.does(slots[len(slots)-1]) == k {
+			words, _ := s.spell(k)
+			if _, by, ok := strings.Cut(k.slot, " "); ok && len(words) > 1 && words[0] == by {
+				words = words[1:]
+			}
+			out.last = one{words, k.at}
+		}
 	}
 	return out, ok
+}
+
+// hangs are words nothing ends with, since what they lead to was too faint.
+var hangs = map[string]bool{"of": true, "to": true, "in": true, "on": true, "at": true, "for": true, "from": true, "with": true, "by": true, "than": true, "more": true, "worth": true, "as": true, "the": true, "a": true, "an": true, "and": true, "or": true, "into": true, "under": true, "over": true, "about": true}
+
+// commas is words with one comma where several came together, and none at the end.
+func commas(words []string) []string {
+	var out []string
+	for i, w := range words {
+		if w != "," || i < len(words)-1 && len(out) > 0 && out[len(out)-1] != "," {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // opened is the brightest of the open questions, as they are shown.
@@ -242,7 +270,7 @@ func (s *speaker) opens(w *word, light float64) ([]question, bool) {
 			if as == "case" && strings.Contains(" advmod amod nummod compound ", " "+l.words[a.at].As+" ") {
 				as = "fixed" // the "than" of "more than five"
 			}
-			if part(as) || strings.Contains(" punct case cc mark aux parataxis acl acl:relcl advcl dep ", " "+as+" ") || l.stands(k) || !said(l.keys[k]) || as == "advmod" && l.denies(k) || strings.Contains(l.keys[k], ";") || as == "conj" && !l.several(a.at) ||
+			if part(as) || strings.Contains(" punct case cc mark aux parataxis acl acl:relcl advcl dep ", " "+as+" ") || l.stands(k) || l.within[k] || !said(l.keys[k]) || as == "advmod" && l.denies(k) || as == "appos" && k > 0 && slices.ContainsFunc(l.words[:k], func(x grammar.Hung) bool { return x.Text == "(" }) || strings.Contains(l.keys[k], ";") || as == "conj" && !l.several(a.at) ||
 				(as == "compound" || as == "flat") && !name[l.keys[k]] {
 				continue
 			}
@@ -280,6 +308,12 @@ func (s *speaker) opens(w *word, light float64) ([]question, bool) {
 		}
 		if needs := s.forms.needs(key, q.slot); needs > .4 && !q.small {
 			q.light, q.must = max(faint, q.light), needs > .7
+		}
+		if as == "amod" && strings.Contains(" first second third last only next ", " "+q.answer+" ") && q.light > 0 {
+			q.light, q.must = max(faint, q.light), true // "the network" is not "the first network"
+		}
+		if as == "nummod" && share > .5 {
+			q.light, q.must = max(faint, q.light), true // nor are "rubles" 3.5 million rubles
 		}
 		had[q.slot] = true
 		out = append(out, *q)
@@ -373,7 +407,7 @@ func (s *speaker) spellThing(w *word, at []standing) []string {
 		texts[l.plain(a.at)] += l.light * l.voice
 	}
 	kids := slices.DeleteFunc(slices.Clone(w.kids), func(k *word) bool {
-		return part(strings.Fields(k.slot)[0]) || k.slot == "det" && slices.ContainsFunc(w.kids, func(o *word) bool { return o.slot == "nmod:poss" })
+		return strings.Contains(strings.ToLower(heaviest(texts)), k.key+"-") || part(strings.Fields(k.slot)[0]) || k.slot == "det" && slices.ContainsFunc(w.kids, func(o *word) bool { return o.slot == "nmod:poss" })
 	})
 	slices.SortStableFunc(kids, func(a, b *word) int { return cmp.Compare(a.off, b.off) })
 	var out []string
@@ -389,9 +423,16 @@ func (s *speaker) spellThing(w *word, at []standing) []string {
 			out = append(out, s.joins(k.at)...)
 		}
 		words, _ := s.spell(k)
+		if k.slot == "appos" && len(words) > 1 {
+			words = slices.Concat([]string{","}, words, []string{","})
+		}
 		out = append(out, words...)
 		if k.slot == "nmod:poss" && !slices.Contains([]string{"'s", "’s", "'", "’"}, out[len(out)-1]) && !strings.Contains(" its their his her our my your whose ", " "+k.key+" ") {
-			out = append(out, "'s")
+			if strings.HasSuffix(out[len(out)-1], "s") {
+				out = append(out, "'")
+			} else {
+				out = append(out, "'s")
+			}
 		}
 	}
 	if !put {

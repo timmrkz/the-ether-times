@@ -92,6 +92,9 @@ function asked(slot: string, of: string): string {
       return `${of} and who else?`;
     case "and":
       return "What else did they do?";
+    case "who":
+    case "which":
+      return `What else is known of ${of}?`;
     case "advmod":
       return `How ${of}?`;
   }

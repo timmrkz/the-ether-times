@@ -84,21 +84,29 @@ func (l *hung) numbers(k int) map[string]bool {
 // happenings is what the lines tell, with the lines that tell the same put together: who and what it is about are
 // the same there, or one of them and a number.
 func (s *speaker) happenings() []happening {
-	type one struct {
+	type found struct {
 		standing
 		who, what, mood, act string
 		counts               map[string]bool
 		light                float64
 	}
-	var all []one
+	// A line that is no whole sentence tells only where there are hardly any others.
+	n := 0
+	for i := range s.lines {
+		if s.lines[i].light > 0 && s.lines[i].sound() {
+			n++
+		}
+	}
+	anySound := n >= leastSound
+	var all []found
 	for i := range s.lines {
 		l := &s.lines[i]
 		for k := range l.words {
-			if !l.acts(k) || l.light <= 0 || l.words[k].As == "xcomp" || l.asked(k) || s.cutOff(l) ||
+			if !l.acts(k) || l.light <= 0 || l.words[k].As == "xcomp" || l.asked(k) || l.within[k] || s.cutOff(l) || !l.sound() && anySound ||
 				slices.ContainsFunc(l.kids[k], func(x int) bool { return core(l.words[x].As) && l.stands(x) }) {
 				continue
 			}
-			o := one{standing: standing{i, k}, mood: l.mood(k), act: l.keys[k], light: l.light * l.voice, counts: l.numbers(k)}
+			o := found{standing: standing{i, k}, mood: l.mood(k), act: l.keys[k], light: l.light * l.voice, counts: l.numbers(k)}
 			for _, x := range l.kids[k] {
 				switch l.does(x) {
 				case "nsubj":
@@ -110,11 +118,11 @@ func (s *speaker) happenings() []happening {
 			all = append(all, o)
 		}
 	}
-	slices.SortStableFunc(all, func(a, b one) int { return cmp.Compare(b.light, a.light) })
+	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.light, a.light) })
 	var out []happening
-	var first []one
+	var first []found
 	for _, o := range all {
-		at := slices.IndexFunc(first, func(f one) bool {
+		at := slices.IndexFunc(first, func(f found) bool {
 			if f.mood != o.mood {
 				return false
 			}
@@ -139,6 +147,24 @@ func (s *speaker) happenings() []happening {
 		out[i] = s.happened(out[i].in)
 	}
 	return out
+}
+
+// leastSound is how many whole sentences a story needs for the others not to be read for what happened.
+const leastSound = 12
+
+// sound says l is one whole sentence, told by nobody of themselves: one that opens large and ends in a mark, with
+// nothing loose beside it, no link and no quote.
+func (l *hung) sound() bool {
+	n := len(l.words)
+	if n < 5 || n > 50 || !large(l.words[0].Text) || !strings.Contains(".!", l.keys[n-1]) {
+		return false
+	}
+	for k, x := range l.words {
+		if strings.Contains(" parataxis dep list discourse vocative orphan ", " "+x.As+" ") || strings.Contains(" : | • … ... \" “ ” i we you your our my us ", " "+l.keys[k]+" ") || strings.Contains(l.keys[k], "http") {
+			return false
+		}
+	}
+	return true
 }
 
 // cutOff says l is the last line of a longer text and ends in no mark: the text was cut there, in the middle of a word.
@@ -241,7 +267,7 @@ func (s *speaker) frame(h happening, act string, slots []string, passive bool) m
 func (s *speaker) fits(h happening, act, form string) float64 {
 	slots := strings.Split(form, "|")
 	passive := slices.Contains(slots, "aux:pass")
-	if !passive && !slices.ContainsFunc(slots, core) && (s.forms.passive(act) > .5 || s.forms.takes(act) > .6) {
+	if !passive && !slices.ContainsFunc(slots, core) && (s.forms.passive(act) > .5 || s.forms.takes(act) > .45) {
 		return 0 // what is mostly done to somebody is not done by nobody to nothing
 	}
 	if s.forms.things[act] > 2*s.forms.of[act] && !slices.Contains(slots, "cop") {
@@ -255,6 +281,20 @@ func (s *speaker) fits(h happening, act, form string) float64 {
 	frame := s.frame(h, act, slots, passive)
 	if frame == nil {
 		return 0 // no line tells all of it together
+	}
+	if !passive && slices.Contains(slots, "nsubj:pass") {
+		return 0 // "$64.7 million paid" misses its "was"
+	}
+	dated := 1.0
+	for as, with := range frame {
+		if !slices.ContainsFunc(slots, func(slot string) bool { return !small(slot) && fill(slot, passive) == as }) && strings.HasPrefix(as, "obl") {
+			if len(frame) == 2 {
+				return 0 // "the relief lasts" says nothing without until when
+			}
+			if digit(with) || months[with] {
+				dated = .3 // nor is a number told well without its day
+			}
+		}
 	}
 	weighs, had := .1, map[string]bool{}
 	for _, slot := range slots {
@@ -281,8 +321,11 @@ func (s *speaker) fits(h happening, act, form string) float64 {
 			return 0
 		}
 	}
-	return weighs * math.Pow(s.forms.chance(act, form), .25) * math.Sqrt(h.acts[act]/h.light)
+	return dated * weighs * math.Pow(s.forms.chance(act, form), .25) * math.Sqrt(h.acts[act]/h.light)
 }
+
+// months are the words a day is mostly told by.
+var months = map[string]bool{"january": true, "february": true, "march": true, "april": true, "may": true, "june": true, "july": true, "august": true, "september": true, "october": true, "november": true, "december": true, "monday": true, "tuesday": true, "wednesday": true, "thursday": true, "friday": true, "saturday": true, "sunday": true, "week": true, "month": true, "year": true, "days": true}
 
 // total is how much light is on that part of what happened, whatever fills it.
 func (h *happening) total(as string) float64 {
@@ -360,6 +403,9 @@ func (l *hung) stands(k int) bool {
 // plain is the word at k as it is written within a line: a common one is large only where it opens one.
 func (l *hung) plain(k int) string {
 	text := l.words[k].Text
+	if whole, ok := l.whole[k]; ok {
+		return whole
+	}
 	if l.words[k].Kind != "PROPN" && text[1:] == strings.ToLower(text[1:]) {
 		return strings.ToLower(text)
 	}
@@ -420,7 +466,7 @@ func (s *speaker) amount(at []standing) []standing {
 // near is how many of words say something, and how many of those the lit line has that has the most of them.
 func (s *speaker) near(words []string) (says, near int) {
 	var of []string
-	for _, word := range words {
+	for _, word := range strings.FieldsFunc(strings.Join(words, " "), func(r rune) bool { return r == ' ' || r == '-' }) {
 		u, ok := s.w.find(strings.ToLower(word))
 		if key := strings.ToLower(word); ok && s.w.says[u] > 2 && !slices.Contains(of, key) {
 			of = append(of, key)
@@ -444,8 +490,7 @@ const faded = .02
 // Tell tells a story in memory's own words: what happened as all the lines the lens lights know it together, said in
 // the form such an act mostly has. It goes on with what the light goes on with, until about that many words are told.
 func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbles.Telling) string) []Said {
-	s := w.speaker(lens, by, written)
-	s.forms = f
+	s := w.speaker(lens, by, f, written)
 	var all []own
 	for _, h := range s.happenings() {
 		act, form, x := s.shape(h, false)
@@ -488,23 +533,22 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		}
 		o, best := all[at], light[at]
 		first = max(first, best)
-		// What else the same one did is told with it, if it is bright too.
-		more := -1
+		// What else is known of somebody in it is told with it, if it is bright too.
+		more, much := -1, 0.0
 		for i, p := range all {
-			if i != at && o.who > 0 && p.whose == o.whose && light[i] > best*faded && (more < 0 || light[i] > light[more]) && p.act != o.act {
-				more = i
+			if i == at || light[i] <= best*faded {
+				continue
+			}
+			x := light[i]
+			if s.sites(append(slices.Clone(o.in), p.in...)) < 2 {
+				x /= 2 // what another page knows of it is worth more
+			}
+			if _, ok := s.join(o, p, 0); ok && x > much {
+				more, much = i, x
 			}
 		}
 		if more >= 0 {
-			p := all[more]
-			o.words = append(append(slices.Clone(o.words), "and"), p.words[p.who:]...)
-			o.asked = append(slices.Clone(o.asked), Asked{Slot: "and", Of: o.act, Answer: p.act, Light: light[more] / best, Pages: s.sites(p.in)})
-			for _, a := range p.asked {
-				if !a.who {
-					o.asked = append(o.asked, a)
-				}
-			}
-			o.in = append(slices.Clone(o.in), p.in...)
+			o, _ = s.join(o, all[more], min(1, light[more]/best))
 		}
 		gone := []int{at, more}
 		kept := all[:0:0]
@@ -517,7 +561,7 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		line := Said{Line: lined(o.words), Act: o.act, Asked: o.asked, Open: o.open}
 		line.Parts = w.Parts(line.Line)
 		line.Says, line.Near = s.near(o.words)
-		for _, u := range o.words {
+		for _, u := range strings.FieldsFunc(strings.Join(o.words, " "), func(r rune) bool { return r == ' ' || r == '-' }) {
 			if u, ok := w.find(u); ok {
 				s.t.said[uint32(u)] = true
 				line.Places = append(line.Places, bubbles.Place(u))

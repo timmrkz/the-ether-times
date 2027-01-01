@@ -318,6 +318,63 @@ func TestALineJoinsWhatSeveralPagesSay(t *testing.T) {
 	}
 }
 
+// What one page says of somebody another page named is told with it, and never what somebody else did.
+func TestALineGoesOnWithWhatAnotherPageKnows(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ one, two, want string }{
+		"who did it did more":     {"Vaultco hired the Gateway team.", "Vaultco opened offices in Lisbon.", "Vaultco hired the Gateway team and opened offices in Lisbon."},
+		"what it ends with":       {"Zenbank sued the Gateway.", "The Gateway lost 40 servers in Lisbon.", "Zenbank sued the Gateway, which lost 40 servers in Lisbon."},
+		"somebody else":           {"Vaultco hired the Gateway team.", "Zenbank opened offices in Lisbon.", ""},
+		"one of two is not both":  {"Vaultco and Zenbank hired the Gateway team.", "Zenbank opened offices in Lisbon.", ""},
+		"what nothing speaks for": {"Vaultco hired the Gateway team.", "Nothing suggests that Vaultco opened offices in Lisbon.", ""},
+	} {
+		k := market()
+		k.pour("one", day, "Money", c.one)
+		k.pour("two", day, "Offices", c.two)
+		w := See(&k.space, till(day.Add(time.Hour)))
+		var got []string
+		for _, s := range tells(w, w.Grind([]string{c.one, c.two}), Weights{behavior: &Behavior{}}, k) {
+			if pages := map[string]bool{}; len(s.From) > 1 {
+				for _, f := range s.From {
+					pages[f.Of] = true
+				}
+				if pages["one"] && pages["two"] {
+					got = append(got, s.Line)
+				}
+			}
+			if strings.Contains(c.two, "Nothing") && strings.Contains(s.Line, "Vaultco opened") {
+				t.Errorf("%s: it told %q", name, s.Line)
+			}
+		}
+		if want := c.want; want == "" && len(got) > 0 || want != "" && !slices.Contains(got, want) {
+			t.Errorf("%s: it joined %q", name, got)
+		}
+	}
+}
+
+// A page is read as one run of words, so its headings stand before sentences they are no part of.
+func TestAHeadingIsNoPartOfTheSentenceUnderIt(t *testing.T) {
+	t.Parallel()
+	var texts []string
+	for _, next := range []string{"The court ruled.", "Vaultco paid again.", "Zenbank moved the money.", "Gateway sank by 4%."} {
+		texts = append(texts, "Why it matters "+next, "He met Vaultco and "+next)
+	}
+	known := heads(texts)
+	for text, want := range map[string]string{
+		"Why it matters Vaultco hired the whole Gateway team.":        "Vaultco hired the whole Gateway team.",
+		"Terms Set the Boundaries The draft sets a limit of 40.":      "The draft sets a limit of 40.",
+		"VAULTCO LOSES ALL ITS MONEY Zenbank moved 40 coins.":         "Zenbank moved 40 coins.",
+		"Vaultco deficit: A separate shortfall of 40 coins remains.":  "A separate shortfall of 40 coins remains.",
+		"Vaultco said: The court was wrong about it.":                 "Vaultco said: The court was wrong about it.",
+		"On Monday the US Senate confirmed four of the nominees.":     "On Monday the US Senate confirmed four of the nominees.",
+		"Vaultco told The Block that it hired the whole Gateway team": "Vaultco told The Block that it hired the whole Gateway team",
+	} {
+		if got := headless(text, known); got != want {
+			t.Errorf("%q was read as %q", text, got)
+		}
+	}
+}
+
 // One report on twenty sites is one voice, and two sites with words of their own are two.
 func TestTheSameWordsAreOneVoice(t *testing.T) {
 	t.Parallel()
@@ -328,7 +385,7 @@ func TestTheSameWordsAreOneVoice(t *testing.T) {
 	k.pour("own", day, "Money", "Gateway engineers moved servers from Porto once Vaultco paid.")
 	w := See(&k.space, till(day.Add(time.Hour)))
 	copies, own := 0.0, 0.0
-	for _, l := range w.speaker(w.Grind([]string{"Vaultco pays Gateway in Lisbon"}), Weights{behavior: &Behavior{}}, k.written).lines {
+	for _, l := range w.speaker(w.Grind([]string{"Vaultco pays Gateway in Lisbon"}), Weights{behavior: &Behavior{}}, &Forms{}, k.written).lines {
 		if l.Of == "own" {
 			own = l.voice
 		} else if strings.HasPrefix(l.Of, "copy") {

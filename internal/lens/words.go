@@ -40,6 +40,35 @@ type hung struct {
 	words []grammar.Hung
 	keys  []string
 	kids  [][]int
+	// whole is a word written with others in one, "on-chain", by where the one that stands for it is, and within where
+	// the others are.
+	whole  map[int]string
+	within map[int]bool
+}
+
+// knit finds the words written as one with a dash between them. The last that hangs on another word stands for it.
+func (l *hung) knit() {
+	l.whole, l.within = map[int]string{}, map[int]bool{}
+	for from := 0; from < len(l.words); from++ {
+		to := from
+		for to+2 < len(l.words) && l.words[to+1].Text == "-" && l.words[to].To == l.words[to+1].From && l.words[to+1].To == l.words[to+2].From {
+			to += 2
+		}
+		if to == from {
+			continue
+		}
+		stands, text := to, ""
+		for k := from; k <= to; k++ {
+			text += l.words[k].Text
+			l.within[k] = true
+			if on := l.words[k].On; l.words[k].Text != "-" && (on < from || on > to) {
+				stands = k
+			}
+		}
+		delete(l.within, stands)
+		l.whole[stands] = text
+		from = to
+	}
 }
 
 // standing is where a word stands in a line.
@@ -80,15 +109,16 @@ func (w *Web) Near(lens Lens) []bubbles.Telling {
 const alike = 4
 
 // speaker hangs the words of every line lens lights.
-func (w *Web) speaker(lens Lens, by Weights, written func(bubbles.Telling) string) *speaker {
+func (w *Web) speaker(lens Lens, by Weights, f *Forms, written func(bubbles.Telling) string) *speaker {
 	t := w.begin(lens, by.behavior)
-	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens}
+	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens, forms: f}
 	for _, l := range brightest(t.light, evidence) {
-		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(t.light[l]), words: grammar.Hang(written(w.lines[l].Telling))}
+		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(t.light[l]), words: grammar.Hang(headless(written(w.lines[l].Telling), f.heads))}
 		h.kids = kidsOf(h.words)
 		for _, x := range h.words {
 			h.keys = append(h.keys, strings.ToLower(x.Text))
 		}
+		h.knit()
 		s.at[l] = len(s.lines)
 		s.lines = append(s.lines, h)
 	}
@@ -140,7 +170,7 @@ func (l *hung) slot(k int) string {
 
 // denies says the word at k turns what it hangs on into its opposite: "not", or "no longer".
 func (l *hung) denies(k int) bool {
-	return slices.Contains([]string{"not", "n't", "n’t", "never", "no", "neither", "nor", "without", "hardly", "nobody", "none"}, l.keys[k]) ||
+	return slices.Contains([]string{"not", "n't", "n’t", "never", "no", "neither", "nor", "without", "hardly", "nobody", "none", "nothing"}, l.keys[k]) ||
 		l.keys[k] == "longer" && slices.ContainsFunc(l.kids[k], l.denies)
 }
 
@@ -221,7 +251,7 @@ func lined(words []string) string {
 		}
 	}
 	line := strings.Join(strings.Fields(strings.Join(words, " ")), " ")
-	for _, glued := range []string{"'s", "’s", "n't", "n’t", "%"} {
+	for _, glued := range []string{"'s", "’s", "'", "n't", "n’t", "%"} {
 		line = strings.ReplaceAll(line, " "+glued, glued)
 	}
 	line = strings.ReplaceAll(line, "$ ", "$")

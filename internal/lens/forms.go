@@ -24,6 +24,12 @@ type Forms struct {
 	of  map[string]float64
 	// helped is how often each is told with a word like "has" or "was" before it.
 	helped map[string]float64
+	// whom is how often a thing is gone on about with "who", and with "which", see whom.
+	whom map[string][2]float64
+	// beside is how often an act of one ending stands beside one of the other in a line, "rose and fell".
+	beside map[[2]string]float64
+	// heads is what stands before the first line under it on many pages, see heads.
+	heads map[string]bool
 	// usual are the forms any act is mostly told in.
 	usual []string
 }
@@ -36,13 +42,19 @@ const here = "*"
 
 // LearnForms reads how every one of the lines is built, at most read of them, as far apart as they come.
 func (w *Web) LearnForms(read int, written func(bubbles.Telling) string) *Forms {
-	f := &Forms{acts: map[string]map[string]float64{}, any: map[string]float64{}, things: map[string]float64{}, with: map[string]map[string]float64{}, of: map[string]float64{}, helped: map[string]float64{}}
-	var texts []string
-	for i := 0; i < len(w.lines); i += max(1, len(w.lines)/read) {
-		if !w.lines[i].worn {
-			texts = append(texts, written(w.lines[i].Telling))
+	f := &Forms{acts: map[string]map[string]float64{}, any: map[string]float64{}, things: map[string]float64{}, with: map[string]map[string]float64{}, of: map[string]float64{}, helped: map[string]float64{}, beside: map[[2]string]float64{}}
+	// How lines open, and who is a who, is read off all of them, and how they are built off some: that takes longer.
+	var texts, every []string
+	for i := range w.lines {
+		if w.lines[i].worn {
+			continue
+		}
+		every = append(every, written(w.lines[i].Telling))
+		if i%max(1, len(w.lines)/read) == 0 {
+			texts = append(texts, every[len(every)-1])
 		}
 	}
+	f.heads, f.whom = heads(every), whom(every)
 	hangs := make([][]grammar.Hung, len(texts))
 	var all sync.WaitGroup
 	at := make(chan int)
@@ -50,7 +62,7 @@ func (w *Web) LearnForms(read int, written func(bubbles.Telling) string) *Forms 
 		// No recover: hangSafely recovers from each line by itself.
 		all.Go(func() {
 			for i := range at {
-				hangs[i] = hangSafely(texts[i])
+				hangs[i] = hangSafely(headless(texts[i], f.heads))
 			}
 		})
 	}
@@ -80,6 +92,9 @@ func hangSafely(text string) (words []grammar.Hung) {
 func (f *Forms) learn(words []grammar.Hung, counts float64) {
 	l := hang(words)
 	for k := range words {
+		if on := words[k].On; on >= 0 && words[k].As == "conj" && words[k].Kind == "VERB" && words[on].Kind == "VERB" {
+			f.beside[[2]string{l.ending(on), l.ending(k)}] += counts
+		}
 		if l.acts(k) {
 			form := strings.Join(l.form(k), "|")
 			if f.acts[l.keys[k]] == nil {

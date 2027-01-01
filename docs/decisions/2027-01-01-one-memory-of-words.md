@@ -130,10 +130,16 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   act is told, and what a thing is hardly ever said without, a "$" without its number. So no single sentence is the template.
 - **Who, what and when of one act come from one line.** Each asked of all pages by itself, 53 of 105 lines of a trial were
   broken or false, by another agent's count. More about a thing, which one and how large, may come from any page.
-- **What one did is joined** with what else they did, where both are bright, with "and".
+- **Two things that happened are one line where they share somebody,** `internal/lens/join.go`, and what another page knows
+  comes first. What one did goes on with "and", and what a line ends with goes on with "who" or "which", learned from how
+  all lines go on about it. Only a name is the same wherever it stands, "the protocol" only within one page, since another
+  agent found 13 of 60 such lines false, mostly where two things with one word were taken for one.
+- **A heading is no part of a line,** `internal/lens/heads.go`. A page is kept as one run of words, so "The short version"
+  stood before its first sentence and was told as who did it. What a heading is, memory learns from all pages.
 - **The same words are one voice,** on however many sites, since copies of one report outvoted all others.
-- **The page says how much one sentence has of each line,** in any order. On four earlier days, 134 lines, 111 had all
-  their words in one sentence, seen by the session that built it alone. Joining facts of several pages is what comes next.
+- **The page says how much one sentence has of each line,** in any order. On four earlier days, 128 lines, 119 had all
+  their words in one sentence, seen by the session that built it alone. Few facts share a name and are bright at once, so
+  joining is rare still.
 - **What is one thing stays whole:** the name a thing mostly has, a number with what it counts, and a list, which one line
   tells alone. A "no" is told with its act or the act is left out. What "it" is stays in its own line.
 - **The first blurb** is those lines, with no language model. The writer gets it alone, to make a paragraph. Beside it
