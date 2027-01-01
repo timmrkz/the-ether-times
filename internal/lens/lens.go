@@ -118,7 +118,7 @@ type telling struct {
 const openMost = 150
 
 func (w *Web) begin(lens Lens, b *Behavior) *telling {
-	t := &telling{w: w, behavior: b, light: w.through(lens), pages: map[uint32]float64{}, said: map[uint32]bool{}, does: map[uint32][]string{}, lens: lens, home: map[bubbles.Word]int{}, stray: map[uint32]float64{}}
+	t := &telling{w: w, behavior: b, light: w.only(w.through(lens)), pages: map[uint32]float64{}, said: map[uint32]bool{}, does: map[uint32][]string{}, lens: lens, home: map[bubbles.Word]int{}, stray: map[uint32]float64{}}
 	for u := range lens {
 		t.own = append(t.own, bubbles.Word(u))
 	}
@@ -146,7 +146,7 @@ func (w *Web) begin(lens Lens, b *Behavior) *telling {
 	for u, x := range back {
 		back[u] = min(1, x)
 	}
-	t.wide = w.through(back)
+	t.wide = w.dimmed(w.through(back))
 	scale(t.light)
 	scale(t.wide)
 	in := map[uint32]int{}
@@ -168,6 +168,33 @@ func (w *Web) begin(lens Lens, b *Behavior) *telling {
 		}
 	}
 	return t
+}
+
+// only is w.by where there is one.
+func (w *Web) only(light map[uint32]float32) map[uint32]float32 {
+	if w.by == nil {
+		return light
+	}
+	out := map[uint32]float32{}
+	for l, x := range w.by {
+		out[l] = x
+	}
+	return out
+}
+
+// dimmed leaves of light what w.by lets through.
+func (w *Web) dimmed(light map[uint32]float32) map[uint32]float32 {
+	if w.by == nil {
+		return light
+	}
+	for l := range light {
+		if x := w.by[l]; x > 0 {
+			light[l] *= x
+		} else {
+			delete(light, l)
+		}
+	}
+	return light
 }
 
 func scale(light map[uint32]float32) {

@@ -53,9 +53,10 @@ type question struct {
 	must, small  bool
 }
 
+// faint is the light under which a question is not asked any more, and the line is over. SCRATCH: a var for a trial.
+var faint = .3
+
 const (
-	// faint is the light under which a question is not asked any more, and the line is over.
-	faint = .3
 	// dull is how much a question keeps that the lens does not light the answer of.
 	dull = .45
 	// mostAsked is how many questions one act is told by, and shownOpen how many open ones are kept to be shown.
@@ -356,6 +357,9 @@ func (s *speaker) opens(w *word, light float64) ([]question, bool) {
 		}
 		if q.slot == "nmod of" && share > .5 {
 			q.light, q.must = max(faint, q.light), true // nor does "a total" say of what
+		}
+		if as == "nmod" && (strings.HasPrefix(key, "$") || key == "million" || key == "billion") && share > .3 {
+			q.light, q.must = max(faint, q.light), true // nor does "promised $5,000" say of what
 		}
 		if as == "nummod" && share > .5 {
 			q.light, q.must = max(faint, q.light), true // nor are "rubles" 3.5 million rubles

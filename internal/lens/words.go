@@ -126,6 +126,9 @@ func (w *Web) speaker(lens Lens, by Weights, f *Forms, written func(bubbles.Tell
 	for _, l := range brightest(t.light, evidence) {
 		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(t.light[l]), words: grammar.Hang(f.read(written(w.lines[l].Telling)))}
 		h.kids = kidsOf(h.words)
+		if w.by != nil {
+			h.done()
+		}
 		for _, x := range h.words {
 			h.keys = append(h.keys, strings.ToLower(x.Text))
 		}
@@ -272,4 +275,26 @@ func lined(words []string) string {
 	}
 	r := []rune(line)
 	return strings.ToUpper(string(r[:1])) + strings.TrimRight(string(r[1:]), ",:; ") + "."
+}
+
+// done puts right who does an act the grammar took for one done to somebody: with no "was" before it and something it
+// is done to, "9 wallets together sent 2 million coins" is what the wallets did.
+func (l *hung) done() {
+	for k := range l.words {
+		at := -1
+		obj, aux := false, false
+		for _, x := range l.kids[k] {
+			switch l.words[x].As {
+			case "nsubj:pass":
+				at = x
+			case "obj":
+				obj = true
+			case "aux:pass":
+				aux = true
+			}
+		}
+		if at >= 0 && obj && !aux {
+			l.words[at].As = "nsubj"
+		}
+	}
 }

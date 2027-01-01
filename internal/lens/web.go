@@ -27,6 +27,8 @@ type Web struct {
 	says []float32
 	// small is the words so many pages have that they tell no story, only how one is told.
 	small []bool
+	// by is how much of the light each line may take, nil for all of it. SCRATCH
+	by map[uint32]float32
 	// numbers is the share of lines with a number in them.
 	numbers float64
 }

@@ -22,6 +22,8 @@ type Forms struct {
 	// sum is how many acts were read, and of how many of each.
 	sum float64
 	of  map[string]float64
+	// counts is how often each is told with an amount as what it is done to or how far.
+	counts map[string]float64
 	// helped is how often each is told with a word like "has" or "was" before it.
 	helped map[string]float64
 	// whom is how often a thing is gone on about with "who", and with "which", see whom.
@@ -44,7 +46,7 @@ const here = "*"
 
 // LearnForms reads how every one of the lines is built, at most read of them, as far apart as they come.
 func (w *Web) LearnForms(read int, written func(bubbles.Telling) string) *Forms {
-	f := &Forms{acts: map[string]map[string]float64{}, any: map[string]float64{}, things: map[string]float64{}, with: map[string]map[string]float64{}, of: map[string]float64{}, helped: map[string]float64{}, beside: map[[2]string]float64{}}
+	f := &Forms{counts: map[string]float64{}, acts: map[string]map[string]float64{}, any: map[string]float64{}, things: map[string]float64{}, with: map[string]map[string]float64{}, of: map[string]float64{}, helped: map[string]float64{}, beside: map[[2]string]float64{}}
 	// How lines open, and who is a who, is read off all of them, and how they are built off some: that takes longer.
 	var texts, every []string
 	for i := range w.lines {
@@ -112,6 +114,9 @@ func (f *Forms) learn(words []grammar.Hung, counts float64) {
 			f.any[form] += counts
 			f.sum += counts
 			f.of[l.keys[k]] += counts
+			if slices.ContainsFunc(l.kids[k], func(x int) bool { return l.amounts(x) }) {
+				f.counts[l.keys[k]] += counts
+			}
 			if slices.ContainsFunc(l.kids[k], func(x int) bool { return strings.HasPrefix(words[x].As, "aux") }) {
 				f.helped[l.keys[k]] += counts
 			}
@@ -227,3 +232,17 @@ func (f *Forms) misread(l *hung) bool {
 		return x.Kind != "VERB" && x.Kind != "AUX" && strings.HasSuffix(key, "s") && f.of[key] > 3 && f.of[key] > f.things[key]
 	})
 }
+
+// amounts says the word at k is an amount that is what an act is about: "rose 5 %", "hit $2 million".
+func (l *hung) amounts(k int) bool {
+	if as := l.words[k].As; as != "obj" && !strings.HasPrefix(as, "obl") || monthly(l.keys[k]) || l.keys[k] == "days" {
+		return false
+	}
+	if by := l.slot(k); by == "obl in" || by == "obl on" || by == "obl at" || by == "obl during" || by == "obl over" {
+		return false
+	}
+	return digit(strings.TrimLeft(l.keys[k], "$")) || (l.keys[k] == "%" || l.keys[k] == "$" || l.keys[k] == "million" || l.keys[k] == "billion") && slices.ContainsFunc(l.kids[k], func(x int) bool { return digit(l.keys[x]) })
+}
+
+// Counts is the share of the tellings of an act that say how much.
+func (f *Forms) Counts(act string) float64 { return f.counts[act] / max(f.of[act], 4) }
