@@ -1,0 +1,121 @@
+# One memory, where every word is a node
+
+1 January 2027. The first of a chain of pull requests, which all name this record. It builds on
+[sentences taken apart in Go](2026-12-29-sentences-taken-apart-in-go.md) and stands beside
+[the graph of facts](2026-12-30-one-graph-asked-by-every-part.md), which goes on as it is until
+something better takes its place.
+
+## The problem
+
+The user described on 1 January 2027 what the memory of the app is to be, and asked to have
+it written down:
+
+> We are building one reshaping memory model. It contains a fundamental information space. It
+> contains a fundamental behavioral space. Articles and news poured into it. Separate words that
+> effectively settle as atomic units, atomic nodes inside of the information space. Every node is
+> already a bubble for itself, but the connections between those are bubbles as well. And every
+> bubble is like intersected by other bubbles. And when you zoom out, you have a bigger bubble
+> explaining a bigger concept or category, so that you can zoom in and out and you can follow
+> bubbles in all directions. While at the same time, there are other connections between nodes
+> that also mean other things.
+
+And the lens of a story shines through both spaces, and "is actually the thing that keeps the
+light in its story". They also asked why it mattered at all that sentences are cut wrongly: "We
+shouldn't be worried about cuts at all if every word is just a node."
+
+What the app has cuts first. `grammar.Facts` takes a sentence apart into who did what, and
+`internal/graph/` joins those facts by the names in them. What the cut loses is lost for good.
+In trials outside the app 54 of 240 lines made from such facts said something their own sentence
+does not. A first try at this step laid a web over those facts. Over four weeks of pages it took
+74 seconds on 4 cores of a cloud machine and held 343 MB.
+
+## Five simulations
+
+### 1. What can be wrong: nothing that is a guess goes in
+
+A sentence goes in as its words in order, the marks between them too, and nothing is decided.
+A word is there once. Who did what, which words belong together and what is a name come later,
+as what is known of a word's place in a sentence, each with how sure it is, so a wrong one is
+outweighed and never costs a word. It needs the words of `internal/grammar/`, one new name there, `Words`,
+so that what the grammar says of the third word is said of the third one here.
+
+### 2. Where state lives and how long: made again or kept in a file
+
+The posts and pages are on disk already, for 60 days, by brief. A file of the memory would be a
+second copy of other people's words in their order, and every Undo, Forget and mended brief would
+have to reach into it. Made from the briefs once after each start it costs 1.8 seconds, see
+below, and can never be out of date. What speaks for the file is that a memory that reshapes keeps
+a trace of the order the news came in. Poured brief by brief, oldest first, it gets that order again.
+
+### 3. What changes together: the web, and what is poured into it
+
+How words hang together changes with every trial. Which texts count, what a page's teaser is next to
+the whole page, and what is forgotten change with what the app keeps. And the user wants two
+spaces that "should look the same in principle", one of knowledge and one of actions. So the web
+knows nothing of news: it is handed lines of words, and a second one can be handed something else. That is two
+parts, and five names between them: a space, a text, pour, forget and how much is held.
+
+### 4. Who may know about whom: under research, or in it
+
+`research.Shelf` keeps the archive of each brief and is where a page is searched by its words. It
+could keep the order too, and the memory would be one more part of it. But it is a shelf of
+parts, one for each brief, 12 fields by now, and joins them anew for every story. The memory is one for
+all stories, and the map of it, the light and research itself ask it. Were it in
+`internal/research/`, whoever asks it would have all of research under them. `internal/memory/`
+stands over research today, so research cannot ask the memory there, and the app's own package hands it over, as it
+does with what is known from before.
+
+### 5. What a test has to build: two sentences
+
+A test of the web hands it two lines and asks what a word leads to. It needs no brief, no page and no
+grammar. A test of what is poured needs a store in memory and a brief. Only that the app pours
+at all needs the app. The three are three files in three packages, and none waits on anything.
+
+## What converges
+
+All five leave the web without a word of news in it, and 1, 3 and 5 make it a part of its
+own. 2 takes the file away, and with it the only thing that could be out of date. 4 is the
+only one that could do without a new part, and pays for it with every later asker.
+
+## The decision
+
+```
+cmd/ethertimes-app   a step of a Collect and of a research, so it shows
+internal/memory      Information: which texts, in which order, what is forgotten
+internal/bubbles     Space: words, the lines that connect them, and nothing else
+internal/grammar     Words: a sentence as its words
+internal/store       the posts and the pages, as they are
+```
+
+- **A word is there once,** in small letters. Whether it starts with a large one stands at its place in
+  each line, since "Optimism" and "optimism" are two things.
+- **A line is what connects its words.** It is whole: small words, a "not" and marks are there, and a word
+  leads to each line it stands in. Headings, entries and rows of tables are lines too, none joined to the next.
+- **No text is kept,** only which text and which line of it, so the sentence can be found again.
+- **One page is poured once,** the version that says the most, whichever stories and briefs it is in.
+- **Changes to code stay out,** and every page of an earlier brief, which a language model wrote.
+- **Forgotten means gone,** words told nowhere else too. Names of people are words.
+- **Bubbles of several words, roles and weights are not in this step.** What was tried on the day gives no
+  clean yes or no on which words settle together, so each connection is to keep how strong it is, and whoever
+  reads it decides. Nothing here is on disk, so the form can change with every step.
+
+What comes next on it, each a pull request of its own: how words settle into bubbles, and what role a word has in
+a sentence. A story's lens and its light, shown in the line of research. The first blurb out of that, and two
+drafts from it beside two of the old way, unmarked, for the user to judge by using them. The space of
+behavior. Memory leading research to what it does not know.
+
+## What follows
+
+On a copy of four weeks of briefs, to 30 December 2026, on 4 cores of a cloud machine, three runs: 6,425 posts and
+pages, 89,073 lines and 1.6 million words, 48,118 of them different. Pouring them all takes 1.7 to 1.8 seconds once
+after each start of the app, beside other work of the first Collect or research, and holds 43 MB. After
+that a brief that changed takes 0.03 seconds.
+
+A lens was tried outside the app on this form, with words and sentences alone. Light that starts on one page of a story and
+may go everywhere lands on the story's other pages with 4 of 100 parts of what leaves the page. Through a
+lens, which lets it pass the more easily the more of a sentence the story has lit already, it is 30 of 100, over 91 stories. Another agent checked
+it: plain likeness to the first page, with no light, came to about as much, so it shows that words are enough to
+hold a story together, and not yet that light is needed for it.
+
+It is wrong if the light cannot tell who did what from words and roles and needs the facts after all. Then
+the web is asked by nobody and goes, and nothing has to be moved, since nothing was kept.

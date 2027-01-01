@@ -107,6 +107,10 @@ func plainly(s string) (line string, at []int) {
 	return line, at
 }
 
+// Words is a sentence as its words in order, every mark a word of its own, the way the
+// parser reads it, so what it says of the third word is said of the third one here.
+func Words(sentence string) []string { return plainWords(words(sentence)) }
+
 func plainWords(w []word) []string {
 	out := make([]string, len(w))
 	for i, x := range w {

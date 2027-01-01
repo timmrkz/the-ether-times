@@ -210,6 +210,7 @@ func main() {
 	svc.pages = collect.Looker{Kinds: svc.kinds, Keys: st.keys, Page: page.Reader{Client: sources.PublicClient(10 * time.Second), PDF: readPDF}}.Look
 	svc.collecting.ager = finder
 	svc.collecting.fielder = finder
+	svc.collecting.pour = svc.pour
 	// The stories after each collection, and Tim's acts on them, see
 	// today.go.
 	svc.review = &review.Review{Store: st.data, OnX: svc.xOn, Said: svc.graded}

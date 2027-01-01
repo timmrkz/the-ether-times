@@ -108,6 +108,9 @@ type collecting struct {
 	ager interface {
 		Age() ([]istore.Moved, error)
 	}
+	// pour brings what was collected into the one memory of all stories, see
+	// EtherTimes.pour. nil in a test without one.
+	pour func(context.Context)
 	// fielder adds the free homes of the biggest makers on Ethereum the
 	// app reads nothing of, a few after each collection, see
 	// discover.Finder.Field. Nil adds none.
@@ -352,6 +355,15 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 			c.field(ctx)
 		}()
 		defer func() { <-looked }()
+		if c.pour != nil {
+			poured := make(chan struct{})
+			// No recover: pour has its own.
+			go func() {
+				defer close(poured)
+				c.pour(ctx)
+			}()
+			defer func() { <-poured }()
+		}
 	}
 	if collecting {
 		at, step := trace.Start(ctx, "work on the stories")
