@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"ethertimes/engine/trace"
+	"ethertimes/internal/memory"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -81,7 +82,9 @@ type Outcome struct {
 	Said string `json:"said,omitempty"`
 	Came string `json:"came"`
 	Why  string `json:"why,omitempty"`
-	Ms   int64  `json:"ms"`
+	// Light is how the new memory told the story, for the page to play.
+	Light *memory.Shone `json:"light,omitempty"`
+	Ms    int64         `json:"ms"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
@@ -120,6 +123,8 @@ type Lab struct {
 	// once the run ends. Nil Close has nothing to let go of.
 	Embed stories.Embed
 	Close func()
+	// Lenses tells a story by its light, from the one memory of all stories.
+	Lenses *memory.Lenses
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)

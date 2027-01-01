@@ -7,6 +7,7 @@
   // cases as each ends, and nothing here changes a story. A build without
   // tests has no such page. The field finds a case, and a click on what
   // came of one shows all it came of, as in every table. For the rest, see cmd/ethertimes-app/laboratory.go.
+  import Lights from "../components/Lights.svelte";
   import Run from "../components/Run.svelte";
   import SearchField from "../components/SearchField.svelte";
   import Table from "../components/Table.svelte";
@@ -56,7 +57,9 @@
         <p class="num">{summary(test)}</p>
         {#if now.error}<p class="bad" role="alert">{now.error}</p>{/if}
       </div>
-      {#if test.came.length}
+      {#if test.came.some((o) => o.light)}
+        <Lights cases={shownCases(test, typed)} />
+      {:else if test.came.length}
         <Table columns={columns(test)} rows={shownCases(test, typed)} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} {typed} left={() => undefined} says={`${test.means} Failed is work that went wrong.`} tall>
           {#snippet room()}{/snippet}
           {#snippet acts()}{/snippet}

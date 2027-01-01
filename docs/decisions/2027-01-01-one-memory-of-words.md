@@ -108,10 +108,23 @@ internal/store       the posts and the pages, as they are
   clean yes or no on which words settle together, so each connection is to keep how strong it is, and whoever
   reads it decides. Nothing here is on disk, so the form can change with every step.
 
-What comes next on it, each a pull request of its own: how words settle into bubbles, and what role a word has in
-a sentence. A story's lens and its light, shown in the line of research. The first blurb out of that, and two
-drafts from it beside two of the old way, unmarked, for the user to judge by using them. The space of
-behavior. Memory leading research to what it does not know.
+## The light, in its rough shape
+
+The user wants to try the whole idea before any of it goes into the app's daily work, and without a Collect or a
+change to the day's brief, as they said on 1 January 2027: "so that we can see whether it actually flies or not".
+So all of it is built together, kept off main, and tried in the Laboratory on briefs that went out.
+
+- **The lens** of a story is its own words, each as strong as the story leans on it, `internal/lens/`. Light goes
+  from it over every line that shares them, and a line told spends the light of its words.
+- **The space of behavior** is a second web of the same kind. A step of a telling is poured in with the words that
+  say how a thing is told and not what happened, like because, but and will, and a number.
+- **What is learned,** from the pages that came in and the stories the user sent before: which line comes next, how
+  much light and news count, when it is over, and what is left out of a line. No number of steps is set.
+- **The first blurb** is what the light told, with no language model. The writer gets it alone, to make a paragraph.
+
+**What it is not yet:** every line it tells is an article's own sentence with pieces left out. The idea is a line told
+from the words and their connections, which no article holds. That, the roles of words and the bubbles of every size come
+next, then two drafts from it beside two of the old way, unmarked, and memory leading research to what it does not know.
 
 ## What follows
 

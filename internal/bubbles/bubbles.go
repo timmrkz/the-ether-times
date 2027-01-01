@@ -12,6 +12,7 @@
 package bubbles
 
 import (
+	"iter"
 	"slices"
 	"strings"
 	"sync"
@@ -212,6 +213,23 @@ func (s *Space) Tellings(w Word) []Telling {
 		out[i] = Telling{Of: t.of, Day: t.day, Line: int(a.line), Places: t.line(int(a.line))}
 	}
 	return out
+}
+
+// All is every line of every text, each text's in their order, for whoever reads the whole web at
+// once. Nothing may be poured or forgotten from inside it.
+func (s *Space) All() iter.Seq[Telling] {
+	return func(yield func(Telling) bool) {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		for i := range s.all {
+			t := &s.all[i]
+			for l := range t.ends {
+				if !yield(Telling{Of: t.of, Day: t.day, Line: l, Places: t.line(l)}) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // Size is how much a Space holds.

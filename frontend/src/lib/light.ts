@@ -1,0 +1,51 @@
+// How the light of a story goes through a space of the memory, worked out for
+// the picture that plays it, components/Light.svelte. What it is made of is in
+// internal/lens/picture.go.
+
+import type { LightPicture } from "./api";
+
+// How long the light takes from one step to the next, and how long what it
+// told stands before the next begins, in seconds.
+export const travels = 1.1;
+export const stands = 1.5;
+
+// Where the light is after so many seconds: the step it stands on or comes
+// from, and how far it is to the next, from 0 to 1. It starts at the lens,
+// stands a moment, and ends on the last step.
+export function at(seconds: number, steps: number): { step: number; gone: number } {
+  const each = travels + stands;
+  const step = Math.floor(seconds / each);
+  if (step >= steps) return { step: steps, gone: 0 };
+  return { step, gone: Math.max(0, (seconds - step * each - stands) / travels) };
+}
+
+// When the light arrives on a step, in seconds.
+export const when = (step: number): number => step * (travels + stands);
+
+// The paths light takes to the words the step after step lights anew, each
+// from the two nearest it lay on.
+export function paths(p: LightPicture, step: number): [from: number, to: number][] {
+  const was = p.glow[step];
+  const next = p.glow[step + 1];
+  if (!was || !next) return [];
+  const lit = p.words.flatMap((_, i) => (was[i] >= 40 ? [i] : []));
+  const far = (a: number, b: number) => Math.hypot(p.words[a].x - p.words[b].x, p.words[a].y - p.words[b].y);
+  return p.words.flatMap((_, i) => {
+    if (next[i] < 60 || next[i] <= was[i]) return [];
+    return lit
+      .filter((j) => j !== i)
+      .sort((a, b) => far(a, i) - far(b, i))
+      .slice(0, 2)
+      .map((j): [number, number] => [j, i]);
+  });
+}
+
+// How bright a word is on its way from step to the next, from 0 to 1. The
+// light arrives before the word is bright.
+export function bright(p: LightPicture, step: number, gone: number, i: number): number {
+  const was = (p.glow[step]?.[i] ?? 0) / 100;
+  const next = (p.glow[step + 1]?.[i] ?? was * 100) / 100;
+  return was + (next - was) * ease(Math.max(0, (gone - 0.45) / 0.55));
+}
+
+export const ease = (u: number): number => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2);

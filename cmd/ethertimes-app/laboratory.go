@@ -13,6 +13,7 @@ import (
 	"ethertimes/engine"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/lab"
+	"ethertimes/internal/memory"
 )
 
 // Laboratory is the page of the same name: the tests of this build, what came
@@ -177,8 +178,13 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 		return nil, errors.New("The tests need the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.
 	}
 	embed, stop := e.Asking()
+	in := &memory.Information{}
+	if s.memory != nil {
+		in = &s.memory.Information
+	}
 	return &lab.Lab{
-		Store: s.store.data, Build: runningVersion(), Model: e.Model,
+		Lenses: &memory.Lenses{Information: in},
+		Store:  s.store.data, Build: runningVersion(), Model: e.Model,
 		Embed: embed, Close: stop,
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})

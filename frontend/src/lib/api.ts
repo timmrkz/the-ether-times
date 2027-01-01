@@ -1187,7 +1187,32 @@ export interface LabOutcome {
   said?: string;
   came: "told" | "whole" | "gone" | "failed";
   why?: string;
+  // How the new memory told the story, for components/Lights.svelte to play.
+  light?: LightTold;
   ms: number;
+}
+
+// A story told by its light, see internal/memory/shine.go: every line with the
+// page it stands on, the first blurb, the writer's paragraph of it, what the
+// user sent, and both spaces as the light went through them.
+export interface LightTold {
+  headline: string;
+  steps: { line: string; from: string; sure: number; left: number }[];
+  blurb: string;
+  written?: string;
+  sent?: string;
+  information: LightPicture;
+  behavior: LightPicture;
+  stories: number;
+  pages: number;
+}
+
+// A part of a space: its words from -1 to 1 each way, the ties between them,
+// and how bright each is at each step, to 100. The first step is the lens.
+export interface LightPicture {
+  words: { word: string; x: number; y: number; own?: boolean }[];
+  ties: { a: number; b: number; strong: number }[];
+  glow: number[][];
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {

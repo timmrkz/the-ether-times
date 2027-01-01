@@ -26,8 +26,9 @@ type Information struct {
 	// mu lets one Pour work at a time: a Collect and a research end side by side.
 	mu   sync.Mutex
 	held store.PerBrief[map[string]version]
-	// poured is the version of each text that is in the space.
+	// poured is the version of each text that is in the space, and home the brief it was poured from.
 	poured map[string]version
+	home   map[string]string
 }
 
 // Find is the word spelled so, see bubbles.Space.
@@ -38,6 +39,9 @@ func (in *Information) Spelled(w bubbles.Word) string { return in.space.Spelled(
 
 // Tellings is every line w stands in, see bubbles.Space.
 func (in *Information) Tellings(w bubbles.Word) []bubbles.Telling { return in.space.Tellings(w) }
+
+// Space is the web itself, to read.
+func (in *Information) Space() *bubbles.Space { return &in.space }
 
 // version is one of the texts a name has over the briefs, and day the second it came out, 0 for
 // not known.
@@ -131,6 +135,7 @@ func (in *Information) Pour(ctx context.Context, st Kept) (p Poured, err error) 
 		if kept[name] != v {
 			out = append(out, name)
 			delete(in.poured, name)
+			delete(in.home, name)
 		}
 	}
 	in.space.Forget(out...)
@@ -142,7 +147,7 @@ func (in *Information) Pour(ctx context.Context, st Kept) (p Poured, err error) 
 		}
 	}
 	if in.poured == nil {
-		in.poured = map[string]version{}
+		in.poured, in.home = map[string]version{}, map[string]string{}
 	}
 	for _, id := range ids {
 		if len(wanted[id]) == 0 {
@@ -171,11 +176,38 @@ func (in *Information) Pour(ctx context.Context, st Kept) (p Poured, err error) 
 				day = time.Unix(v.day, 0).UTC()
 			}
 			in.space.Pour(bubbles.Text{Of: name, Day: day, Lines: linesOf(t)})
-			in.poured[name] = v
+			in.poured[name], in.home[name] = v, id
 			p.In++
 		}
 	}
 	return p, nil
+}
+
+// Written is the lines of the texts known by of as they were written, each at the place its words
+// have in the space. One that was forgotten since is not there.
+func (in *Information) Written(st Kept, of ...string) map[string][]string {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	wanted := map[string][]string{}
+	for _, name := range of {
+		if id, ok := in.home[name]; ok {
+			wanted[id] = append(wanted[id], name)
+		}
+	}
+	out := map[string][]string{}
+	for id, names := range wanted {
+		b, err := st.Brief(id)
+		if err != nil {
+			continue
+		}
+		texts := textsOf(st, b)
+		for _, name := range names {
+			if t, ok := texts[name]; ok {
+				out[name] = written(t)
+			}
+		}
+	}
+	return out
 }
 
 // textsOf is the posts and pages b holds, by their links, and by its ID a post without one and a
@@ -218,13 +250,23 @@ func textsOf(st Kept, b store.Brief) map[string]keptText {
 	return out
 }
 
-// linesOf is t as its lines, its title first, each as its words: a sentence, a heading, an entry
-// of a list or a row of a table, and none is joined to the next.
+// linesOf is the lines of t, see written, each as its words.
 func linesOf(t keptText) [][]string {
-	var out [][]string
+	lines := written(t)
+	out := make([][]string, len(lines))
+	for i, l := range lines {
+		out[i] = grammar.Words(l)
+	}
+	return out
+}
+
+// written is t as its lines, its title first: a sentence, a heading, an entry
+// of a list or a row of a table, and none is joined to the next.
+func written(t keptText) []string {
+	var out []string
 	add := func(line string) {
-		if w := grammar.Words(line); len(w) > 0 {
-			out = append(out, w)
+		if len(grammar.Words(line)) > 0 {
+			out = append(out, line)
 		}
 	}
 	add(t.title)

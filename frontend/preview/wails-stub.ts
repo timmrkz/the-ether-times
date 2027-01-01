@@ -503,6 +503,21 @@ const labCases = (["told", "whole", "told", "told", "gone", "failed", "told"] as
   ms: 121000 + 17000 * i,
 }));
 const labTests = [{ key: "made", tab: "Made up", name: "Does the model answer about past stories?", does: "Asks the language model once for each of 7 stories. Your stories stay as they are.", costs: "Costs nothing.", says: { told: "Answered", whole: "Nothing to ask" }, means: "Answered is a story the model said something of.", head: "Facts", seconds: 80, cases: labCases }];
+// With ?laboratory=light the test tells stories by their light, in words made
+// up, as internal/memory/shine.go hands them over.
+if (location.search.includes("laboratory=light")) {
+  const names = ["client", "archive", "third", "disk", "release", "nodes", "sync", "prune", "history", "state", "the", "to", "its", "cuts", "after", "before", "says", "of"];
+  const made = (from: number, to: number, seed: number) => ({
+    words: names.slice(from, to).map((word, i) => ({ word, x: Math.cos(i * 2.4 + seed) * Math.sqrt((i + 1) / (to - from)), y: Math.sin(i * 2.4 + seed) * Math.sqrt((i + 1) / (to - from)), own: i % 3 === 0 || undefined })),
+    ties: names.slice(from + 1, to).map((_, i) => ({ a: i, b: i + 1, strong: ((i * 7) % 10) / 10 })),
+    glow: [0, 1, 2].map((step) => names.slice(from, to).map((_, i) => (step === 0 ? (i % 3 ? 10 : 60) : i % 3 === step ? 100 : 30))),
+  });
+  labTests[0].cases.forEach((c, i) => {
+    if (c.came !== "told") return;
+    const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, from: "https://example.org/a", sure: 0.5, left: 0.9 }));
+    Object.assign(c, { light: { headline: c.headline, steps, blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", sent: "A client cuts its archive to a third.", information: made(0, 10, i), behavior: made(10, 18, i), stories: 60, pages: 60 } });
+  });
+}
 let labDone = 0;
 let labRun = { running: false, stopping: false, ended: null as string | null };
 let labTimer: ReturnType<typeof setInterval> | undefined;

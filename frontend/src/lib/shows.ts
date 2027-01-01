@@ -6,7 +6,7 @@ import { said } from "./said";
 // came of it on screen, so one that changed nothing stands out. Whoever
 // owns a part says it here in an effect, by ids and the app's own words
 // alone, see docs/LOGGING.md.
-export type Part = "page" | "brief" | "tab" | "story" | "preview" | "sources tab" | "searches tab" | "tags tab" | "memory tab" | "memory progress" | "performance tab" | "laboratory tab" | "timed run" | "day on Mac" | "part on Builds" | "brief counted" | "Publish" | "Publish's word" | "Write" | "sidebar" | "at work" | "setup" | "box" | "calendar" | "open questions" | "questions searched" | "what research did" | "answer of research" | "search to connect" | "tag kept out" | "way back" | "research line" | `${string} sorted by`;
+export type Part = "page" | "brief" | "tab" | "story" | "preview" | "sources tab" | "searches tab" | "tags tab" | "memory tab" | "memory progress" | "performance tab" | "laboratory tab" | "story told by light" | "timed run" | "day on Mac" | "part on Builds" | "brief counted" | "Publish" | "Publish's word" | "Write" | "sidebar" | "at work" | "setup" | "box" | "calendar" | "open questions" | "questions searched" | "what research did" | "answer of research" | "search to connect" | "tag kept out" | "way back" | "research line" | `${string} sorted by`;
 
 const now = new Map<Part, string>();
 

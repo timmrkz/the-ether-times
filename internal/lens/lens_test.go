@@ -1,0 +1,165 @@
+package lens
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ethertimes/internal/bubbles"
+	"ethertimes/internal/grammar"
+)
+
+var day = time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+
+// kept is a space and the lines poured into it, as they were written.
+type kept struct {
+	space bubbles.Space
+	lines map[string][]string
+}
+
+func (k *kept) pour(of string, at time.Time, lines ...string) {
+	if k.lines == nil {
+		k.lines = map[string][]string{}
+	}
+	k.lines[of] = lines
+	t := bubbles.Text{Of: of, Day: at}
+	for _, l := range lines {
+		t.Lines = append(t.Lines, grammar.Words(l))
+	}
+	k.space.Pour(t)
+}
+
+func (k *kept) written(t bubbles.Telling) string { return k.lines[t.Of][t.Line] }
+
+// pages are news that have no rare word in common, told the same way: what happened, what it cost
+// and when it began.
+func pages() *kept {
+	k := &kept{}
+	for i := range 40 {
+		a, b, c := fmt.Sprintf("Alpha%d", i), fmt.Sprintf("beta%d", i), fmt.Sprintf("gamma%d", i)
+		k.pour("page"+a, day,
+			fmt.Sprintf("%s opens its %s vault", a, b),
+			fmt.Sprintf("%s opened the %s vault to everyone on Monday.", a, b),
+			fmt.Sprintf("The %s vault costs the %s team a third of its money.", b, c),
+			fmt.Sprintf("It began as a test of the %s team in the spring of last year.", c))
+	}
+	return k
+}
+
+// sent is how the user told page i: what happened and what it cost, never when it began.
+func sent(w *Web, i int) Example {
+	e, ok := w.Sent(Story{
+		Own:  []string{fmt.Sprintf("Alpha%d opens its beta%d vault", i, i), fmt.Sprintf("The gamma%d team runs it.", i)},
+		Sent: []string{fmt.Sprintf("Alpha%d opened the beta%d vault to everyone.", i, i), fmt.Sprintf("The beta%d vault costs the gamma%d team a third of its money.", i, i)},
+	})
+	if !ok {
+		panic("the story sent was found in no line")
+	}
+	return e
+}
+
+func learned(t *testing.T) (*kept, *Web, Weights) {
+	t.Helper()
+	k := pages()
+	w := See(&k.space, day.Add(time.Hour))
+	var from []Example
+	for i := range 30 {
+		from = append(from, sent(w, i))
+	}
+	by := w.Learn(from)
+	w.LearnCuts(&by, from, k.written)
+	return k, w, by
+}
+
+// The light keeps to its story, tells it in the order the user does and ends where they do, on a story
+// it never saw.
+func TestTheLightTellsAStoryTheWayTheUserDoes(t *testing.T) {
+	t.Parallel()
+	k, w, by := learned(t)
+	l := w.Grind([]string{"Alpha35 opens its beta35 vault", "The gamma35 team runs it."})
+	steps := w.Shine(l, by)
+	var told []string
+	for _, s := range steps {
+		told = append(told, k.written(s.Telling))
+	}
+	want := []string{"Alpha35 opened the beta35 vault to everyone on Monday.", "The beta35 vault costs the gamma35 team a third of its money."}
+	if !slices.Equal(told, want) {
+		t.Fatalf("the light told\n%s", strings.Join(told, "\n"))
+	}
+	if steps[0].Left <= steps[1].Left {
+		t.Errorf("telling took no light: %.2f, then %.2f", steps[0].Left, steps[1].Left)
+	}
+	head, ok := w.Headline(steps)
+	if !ok || k.written(head) != "Alpha35 opens its beta35 vault" {
+		t.Errorf("its headline is %v %v", head, ok)
+	}
+	if blurb := w.Blurb(l, steps, by, k.written); len(blurb) != 2 || !strings.HasPrefix(blurb[0], "Alpha35 opened the beta35 vault") {
+		t.Errorf("the first blurb is %q", blurb)
+	}
+}
+
+// What came in after a story's day is not there for it.
+func TestTheWebIsAsItStoodThatDay(t *testing.T) {
+	t.Parallel()
+	k := pages()
+	k.pour("later", day.Add(48*time.Hour), "Alpha1 closed the beta1 vault again on Wednesday.")
+	w := See(&k.space, day.Add(time.Hour))
+	if got := w.Pages(); got != 40 {
+		t.Errorf("the web of that day holds %d pages", got)
+	}
+}
+
+// Nobody told it anything and the memory knows nothing: no light, and nothing that fails.
+func TestALensOnNothingTellsNothing(t *testing.T) {
+	t.Parallel()
+	_, w, by := learned(t)
+	for name, of := range map[string]*Web{"words nobody said": w, "an empty memory": See(&bubbles.Space{}, day)} {
+		l := of.Grind([]string{"Zebras walk."})
+		if steps := of.Shine(l, by); len(steps) != 0 {
+			t.Errorf("%s told %v", name, steps)
+		}
+		of.Draw(l, nil)
+	}
+}
+
+// Both pictures have a brightness for each word at each step and the lens before, all words lie in the
+// frame, and the same telling is always drawn the same.
+func TestBothSpacesAreDrawnAsTheLightWentThroughThem(t *testing.T) {
+	t.Parallel()
+	_, w, by := learned(t)
+	l := w.Grind([]string{"Alpha35 opens its beta35 vault", "The gamma35 team runs it."})
+	steps := w.Shine(l, by)
+	information, behavior := w.Draw(l, steps), by.Draw(w, steps)
+	if again := w.Draw(l, steps); !slices.Equal(information.Words, again.Words) || !slices.Equal(information.Ties, again.Ties) {
+		t.Error("the same telling was drawn in another way")
+	}
+	for name, p := range map[string]Picture{"information": information, "behavior": behavior} {
+		if len(p.Glow) != len(steps)+1 {
+			t.Fatalf("%s has %d moments of %d", name, len(p.Glow), len(steps)+1)
+		}
+		for k, g := range p.Glow {
+			most := 0
+			if len(g) != len(p.Words) {
+				t.Fatalf("%s lights %d of %d words", name, len(g), len(p.Words))
+			}
+			for _, x := range g {
+				most = max(most, x)
+			}
+			if k > 0 && most != 100 {
+				t.Errorf("no word of %s is bright at step %d", name, k)
+			}
+		}
+		for _, s := range p.Words {
+			if s.X < -1 || s.X > 1 || s.Y < -1 || s.Y > 1 {
+				t.Errorf("%s has %q out of the frame at %.2f, %.2f", name, s.Word, s.X, s.Y)
+			}
+		}
+		for _, tie := range p.Ties {
+			if tie.A >= len(p.Words) || tie.B >= len(p.Words) || tie.Strong < 0 || tie.Strong > 1 {
+				t.Errorf("%s has the tie %+v", name, tie)
+			}
+		}
+	}
+}

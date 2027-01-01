@@ -74,6 +74,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?lost` | a source no Collect could read for days, and `?failing` research that failed twice, the first tiles of Overview on Performance |
 | `?unsent` | no brief went out yet, so Briefs on Performance has none to count. Otherwise it shows ten made up ones counted by Go, `frontend/preview/briefs.json`, written again by `go test ./internal/quality -run Preview -update` |
 | `?laboratory` | a build with a test of seven stories, one tried every quarter of a second. Otherwise the build has none and the Laboratory is not in the sidebar |
+| `?laboratory=light` | the same test telling its stories by their light, in words made up |
 | `?atwork` | two stories are researched and one waits, words are checked, the language model loads and a run of Find waits. `window.__working` sets what runs, and `?afterfind` has the run of Find after a Collect go |
 | `?nosources` | no sources added yet. Otherwise Sources shows the sources under the table |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories, of all three kinds: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |

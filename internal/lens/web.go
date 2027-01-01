@@ -1,0 +1,178 @@
+package lens
+
+import (
+	"cmp"
+	"math"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"ethertimes/internal/bubbles"
+)
+
+// Web is the information space as light sees it: how much each word says, and which lines it
+// connects. It is made from a bubbles.Space as it stands, for reading alone.
+type Web struct {
+	space *bubbles.Space
+	lines []line
+	pages []page
+	// in is the lines each word stands in, and says how much the word says: nothing where every page
+	// has it, the most where one does.
+	in   [][]uint32
+	says []float32
+	// small is the words so many pages have that they tell no story, only how one is told.
+	small []bool
+	// numbers is the share of lines with a number in them.
+	numbers float64
+}
+
+type line struct {
+	bubbles.Telling
+	page uint32
+	// words is each of its words once, and mass how much they say together.
+	words []uint32
+	mass  float32
+}
+
+// page is one text, from its first line up to the one before end.
+type page struct{ first, end uint32 }
+
+// smallIn is the share of pages a word stands in to be one that only says how a story is told.
+const smallIn = .04
+
+// See is the space as it stood at until: what came out later is not in it.
+func See(s *bubbles.Space, until time.Time) *Web {
+	w := &Web{space: s}
+	texts := 0
+	last := ""
+	for t := range s.All() {
+		if t.Day.After(until) {
+			continue
+		}
+		if t.Of != last || texts == 0 {
+			last = t.Of
+			texts++
+			w.pages = append(w.pages, page{first: uint32(len(w.lines))})
+		}
+		l := line{Telling: t, page: uint32(len(w.pages) - 1)}
+		l.words = make([]uint32, 0, len(t.Places))
+		for _, p := range t.Places {
+			l.words = append(l.words, uint32(p.Word()))
+		}
+		slices.Sort(l.words)
+		l.words = slices.Compact(l.words)
+		for _, u := range l.words {
+			if int(u) >= len(w.in) {
+				w.in = append(w.in, make([][]uint32, int(u)+1-len(w.in))...)
+			}
+			w.in[u] = append(w.in[u], uint32(len(w.lines)))
+		}
+		if slices.ContainsFunc(l.words, func(u uint32) bool { return digit(s.Spelled(bubbles.Word(u))) }) {
+			w.numbers++
+		}
+		w.lines = append(w.lines, l)
+		w.pages[len(w.pages)-1].end = uint32(len(w.lines))
+	}
+	w.says, w.small = make([]float32, len(w.in)), make([]bool, len(w.in))
+	for u, in := range w.in {
+		pages, had := 0, uint32(math.MaxUint32)
+		for _, l := range in {
+			if p := w.lines[l].page; p != had {
+				pages, had = pages+1, p
+			}
+		}
+		if pages == 0 {
+			continue
+		}
+		share := float64(pages) / float64(len(w.pages))
+		w.small[u] = share > smallIn
+		says := -math.Log(share)
+		w.says[u] = float32(says * says)
+		if !spoken(s.Spelled(bubbles.Word(u))) {
+			w.says[u] = 0
+		}
+	}
+	w.numbers = (w.numbers + 1) / float64(len(w.lines)+1)
+	for i := range w.lines {
+		l := &w.lines[i]
+		for _, u := range l.words {
+			l.mass += w.says[u]
+		}
+	}
+	return w
+}
+
+// title says l is what its page is called: the first of several lines, with no full stop.
+func (w *Web) title(l uint32) bool {
+	p := w.pages[w.lines[l].page]
+	places := w.lines[l].Places
+	return l == p.first && p.end > p.first+1 && len(places) > 0 && !strings.Contains(".!?", w.space.Spelled(places[len(places)-1].Word()))
+}
+
+func digit(w string) bool { return w != "" && w[0] >= '0' && w[0] <= '9' }
+
+// spoken says w is a word, no mark and no link.
+func spoken(w string) bool {
+	return !strings.HasPrefix(w, "http") && strings.IndexFunc(w, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0
+}
+
+// through is how much light q, a weight for each word, falls on each line it reaches, with the
+// strongest of its words left out, since one word alone joins two lines by chance. Long lines hold
+// more words and get less for each.
+func (w *Web) through(q map[uint32]float32) map[uint32]float32 {
+	sum, one := make([]float32, len(w.lines)), make([]float32, len(w.lines))
+	var hit []uint32
+	for u, x := range q {
+		if int(u) >= len(w.in) {
+			continue
+		}
+		x *= w.says[u]
+		if x == 0 {
+			continue
+		}
+		for _, l := range w.in[u] {
+			if sum[l] == 0 {
+				hit = append(hit, l)
+			}
+			sum[l] += x
+			one[l] = max(one[l], x)
+		}
+	}
+	out := make(map[uint32]float32, len(hit))
+	for _, l := range hit {
+		if x := sum[l] - one[l]; x > 0 {
+			out[l] = x / float32(math.Sqrt(float64(w.lines[l].mass)+1e-6))
+		}
+	}
+	return out
+}
+
+// shared is how much two lines say that is the same, from 0 to 1.
+func (w *Web) shared(a, b uint32) float64 {
+	x, y := &w.lines[a], &w.lines[b]
+	both := float32(0)
+	for i, j := 0, 0; i < len(x.words) && j < len(y.words); {
+		switch c := cmp.Compare(x.words[i], y.words[j]); {
+		case c < 0:
+			i++
+		case c > 0:
+			j++
+		default:
+			both += w.says[x.words[i]]
+			i++
+			j++
+		}
+	}
+	return float64(both) / math.Sqrt(float64(x.mass)*float64(y.mass)+1e-6)
+}
+
+// brightest is the n lines of light with the most, the brightest first.
+func brightest(light map[uint32]float32, n int) []uint32 {
+	out := make([]uint32, 0, len(light))
+	for l := range light {
+		out = append(out, l)
+	}
+	slices.SortFunc(out, func(a, b uint32) int { return cmp.Or(cmp.Compare(light[b], light[a]), cmp.Compare(a, b)) })
+	return out[:min(n, len(out))]
+}
