@@ -40,6 +40,15 @@ type Lit struct {
 	Line  string   `json:"line"`
 	From  []string `json:"from"`
 	Pages int      `json:"pages"`
+	// Parts are the runs of words of the line that stand like that in one text, in their order.
+	Parts []Part `json:"parts"`
+}
+
+// Part is that many words of a line, and the text they stand in.
+type Part struct {
+	Text  string `json:"text"`
+	Words int    `json:"words"`
+	From  string `json:"from"`
 }
 
 // namedPages is how many of the pages of a line are named.
@@ -96,10 +105,9 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 	}
 	written := x.reader(st, near...)
 	steps := x.web.Shine(l, x.by)
-	said := x.web.Speak(l, steps, x.by, x.told, written)
+	said, actions := x.web.Speak(l, steps, x.by, x.told, written)
 	out := Shone{Steps: []Lit{}, Sentences: strings.Join(x.web.Blurb(l, steps, x.by, written), " ")}
 	var lines []string
-	var places [][]bubbles.Place
 	for _, s := range said {
 		from := []string{}
 		for _, t := range s.From {
@@ -107,11 +115,15 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 				from = append(from, t.Of)
 			}
 		}
-		out.Steps = append(out.Steps, Lit{Line: s.Line, From: from[:min(namedPages, len(from))], Pages: len(from)})
-		lines, places = append(lines, s.Line), append(places, s.Places)
+		parts := []Part{}
+		for _, p := range s.Parts {
+			parts = append(parts, Part{p.Text, p.Words, p.From.Of})
+		}
+		out.Steps = append(out.Steps, Lit{Line: s.Line, From: from[:min(namedPages, len(from))], Pages: len(from), Parts: parts})
+		lines = append(lines, s.Line)
 	}
 	out.Blurb = strings.Join(lines, " ")
-	out.Information, out.Behavior = x.web.Draw(l, places), x.by.Draw(x.web, places)
+	out.Information, out.Behavior = x.web.Draw(l, said), actions.Draw(said)
 	if t, ok := x.web.Headline(steps); ok {
 		out.Headline = written(t)
 	}

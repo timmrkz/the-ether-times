@@ -23,6 +23,17 @@ type Picture struct {
 	Bubbles [][]int `json:"bubbles"`
 	// Glow is how bright each word is at each step, from 0 to 100.
 	Glow [][]int `json:"glow"`
+	// Ways are the connections the light went over at each step, the first step none.
+	Ways [][]Went `json:"ways"`
+}
+
+// Went is light that went from the word at A to the one at B, by their places in Words. Light is how much of it
+// arrived, from 0 to 100, and Held says the connection held, so B was told.
+type Went struct {
+	A     int  `json:"a"`
+	B     int  `json:"b"`
+	Light int  `json:"light"`
+	Held  bool `json:"held,omitempty"`
 }
 
 // Spot is a word at its place, from -1 to 1 each way. Own says it is the story's.
@@ -42,66 +53,74 @@ type Tie struct {
 
 // drawn is how many words a picture has at the most, and tied how many ties for each.
 const (
-	drawn = 110
+	drawn = 120
 	tied  = 2
 )
 
-// Draw is the information space round a story that was told in steps, each the words it said.
-func (w *Web) Draw(lens Lens, steps [][]bubbles.Place) Picture {
+// percent is a share as a whole number, for the window.
+func percent(x float64) int { return int(math.Round(100 * max(0, min(1, x)))) }
+
+// Draw is the information space round a story that was told.
+func (w *Web) Draw(lens Lens, told []Said) Picture {
 	light := map[uint32]float64{}
-	add := func(u uint32, x float64) {
-		if !w.small[u] && w.says[u] > 0 && spoken(w.space.Spelled(bubbles.Word(u))) {
-			light[u] = max(light[u], x*math.Sqrt(float64(w.says[u])))
+	for u, x := range lens {
+		if int(u) < len(w.says) && !w.small[u] && spoken(w.space.Spelled(bubbles.Word(u))) {
+			light[u] = float64(x) * math.Sqrt(float64(w.says[u]))
 		}
 	}
-	for u, x := range lens {
-		if int(u) < len(w.says) {
-			add(u, float64(x))
-		}
+	top := 0.0
+	for _, x := range light {
+		top = max(top, x)
 	}
 	// What the light finds round the story is there too, darker.
 	t := w.begin(lens, &Behavior{})
 	for _, l := range t.open {
 		for _, u := range w.lines[l].words {
-			add(u, .5*float64(t.light[l]))
+			if !w.small[u] && w.says[u] > 0 {
+				light[u] = max(light[u], .5*float64(t.light[l])*math.Sqrt(float64(w.says[u])))
+			}
 		}
 	}
-	for _, s := range steps {
-		for _, p := range s {
-			add(uint32(p.Word()), 2)
+	// And every word the light went to, whether its connection held or not.
+	for _, s := range told {
+		for _, way := range s.Ways {
+			if u, ok := w.find(way.Word); ok {
+				light[uint32(u)] += 1000
+			}
 		}
 	}
 	words := most(light, drawn)
-	pic := Picture{Words: []Spot{}, Ties: []Tie{}, Bubbles: [][]int{}, Glow: make([][]int, len(steps)+1)}
-	top := 0.0
-	for _, u := range words {
-		top = max(top, math.Sqrt(float64(w.says[u])))
-	}
-	at := map[uint32]int{}
+	pic := Picture{Words: []Spot{}, Ties: []Tie{}, Bubbles: [][]int{}, Glow: make([][]int, len(told)+1), Ways: make([][]Went, len(told)+1)}
+	at, of := map[string]int{}, map[uint32]int{}
 	for i, u := range words {
-		at[u] = i
-		pic.Words = append(pic.Words, Spot{Word: w.space.Spelled(bubbles.Word(u)), Own: lens[u] > 0})
+		of[u] = i
+		spelled := w.space.Spelled(bubbles.Word(u))
+		at[spelled] = i
+		pic.Words = append(pic.Words, Spot{Word: spelled, Own: lens[u] > 0})
 	}
-	// The light a word has: the lens, until it is told, which spends it, and bright while it is told.
-	spentAt := map[uint32]int{}
+	// The light a word has is the lens, until it is told, which spends it, and what came to it as it is told.
+	spent := make([]bool, len(words))
 	for k := range pic.Glow {
-		now := map[uint32]bool{}
+		pic.Glow[k], pic.Ways[k] = make([]int, len(words)), []Went{}
 		if k > 0 {
-			for _, p := range steps[k-1] {
-				now[uint32(p.Word())] = true
+			pic.Ways[k] = went(told[k-1].Ways, at)
+			for _, p := range told[k-1].Places {
+				if i, ok := at[w.space.Spelled(p.Word())]; ok {
+					spent[i] = true
+				}
 			}
 		}
-		pic.Glow[k] = make([]int, len(words))
 		for i, u := range words {
-			x := .75 * float64(lens[u]) * math.Sqrt(float64(w.says[u])) / top
-			if was, ok := spentAt[u]; ok {
-				x *= math.Pow(.5, float64(k-was))
+			if !spent[i] && !w.small[u] {
+				pic.Glow[k][i] = percent(.6 * float64(lens[u]) * math.Sqrt(float64(w.says[u])) / (top + 1e-9))
 			}
-			if now[u] {
-				x = 1
-				spentAt[u] = k
+		}
+		if k > 0 {
+			for _, way := range told[k-1].Ways {
+				if i, ok := at[way.Word]; ok && way.Held {
+					pic.Glow[k][i] = max(pic.Glow[k][i], percent(way.Light))
+				}
 			}
-			pic.Glow[k][i] = int(math.Round(100 * x))
 		}
 	}
 	near := make([][]float64, len(words))
@@ -111,7 +130,7 @@ func (w *Web) Draw(lens Lens, steps [][]bubbles.Place) Picture {
 	for i, u := range words {
 		for _, l := range w.in[u] {
 			for _, v := range w.lines[l].words {
-				if j, ok := at[v]; ok && j != i {
+				if j, ok := of[v]; ok && j != i {
 					near[i][j]++
 				}
 			}
@@ -122,8 +141,37 @@ func (w *Web) Draw(lens Lens, steps [][]bubbles.Place) Picture {
 			near[i][j] /= math.Sqrt(float64(len(w.in[u]) * len(w.in[v])))
 		}
 	}
-	pic.Bubbles = w.round(words)
-	for _, b := range pic.Bubbles {
+	with := make([]bubbles.Word, len(words))
+	for i, u := range words {
+		with[i] = bubbles.Word(u)
+	}
+	pic.Bubbles = round(w.gathered, with)
+	pic.hold(near)
+	pic.lay(near, func(i int) float64 { return float64(lens[words[i]]) })
+	return pic
+}
+
+// went is ways by the places their words have. One from a word that is not in the picture comes from the one before it.
+func went(ways []Way, at map[string]int) []Went {
+	out := []Went{}
+	for _, way := range ways {
+		b, ok := at[way.Word]
+		if !ok {
+			continue
+		}
+		for on := way.On; on >= 0; on = ways[on].On {
+			if a, ok := at[ways[on].Word]; ok && a != b {
+				out = append(out, Went{a, b, percent(way.Light), way.Held})
+				break
+			}
+		}
+	}
+	return out
+}
+
+// hold draws the words of each bubble nearer to each other.
+func (p *Picture) hold(near [][]float64) {
+	for _, b := range p.Bubbles {
 		for _, i := range b {
 			for _, j := range b {
 				if i != j {
@@ -132,8 +180,6 @@ func (w *Web) Draw(lens Lens, steps [][]bubbles.Place) Picture {
 			}
 		}
 	}
-	pic.lay(near, func(i int) float64 { return float64(lens[words[i]]) })
-	return pic
 }
 
 // holds is how strongly a bubble draws its words together, shared among them.
@@ -141,16 +187,12 @@ const holds = 6
 
 // round is the bubbles at every zoom that hold words of the picture, by their places in it. One that holds two
 // of them or nearly all says nothing, nor does one that holds the same as a closer one.
-func (w *Web) round(words []uint32) [][]int {
-	with := make([]bubbles.Word, len(words))
-	for i, u := range words {
-		with[i] = bubbles.Word(u)
-	}
+func round(g *gather.Gathered, words []bubbles.Word) [][]int {
 	out := [][]int{}
 	for z := range gather.Zooms {
 		in := map[gather.Bubble][]int{}
-		for i, u := range with {
-			if b := w.gathered.Among(u, with, z); b != gather.None {
+		for i, u := range words {
+			if b := g.Among(u, words, z); b != gather.None {
 				in[b] = append(in[b], i)
 			}
 		}
@@ -162,68 +204,6 @@ func (w *Web) round(words []uint32) [][]int {
 	}
 	slices.SortStableFunc(out, func(a, b []int) int { return cmp.Compare(len(b), len(a)) })
 	return out
-}
-
-// Draw is the space of behavior as the steps went through it: what each did, and what leads to what.
-func (by Weights) Draw(w *Web, steps [][]bubbles.Place) Picture {
-	b := by.behavior
-	light := map[string]float64{}
-	for k := range b.at {
-		for u, n := range b.at[k] {
-			light[u] = max(light[u], n/(b.steps[k]+1))
-		}
-	}
-	does := make([][]string, len(steps))
-	for i, s := range steps {
-		for _, p := range s {
-			u := uint32(p.Word())
-			spelled := w.space.Spelled(p.Word())
-			if digit(spelled) {
-				spelled = number
-			} else if int(u) >= len(w.small) || !w.small[u] {
-				continue
-			}
-			does[i] = append(does[i], spelled)
-			light[spelled] = max(light[spelled], 1)
-		}
-	}
-	for u := range light {
-		if !spoken(u) {
-			delete(light, u)
-		}
-	}
-	words := most(light, 60)
-	pic := Picture{Words: []Spot{}, Ties: []Tie{}, Bubbles: [][]int{}, Glow: make([][]int, len(steps)+1)}
-	for _, u := range words {
-		if u == number {
-			u = "a number"
-		}
-		pic.Words = append(pic.Words, Spot{Word: u})
-	}
-	for k := range pic.Glow {
-		pic.Glow[k] = make([]int, len(words))
-		for i, u := range words {
-			x := 0.0
-			for back := 0; back < 3 && k-1-back >= 0; back++ {
-				if slices.Contains(does[k-1-back], u) {
-					x = math.Pow(.4, float64(back))
-					break
-				}
-			}
-			pic.Glow[k][i] = int(math.Round(100 * x))
-		}
-	}
-	near := make([][]float64, len(words))
-	for i, u := range words {
-		near[i] = make([]float64, len(words))
-		for j, v := range words {
-			if i != j {
-				near[i][j] = (b.after[u][v] + b.after[v][u]) / math.Sqrt((b.froms[u]+5)*(b.froms[v]+5))
-			}
-		}
-	}
-	pic.lay(near, func(int) float64 { return .5 })
-	return pic
 }
 
 // most is the n of light with the most, the brightest first.
@@ -296,10 +276,14 @@ func (p *Picture) lay(near [][]float64, inside func(int) float64) {
 		p.Words[i].X, p.Words[i].Y = math.Round(1000*x[i]/far)/1000, math.Round(1000*y[i]/far)/1000
 	}
 	p.Ties = []Tie{}
+	strongest := 1e-9
+	for i := range near {
+		strongest = max(strongest, slices.Max(near[i]))
+	}
 	for i := range n {
 		for j := range i {
 			if pull[i][j] > .25 {
-				p.Ties = append(p.Ties, Tie{i, j, math.Round(100*pull[i][j]) / 100})
+				p.Ties = append(p.Ties, Tie{i, j, math.Round(100*max(near[i][j], near[j][i])/strongest) / 100})
 			}
 		}
 	}

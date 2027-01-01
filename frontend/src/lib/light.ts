@@ -2,11 +2,11 @@
 // the picture that plays it, components/Light.svelte. What it is made of is in
 // internal/lens/picture.go.
 
-import type { LightPicture } from "./api";
+import type { LightPicture, LightWay } from "./api";
 
 // How long the light takes from one step to the next, and how long what it
 // told stands before the next begins, in seconds.
-export const travels = 1.1;
+export const travels = 2.6;
 export const stands = 1.5;
 
 // Where the light is after so many seconds: the step it stands on or comes
@@ -22,30 +22,32 @@ export function at(seconds: number, steps: number): { step: number; gone: number
 // When the light arrives on a step, in seconds.
 export const when = (step: number): number => step * (travels + stands);
 
-// The paths light takes to the words the step after step lights anew, each
-// from the two nearest it lay on.
-export function paths(p: LightPicture, step: number): [from: number, to: number][] {
-  const was = p.glow[step];
-  const next = p.glow[step + 1];
-  if (!was || !next) return [];
-  const lit = p.words.flatMap((_, i) => (was[i] >= 40 ? [i] : []));
-  const far = (a: number, b: number) => Math.hypot(p.words[a].x - p.words[b].x, p.words[a].y - p.words[b].y);
-  return p.words.flatMap((_, i) => {
-    if (next[i] < 60 || next[i] <= was[i]) return [];
-    return lit
-      .filter((j) => j !== i)
-      .sort((a, b) => far(a, i) - far(b, i))
-      .slice(0, 2)
-      .map((j): [number, number] => [j, i]);
+// When light goes over each way of a step, from 0 to 1 of the time it travels:
+// it goes on from a word only once it came there.
+export function times(ways: LightWay[]): [from: number, to: number][] {
+  const deep = new Map<number, number>();
+  const at = ways.map((w) => {
+    const d = deep.get(w.a) ?? 0;
+    if (w.held && !deep.has(w.b)) deep.set(w.b, d + 1);
+    return d;
   });
+  const all = Math.max(1, ...at.map((d) => d + 1));
+  return at.map((d) => [d / all, (d + 1) / all]);
 }
 
-// How bright a word is on its way from step to the next, from 0 to 1. The
-// light arrives before the word is bright.
+// How far over a way the light comes, from 0 to 1: to the end where the
+// connection holds, and the less far the less light there was where not.
+export const reaches = (w: LightWay): number => (w.held ? 1 : Math.min(0.7, 0.2 + w.light / 25));
+
+// How bright a word is on its way from step to the next, from 0 to 1. It is
+// bright once the light came to it, and goes dark as the light leaves.
 export function bright(p: LightPicture, step: number, gone: number, i: number): number {
   const was = (p.glow[step]?.[i] ?? 0) / 100;
   const next = (p.glow[step + 1]?.[i] ?? was * 100) / 100;
-  return was + (next - was) * ease(Math.max(0, (gone - 0.45) / 0.55));
+  const ways = p.ways[step + 1] ?? [];
+  const way = ways.findIndex((w) => w.held && w.b === i);
+  const from = way < 0 ? 0 : times(ways)[way][1] - 0.1;
+  return was + (next - was) * ease(Math.min(1, Math.max(0, (gone - from) / 0.1)));
 }
 
 export const ease = (u: number): number => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2);

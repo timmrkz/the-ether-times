@@ -512,10 +512,11 @@ if (location.search.includes("laboratory=light")) {
     ties: names.slice(from + 1, to).map((_, i) => ({ a: i, b: i + 1, strong: ((i * 7) % 10) / 10 })),
     bubbles: [[0, 1, 2, 3, 4], [1, 2, 3], [5, 6, 7]],
     glow: [0, 1, 2].map((step) => names.slice(from, to).map((_, i) => (step === 0 ? (i % 3 ? 10 : 60) : i % 3 === step ? 100 : 30))),
+    ways: [[], [{ a: 0, b: 1, light: 90, held: true }, { a: 1, b: 4, light: 40, held: true }, { a: 1, b: 3, light: 6 }], [{ a: 4, b: 2, light: 70, held: true }, { a: 2, b: 5, light: 20, held: true }]],
   });
   labTests[0].cases.forEach((c, i) => {
     if (c.came !== "told") return;
-    const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, from: ["https://example.org/a", "https://example.net/b"], pages: 7 }));
+    const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, from: ["https://example.org/a", "https://example.net/b"], pages: 7, parts: line.startsWith("The") ? [{ text: "The client cuts", words: 3, from: "https://example.org/a" }, { text: "its archive to a third", words: 5, from: "https://example.net/b" }] : [{ text: line.slice(0, -1), words: 8, from: "https://example.org/a" }] }));
     Object.assign(c, { light: { headline: c.headline, steps, blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", sentences: steps[0].line, sentencesWritten: steps[0].line, sent: "A client cuts its archive to a third.", information: made(0, 10, i), behavior: made(10, 18, i) } });
   });
 }

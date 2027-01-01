@@ -67,6 +67,8 @@
     }
   };
   // Where a line's connections came from: the site that gave the most, and how many pages more.
+  const put = (parts: { words: number; from: string }[]) =>
+    parts.length === 1 ? `Stands like this in one text${site(parts[0].from) && `, ${site(parts[0].from)}`}` : `Joined from ${parts.length} pieces, the longest has ${Math.max(...parts.map((p) => p.words))} of ${parts.reduce((n, p) => n + p.words, 0)} words`;
   const pages = (s: { from: string[]; pages: number }) => [site(s.from[0] ?? ""), s.pages > 1 ? `and ${s.pages - 1} more` : ""].filter(Boolean).join(" ");
 </script>
 
@@ -104,7 +106,15 @@
           {#each light.steps as s, i (i)}
             <li>
               <button class={{ item: true, line: true, on: telling === i + 1, yet: telling < i + 1 }} data-log={`line ${i + 1}`} onclick={() => go(i + 1)}>
-                <span data-private>{s.line}</span>
+                <span class="said" data-private>
+                  <span>{s.line}</span>
+                  {#if s.parts.length}<span class="muted">{put(s.parts)}</span>{/if}
+                  {#if s.parts.length > 1}
+                    <span class="parts">
+                      {#each s.parts as p, j (j)}<span class="part"><span>{p.text}</span><span class="muted">{site(p.from) || "a post"}</span></span>{/each}
+                    </span>
+                  {/if}
+                </span>
                 <span class="muted">{pages(s)}</span>
               </button>
             </li>
@@ -219,8 +229,27 @@
     transition: opacity 0.3s;
   }
 
-  .line.on {
+  .line.on .said > :first-child {
     font-weight: 600;
+  }
+
+  .said {
+    display: grid;
+    gap: 4px;
+  }
+
+  .parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .part {
+    display: grid;
+    padding: 4px 8px;
+    border-radius: var(--radius-m);
+    background: var(--ink-3);
+    font-size: var(--size-s);
   }
 
   .line.yet {
@@ -229,7 +258,6 @@
 
   .line .muted {
     font-size: var(--size-s);
-    font-weight: 400;
   }
 
   .texts {
