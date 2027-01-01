@@ -140,6 +140,9 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   learned to go by. On 72 steps of three days it was learned each time that such a line is told less, and the next
   line was foretold no better and no worse for it. How many of a story's words share a line's bubbles was tried
   too, foretold no better and is left out.
+- **One kind of action, for now.** Three, to begin, to come back and to go on, with a web of chances from one to the next,
+  foretold the next line a little worse than one on each of four days, 95 steps in all. A blurb has two or three
+  lines, which is too few to teach three. On whole articles, in a trial of its own, three did better than one.
 
 **What is still set by hand:** where that learning starts, and how many lines lend their connections. Next come two
 drafts from it beside two of the old way, unmarked, and memory leading research to what it does not know.
