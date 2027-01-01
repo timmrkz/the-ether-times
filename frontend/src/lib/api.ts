@@ -1293,9 +1293,30 @@ export interface PerformancePage {
   // newest first.
   starts: MacStart[];
   builds: Builds;
+  memory_model: MemoryModelTimes;
   sources: Record<string, string>;
   stories: Record<string, string>;
   lost: LostSource[];
+}
+
+// What the memory of words took in those days beside the language model, see
+// memorymodel.go, which says what each number is. 0 is what was not timed.
+export interface MemoryModelTimes {
+  texts: number;
+  words: number;
+  bytes: number;
+  telling: number;
+  changed: number;
+  poured: number;
+  pouring: number;
+  bubbles: number;
+  gathering: number;
+  learned: number;
+  told: number;
+  wording: number;
+  read: number;
+  reading: number;
+  draft: number;
 }
 
 // read is when the source was last read, and times how many Collects failed on
@@ -1424,7 +1445,7 @@ export interface ModelSum {
 // that higher is better, and usual is 0 until there is enough to say.
 export interface Measure {
   key: string;
-  unit: "ms" | "tokens" | "percent" | "mb";
+  unit: "ms" | "tokens" | "percent" | "mb" | "words";
   daily: boolean;
   more: boolean;
   usual: number;

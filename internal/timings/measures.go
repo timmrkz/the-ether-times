@@ -36,6 +36,9 @@ type Measure struct {
 	// mixed says how long it takes goes by how much there was to do, so Builds
 	// has its parts and not it.
 	mixed bool
+	// apart says its points are not held against each other, so none is usual and none is far from it: the
+	// first pouring of a start takes in everything, and the next a few texts.
+	apart bool
 }
 
 // Point is one run or one day of a measure.
@@ -74,8 +77,8 @@ var measured = []Measure{
 	{Key: "slot", Unit: Percent, Daily: true},
 	{Key: "kept", Unit: Percent, Daily: true, More: true},
 	{Key: "load", Unit: Millis},
-	{Key: "knows", Unit: Words, More: true, mixed: true},
-	{Key: "pour", Unit: Millis, mixed: true},
+	{Key: "knows", Unit: Words, More: true, mixed: true, apart: true},
+	{Key: "pour", Unit: Millis, mixed: true, apart: true},
 	{Key: "learn", Unit: Millis, mixed: true},
 	{Key: "light", Unit: Millis},
 	{Key: "memory", Unit: Megabytes, Daily: true},
@@ -282,7 +285,10 @@ func (r *Reading) measures(kinds []Kind) []Measure {
 // what that is, of all of them, or the one given where it is not 0.
 func (r *Reading) judged(m Measure, points []Point, given float64) ([]Point, float64) {
 	all := slices.SortedStableFunc(slices.Values(points), func(a, b Point) int { return cmp.Compare(a.At, b.At) })
-	usual := m.judgeBy(all, all, given)
+	usual := 0.
+	if !m.apart {
+		usual = m.judgeBy(all, all, given)
+	}
 	return slices.DeleteFunc(all, func(p Point) bool { return p.At < r.from.UnixMilli() }), usual
 }
 

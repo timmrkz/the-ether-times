@@ -46,6 +46,18 @@ func TestTheMemoryOfWordsStandsBesideTheLanguageModel(t *testing.T) {
 	}
 }
 
+// The first pouring of a start takes in everything and the next a few texts, so none of them is slow.
+func TestAPouringIsNotHeldAgainstAnother(t *testing.T) {
+	f := &file{app: "a"}
+	for i, ms := range []int64{90, 100, 110, 100, 90, 2000} {
+		f.ran(noon.Add(time.Duration(i-9)*time.Hour), step{name: collecting, ms: 9000, in: pours(6000, ms, 1000, 1_600_000, 48_000)})
+	}
+	m := measure(t, page(t, "b", f), "pour")
+	if last := m.Points[len(m.Points)-1]; last.Value != 2000 || last.Far || m.Usual != 0 {
+		t.Errorf("the last is %+v, usually %v", last, m.Usual)
+	}
+}
+
 // The builds before the steps were told apart timed the pouring inside the learning, and said of a
 // pouring only how many texts went in. Neither is a time to hold beside the ones of now.
 func TestTheStepsOfAnOlderBuildAreNotMixedIn(t *testing.T) {

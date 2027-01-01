@@ -750,9 +750,11 @@ func TestWalks(t *testing.T) {
 			if name == "memory" {
 				aMemory(t, s)
 			}
-			// Performance says what came of the user's presses, none here.
+			// Performance says what came of the user's presses, none here, and what
+			// pouring the news of its Collect into memory took.
 			if name == "performance" {
 				s.memory = &memory.Memory{Store: s.store.data}
+				s.collecting.pour = s.pour
 			}
 			reads := &gate{}
 			feed := s.collecting.collector.Kinds[istore.KindFeed]
