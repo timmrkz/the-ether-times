@@ -116,36 +116,33 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
 
 - **The lens** of a story is its own words, each as strong as the story leans on it, `internal/lens/`. Light goes
   from it over every line that shares them, and a line told spends the light of its words.
-- **The space of behavior** is a second web of the same kind. A step of a telling is poured in with the words that
-  say how a thing is told and not what happened, like because, but and will, and a number.
+- **Three layers,** as the user drew them that evening: information is the words, causation "actually comes from the
+  story's lens" and holds the questions, "how much, who did it, when was it happening", and behavior is "far smaller
+  and simpler", the building blocks of stepping through the information.
 - **What is learned,** from the pages that came in and the stories the user sent before: which line comes next, how
   much light and news count, when it is over, and what is left out of a line. No number of steps is set.
-- **A line is told from the words,** not taken from an article. Light falls on an act and goes on to who did it,
-  to what, how much and when, over the connections of every line the story lit. Who and what stay as bright as the act.
-  Any other word gets what its head has, times the share of lines that have it there with the lens on it, times
-  how many voices tell the two words together. Under a set rest the connection doesn't hold and the light ends.
-- **A line keeps its say when it leaves a word out.** It lost half of it at first, so after a few words only the longest
-  line was left and was told word for word: of 36 lines the user saw, 23 stood so in one text, which they were
-  told only after they wondered how words alone could read so well. On four earlier days, 79 lines, it went from 43 to 29.
+- **A line is made by questions,** `internal/lens/ask.go`, which the user saw first on slides and said "this looks good
+  to me" about. Light falls on an act. Every told word opens questions: an act those such acts are mostly told with, a
+  thing what hangs on it. A question is as bright as the word that opened it, times the share of voices with that answer,
+  times how the lens lies on it. The brightest is asked next, the pages answer, each voice once, and the answer opens its
+  own. Under a set light nothing more is asked, and the line is over.
+- **How a line is built is learned from all lines,** `internal/lens/forms.go`, and from none of a story: in which forms an
+  act is told, and what a thing is hardly ever said without, a "$" without its number. So no single sentence is the template.
+- **Who, what and when of one act come from one line.** Each asked of all pages by itself, 53 of 105 lines of a trial were
+  broken or false, by another agent's count. More about a thing, which one and how large, may come from any page.
+- **What one did is joined** with what else they did, where both are bright, with "and".
 - **The same words are one voice,** on however many sites, since copies of one report outvoted all others.
-- **The page shows how each line came about:** its longest runs of words that stand like that in one text, and where,
-  looked up in the whole web afterwards and not taken from what the light says of itself.
-- **What is one thing stays whole:** the parts of a name, a list, and a "no", which its line always brings along. An
-  act that lost who did it, or whom it was done to, is left out. A line with another number there tells of something
-  else and lends nothing more, and what "it" is stays in its own line. The order of the words is learned from the
-  lines and from the sentences the user sent.
+- **The page says how much one sentence has of each line,** in any order. On four earlier days, 134 lines, 111 had all
+  their words in one sentence, seen by the session that built it alone. Joining facts of several pages is what comes next.
+- **What is one thing stays whole:** the name a thing mostly has, a number with what it counts, and a list, which one line
+  tells alone. A "no" is told with its act or the act is left out. What "it" is stays in its own line.
 - **The first blurb** is those lines, with no language model. The writer gets it alone, to make a paragraph. Beside it
   stands the blurb in the articles' own sentences with pieces left out, to see what telling from the words is worth.
-- **How the light goes from word to word is set by hand:** how much a name carries into another line, how much the lens
-  adds, how many voices a connection needs, and where it stops holding. Learning it from the last 16 stories sent
-  told 30 later ones no more like the user did and changed what it told from day to day.
-- **Both pictures are drawn from that light:** the ways it went, how much of it arrived, and the ways that didn't hold.
-  The space of behavior is drawn by its acts, the verbs of the lines the story lit, with bubbles gathered the same way as
-  those of words, from what is told in one breath and with whom. Those bubbles are only drawn, the light does not go
-  by them yet.
-- **A number is of one thing that one did,** so it comes only from lines where whoever is told of did that
-  same act, and who did it is told before how much. What a site says
-  word for word on three pages or more is no news and is never told.
+- **How faint is too faint is set by hand,** and so is how much a question keeps that the lens does not light. The user
+  asked that the memory learns both in time.
+- **The kinds of steps only show what was done,** `internal/lens/moves.go`. They were found in the briefs sent and named by
+  hand, and choose no question yet. Kinds that join into bigger ones by themselves fell in a check and are not built.
+- **What a site says word for word on three pages or more** is no news and is never told.
 - **Bubbles of every size gather by themselves,** in `internal/gather/`, from how near words stand in the same lines and how
   often texts come back to them, with no list and no model. A name lies in one for each side it has, the hacks around an
   exchange and its airdrop. The page draws those round a story's words, one inside another, as light goes through them.

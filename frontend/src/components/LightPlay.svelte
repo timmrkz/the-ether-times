@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The light of one story, played: both spaces of the memory side by side, under
-  // them what plays it, and the lines it told. Space plays and pauses, the arrows or
-  // H and L go a step, and the track is dragged to any moment, which both spaces
-  // follow as it moves. Played backwards it is the same light the other way
+  // The light of one story, played: the three layers of the memory side by side, the
+  // words it goes through, the questions they open, and the kind of step it takes, as
+  // the user chose on 1 January 2027. Under them what plays it, and the lines it told. Space plays and pauses, the arrows or
+  // H and L go a question, and the track is dragged to any moment, which every layer
+  // follows as it moves. Played backwards it is the same light the other way
   // round, see lib/lightplay.svelte.ts. Nothing here is made up for the
   // picture: what it draws is what internal/memory/shine.go hands over.
   // Another story is another one of these, by a key where it is used, so news of
@@ -13,9 +14,11 @@
   import { asleep, keysElsewhere, pressedAlone } from "../lib/keys";
   import { when } from "../lib/light";
   import { LightPlay } from "../lib/lightplay.svelte";
+  import Asking from "./Asking.svelte";
   import Icon from "./Icon.svelte";
   import Info from "./Info.svelte";
   import Light from "./Light.svelte";
+  import Moves from "./Moves.svelte";
 
   let { light }: { light: LightTold } = $props();
 
@@ -25,7 +28,7 @@
   const now = $derived(play.now);
 
   onMount(() => {
-    play.open(light.steps.length);
+    play.open(light.beats.length);
     let last = 0;
     return onFrame((t) => {
       // A frame that came late moves it no further than one in time would.
@@ -33,6 +36,10 @@
       last = t;
     });
   });
+
+  // The line being told, from 1, and the beat each begins with.
+  const line = $derived(play.telling ? light.beats[play.telling - 1].line + 1 : 0);
+  const begins = $derived(light.steps.map((_, i) => light.beats.findIndex((b) => b.line === i) + 1));
 
   const onward = $derived(play.runs === "on");
   const backward = $derived(play.runs === "back");
@@ -61,10 +68,10 @@
       return "";
     }
   };
-  // How much of a line stands like that in one text, so nobody takes a sentence a
-  // person wrote for one the light joined.
-  const put = (parts: { words: number; from: string }[]) =>
-    parts.length === 1 ? `Stands like this in one text${site(parts[0].from) && `, ${site(parts[0].from)}`}` : `Joined from ${parts.length} pieces, the longest has ${Math.max(...parts.map((p) => p.words))} of ${parts.reduce((n, p) => n + p.words, 0)} words`;
+  // How much of a line one sentence has, so nobody takes one a person wrote, cut or
+  // turned round, for one the light joined.
+  const put = ({ parts, says, near }: LightTold["steps"][number]) =>
+    says ? (near === says ? "All its words stand in one sentence" : `${near} of its ${says} words stand in one sentence`) : parts.length === 1 ? `Stands like this in one text${site(parts[0].from) && `, ${site(parts[0].from)}`}` : `Joined from ${parts.length} pieces, the longest has ${Math.max(...parts.map((p) => p.words))} of ${parts.reduce((n, p) => n + p.words, 0)} words`;
   // Where a line's connections came from: the site that gave the most, and how many pages more.
   const pages = (s: { from: string[]; pages: number }) => [site(s.from[0] ?? ""), s.pages > 1 ? `and ${s.pages - 1} more` : ""].filter(Boolean).join(" ");
 </script>
@@ -73,8 +80,9 @@
 
 <div class="play" bind:this={here}>
   <div class="spaces">
-    <Light picture={light.information} step={now.step} gone={now.gone} label="Information" />
-    <Light picture={light.behavior} step={now.step} gone={now.gone} label="Behavior" />
+    <figure data-private><Light picture={light.information} step={now.step} gone={now.gone} since={line ? begins[line - 1] : 0} /><figcaption>Information</figcaption></figure>
+    <figure class="asks" data-private><figcaption>Causation</figcaption><Asking beats={light.beats} step={now.step} gone={now.gone} /></figure>
+    <figure><Moves moves={light.moves} beats={light.beats} step={now.step} gone={now.gone} /><figcaption>Behavior</figcaption></figure>
   </div>
   <div class="player">
     <button aria-label="One step back" disabled={play.seconds <= 0} onclick={() => play.step(-1)}><Icon name="step-back" size={14} /></button>
@@ -83,21 +91,21 @@
     <button aria-label="One step on" disabled={play.seconds >= play.end} onclick={() => play.step(1)}><Icon name="step-on" size={14} /></button>
     <!-- The places where a line was told are marked on the track, over the full length of it. -->
     <span class="track" style:--at={play.end ? play.seconds / play.end : 0}>
-      {#each light.steps as _, i (i)}<i class={{ past: play.seconds >= when(i + 1) }} style:--on={(i + 1) / light.steps.length}></i>{/each}
+      {#each begins as b, i (i)}<i class={{ past: play.seconds >= when(b) }} style:--on={b / light.beats.length}></i>{/each}
       <input type="range" aria-label="Where the light is" min="0" max={play.end} step="any" value={play.seconds} bind:this={track} oninput={(e) => play.drag(e.currentTarget.valueAsNumber)} onpointerup={(e) => e.currentTarget.blur()} />
     </span>
-    <span class="num muted">{play.telling} of {light.steps.length}</span>
+    <span class="num muted">{line} of {light.steps.length}</span>
     <Info label="What this shows" side="left"
-      >A dot is a word, and a gold one is of the story itself. The brighter it is, the more light lies on it. Light goes along a connection as broad as what of it arrives, and where the connection doesn't hold, it ends on the way. What was told goes dark again. The space bar plays and pauses, and the arrow keys or H and L go one step.</Info
+      >A dot is a word, and a gold one is of the story itself. Light falls on what happened, and that word opens questions. The brightest is asked, the pages answer, and the answer opens its own. Where a question is too faint, the light ends on the way, and the line is over. Behavior says what kind of step each was, and doesn't choose any yet. Many lines are still broken or wrong, so look at how they are made rather than at what they say. The space bar plays and pauses, and the arrow keys or H and L go one question.</Info
     >
   </div>
   <ol>
     {#each light.steps as s, i (i)}
       <li>
-        <button class={{ item: true, line: true, on: play.telling === i + 1, yet: play.telling < i + 1 }} data-log={`line ${i + 1}`} onclick={() => play.go(i + 1)}>
+        <button class={{ item: true, line: true, on: line === i + 1, yet: line < i + 1 }} data-log={`line ${i + 1}`} onclick={() => play.go(begins[i])}>
           <span class="said" data-private>
             <span>{s.line}</span>
-            {#if s.parts.length}<span class="muted">{put(s.parts)}</span>{/if}
+            {#if s.parts.length}<span class="muted">{put(s)}</span>{/if}
             {#if s.parts.length > 1}
               <span class="parts">
                 {#each s.parts as p, j (j)}<span class="part"><span>{p.text}</span><span class="muted">{site(p.from) || "a post"}</span></span>{/each}
@@ -126,9 +134,33 @@
 
   .spaces {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.85fr);
     gap: var(--gap);
     min-height: 0;
+  }
+
+  /* Always dark, in the light theme too, since light shows on nothing else. */
+  figure {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    overflow: hidden;
+    border-radius: 10px;
+    background: #0b0c0e;
+  }
+
+  figcaption {
+    position: absolute;
+    top: 10px;
+    left: 14px;
+    color: #b4b6bd;
+    font-size: var(--size-s);
+    font-weight: 600;
+  }
+
+  .asks {
+    padding: 38px 14px 10px;
   }
 
   .player {

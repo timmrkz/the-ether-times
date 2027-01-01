@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"strings"
 
 	"ethertimes/internal/bubbles"
 	"ethertimes/internal/gather"
@@ -13,7 +14,7 @@ import (
 
 // Picture is a part of one of the two spaces as light goes through it, for the window to draw: its
 // words, each at its place, the nearer the more they are told together, and how bright each is at
-// each step. The first step is the lens, before anything is told.
+// each beat. The first is the lens, before anything is told.
 type Picture struct {
 	Words []Spot `json:"words"`
 	// Ties join words that are told together, by their places in Words, and say how strongly, to 1.
@@ -21,9 +22,9 @@ type Picture struct {
 	// Bubbles are the bubbles words of the picture lie in together, the largest first. One may lie inside
 	// another or cross it.
 	Bubbles [][]int `json:"bubbles"`
-	// Glow is how bright each word is at each step, from 0 to 100.
+	// Glow is how bright each word is at each beat, from 0 to 100.
 	Glow [][]int `json:"glow"`
-	// Ways are the connections the light went over at each step, the first step none.
+	// Ways are the connections the light went over at each beat, the first none.
 	Ways [][]Went `json:"ways"`
 }
 
@@ -81,16 +82,15 @@ func (w *Web) Draw(lens Lens, told []Said) Picture {
 			}
 		}
 	}
-	// And every word the light went to, whether its connection held or not.
-	for _, s := range told {
-		for _, way := range s.Ways {
-			if u, ok := w.find(way.Word); ok {
-				light[uint32(u)] += 1000
-			}
+	// And every word the light went to.
+	beats := w.beats(told)
+	for _, b := range beats {
+		if u, ok := w.find(b.Answer); ok {
+			light[uint32(u)] += 1000
 		}
 	}
 	words := most(light, drawn)
-	pic := Picture{Words: []Spot{}, Ties: []Tie{}, Bubbles: [][]int{}, Glow: make([][]int, len(told)+1), Ways: make([][]Went, len(told)+1)}
+	pic := Picture{Words: []Spot{}, Ties: []Tie{}, Bubbles: [][]int{}, Glow: make([][]int, len(beats)+1), Ways: make([][]Went, len(beats)+1)}
 	at, of := map[string]int{}, map[uint32]int{}
 	for i, u := range words {
 		of[u] = i
@@ -98,15 +98,40 @@ func (w *Web) Draw(lens Lens, told []Said) Picture {
 		at[spelled] = i
 		pic.Words = append(pic.Words, Spot{Word: spelled, Own: lens[u] > 0})
 	}
-	// The light a word has is the lens, until it is told, which spends it, and what came to it as it is told.
+	// The light a word has is the lens until its line is over, and what came to it while the line is told.
 	spent := make([]bool, len(words))
+	now := map[int]int{}
 	for k := range pic.Glow {
 		pic.Glow[k], pic.Ways[k] = make([]int, len(words)), []Went{}
 		if k > 0 {
-			pic.Ways[k] = went(told[k-1].Ways, at)
-			for _, p := range told[k-1].Places {
-				if i, ok := at[w.space.Spelled(p.Word())]; ok {
-					spent[i] = true
+			b := beats[k-1]
+			to, drawn := at[strings.ToLower(b.Answer)]
+			switch {
+			case b.Slot == "":
+				if k > 1 {
+					for _, p := range told[beats[k-2].Line].Places {
+						if i, ok := at[w.space.Spelled(p.Word())]; ok {
+							spent[i] = true
+						}
+					}
+				}
+				clear(now)
+				if drawn {
+					now[to] = 100
+				}
+			case drawn:
+				now[to] = b.Light
+				if from, ok := at[b.Of]; ok && from != to {
+					pic.Ways[k] = append(pic.Ways[k], Went{from, to, b.Light, true})
+				}
+			}
+			if k == len(beats) || beats[k].Slot == "" {
+				// The line is over: what stood open still was too faint for the light to get there.
+				for _, o := range told[b.Line].Open {
+					from, ok := at[o.Of]
+					if to, drawn := at[o.Answer]; ok && drawn && from != to {
+						pic.Ways[k] = append(pic.Ways[k], Went{from, to, percent(o.Light), false})
+					}
 				}
 			}
 		}
@@ -114,13 +139,7 @@ func (w *Web) Draw(lens Lens, told []Said) Picture {
 			if !spent[i] && !w.small[u] {
 				pic.Glow[k][i] = percent(.6 * float64(lens[u]) * math.Sqrt(float64(w.says[u])) / (top + 1e-9))
 			}
-		}
-		if k > 0 {
-			for _, way := range told[k-1].Ways {
-				if i, ok := at[way.Word]; ok && way.Held {
-					pic.Glow[k][i] = max(pic.Glow[k][i], percent(way.Light))
-				}
-			}
+			pic.Glow[k][i] = max(pic.Glow[k][i], now[i])
 		}
 	}
 	near := make([][]float64, len(words))
@@ -149,24 +168,6 @@ func (w *Web) Draw(lens Lens, told []Said) Picture {
 	pic.hold(near)
 	pic.lay(near, func(i int) float64 { return float64(lens[words[i]]) })
 	return pic
-}
-
-// went is ways by the places their words have. One from a word that is not in the picture comes from the one before it.
-func went(ways []Way, at map[string]int) []Went {
-	out := []Went{}
-	for _, way := range ways {
-		b, ok := at[way.Word]
-		if !ok {
-			continue
-		}
-		for on := way.On; on >= 0; on = ways[on].On {
-			if a, ok := at[ways[on].Word]; ok && a != b {
-				out = append(out, Went{a, b, percent(way.Light), way.Held})
-				break
-			}
-		}
-	}
-	return out
 }
 
 // hold draws the words of each bubble nearer to each other.

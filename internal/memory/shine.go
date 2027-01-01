@@ -30,9 +30,19 @@ type Shone struct {
 	Sentences        string `json:"sentences"`
 	SentencesWritten string `json:"sentencesWritten,omitempty"`
 	// Sent is the user's own blurb of the story.
-	Sent        string       `json:"sent,omitempty"`
+	Sent string `json:"sent,omitempty"`
+	// Beats are the steps the light took, each a question asked and answered. They are the causation layer, the
+	// questions that stood open at each. Information is what the light went through, and Moves the few kinds of steps
+	// it can take, which a beat names one of.
+	Beats       []lens.Beat  `json:"beats"`
 	Information lens.Picture `json:"information"`
-	Behavior    lens.Picture `json:"behavior"`
+	Moves       Moves        `json:"moves"`
+}
+
+// Moves is the behavior space: its kinds of steps, and how often each follows each, in percent.
+type Moves struct {
+	Kinds   []string `json:"kinds"`
+	Follows [][]int  `json:"follows"`
 }
 
 // UnmarshalJSON reads one the Laboratory kept. An earlier build may have told it with less: what it didn't know is
@@ -47,16 +57,25 @@ func (s *Shone) UnmarshalJSON(b []byte) error {
 			s.Steps[i].Parts = []Part{}
 		}
 	}
-	for _, p := range []*lens.Picture{&s.Information, &s.Behavior} {
-		if p.Bubbles == nil {
-			p.Bubbles = [][]int{}
+	p := &s.Information
+	if p.Bubbles == nil {
+		p.Bubbles = [][]int{}
+	}
+	for len(p.Ways) < len(p.Glow) {
+		p.Ways = append(p.Ways, []lens.Went{})
+	}
+	if s.Beats == nil {
+		// It told a whole line at each step, and asked nothing.
+		s.Beats = []lens.Beat{}
+		for i := range s.Steps {
+			s.Beats = append(s.Beats, lens.Beat{Line: i, Move: -1})
 		}
-		for len(p.Ways) < len(p.Glow) {
-			p.Ways = append(p.Ways, []lens.Went{})
-		}
+		s.Moves = behavior
 	}
 	return nil
 }
+
+var behavior = Moves{lens.Kinds, lens.Follows}
 
 // Lit is one line the light told, the pages its connections came from, the one that gave most first, and
 // how many they are.
@@ -66,6 +85,9 @@ type Lit struct {
 	Pages int      `json:"pages"`
 	// Parts are the runs of words of the line that stand like that in one text, in their order.
 	Parts []Part `json:"parts"`
+	// Says is how many words of the line say something, and Near how many of those one sentence has, in any order.
+	Says int `json:"says,omitempty"`
+	Near int `json:"near,omitempty"`
 }
 
 // Part is that many words of a line, and the text they stand in.
@@ -89,12 +111,18 @@ type Lenses struct {
 	of  string
 	web *lens.Web
 	by  lens.Weights
-	// told are the sentences of those briefs, which say how words are put in order.
-	told []string
+	// forms is how lines are built, learned from all of that memory and from none of a story.
+	forms *lens.Forms
 }
 
 // pagesRead is how many pages the light learns from, out of all, as far apart as they come.
 const pagesRead = 120
+
+// linesRead is how many lines say how a line is built, and wordsTold about how many words a story is told in.
+const (
+	linesRead = 12000
+	wordsTold = 60
+)
 
 // readCounts is how much a step of a page counts beside one the user sent.
 const readCounts = .2
@@ -129,7 +157,7 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 	}
 	written := x.reader(st, near...)
 	steps := x.web.Shine(l, x.by)
-	said, actions := x.web.Speak(l, steps, x.by, x.told, written)
+	said := x.web.Tell(l, wordsTold, x.by, x.forms, written)
 	out := Shone{Steps: []Lit{}, Sentences: strings.Join(x.web.Blurb(l, steps, x.by, written), " ")}
 	var lines []string
 	for _, s := range said {
@@ -143,11 +171,11 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 		for _, p := range s.Parts {
 			parts = append(parts, Part{p.Text, p.Words, p.From.Of})
 		}
-		out.Steps = append(out.Steps, Lit{Line: s.Line, From: from[:min(namedPages, len(from))], Pages: len(from), Parts: parts})
+		out.Steps = append(out.Steps, Lit{Line: s.Line, From: from[:min(namedPages, len(from))], Pages: len(from), Parts: parts, Says: s.Says, Near: s.Near})
 		lines = append(lines, s.Line)
 	}
 	out.Blurb = strings.Join(lines, " ")
-	out.Information, out.Behavior = x.web.Draw(l, said), actions.Draw(said)
+	out.Information, out.Beats, out.Moves = x.web.Draw(l, said), x.web.Beats(l, said), behavior
 	if t, ok := x.web.Headline(steps); ok {
 		out.Headline = written(t)
 	}
@@ -204,6 +232,9 @@ func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) error {
 	if err := x.follow(ctx, st, b, ids, web); err != nil {
 		return err
 	}
+	_, building := trace.Start(ctx, "learn how lines are built")
+	x.forms = web.LearnForms(linesRead, x.reader(st))
+	building.End(nil)
 	x.of = b.ID
 	weighed(ctx, "told from", x)
 	return nil
@@ -220,7 +251,6 @@ func (x *Lenses) follow(ctx context.Context, st Kept, b store.Brief, ids []strin
 		}
 	}
 	read := len(from)
-	x.told = nil
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -238,7 +268,6 @@ func (x *Lenses) follow(ctx context.Context, st Kept, b store.Brief, ids []strin
 			if ok {
 				from = append(from, e)
 			}
-			x.told = append(x.told, stories.Sentences(store.ToldAs(id, &s).Blurb)...)
 		}
 	}
 	by := web.Learn(from)

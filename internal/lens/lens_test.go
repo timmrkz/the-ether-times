@@ -128,77 +128,67 @@ func TestALensOnNothingTellsNothing(t *testing.T) {
 		if steps := of.Shine(l, by); len(steps) != 0 {
 			t.Errorf("%s told %v", name, steps)
 		}
+		if told := tells(of, l, by); len(told) != 0 {
+			t.Errorf("%s told %v", name, told)
+		}
 		of.Draw(l, nil)
 	}
 }
 
-// Both pictures have a brightness for each word at each step and the lens before, all words lie in the
-// frame, and the same telling is always drawn the same.
-func TestBothSpacesAreDrawnAsTheLightWentThroughThem(t *testing.T) {
-	t.Parallel()
-	k, w, by := learned(t)
-	l := w.Grind([]string{"Alpha35 opens its beta35 vault", "The gamma35 team runs it."})
-	steps := w.Shine(l, by)
-	told, actions := w.Speak(l, steps, by, nil, k.written)
-	information, behavior := w.Draw(l, told), actions.Draw(told)
-	if again := w.Draw(l, told); !slices.Equal(information.Words, again.Words) || !slices.Equal(information.Ties, again.Ties) {
-		t.Error("the same telling was drawn in another way")
+// tells is the lines told of l in w, by how the lines of w are built.
+func tells(w *Web, l Lens, by Weights, k ...*kept) []Said {
+	written := func(bubbles.Telling) string { return "" }
+	if len(k) > 0 {
+		written = k[0].written
 	}
-	for name, p := range map[string]Picture{"information": information, "behavior": behavior} {
-		if len(p.Glow) != len(told)+1 {
-			t.Fatalf("%s has %d moments of %d", name, len(p.Glow), len(told)+1)
-		}
-		for k, g := range p.Glow {
-			most := 0
-			if len(g) != len(p.Words) {
-				t.Fatalf("%s lights %d of %d words", name, len(g), len(p.Words))
-			}
-			for _, x := range g {
-				most = max(most, x)
-			}
-			if k > 0 && most != 100 {
-				t.Errorf("no word of %s is bright at step %d", name, k)
-			}
-		}
-		for _, s := range p.Words {
-			if s.X < -1 || s.X > 1 || s.Y < -1 || s.Y > 1 {
-				t.Errorf("%s has %q out of the frame at %.2f, %.2f", name, s.Word, s.X, s.Y)
-			}
-		}
-		for _, b := range p.Bubbles {
-			if len(b) < 3 || slices.Max(b) >= len(p.Words) {
-				t.Errorf("%s has the bubble %v of %d words", name, b, len(p.Words))
-			}
-		}
-		for _, tie := range p.Ties {
-			if tie.A >= len(p.Words) || tie.B >= len(p.Words) || tie.Strong < 0 || tie.Strong > 1 {
-				t.Errorf("%s has the tie %+v", name, tie)
-			}
-		}
-	}
+	return w.Tell(l, 30, by, w.LearnForms(1000, written), written)
 }
 
-// A line is told over the connections of several pages, and a number of another thing never comes in.
-func TestALineIsToldFromTheWordsOfSeveralPages(t *testing.T) {
+// The picture has a brightness for each word at each beat and the lens before, all words lie in the frame, and the
+// same telling is always drawn the same.
+func TestTheInformationIsDrawnAsTheLightWentThroughIt(t *testing.T) {
 	t.Parallel()
-	k := pages()
-	k.pour("first", day, "Vaultco pays the Gateway team 40 million dollars.", "Nothing else was said.")
-	k.pour("second", day, "Vaultco pays the Gateway team 40 million dollars in March.", "Nothing else was said.")
-	k.pour("third", day, "Yesterday Vaultco pays the Gateway team 40 million dollars in March.", "Nothing else was said.")
-	k.pour("fourth", day, "Today Vaultco pays the Gateway team 40 million dollars in March.", "Nothing else was said.")
-	k.pour("fifth", day, "On Monday Vaultco pays the Gateway team 40 million dollars in March.", "Nothing else was said.")
-	k.pour("other", day, "Zenbank pays 90 million dollars.", "Nothing else was said.")
+	k := market()
+	k.pour("one", day, "Money", "Vaultco pays the Gateway team 40 million dollars in March.", "The Gateway team runs servers in Lisbon.")
 	w := See(&k.space, till(day.Add(time.Hour)))
-	l := w.Grind([]string{"Vaultco pays Gateway"})
-	said, _ := w.Speak(l, make([]Step, 1), Weights{behavior: &Behavior{}}, nil, k.written)
-	if len(said) != 1 {
-		t.Fatalf("it told %+v", said)
+	l := w.Grind([]string{"Vaultco pays the Gateway team in Lisbon."})
+	told := tells(w, l, Weights{behavior: &Behavior{}}, k)
+	p, beats := w.Draw(l, told), w.Beats(l, told)
+	if again := w.Draw(l, told); !slices.Equal(p.Words, again.Words) || !slices.Equal(p.Ties, again.Ties) {
+		t.Error("the same telling was drawn in another way")
 	}
-	if got := said[0].Line; !strings.HasPrefix(got, "Vaultco pays the Gateway team 40 million dollars") || strings.Contains(got, "90") {
-		t.Errorf("it told %q", got)
+	if len(beats) < 3 || len(p.Glow) != len(beats)+1 || len(p.Ways) != len(beats)+1 {
+		t.Fatalf("there are %d moments and %d ways of %d beats", len(p.Glow), len(p.Ways), len(beats))
 	}
-	if len(said[0].From) < 3 {
-		t.Errorf("its connections came from %v", said[0].From)
+	for k, g := range p.Glow {
+		if len(g) != len(p.Words) {
+			t.Fatalf("it lights %d of %d words", len(g), len(p.Words))
+		}
+		if k == 0 {
+			continue
+		}
+		b := beats[k-1]
+		if at := slices.IndexFunc(p.Words, func(s Spot) bool { return s.Word == b.Answer }); at < 0 || g[at] < b.Light {
+			t.Errorf("the answer of %+v is not lit", b)
+		}
+		if b.Move < -1 || b.Move >= len(Kinds) || b.Slot != "" && (b.Move < 0 || len(b.Open) == 0 || b.Open[0].Slot != b.Slot) {
+			t.Errorf("the beat is %+v", b)
+		}
+	}
+	for _, s := range p.Words {
+		if s.X < -1 || s.X > 1 || s.Y < -1 || s.Y > 1 {
+			t.Errorf("%q is out of the frame at %.2f, %.2f", s.Word, s.X, s.Y)
+		}
+	}
+	for _, b := range p.Bubbles {
+		if len(b) < 3 || slices.Max(b) >= len(p.Words) {
+			t.Errorf("there is the bubble %v of %d words", b, len(p.Words))
+		}
+	}
+	for _, tie := range p.Ties {
+		if tie.A >= len(p.Words) || tie.B >= len(p.Words) || tie.Strong < 0 || tie.Strong > 1 {
+			t.Errorf("there is the tie %+v", tie)
+		}
 	}
 }
 
@@ -284,9 +274,9 @@ func TestANumberStaysWithTheOneItIsOf(t *testing.T) {
 	}
 	w := See(&k.space, till(day.Add(time.Hour)))
 	l := w.Grind([]string{"Larkfund and Millfund raise money", "Larkfund attracted money, and Millfund brought in more."})
-	said, _ := w.Speak(l, make([]Step, 1), by, nil, k.written)
-	if len(said) != 1 {
-		t.Fatalf("it told %d lines", len(said))
+	said := tells(w, l, by, k)
+	if len(said) == 0 {
+		t.Fatal("it told nothing")
 	}
 	line := said[0].Line
 	for name, amount := range map[string]string{"Larkfund": "1.5", "Millfund": "8.7"} {
@@ -298,58 +288,33 @@ func TestANumberStaysWithTheOneItIsOf(t *testing.T) {
 	}
 }
 
-func TestPartsThatBringTheSameSmallWordsSayThemOnce(t *testing.T) {
-	t.Parallel()
-	s := &speaker{order: order{}}
-	up := limb{id: "case up", text: "up to", as: "case"}
-	l := limb{text: "years", kids: []limb{up, {id: "nummod five", text: "five", as: "nummod", kids: []limb{up}, votes: map[[2]string]float64{{"case up", ""}: 1}}},
-		votes: map[[2]string]float64{{"case up", ""}: 1, {"nummod five", ""}: 1, {"case up", "nummod five"}: 1}}
-	if got := s.say(l); got != "Up to five years." {
-		t.Errorf("it says %q", got)
-	}
-}
-
-// A limb can stand for a word no line has in writing. An article before one ended the telling, on a story of 31
-// December 2026.
-func TestALimbWithNoWordIsPassedOver(t *testing.T) {
-	t.Parallel()
-	s := &speaker{order: order{}}
-	kid := func(id, text string) limb { return limb{id: id, text: text, as: id} }
-	l := limb{text: "years", kids: []limb{kid("det", "an"), kid("amod", "")},
-		votes: map[[2]string]float64{{"det", ""}: 1, {"amod", ""}: 1, {"det", "amod"}: 1}}
-	if got := s.say(l); got != "A years." {
-		t.Errorf("it says %q", got)
-	}
-}
-
-// toldOnce is the one line told of the lens own in k.
-func toldOnce(t *testing.T, k *kept, own ...string) (*Web, Said, Actions) {
+// first is the first line told of the lens own in k.
+func first(t *testing.T, k *kept, own ...string) Said {
 	t.Helper()
 	w := See(&k.space, till(day.Add(time.Hour)))
-	said, actions := w.Speak(w.Grind(own), make([]Step, 1), Weights{behavior: &Behavior{}}, nil, k.written)
-	if len(said) != 1 {
-		t.Fatalf("it told %+v", said)
+	said := tells(w, w.Grind(own), Weights{behavior: &Behavior{}}, k)
+	if len(said) == 0 {
+		t.Fatal("it told nothing")
 	}
-	return w, said[0], actions
+	return said[0]
 }
 
-// What several pages each add to the same act is told in one line. The user saw lines of the memory that were one
-// article's, word for word, since a page that left a word out lost its say.
+// Who did it, to what and since when are told by pages that each say only a part, in one line none of them has. The
+// user saw lines of the memory that were one article's, word for word.
 func TestALineJoinsWhatSeveralPagesSay(t *testing.T) {
 	t.Parallel()
 	k := market()
 	for i, said := range []string{
-		"Vaultco pays Gateway on Friday.", "Vaultco pays Gateway on Friday after a vote of owners.", "The board met and Vaultco pays Gateway on Friday.",
-		"Vaultco pays Gateway for servers.", "Yesterday Vaultco pays Gateway for servers.", "Vaultco pays Gateway for servers and cables.",
+		"Vaultco hired the Gateway team.", "Vaultco hired the large Gateway team.", "Vaultco hired the Gateway team of Lisbon.", "The board met and Vaultco hired the Gateway team of Lisbon.",
 	} {
 		k.pour(fmt.Sprintf("page%d", i), day, "Money", said)
 	}
-	_, said, _ := toldOnce(t, k, "Vaultco pays Gateway for servers on Friday")
-	if !strings.Contains(said.Line, "on Friday") || !strings.Contains(said.Line, "for servers") {
+	said := first(t, k, "Vaultco hired the Gateway team of Lisbon")
+	if !strings.HasPrefix(said.Line, "Vaultco hired the") || !strings.Contains(said.Line, "Gateway team of Lisbon") {
 		t.Errorf("it told %q", said.Line)
 	}
-	if len(said.Parts) < 2 {
-		t.Errorf("no text has %q, and its parts are %+v", said.Line, said.Parts)
+	if len(said.From) < 3 {
+		t.Errorf("it is told by %v", said.From)
 	}
 }
 
@@ -381,7 +346,7 @@ func TestANoIsNeverLostOnTheWay(t *testing.T) {
 	k := market()
 	k.pour("one", day, "Banks", "Zenbank no longer needs Gateway licences.")
 	k.pour("two", day, "Banks", "Zenbank does not need Gateway licences.")
-	_, said, _ := toldOnce(t, k, "Zenbank Gateway licences")
+	said := first(t, k, "Zenbank Gateway licences")
 	if !strings.Contains(said.Line, "no longer") && !strings.Contains(said.Line, "not") {
 		t.Errorf("it told %q", said.Line)
 	}
@@ -414,35 +379,41 @@ func TestPartsSayWhichTextHasWhichWords(t *testing.T) {
 	}
 }
 
-// Light comes to a word from one it came to before, never brighter than it was there, and both pictures hold
-// every way it went.
-func TestLightFadesAlongItsWays(t *testing.T) {
+// Every question is of a word told before it, the brightest that stood open then, and none is brighter than the one
+// that opened it, but for what a line can't do without.
+func TestEveryQuestionIsOfAWordToldBefore(t *testing.T) {
 	t.Parallel()
 	k := market()
-	for i, said := range []string{"Vaultco pays the Gateway team 40 million dollars in March.", "Vaultco pays the Gateway team for servers in Lisbon.", "Vaultco pays the Gateway team 40 million dollars after a vote in Lisbon."} {
+	for i, said := range []string{"Vaultco hired the Gateway team of Lisbon in March.", "Vaultco hired the Gateway team in March.", "Vaultco hired the large Gateway team of Lisbon.", "The board met and Vaultco hired the Gateway team of Lisbon."} {
 		k.pour(fmt.Sprintf("more%d", i), day, "Money", said)
 	}
-	w, said, actions := toldOnce(t, k, "Vaultco pays Gateway in Lisbon")
-	for i, way := range said.Ways {
-		if i == 0 {
-			if way.On != -1 || way.Light != 1 || !way.Held {
-				t.Errorf("the light fell on %+v", way)
-			}
-			continue
-		}
-		if way.On < 0 || way.On >= i {
-			t.Fatalf("the light came to %q from nowhere, %+v", way.Word, way)
-		}
-		if on := said.Ways[way.On]; !on.Held || way.Light > on.Light {
-			t.Errorf("light %+v came from %+v", way, on)
-		}
+	said := first(t, k, "Vaultco hired the Gateway team of Lisbon")
+	if said.Act != "hired" || len(said.Asked) < 3 {
+		t.Fatalf("it told %q by %+v", said.Line, said.Asked)
 	}
-	p := w.Draw(w.Grind([]string{"Vaultco pays Gateway in Lisbon"}), []Said{said})
-	if len(p.Ways) != 2 || len(p.Ways[0]) != 0 || len(p.Ways[1]) != len(said.Ways)-1 {
-		t.Errorf("of %d ways it drew %v", len(said.Ways)-1, p.Ways)
+	told := []string{said.Act}
+	for _, a := range said.Asked {
+		if !slices.Contains(told, a.Of) {
+			t.Errorf("%+v is of a word nobody told", a)
+		}
+		if a.Light < faint || a.Light > 1 || a.Pages == 0 || a.Open[0].Slot != a.Slot || slices.ContainsFunc(a.Open, func(o Open) bool { return o.Light > a.Light }) {
+			t.Errorf("it asked %+v", a)
+		}
+		told = append(told, a.Answer)
 	}
-	b := actions.Draw([]Said{said})
-	if at := slices.IndexFunc(b.Words, func(s Spot) bool { return s.Word == said.Ways[0].Word }); at < 0 || b.Glow[1][at] != 100 {
-		t.Errorf("the act %q is not lit in %+v", said.Ways[0].Word, b)
+}
+
+// Only what such an act is told with by all lines is said, and a word that means nothing without its number never
+// stands alone.
+func TestAWordThatNeedsANumberHasOne(t *testing.T) {
+	t.Parallel()
+	k := market()
+	for i := range 6 {
+		k.pour(fmt.Sprintf("sum%d", i), day, "Money", fmt.Sprintf("Shop%d lost $%d million.", i, 20+i))
+	}
+	k.pour("story", day, "Money", "Vaultco lost $77 million.", "Vaultco lost $ million.")
+	said := first(t, k, "Vaultco lost money")
+	if said.Line != "Vaultco lost $77 million." {
+		t.Errorf("it told %q", said.Line)
 	}
 }

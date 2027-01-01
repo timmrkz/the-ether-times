@@ -94,7 +94,7 @@ func TestAStoryIsToldFromWhatWasKnownThen(t *testing.T) {
 	}
 }
 
-// Making the memory of an evening ready is four steps a page can hold beside each other, and a second story of
+// Making the memory of an evening ready is five steps a page can hold beside each other, and a second story of
 // that evening needs none of them again. None says a word of what went in.
 func TestTellingSaysWhatItTook(t *testing.T) {
 	t.Parallel()
@@ -121,7 +121,7 @@ func TestTellingSaysWhatItTook(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for name, times := range map[string]int{"pour the news into memory": 1, "weigh the memory": 2, "gather the words into bubbles": 1, "learn how stories are told": 1, "shine a light": 2} {
+	for name, times := range map[string]int{"pour the news into memory": 1, "weigh the memory": 2, "gather the words into bubbles": 1, "learn how stories are told": 1, "learn how lines are built": 1, "shine a light": 2} {
 		if len(heard[name]) != times {
 			t.Errorf("%q was timed %d times, want %d", name, len(heard[name]), times)
 		}
@@ -144,7 +144,7 @@ func TestAStoryToldByAnEarlierBuildIsStillShown(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"steps":[{"line":"Vaultco pays."}],"information":{"glow":[[1],[2]]}}`), &s); err != nil {
 		t.Fatal(err)
 	}
-	if s.Steps[0].Parts == nil || s.Information.Bubbles == nil || len(s.Information.Ways) != 2 || s.Information.Ways[1] == nil || s.Steps[0].Line != "Vaultco pays." {
+	if s.Steps[0].Parts == nil || s.Information.Bubbles == nil || len(s.Information.Ways) != 2 || len(s.Beats) != 1 || len(s.Moves.Kinds) == 0 || s.Information.Ways[1] == nil || s.Steps[0].Line != "Vaultco pays." {
 		t.Errorf("it is shown as %+v", s)
 	}
 }

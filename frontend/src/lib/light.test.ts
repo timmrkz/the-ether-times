@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LightPicture } from "./api";
-import { at, bright, reaches, skin, stands, stepped, times, travels, when } from "./light";
+import { at, bright, question, reaches, skin, stands, stepped, times, travels, when } from "./light";
 
 const picture: LightPicture = {
   words: [
@@ -76,6 +76,16 @@ describe("the light going through a space", () => {
     expect(bright(picture, 0, 1, 0)).toBeCloseTo(0.4);
     expect(bright(picture, 1, 0, 0)).toBeCloseTo(0.4);
   });
+});
+
+it("asks in words what a word is to the one it is of", () => {
+  expect(question("nsubj", "pays")).toBe("Who or what pays?");
+  expect(question("nummod", "$")).toBe("How much?");
+  expect(question("nummod", "wallets")).toBe("How many wallets?");
+  expect(question("obl in", "pays")).toBe("Pays in what?");
+  expect(question("nmod:poss", "contract")).toBe("Whose contract?");
+  expect(question("compound", "million")).toBe("How many million?");
+  expect(question("compound", "contract")).toBe("Which contract?");
 });
 
 it("the skin of a bubble leaves room round every word in it, one line of words too", () => {

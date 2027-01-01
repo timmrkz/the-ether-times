@@ -20,7 +20,7 @@ var light = Test{
 	Seconds: 15,
 	Says:    Words{Told: "Told"},
 	Head:    "First blurb",
-	Means:   "Told is a story the light told.",
+	Means:   "Told is a story the light told. Many lines are still broken or wrong.",
 	Cases: []Case{
 		{1, "2026-12-29", "e46d7a5c21262c5a"},
 		{2, "2026-12-29", "53e0d23355f31e8f"},

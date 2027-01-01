@@ -507,15 +507,25 @@ const labTests = [{ key: "made", tab: "Made up", name: "Does the model answer ab
 // it over: on Light of Memory, and with ?laboratory=light in the test.
 function stubLight(headline: string, seed: number): LightTold {
   const names = ["client", "archive", "third", "disk", "release", "nodes", "sync", "prune", "history", "state", "the", "to", "its", "cuts", "after", "before", "says", "of"];
-  const made = (from: number, to: number) => ({
-    words: names.slice(from, to).map((word, i) => ({ word, x: Math.cos(i * 2.4 + seed) * Math.sqrt((i + 1) / (to - from)), y: Math.sin(i * 2.4 + seed) * Math.sqrt((i + 1) / (to - from)), own: i % 3 === 0 || undefined })),
-    ties: names.slice(from + 1, to).map((_, i) => ({ a: i, b: i + 1, strong: ((i * 7) % 10) / 10 })),
+  const beats: LightTold["beats"] = [
+    { line: 0, answer: "cuts", light: 100, pages: 7, move: -1 },
+    { line: 0, slot: "nsubj", of: "cuts", answer: "client", light: 90, pages: 5, others: ["team"], move: 0, open: [{ slot: "nsubj", of: "cuts", light: 90 }, { slot: "obj", of: "cuts", light: 74 }, { slot: "obl after", of: "cuts", light: 21 }] },
+    { line: 0, slot: "obj", of: "cuts", answer: "archive", light: 74, pages: 4, move: 3, open: [{ slot: "obj", of: "cuts", light: 74 }, { slot: "amod", of: "client", light: 31 }, { slot: "obl after", of: "cuts", light: 21 }] },
+    { line: 0, slot: "obl to", of: "cuts", answer: "third", light: 42, pages: 2, move: 4, open: [{ slot: "obl to", of: "cuts", light: 42 }, { slot: "obl after", of: "cuts", light: 21 }] },
+    { line: 1, answer: "sync", light: 100, pages: 3, move: 2 },
+    { line: 1, slot: "nsubj", of: "sync", answer: "nodes", light: 88, pages: 3, move: 0, open: [{ slot: "nsubj", of: "sync", light: 88 }, { slot: "obl in", of: "sync", light: 35 }] },
+  ];
+  const at = (word: string) => names.indexOf(word);
+  const information = {
+    words: names.map((word, i) => ({ word, x: Math.cos(i * 2.4 + seed) * Math.sqrt((i + 1) / names.length), y: Math.sin(i * 2.4 + seed) * Math.sqrt((i + 1) / names.length), own: i % 3 === 0 || undefined })),
+    ties: names.slice(1).map((_, i) => ({ a: i, b: i + 1, strong: ((i * 7) % 10) / 10 })),
     bubbles: [[0, 1, 2, 3, 4], [1, 2, 3], [5, 6, 7]],
-    glow: [0, 1, 2].map((step) => names.slice(from, to).map((_, i) => (step === 0 ? (i % 3 ? 10 : 60) : i % 3 === step ? 100 : 30))),
-    ways: [[], [{ a: 0, b: 1, light: 90, held: true }, { a: 1, b: 4, light: 40, held: true }, { a: 1, b: 3, light: 6 }], [{ a: 4, b: 2, light: 70, held: true }, { a: 2, b: 5, light: 20, held: true }]],
-  });
+    glow: [0, ...beats.keys()].map((_, k) => names.map((word, i) => (beats.slice(0, k).some((b) => b.answer === word && b.line === beats[k - 1].line) ? 90 : i % 3 ? 10 : 45))),
+    ways: [[], ...beats.map((b) => (b.slot ? [{ a: at(b.of ?? ""), b: at(b.answer), light: b.light, held: true }] : []))],
+  };
+  const moves = { kinds: ["go deeper", "come back", "jump to a new line", "go out", "take a beaten path", "step to the next of its kind"], follows: [[25, 4, 7, 45, 8, 11], [30, 14, 7, 28, 14, 6], [39, 12, 0, 41, 4, 3], [31, 5, 7, 32, 16, 9], [27, 5, 17, 14, 29, 8], [18, 6, 16, 31, 12, 17]] };
   const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, from: ["https://example.org/a", "https://example.net/b"], pages: 7, parts: line.startsWith("The") ? [{ text: "The client cuts", words: 3, from: "https://example.org/a" }, { text: "its archive to a third", words: 5, from: "https://example.net/b" }] : [{ text: line.slice(0, -1), words: 8, from: "https://example.org/a" }] }));
-  return { headline, steps, blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", sentences: steps[0].line, sentencesWritten: steps[0].line, sent: "A client cuts its archive to a third.", information: made(0, 10), behavior: made(10, 18) };
+  return { headline, steps, blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", sentences: steps[0].line, sentencesWritten: steps[0].line, sent: "A client cuts its archive to a third.", beats, information, moves };
 }
 if (location.search.includes("laboratory=light")) {
   labTests[0].cases.forEach((c, i) => {

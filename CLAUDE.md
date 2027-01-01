@@ -1206,8 +1206,8 @@ messages, pull request text, code comments and chat replies.
   was right by itself and what it learned is the tab Memory of Performance, as they
   asked the same day, "because it just looks like the same thing". Nothing waits
   for the page or marks it in the sidebar. Its last tab, Light, asks nothing: it plays
-  how the light of any story went through both spaces, on, back or a step at a time,
-  as they asked on 1 January 2027, and only reads.
+  how the light of any story went through the words, the questions they open and the kinds
+  of steps it takes, on, back or a question at a time, as they asked on 1 January 2027, and only reads.
 - **The product only serves making the brief.** No training screens and
   no dataset export in the app, but for Memory. The Laboratory is an exception, as the
   user asked on 27 December 2026: tests a pull request brings, run on their

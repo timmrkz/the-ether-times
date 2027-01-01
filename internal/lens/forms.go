@@ -1,0 +1,198 @@
+package lens
+
+import (
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+
+	"ethertimes/internal/bubbles"
+	"ethertimes/internal/grammar"
+)
+
+// Forms is how lines are built, learned from all of them and from none of a story: which parts an act is told
+// with, in which order, and what a thing is hardly ever said without. It holds no line.
+type Forms struct {
+	// acts is how often each act is told in each form, and any how often an act of any kind is.
+	acts map[string]map[string]float64
+	any  map[string]float64
+	// things is how often each thing is said, and with how often with a part of that kind.
+	things map[string]float64
+	with   map[string]map[string]float64
+	// sum is how many acts were read, and of how many of each.
+	sum float64
+	of  map[string]float64
+	// helped is how often each is told with a word like "has" or "was" before it.
+	helped map[string]float64
+	// usual are the forms any act is mostly told in.
+	usual []string
+}
+
+// usualForms is how many of the forms of all acts are tried on each.
+const usualForms = 150
+
+// here is where the act itself stands in a form.
+const here = "*"
+
+// LearnForms reads how every one of the lines is built, at most read of them, as far apart as they come.
+func (w *Web) LearnForms(read int, written func(bubbles.Telling) string) *Forms {
+	f := &Forms{acts: map[string]map[string]float64{}, any: map[string]float64{}, things: map[string]float64{}, with: map[string]map[string]float64{}, of: map[string]float64{}, helped: map[string]float64{}}
+	var texts []string
+	for i := 0; i < len(w.lines); i += max(1, len(w.lines)/read) {
+		if !w.lines[i].worn {
+			texts = append(texts, written(w.lines[i].Telling))
+		}
+	}
+	hangs := make([][]grammar.Hung, len(texts))
+	var all sync.WaitGroup
+	at := make(chan int)
+	for range runtime.NumCPU() {
+		// No recover: hangSafely recovers from each line by itself.
+		all.Go(func() {
+			for i := range at {
+				hangs[i] = hangSafely(texts[i])
+			}
+		})
+	}
+	for i := range texts {
+		at <- i
+	}
+	close(at)
+	all.Wait()
+	for _, words := range hangs {
+		f.learn(words, 1)
+	}
+	f.usual = most(f.any, usualForms)
+	return f
+}
+
+// hangSafely hangs the words of one line. One the grammar falls over teaches nothing.
+func hangSafely(text string) (words []grammar.Hung) {
+	defer func() {
+		if recover() != nil {
+			words = nil
+		}
+	}()
+	return grammar.Hang(text)
+}
+
+// learn takes one line in.
+func (f *Forms) learn(words []grammar.Hung, counts float64) {
+	l := hang(words)
+	for k := range words {
+		if l.acts(k) {
+			form := strings.Join(l.form(k), "|")
+			if f.acts[l.keys[k]] == nil {
+				f.acts[l.keys[k]] = map[string]float64{}
+			}
+			f.acts[l.keys[k]][form] += counts
+			f.any[form] += counts
+			f.sum += counts
+			f.of[l.keys[k]] += counts
+			if slices.ContainsFunc(l.kids[k], func(x int) bool { return strings.HasPrefix(words[x].As, "aux") }) {
+				f.helped[l.keys[k]] += counts
+			}
+			continue
+		}
+		f.things[l.keys[k]] += counts
+		for _, as := range slices.Compact(slices.Sorted(func(yield func(string) bool) {
+			for _, x := range l.kids[k] {
+				if !yield(l.slot(x)) {
+					return
+				}
+			}
+		})) {
+			if f.with[l.keys[k]] == nil {
+				f.with[l.keys[k]] = map[string]float64{}
+			}
+			f.with[l.keys[k]][as] += counts
+		}
+	}
+}
+
+// hang is a line by itself.
+func hang(words []grammar.Hung) hung {
+	l := hung{words: words, kids: kidsOf(words)}
+	for _, x := range words {
+		l.keys = append(l.keys, strings.ToLower(x.Text))
+	}
+	return l
+}
+
+// acts says the word at k is an act somebody does, or what something is said to be.
+func (l *hung) acts(k int) bool {
+	if l.words[k].Kind == "VERB" && l.words[k].As == "xcomp" {
+		return true // whoever does the act before it does it, "plans to appeal"
+	}
+	says := false
+	for _, x := range l.kids[k] {
+		says = says || strings.HasPrefix(l.words[x].As, "nsubj")
+	}
+	return says && (l.words[k].Kind == "VERB" || slices.ContainsFunc(l.kids[k], func(x int) bool { return l.words[x].As == "cop" }))
+}
+
+// form is the parts the act at k is told with, in their order, itself among them.
+func (l *hung) form(k int) []string {
+	var out []string
+	put := false
+	for _, x := range l.kids[k] {
+		if x > k && !put {
+			out, put = append(out, here), true
+		}
+		if part(l.words[x].As) {
+			out = append(out, l.slot(x))
+		}
+	}
+	if !put {
+		out = append(out, here)
+	}
+	return out
+}
+
+// part says a word of that role is one of those an act is told with, and not one that could be a line of its own.
+func part(as string) bool {
+	return core(as) || strings.HasPrefix(as, "nsubj") || strings.HasPrefix(as, "obl") || as == "compound:prt" || as == "aux:pass" || as == "cop" || as == "expl" || as == "csubj"
+}
+
+// chance is how often act is told in form, by its own lines and, where it has few, by those of all acts.
+func (f *Forms) chance(act, form string) float64 {
+	return (f.acts[act][form] + 4*f.any[form]/max(f.sum, 1)) / (f.of[act] + 4)
+}
+
+// asks is how often act is told with that part, in any form.
+func (f *Forms) asks(act, as string) float64 {
+	all := 0.0
+	for form, x := range f.acts[act] {
+		if slots := strings.Split(form, "|"); slices.ContainsFunc(slots, func(slot string) bool { return fill(slot, slices.Contains(slots, "aux:pass")) == as }) {
+			all += x
+		}
+	}
+	return all / (f.of[act] + 1)
+}
+
+// passive is how often act is told by whom it was done to.
+func (f *Forms) passive(act string) float64 {
+	all := 0.0
+	for form, x := range f.acts[act] {
+		if strings.Contains(form, "aux:pass") {
+			all += x
+		}
+	}
+	return all / (f.of[act] + 1)
+}
+
+// takes is how often act is told with what it is done to, or what it leads to.
+func (f *Forms) takes(act string) float64 {
+	all := 0.0
+	for form, x := range f.acts[act] {
+		if slices.ContainsFunc(strings.Split(form, "|"), core) {
+			all += x
+		}
+	}
+	return all / (f.of[act] + 1)
+}
+
+// needs is how often a thing is said with a part of that kind, where it is known well enough.
+func (f *Forms) needs(thing, slot string) float64 {
+	return f.with[thing][slot] / (f.things[thing] + 2)
+}

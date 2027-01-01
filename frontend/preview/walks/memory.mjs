@@ -160,11 +160,12 @@ try {
   await goTo("Memory");
   await here.getByText("Nothing to do on Background right now").waitFor();
 
-  say("Light shows how the light of a story goes through both spaces: every story is there to find, it plays, and goes a step back and on, as the user asked on 1 January 2027");
+  say("Light shows how the light of a story goes through the three layers of the memory: every story is there to find, it plays, and goes a question back and on, as the user asked on 1 January 2027");
   await button("Light").click();
   const told = here.getByLabel("Where the light is");
   await told.waitFor();
   await here.getByText("Information", { exact: true }).waitFor();
+  await here.getByText("Causation", { exact: true }).waitFor();
   await here.getByText("Behavior", { exact: true }).waitFor();
   const along = () => told.evaluate((el) => ({ at: el.valueAsNumber, end: Number(el.max) }));
   const lands = (on) => page.waitForFunction((on) => document.querySelector(".player .num").textContent.startsWith(`${on} of`), on);
@@ -175,6 +176,7 @@ try {
   await lands(0);
   await button("One step on").click();
   await lands(1);
+  await here.getByText("What happened?", { exact: true }).waitFor();
   await page.keyboard.press("h");
   await lands(0);
   await here.getByLabel("Find a story").fill("no story says this");

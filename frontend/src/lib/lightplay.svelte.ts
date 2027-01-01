@@ -17,7 +17,7 @@ export class LightPlay {
 
   end = $derived(when(this.steps));
   now = $derived(at(this.seconds, this.steps));
-  // The line being told is the one the light is on its way to.
+  // The beat shown is the one the light is on its way to.
   telling = $derived(this.now.gone > 0 ? this.now.step + 1 : this.now.step);
 
   // open is another story, played from its start.
@@ -47,7 +47,7 @@ export class LightPlay {
     this.#run("step", to);
   }
 
-  // go is a click on a line, which shows the light going to it.
+  // go is a click on a line, which shows the light falling on its act.
   go(step: number) {
     this.seconds = Math.max(0, when(step) - travels);
     this.#run("step", when(step));

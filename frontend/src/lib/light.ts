@@ -4,10 +4,11 @@
 
 import type { LightPicture, LightWay } from "./api";
 
-// How long the light takes from one step to the next, and how long what it
-// told stands before the next begins, in seconds.
-export const travels = 2.6;
-export const stands = 1.5;
+// A step is one beat of the light: it falls on an act, or a question is asked and
+// answered. How long it takes from one to the next, and how long an answer stands
+// before the next is asked, in seconds.
+export const travels = 0.8;
+export const stands = 0.7;
 
 // Where the light is after so many seconds: the step it stands on or comes
 // from, and how far it is to the next, from 0 to 1. It starts at the lens,
@@ -16,7 +17,8 @@ export function at(seconds: number, steps: number): { step: number; gone: number
   const each = travels + stands;
   const step = Math.floor(seconds / each);
   if (step >= steps) return { step: steps, gone: 0 };
-  return { step, gone: Math.max(0, (seconds - step * each - stands) / travels) };
+  const gone = (seconds - step * each - stands) / travels;
+  return { step, gone: gone < 1e-9 ? 0 : gone }; // a sum of seconds lands a hair off
 }
 
 // When the light arrives on a step, in seconds.
@@ -60,6 +62,40 @@ export function bright(p: LightPicture, step: number, gone: number, i: number): 
   const way = ways.findIndex((w) => w.held && w.b === i);
   const from = way < 0 ? 0 : times(ways)[way][1] - 0.1;
   return was + (next - was) * ease(Math.min(1, Math.max(0, (gone - from) / 0.1)));
+}
+
+// A question as the window asks it, from what the answer is to the word it is of.
+export function question(slot: string, of: string): string {
+  const q = asked(slot, of);
+  return q.charAt(0).toUpperCase() + q.slice(1);
+}
+
+function asked(slot: string, of: string): string {
+  const [role, ...by] = slot.split(" ");
+  if (by.length) return `${of} ${by.join(" ")} what?`;
+  if (["$", "€", "£", "%"].includes(of)) return "How much?";
+  if (role === "nummod" || /^(thousand|million|billion|trillion)$/.test(of)) return `How many ${of}?`;
+  switch (role) {
+    case "nsubj":
+      return `Who or what ${of}?`;
+    case "obj":
+    case "iobj":
+    case "ccomp":
+      return `${of} what?`;
+    case "xcomp":
+      return `${of} to do what?`;
+    case "obl:tmod":
+      return `${of} when?`;
+    case "nmod:poss":
+      return `Whose ${of}?`;
+    case "conj":
+      return `${of} and who else?`;
+    case "and":
+      return "What else did they do?";
+    case "advmod":
+      return `How ${of}?`;
+  }
+  return role.startsWith("obl") ? `${of} where or when?` : `Which ${of}?`;
 }
 
 export const ease = (u: number): number => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2);

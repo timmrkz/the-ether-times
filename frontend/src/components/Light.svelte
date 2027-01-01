@@ -5,14 +5,14 @@
   // the light ends on the way. Words that belong together lie in bubbles, which
   // light up with what is in them. It is always dark, in the light theme too,
   // since light shows on nothing else. The story's own words are gold.
-  // Where the light is comes from outside, step and gone, so both spaces
-  // move as one, see LightPlay.svelte. Sizes are only read, to give the canvas
+  // Where the light is comes from outside, step and gone, so every layer
+  // moves as one, see LightPlay.svelte, and since is where the line being told began. Sizes are only read, to give the canvas
   // its pixels.
   import { onMount } from "svelte";
   import type { LightPicture, LightWay } from "../lib/api";
   import { bright, ease, reaches, skin, times } from "../lib/light";
 
-  let { picture, step, gone, label }: { picture: LightPicture; step: number; gone: number; label: string } = $props();
+  let { picture, step, gone, since }: { picture: LightPicture; step: number; gone: number; since: number } = $props();
 
   let canvas = $state<HTMLCanvasElement>();
   let size = $state({ w: 0, h: 0 });
@@ -53,8 +53,8 @@
       c.strokeStyle = `rgba(140, 150, 180, ${0.05 + 0.3 * t.strong})`;
       line(c, x(t.a), y(t.a), x(t.b), y(t.b));
     }
-    // What was told before is still seen, and the way told last stands.
-    for (let k = 1; k <= step; k++) for (const o of picture.ways[k]) if (o.held || (k === step && !gone)) way(c, o, 1, k < step ? 0.15 : 1 - 0.85 * ease(gone), x, y);
+    // What was told before is still seen, the line being told well, and the way told last stands.
+    for (let k = 1; k <= step; k++) for (const o of picture.ways[k]) if (o.held || (k === step && !gone)) way(c, o, 1, k < since ? 0.08 : k < step ? 0.5 : 1 - 0.5 * ease(gone), x, y);
     if (gone > 0) next.forEach((o, i) => way(c, o, Math.min(1, Math.max(0, (gone - when[i][0]) / (when[i][1] - when[i][0]))), 1, x, y));
     const order = light.map((_, i) => i).sort((a, b) => light[a] - light[b]);
     for (const i of order) {
@@ -143,34 +143,12 @@
   }
 </script>
 
-<figure data-private>
-  <canvas bind:this={canvas}></canvas>
-  <figcaption>{label}</figcaption>
-</figure>
+<canvas bind:this={canvas}></canvas>
 
 <style>
-  figure {
-    position: relative;
-    min-width: 0;
-    height: 100%;
-    margin: 0;
-    overflow: hidden;
-    border-radius: 10px;
-    background: #0b0c0e;
-  }
-
   canvas {
     display: block;
     width: 100%;
     height: 100%;
-  }
-
-  figcaption {
-    position: absolute;
-    top: 10px;
-    left: 14px;
-    color: #b4b6bd;
-    font-size: var(--size-s);
-    font-weight: 600;
   }
 </style>
