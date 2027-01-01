@@ -58,6 +58,12 @@ func (l *hung) asked(k int) bool {
 		}
 	}
 	return slices.ContainsFunc(l.kids[k], func(x int) bool {
+		// "If the key leaked, they lost all" says neither, and "bans them from trading" is no ban of them.
+		if l.words[x].As == "advcl" && slices.ContainsFunc(l.kids[x], func(y int) bool {
+			return l.words[y].As == "mark" && strings.Contains(" if unless from ", " "+l.keys[y]+" ")
+		}) {
+			return true
+		}
 		// "None of them suffered" says no to the whole of it, and not where the act would say so too.
 		if strings.HasPrefix(l.words[x].As, "nsubj") && l.refuses(x) {
 			return true

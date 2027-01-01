@@ -199,6 +199,9 @@ func (l *hung) slot(k int) string {
 	if as == "obl" || as == "nmod" || as == "advcl" || as == "acl" {
 		for _, x := range l.kids[k] {
 			if r := l.words[x].As; r == "case" || r == "mark" {
+				if whole, ok := l.whole[x]; ok {
+					return as + " " + strings.ToLower(whole) // "according to"
+				}
 				return as + " " + l.keys[x]
 			}
 		}

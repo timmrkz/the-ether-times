@@ -3,6 +3,7 @@ package lens
 import (
 	"cmp"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 
@@ -416,12 +417,22 @@ func (s *speaker) opensAct(w *word, light float64) []question {
 		if in[as] {
 			q.light = max(faint, q.light)
 		} else {
-			q.light = min(.99*faint, q.light) // such an act is not told with it
+			q.light = min(.99*faint, q.light) // such an act is mostly not told with it
+			if with := frame[as]; with != "" && strings.HasPrefix(as, "obl") {
+				// But when, where, for how much and for whom are said by the very line that tells the rest of it.
+				q.answer = with
+				lit := s.lit(with)
+				if digit(strings.TrimLeft(with, "$")) || with == "$" || months[with] {
+					lit = max(.8, lit)
+				}
+				q.light = light * lit * math.Sqrt(w.h.fills[as][with]/w.h.light)
+			}
 		}
 		for _, x := range w.h.in {
 			l := &s.lines[x.line]
 			for _, k := range l.kids[x.at] {
 				if l.keys[k] == q.answer && l.does(k) == as {
+					q.off = float64(k - x.at)
 					q.at = append(q.at, standing{x.line, k})
 				}
 			}
@@ -486,6 +497,25 @@ func (s *speaker) spellThing(w *word, at []standing) []string {
 	return out
 }
 
+// doubts are words that say a thing is only said to be so, which no line may lose.
+var doubts = map[string]bool{"reportedly": true, "allegedly": true, "apparently": true, "supposedly": true, "possibly": true, "probably": true, "potentially": true, "likely": true}
+
+// doubt is that word where most of what tells an act at by has one.
+func (s *speaker) doubt(by []standing) []string {
+	of := map[string]float64{}
+	for _, at := range by {
+		l := &s.lines[at.line]
+		word := ""
+		for _, x := range l.kids[at.at] {
+			if doubts[l.keys[x]] {
+				word = l.keys[x]
+			}
+		}
+		of[word] += l.light * l.voice
+	}
+	return strings.Fields(heaviest(of))
+}
+
 // spellAct is an act in its form.
 func (s *speaker) spellAct(w *word) ([]string, bool) {
 	out := slices.Clone(w.by)
@@ -525,7 +555,7 @@ func (s *speaker) spellAct(w *word) ([]string, bool) {
 			if !passive {
 				out = append(out, little("aux")...)
 			}
-			out = append(out, w.key)
+			out = append(append(out, s.doubt(by)...), w.key)
 		case "aux:pass", "cop":
 			will, be := little("aux"), little(slot)
 			if len(will) > 0 && strings.HasPrefix(will[0], "n") { // "was not", but "will not be"
@@ -548,6 +578,24 @@ func (s *speaker) spellAct(w *word) ([]string, bool) {
 			}
 			out = append(out, words...)
 		}
+	}
+	// What the line has beside its form stands behind it, in the order it is said in.
+	var more []*word
+	for _, k := range w.kids {
+		if strings.HasPrefix(k.slot, "obl") && !slices.ContainsFunc(slots, func(slot string) bool { return w.does(slot) == k }) {
+			more = append(more, k)
+		}
+	}
+	slices.SortStableFunc(more, func(a, b *word) int { return cmp.Compare(a.off, b.off) })
+	for _, k := range more {
+		words, ok := s.spell(k)
+		if !ok {
+			continue
+		}
+		if _, by, ok := strings.Cut(k.slot, " "); ok {
+			out = append(out, by)
+		}
+		out = append(out, words...)
 	}
 	return out, true
 }

@@ -149,11 +149,17 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   tells the same story and says something new. How bright such a page is, memory learns from its own pages: the
   opening of one lights the rest of it, and hardly ever a page of another day as much. One line alone could not tell, its
   light is less than that of the brightest lines of other days. How new a line has to be is learned from the stories sent.
+- **Looking again makes a story longer, not better.** Another agent read its lines without knowing which were which: of 43
+  told before the lens looked again 10 were whole and worth telling, and of 62 told after it 7.
+- **When, where and for how much are asked too.** An act was told only with the parts its usual form has, so lines stopped
+  before their point, the commonest fault that reader found. Now those answers come from the one line that tells the rest.
+  What hangs on an "if" is not told, and "reportedly" stays. The next reader, with old and new lines mixed, found 33 of 95
+  good where 31 of 105 were before, and 7 false where 10 were. Most lines still lack something or are broken.
 - **Light is thrown back:** a word the brightest lines of a story share gives light too, a fifth of it, though the story's
   own posts don't have it. Without it a story was over once its own words were told.
 - **Somebody is introduced once,** `internal/lens/names.go`, "Vaultco, a bank for robots, paid", by what most of all kept pages
   say behind the name in commas, on whatever day. A number is never what a name is.
-- **The page says how much one sentence has of each line,** in any order. On four earlier days, 165 lines, 142 had all
+- **The page says how much one sentence has of each line,** in any order. On four earlier days, 155 lines, 134 had all
   their words in one sentence, seen by the session that built it alone. Few facts share a name and are bright at once, so
   joining is rare still.
 - **What is one thing stays whole:** the name a thing mostly has, a number with what it counts, and a list, which one line

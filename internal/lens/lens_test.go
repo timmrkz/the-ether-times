@@ -534,6 +534,36 @@ func TestWhatOnlyAHeadlineSaysIsTold(t *testing.T) {
 	}
 }
 
+// The line stops before nothing it has to say: when, where and for how much stand in it, though such an act is mostly
+// told without. And what is only said to be so, or hangs on an if, is never told as so.
+func TestALineSaysWhenWhereAndForHowMuch(t *testing.T) {
+	t.Parallel()
+	for line, want := range map[string]string{
+		"Vaultco hired the Gateway team in Lisbon for $5 million.": "Vaultco hired the Gateway team in Lisbon for $5 million.",
+		"Vaultco reportedly hired the Gateway team.":               "Vaultco reportedly hired the Gateway team.",
+		"Vaultco hired the Gateway team according to Zenbank.":     "Vaultco hired the Gateway team according to Zenbank.",
+		"If the vote passed, Vaultco hired the Gateway team.":      "",
+		"The bill bans Vaultco from offering trains.":              "",
+	} {
+		k := market()
+		for i := range 12 {
+			k.pour(fmt.Sprintf("how%d", i), day, "Money", fmt.Sprintf("Shop%d hired the crew%d.", i, i))
+		}
+		k.pour("one", day, "Money", line)
+		w := See(&k.space, till(day.Add(time.Hour)))
+		told := tells(w, w.Grind([]string{line}), Weights{behavior: &Behavior{}}, k)
+		got := ""
+		for _, s := range told {
+			if strings.Contains(s.Line, "Vaultco") {
+				got = s.Line
+			}
+		}
+		if got != want {
+			t.Errorf("of %q it told %q, want %q", line, got, want)
+		}
+	}
+}
+
 // A line that leaves its own in the middle of something says something else, or nothing.
 func TestALineLeftInTheMiddleIsBroken(t *testing.T) {
 	t.Parallel()
