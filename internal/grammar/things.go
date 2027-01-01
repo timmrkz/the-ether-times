@@ -167,7 +167,11 @@ func (t *tree) told(i int) Act {
 		return a
 	case t.holds(h, at):
 		// "blocked the chain from resuming": it didn't, when it was blocked.
-		a.Under, a.Time = t.act(h), t.time(h, h)
+		// It names no act above it, as the blocking is the news and not who tells it.
+		a.Time = t.time(h, h)
+		if t.labels[at] == "xcomp" {
+			a.Under = t.act(h)
+		}
 		if t.denied(h) {
 			a.Time = Maybe // "did not stop it from resuming"
 		}
