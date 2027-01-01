@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Laboratory, LabOutcome, LabTest } from "./api";
-import { columns, labView, pressed, shownCases, summary } from "./laboratory";
+import { columns, labView, paragraphs, pressed, shownCases, summary } from "./laboratory";
 
 const now = new Date(2026, 11, 27, 15, 0);
 const outcome = (no: number, came: LabOutcome["came"], more: Partial<LabOutcome> = {}): LabOutcome => ({ no, came, headline: "A story", said: "28 of 29 facts", ms: 30_000, ...more });
@@ -26,6 +26,24 @@ describe("the Laboratory", () => {
     const ended = { ...idle, done: 27, ended: new Date(2026, 11, 27, 14, 5).toISOString(), tests: [{ ...one, came: [outcome(1, "told")] }] };
     expect(labView(ended, now)).toMatchObject({ button: "Run again", status: "Ended at 14:05, again takes about 20 min" });
     expect(pressed(ended, "start")).toMatchObject({ done: 0, running: true, tests: [{ came: [] }] });
+  });
+
+  test("runs anew after a stop once another model is picked, so no run holds two", () => {
+    const other = { ...idle, done: 9, anew: true, tests: [{ ...one, came: [outcome(1, "told")] }] };
+    expect(labView(other, now)).toMatchObject({ button: "Run again", status: "9 of 27 tried with another model, again takes about 20 min" });
+    const run = pressed(other, "start");
+    expect(run).toMatchObject({ done: 0, tests: [{ came: [] }] });
+    expect(labView(run, now).button).toBe("Running");
+  });
+
+  test("shows which model wrote a paragraph, beside what another made of the same", () => {
+    const told = outcome(2, "told", { light: { written: "A third.", sentencesWritten: "" } as LabOutcome["light"] });
+    const t = { ...one, came: [told], writer: "Small", others: [{ no: 1, writer: "Large", written: "Else.", sentencesWritten: "Else." }, { no: 2, writer: "Large", written: "One third.", sentencesWritten: "Cut." }] };
+    expect(paragraphs(t, told)).toEqual({
+      words: [{ head: "Small wrote", text: "A third." }, { head: "Large wrote", text: "One third." }],
+      sentences: [{ head: "Small wrote", text: "Not written" }, { head: "Large wrote", text: "Cut." }],
+    });
+    expect(paragraphs(one, told).words).toEqual([{ head: "The writer's paragraph of it", text: "A third." }]);
   });
 
   test("says why it did not run", () => {

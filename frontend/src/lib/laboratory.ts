@@ -35,8 +35,9 @@ export function labView(l: Laboratory, now: Date = new Date()): LabView {
   const idle = { press: "start", busy: false, fraction: -1, cut: !!l.error || l.done < l.total } as const;
   const costs = [...new Set(l.tests.map((t) => t.costs))].join(" ").replace(/\.$/, "").toLowerCase();
   const info = l.error || sending;
-  if (l.error) return { ...idle, button: l.done && l.done < l.total ? "Continue" : "Run the tests", status: "Did not run", info };
+  if (l.error) return { ...idle, button: l.done && l.done < l.total && !l.anew ? "Continue" : "Run the tests", status: "Did not run", info };
   if (l.done === 0) return { ...idle, button: "Run the tests", status: `${upper(about(l.seconds))}, ${costs}`, info };
+  if (l.anew) return { ...idle, button: "Run again", status: `${l.done} of ${l.total} tried with another model, again takes ${about(l.seconds)}`, info };
   if (l.done < l.total) return { ...idle, button: "Continue", status: `${l.done} of ${l.total} tried, ${about(l.seconds)} left, ${costs}`, info };
   const at = l.ended ? new Date(l.ended) : now;
   const when = at.toDateString() === now.toDateString() ? `at ${clock(at)}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
@@ -50,8 +51,8 @@ const sending = "The tests wait behind the research of your stories, and a press
 export function pressed(l: Laboratory, press: LabView["press"]): Laboratory {
   if (press === "stop") return { ...l, stopping: true };
   if (press !== "start") return l;
-  const anew = l.done === l.total;
-  return { ...l, running: true, error: "", done: anew ? 0 : l.done, tests: anew ? l.tests.map((t) => ({ ...t, came: [] })) : l.tests };
+  const anew = l.done === l.total || !!l.anew;
+  return { ...l, running: true, anew: false, error: "", done: anew ? 0 : l.done, tests: anew ? l.tests.map((t) => ({ ...t, came: [] })) : l.tests };
 }
 
 // What can come of a case, in the order the summary and the column have it.
@@ -68,6 +69,19 @@ export function summary(t: LabTest): string {
     return n ? [`${n} ${cameSaid(t, came).toLowerCase()}`] : [];
   });
   return `${t.came.length} of ${t.cases} tried: ${parts.join(", ")}`;
+}
+
+export type Paragraph = { head: string; text: string };
+
+// What each writer made of the two first blurbs of a case, the last run's
+// first: of the words, and of the articles' own sentences.
+export function paragraphs(t: LabTest, o: LabOutcome): { words: Paragraph[]; sentences: Paragraph[] } {
+  const head = (writer?: string) => (writer ? `${writer} wrote` : "The writer's paragraph of it");
+  const all = [{ writer: t.writer, written: o.light?.written, sentencesWritten: o.light?.sentencesWritten }, ...(t.others ?? []).filter((p) => p.no === o.no)];
+  return {
+    words: all.map((p) => ({ head: head(p.writer), text: p.written || "Not written" })),
+    sentences: all.map((p) => ({ head: head(p.writer), text: p.sentencesWritten || "Not written" })),
+  };
 }
 
 // The cases of t whose story and what was said of it hold the words typed,

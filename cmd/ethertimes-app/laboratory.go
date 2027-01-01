@@ -30,6 +30,9 @@ type Laboratory struct {
 	Done    int `json:"done"`
 	Total   int `json:"total"`
 	Seconds int `json:"seconds"`
+	// Anew is a run that was stopped and that the next press does not go on with,
+	// since another language model was picked since.
+	Anew bool `json:"anew"`
 	// Ended is when the last run ended, null before it did.
 	Ended *time.Time `json:"ended"`
 	// Error is why the last run did not go on.
@@ -41,6 +44,10 @@ type LabTest struct {
 	lab.Test
 	Cases int           `json:"cases"`
 	Came  []lab.Outcome `json:"came"`
+	// Writer is the language model that wrote what came of them, and Others what
+	// another wrote of the same in a run before.
+	Writer string           `json:"writer"`
+	Others []lab.Paragraphs `json:"others"`
 }
 
 func (l Laboratory) running() bool { return l.Running }
@@ -66,6 +73,8 @@ type laboratory struct {
 	tests []lab.Test
 	// make is the Lab of a run, or why there can be none yet.
 	make func() (*lab.Lab, error)
+	// writer is what the language model picked is called. Nil is none.
+	writer func() string
 	// kept is the last run, under mu.
 	kept lab.Kept
 }
@@ -76,7 +85,7 @@ func (l *laboratory) view(st Laboratory, kept lab.Kept) Laboratory {
 	all := 0
 	for _, t := range l.tests {
 		came := append([]lab.Outcome{}, kept.Came[t.Key]...)
-		st.Tests = append(st.Tests, LabTest{Test: t, Cases: len(t.Cases), Came: came})
+		st.Tests = append(st.Tests, LabTest{Test: t, Cases: len(t.Cases), Came: came, Writer: kept.Writer, Others: kept.Others(t.Key)})
 		st.Total += len(t.Cases)
 		st.Done += len(came)
 		st.Seconds += (len(t.Cases) - len(came)) * t.Seconds
@@ -85,8 +94,9 @@ func (l *laboratory) view(st Laboratory, kept lab.Kept) Laboratory {
 	if !kept.Ended.IsZero() {
 		st.Ended = &kept.Ended
 	}
+	st.Anew = !st.Running && st.Done > 0 && st.Done < st.Total && l.writer != nil && l.writer() != kept.Writer
 	// With every case tried, the next press runs them all anew.
-	if st.Seconds == 0 && !st.Running {
+	if (st.Seconds == 0 || st.Anew) && !st.Running {
 		st.Seconds = all
 	}
 	return st
@@ -98,6 +108,18 @@ func (l *laboratory) atStart(kept lab.Kept) {
 	l.kept = kept
 	l.state = l.view(Laboratory{}, kept)
 	l.mu.Unlock()
+}
+
+// picked has the page say what the next press does, once another language model
+// was picked.
+func (l *laboratory) picked() {
+	l.mu.Lock()
+	if l.state.Running {
+		l.mu.Unlock()
+		return
+	}
+	l.state = l.view(l.state, l.kept)
+	l.unlockTell()
 }
 
 // start runs the tests, or goes on with a run that was stopped, unless one
@@ -116,7 +138,7 @@ func (l *laboratory) start() Laboratory {
 		l.unlockTell()
 		return st
 	}
-	from := l.kept.Next(l.tests)
+	from := l.kept.Next(l.tests, on.Writer)
 	return l.launch(l.view(Laboratory{Running: true}, from), func(ctx context.Context, cancel context.CancelFunc) {
 		l.run(ctx, cancel, on, from)
 	})
@@ -168,6 +190,15 @@ func (l *laboratory) waits(on bool) {
 	l.unlockTell()
 }
 
+// writerNow is what the app calls the language model it runs.
+func (s *EtherTimes) writerNow() string {
+	name := modelInUse(s.store.Settings())
+	if known, ok := engine.LanguageModelByName(name); ok {
+		return known.Title
+	}
+	return name
+}
+
 // newLab is the app's own parts for a run, its models.
 func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	if blocks := s.lookAtSetup().blocks(); len(blocks) > 0 {
@@ -180,7 +211,7 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	embed, stop := e.Asking()
 	return &lab.Lab{
 		Lenses: &memory.Lenses{},
-		Store:  s.store.data, Build: runningVersion(), Model: e.Model,
+		Store:  s.store.data, Build: runningVersion(), Model: e.Model, Writer: s.writerNow(),
 		Embed: embed, Close: stop,
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})

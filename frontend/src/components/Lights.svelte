@@ -2,27 +2,32 @@
   // What the light told of past stories, in the Laboratory: the stories on the
   // left, and of the one picked the light going through both spaces, the lines
   // it told from the words one after another, then the first blurb and the
-  // writer's paragraph of it, the same out of whole sentences, and what the
+  // writer's paragraph of it, under the name of the model that wrote it and
+  // beside that of another model, the same out of whole sentences, and what the
   // user sent. LightPlay.svelte plays it, as on Memory. The user asked for it on 1 January 2027, "so
   // that we can try out the whole thing in its rough shape".
-  import type { LabOutcome } from "../lib/api";
+  import type { LabOutcome, LabTest } from "../lib/api";
+  import { paragraphs, type Paragraph } from "../lib/laboratory";
   import { shows } from "../lib/shows";
   import LightPlay from "./LightPlay.svelte";
 
-  let { cases }: { cases: LabOutcome[] } = $props();
+  let { test, cases }: { test: LabTest; cases: LabOutcome[] } = $props();
 
   let picked = $state(0);
   const told = $derived(cases.find((c) => c.no === picked) ?? cases.find((c) => c.light) ?? cases[0]);
   const light = $derived(told?.light);
+  const wrote = $derived(told && paragraphs(test, told));
   $effect(() => shows("story told by light", told ? `case ${told.no}` : "none"));
 </script>
 
-{#snippet text(head: string, first: string, written?: string)}
+{#snippet text(head: string, first: string, written: Paragraph[])}
   <section class="card">
     <h3>{head}</h3>
     <p class="muted">{first || "The light told nothing"}</p>
-    <h3>The writer's paragraph of it</h3>
-    <p>{written || "Not written"}</p>
+    {#each written as by, i (i)}
+      <h3>{by.head}</h3>
+      <p>{by.text}</p>
+    {/each}
   </section>
 {/snippet}
 
@@ -36,12 +41,12 @@
       </li>
     {/each}
   </ul>
-  {#if light}
+  {#if light && wrote}
     <div class="told">
       <div class="played">{#key told.no}<LightPlay {light} />{/key}</div>
       <div class="texts" data-private>
-        {@render text("From the words", light.blurb, light.written)}
-        {@render text("In the articles' own sentences", light.sentences, light.sentencesWritten)}
+        {@render text("From the words", light.blurb, wrote.words)}
+        {@render text("In the articles' own sentences", light.sentences, wrote.sentences)}
         <section class="card"><h3>What you sent</h3><p>{light.sent || "It did not go out"}</p></section>
       </div>
     </div>

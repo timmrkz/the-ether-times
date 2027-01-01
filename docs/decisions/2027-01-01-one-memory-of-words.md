@@ -148,6 +148,9 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   tells alone. A "no" is told with its act or the act is left out. What "it" is stays in its own line.
 - **The first blurb** is those lines, with no language model. The writer gets it alone, to make a paragraph. Beside it
   stands the blurb in the articles' own sentences with pieces left out, to see what telling from the words is worth.
+- **Two writers are compared on the same first blurb.** The Laboratory says which language model wrote a paragraph and
+  shows what another made of the same blurb in a run before, each with its likeliest words, so chance is no difference.
+  A run stopped is begun anew once another model is picked.
 - **How faint is too faint is set by hand,** and so is how much a question keeps that the lens does not light. The user
   asked that the memory learns both in time.
 - **The kinds of steps only show what was done,** `internal/lens/moves.go`. They were found in the briefs sent and named by

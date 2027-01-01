@@ -478,6 +478,7 @@ func (s *EtherTimes) UseLanguageModel(name string) (string, error) {
 	// window.
 	s.downloads.forget(kindLanguage)
 	s.lookAtSetup()
+	s.laboratory.picked()
 	return path, err
 }
 
