@@ -173,12 +173,9 @@ type light struct {
 func (w *Web) shine() *light {
 	s := &light{w: w, in: map[Word][]Hap{}, ties: map[Hap][]Tie{}, rare: make([]float64, len(w.Words)),
 		has: make([][]stood, len(w.Haps)), all: make([]float64, len(w.Haps)), alone: make([]bool, len(w.Haps))}
-	heard := 1.0
-	for _, n := range w.Heard {
-		heard += float64(n)
-	}
-	for u, n := range w.Heard {
-		s.rare[u] = math.Pow(math.Log(heard/(1+float64(n)))/math.Log(heard), 2)
+	most := math.Log2(float64(w.lines + 1))
+	for u := range w.Words {
+		s.rare[u] = float64(w.Says(Word(u))) / most
 	}
 	for i := range w.Haps {
 		h := &w.Haps[i]

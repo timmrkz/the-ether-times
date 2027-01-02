@@ -61,7 +61,7 @@ func TestWhoeverItWasDoneToOpensTheLine(t *testing.T) {
 func TestMemoryLearnsWhatStandsAsALine(t *testing.T) {
 	w := poured()
 	for says, whole := range map[string]bool{
-		"The panel was founded in 1988 by the United Nations.": true,
+		"The Panel was founded by the United Nations in 1988.": true,
 		"Twelve police officers were killed":                   true,
 		"Which operates the Border Agency.":                    false,
 		"Germany winning the opening tip-off.":                 false,

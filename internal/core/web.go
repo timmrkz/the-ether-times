@@ -13,9 +13,8 @@ import (
 	"strings"
 )
 
-// A Word, a Thing and a Place are what Nodes names, and a Hap is one of the Haps of a Web.
+// A Thing and a Place are what Nodes names, and a Hap is one of the Haps of a Web.
 type (
-	Word  uint32
 	Thing uint32
 	Place uint32
 	Hap   uint32
@@ -37,26 +36,15 @@ const more = itself + 1
 
 // Nodes is every word, thing and place once. Webs that are held against each other share them.
 type Nodes struct {
-	// Words are spelled as they are most often written inside a sentence, and Heard is how often each was.
-	Words []string
-	Heard []float32
+	*Vocabulary
 	// Things are the words of each thing in their order: "open interest", or one word alone.
 	Things [][]Word
 	Places []string
 
-	spelled []map[string]int
 	// asAct says a word was told as what happened: where no sentence wrote it, it is no name.
 	asAct map[Word]bool
-	// close is how often each word was written onto the one before it, "%", and onto the one behind it, "$", and how often
-	// that was seen.
-	close [][3]float32
-	// joined is how much oftener two words were written onto one another than with a space between, where either is ever
-	// written onto another, and ends how often a word was the last of a sentence.
-	joined map[[2]Word]int32
-	ends   map[Word]float32
-	word   map[string]Word
-	thing  map[string]Thing
-	place  map[string]Place
+	thing map[string]Thing
+	place map[string]Place
 }
 
 // Web is the memory.
@@ -120,7 +108,7 @@ func short(line string) bool {
 
 // New is an empty web that reads what is poured into it with r.
 func New(r *Reader) *Web {
-	n := &Nodes{asAct: map[Word]bool{}, joined: map[[2]Word]int32{}, ends: map[Word]float32{}, word: map[string]Word{}, thing: map[string]Thing{}, place: map[string]Place{}}
+	n := &Nodes{Vocabulary: r.Vocabulary, asAct: map[Word]bool{}, thing: map[string]Thing{}, place: map[string]Place{}}
 	n.Place("who")
 	n.Place("what")
 	n.Place("beside")
@@ -135,25 +123,6 @@ func (w *Web) Empty() *Web {
 	}
 }
 
-// At is the node of a word, made where there is none.
-func (n *Nodes) At(spelled string) Word {
-	key := strings.ToLower(spelled)
-	u, ok := n.word[key]
-	if !ok {
-		u = Word(len(n.Words))
-		n.word[key] = u
-		n.Words, n.Heard, n.spelled = append(n.Words, spelled), append(n.Heard, 0), append(n.spelled, map[string]int{})
-		n.close = append(n.close, [3]float32{})
-	}
-	return u
-}
-
-// Find is the node of a word, if there is one.
-func (n *Nodes) Find(spelled string) (Word, bool) {
-	u, ok := n.word[strings.ToLower(spelled)]
-	return u, ok
-}
-
 // Place is the place a small word leads to, made where there is none.
 func (n *Nodes) Place(name string) Place {
 	p, ok := n.place[name]
@@ -163,14 +132,6 @@ func (n *Nodes) Place(name string) Place {
 		n.Places = append(n.Places, name)
 	}
 	return p
-}
-
-// hear takes in that a word was written so inside a sentence.
-func (n *Nodes) hear(u Word, as string) {
-	n.spelled[u][as]++
-	if had := n.Words[u]; as != had && n.spelled[u][as] > n.spelled[u][had] {
-		n.Words[u] = as
-	}
 }
 
 // bubble is the thing these words are together.

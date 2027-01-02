@@ -3,34 +3,26 @@ package core
 import (
 	"context"
 	"math"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"ethertimes/internal/grammar"
 )
 
 // Reader says what each word of a line is for what happens in it. It learned that from a teacher, the grammar, which
-// reads whole sentences and never a headline, and went on by itself: a word it was never taught leans on those that keep
-// the same company, and headlines taught it how they are built with nobody saying who does what in them.
+// reads whole sentences and never a headline, and went on by itself: a word it was never taught leans on those that can
+// stand in for it, as its Memory has them, and headlines taught it how they are built with nobody saying who does what in them.
 type Reader struct {
-	word map[string]int
-	// lines is how many lines it read, and in how many each word stood.
-	lines int
-	stood []float64
+	*Memory
 	// leads is how often a small word leads on from a thing where no act was told yet, of 1.
 	leads map[string]float64
 	// said is how much more often each label is said with each word than by chance, by label and word.
 	said [nLabels][]float64
 	// plain is how one state follows another in sentences, and heads in headlines.
 	plain, heads steps
-}
-
-// met is in how many of the lines it read a word stood.
-func (r *Reader) met(word string) float64 {
-	if u, ok := r.word[strings.ToLower(word)]; ok {
-		return r.stood[u]
-	}
-	return 0
 }
 
 // owns says what a small word leads to belongs to the thing before it: "the price of gold".
@@ -79,8 +71,14 @@ const (
 	rounds = 8
 	// lessons is how much the order of words in sentences counts for the order in headlines.
 	lessons = .05
-	// leans is how many tellings the company of a word is worth.
-	leans = 30
+	// leans is how many tellings it is worth what the words near a word are. So many are asked, and each was taught so often.
+	leans    = 30
+	alike    = 30
+	leastTau = 5
+	// practice is how often it fills in every text before it reads, and more often where there are few, until it filled in
+	// so many lines.
+	practice = 6
+	filled   = 20000
 	// longest is how many words a line to learn from has at the most.
 	longest = 45
 )
@@ -88,7 +86,11 @@ const (
 // Learn reads all of texts and comes back able to say who does what in lines like theirs. Once ctx ends it stops, and
 // what it gives is of no use.
 func Learn(ctx context.Context, texts []Text) *Reader {
-	r := &Reader{word: map[string]int{}, leads: map[string]float64{}}
+	lines := 1
+	for _, t := range texts {
+		lines += len(t)
+	}
+	r := &Reader{Memory: Practise(ctx, texts, max(practice, filled/lines)), leads: map[string]float64{}}
 	type line struct {
 		words  []string
 		at     []int
@@ -106,13 +108,7 @@ func Learn(ctx context.Context, texts []Text) *Reader {
 			had[said] = true
 			l := line{words: words, at: make([]int, len(words))}
 			for k, word := range words {
-				key := strings.ToLower(word)
-				u, ok := r.word[key]
-				if !ok {
-					u = len(r.word)
-					r.word[key] = u
-				}
-				l.at[k] = u
+				l.at[k] = int(r.At(word))
 			}
 			if short(said) {
 				heads = append(heads, l.at)
@@ -128,11 +124,9 @@ func Learn(ctx context.Context, texts []Text) *Reader {
 		}
 		all[i].taught = lesson(all[i].words)
 	})
-	words := len(r.word) + 1 // the last is any word never met
+	words := len(r.at) + 1 // the last is any word never met
 	base := newCounts(words)
-	lines := make([][]int, len(all))
-	for i, l := range all {
-		lines[i] = l.at
+	for _, l := range all {
 		if len(l.taught) != len(l.at) {
 			continue
 		}
@@ -150,14 +144,8 @@ func Learn(ctx context.Context, texts []Text) *Reader {
 		}
 		base.last[was]++
 	}
-	r.lines, r.stood = len(all), make([]float64, words)
 	stands, leads := map[string]float64{}, map[string]float64{}
 	for _, l := range all {
-		for k, u := range l.at {
-			if !slices.Contains(l.at[:k], u) {
-				r.stood[u]++
-			}
-		}
 		for k, x := range l.taught {
 			if x == act || x == actDone || x == act2 {
 				break
@@ -175,7 +163,7 @@ func Learn(ctx context.Context, texts []Text) *Reader {
 	for word, x := range leads {
 		r.leads[word] = x / stands[word]
 	}
-	may := r.may(base, company(lines, words), words)
+	may := r.may(base, words)
 	r.settle(base, may)
 	r.plain = base.steps()
 	r.heads = r.plain
@@ -222,9 +210,10 @@ func hang(line string) (words []grammar.Hung) {
 	return grammar.Hang(line)
 }
 
-// may is what each word may be before it was taught: what those are that keep the same company, and for one that keeps
-// none what words met for the first time mostly are.
-func (r *Reader) may(c *counts, lies [][]float32, words int) *[nLabels][]float64 {
+// may is what each word may be before it was taught: what those are that stand nearest to it, and for one never met what
+// words met for the first time mostly are.
+func (r *Reader) may(c *counts, words int) *[nLabels][]float64 {
+	lies := r.faces()
 	use, fresh, all := make([]float64, words), [nLabels]float64{}, 0.0
 	for l := range nLabels {
 		for u, x := range c.said[l] {
@@ -240,8 +229,8 @@ func (r *Reader) may(c *counts, lies [][]float32, words int) *[nLabels][]float64
 		}
 	}
 	var known []int
-	for u := range words {
-		if use[u] >= leastTau && lies[u] != nil {
+	for u := range lies {
+		if use[u] >= leastTau {
 			known = append(known, u)
 		}
 	}
@@ -253,10 +242,7 @@ func (r *Reader) may(c *counts, lies [][]float32, words int) *[nLabels][]float64
 			out[l][u] = fresh[l]
 		}
 	}
-	each(words, func(u int) {
-		if lies[u] == nil || len(known) == 0 {
-			return
-		}
+	each(len(lies), func(u int) {
 		type near struct {
 			u int
 			x float32
@@ -266,10 +252,7 @@ func (r *Reader) may(c *counts, lies [][]float32, words int) *[nLabels][]float64
 			if v == u {
 				continue
 			}
-			x := float32(0)
-			for d, a := range lies[u] {
-				x += a * lies[v][d]
-			}
+			x := lies[u].along(&lies[v])
 			if len(best) == alike && x <= best[alike-1].x {
 				continue
 			}
@@ -280,7 +263,8 @@ func (r *Reader) may(c *counts, lies [][]float32, words int) *[nLabels][]float64
 			best = slices.Insert(best, at, near{v, x})
 			best = best[:min(alike, len(best))]
 		}
-		sum, mix := 1e-9, [nLabels]float64{}
+		// They count as far as they are near, and together as much as a word never met where all lie close.
+		sum, mix := 0.0, [nLabels]float64{}
 		for _, b := range best {
 			weighs := math.Pow(float64(max(b.x, 0)), 4)
 			sum += weighs
@@ -289,7 +273,7 @@ func (r *Reader) may(c *counts, lies [][]float32, words int) *[nLabels][]float64
 			}
 		}
 		for l := range nLabels {
-			out[l][u] = .9*mix[l]/sum + .1*fresh[l]
+			out[l][u] = (mix[l] + fresh[l]) / (sum + 1)
 		}
 	})
 	return out
@@ -453,11 +437,10 @@ func (r *Reader) read(words []string, title bool) ([]label, []float64) {
 	}
 	line := make([]int, len(words))
 	for k, word := range words {
-		u, ok := r.word[strings.ToLower(word)]
-		if !ok {
-			u = len(r.said[0]) - 1
+		line[k] = len(r.at)
+		if u, ok := r.Find(word); ok && int(u) < len(r.at) {
+			line[k] = int(u)
 		}
-		line[k] = u
 	}
 	by := &r.plain
 	if title {
@@ -502,4 +485,27 @@ func (r *Reader) read(words []string, title bool) ([]label, []float64) {
 		at = from[k][at]
 	}
 	return out, sure
+}
+
+// each runs do for every i below n, on all cores. What goes wrong in one goes wrong where each was called, whose run
+// it ends, and not the app.
+func each(n int, do func(i int)) {
+	var all sync.WaitGroup
+	cores := runtime.NumCPU()
+	wrong := make([]any, cores)
+	var next atomic.Int64
+	for c := range cores {
+		all.Go(func() {
+			defer func() { wrong[c] = recover() }()
+			for i := int(next.Add(1)) - 1; i < n; i = int(next.Add(1)) - 1 {
+				do(i)
+			}
+		})
+	}
+	all.Wait()
+	for _, err := range wrong {
+		if err != nil {
+			panic(err)
+		}
+	}
 }

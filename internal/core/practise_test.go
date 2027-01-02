@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"math"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"sync"
@@ -24,8 +25,8 @@ func TestPractisingBringsHiddenWordsNearer(t *testing.T) {
 	first, last := *a, *b
 	first.beside, last.beside = nil, nil
 	rank := func(m *Memory, words []string, at int) float64 {
-		all := m.Expect(words, at, len(m.words))
-		return float64(slices.IndexFunc(all, func(g Guess) bool { return g.Word == strings.ToLower(words[at]) }) + 1)
+		all := m.Expect(words, at, len(m.Words))
+		return float64(slices.IndexFunc(all, func(g Guess) bool { return strings.EqualFold(g.Word, words[at]) }) + 1)
 	}
 	before, after, n := 0.0, 0.0, 0
 	for i, text := range news() {
@@ -43,7 +44,7 @@ func TestPractisingBringsHiddenWordsNearer(t *testing.T) {
 func TestWhatIsExpectedIsSureInAllOfOne(t *testing.T) {
 	t.Parallel()
 	_, m := practised()
-	all := m.Expect(grammar.Words("The president said on Monday that the xyzzy would go."), 4, len(m.words))
+	all := m.Expect(grammar.Words("The president said on Monday that the xyzzy would go."), 4, len(m.Words))
 	sum := float32(0)
 	for i, g := range all {
 		sum += g.Sure
@@ -57,7 +58,7 @@ func TestWhatIsExpectedIsSureInAllOfOne(t *testing.T) {
 	if got := m.Alike("xyzzy", 5); got != nil {
 		t.Errorf("%v stand near a word it never met", got)
 	}
-	if got := m.Alike("monday", 5); len(got) != 5 || slices.ContainsFunc(got, func(g Guess) bool { return g.Word == "monday" }) {
+	if got := m.Alike("monday", 5); len(got) != 5 || slices.ContainsFunc(got, func(g Guess) bool { return strings.EqualFold(g.Word, "monday") }) {
 		t.Errorf("%v stand near Monday, want five others", got)
 	}
 }
@@ -82,5 +83,28 @@ func TestPractisingNothingOrCalledOffEnds(t *testing.T) {
 	words := grammar.Words(news()[0][1])
 	if x, y := off.Expect(words, 2, 20), none.Expect(words, 2, 20); !slices.Equal(x, y) {
 		t.Error("called off before it began, it learned something")
+	}
+}
+
+// A line of dashes, of the kind some pages have between two parts: a word that stands around itself drew itself further
+// each time, until no number held it and nothing could be read any more.
+func TestALineOfOneWordLeavesMemoryWhole(t *testing.T) {
+	t.Parallel()
+	m := Practise(t.Context(), append(news()[:20:20], Text{"- -"}), 1)
+	dash, _ := m.Find("-")
+	line, lot, g, r := slices.Repeat([]Word{dash}, 18), m.lot(), &gap{}, rand.New(rand.NewPCG(1, 2))
+	m.at[dash].stretch(5) // as far as both have come after long practice
+	for i := range m.turns {
+		for k := range m.turns[i] {
+			m.turns[i][k] = -2
+		}
+	}
+	for range 100 {
+		m.fill(g, line, 9, stride, lot, r)
+	}
+	for i := range m.at {
+		if long := m.at[i].along(&m.at[i]); !(long < 1e4) {
+			t.Fatalf("%q lies %v from the middle", m.Words[i], long)
+		}
 	}
 }

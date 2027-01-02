@@ -2,7 +2,6 @@ package core
 
 import (
 	"maps"
-	"math"
 	"slices"
 	"strings"
 
@@ -58,7 +57,11 @@ func (w *Web) Pour(texts ...Text) {
 		if l.labels == nil {
 			continue
 		}
-		said := w.told(w.settle(l.said, l.words, short(l.said)), l.labels, l.sure)
+		at := make([]Word, len(l.words))
+		for k, word := range l.words {
+			at[k] = w.At(word)
+		}
+		said := w.told(at, l.labels, l.sure)
 		if strings.HasSuffix(strings.TrimSpace(l.said), "?") {
 			for i := range said {
 				said[i].asked = true
@@ -71,35 +74,6 @@ func (w *Web) Pour(texts ...Text) {
 			before = now
 		}
 	}
-}
-
-// settle makes each word of a line a node, and learns how it is written from a sentence.
-func (w *Web) settle(line string, words []string, head bool) []Word {
-	at, from := make([]Word, len(words)), 0
-	for k, word := range words {
-		at[k] = w.At(word)
-		w.Heard[at[k]]++
-		if !head && k > 0 {
-			w.hear(at[k], word)
-		}
-		next := strings.Index(line[from:], word)
-		if next < 0 {
-			continue
-		}
-		w.close[at[k]][2]++
-		if next == 0 && k > 0 {
-			w.close[at[k]][0]++
-			w.close[at[k-1]][1]++
-			w.joined[[2]Word{at[k-1], at[k]}]++
-		} else if k > 0 && (w.close[at[k-1]][1] > 0 || w.close[at[k]][0] > 0) {
-			w.joined[[2]Word{at[k-1], at[k]}]--
-		}
-		from += next + len(word)
-	}
-	if n := len(at); n > 0 && !head {
-		w.ends[at[n-1]]++
-	}
-	return at
 }
 
 // told is a happening as one line tells it, and how it is tied to the one before.
@@ -185,24 +159,6 @@ func (w *Web) runsOn(at []Word, labels []label, k int) bool {
 		return false
 	}
 	return kind(labels[k]) == kind(labels[k-1]) && (labels[k-1] != kind(labels[k-1]) || labels[k] != kind(labels[k]))
-}
-
-// onto says b is written onto a, with no space between them: as the two mostly were, or as each is beside others.
-func (w *Web) onto(a, b Word) bool {
-	if n := w.joined[[2]Word{a, b}]; n != 0 {
-		return n > 0
-	}
-	return w.close[a][1]/(w.close[a][2]+1)+w.close[b][0]/(w.close[b][2]+1) >= .9 // once is no habit
-}
-
-// shortens says the mark u, which mostly ends a sentence, stands within one: it makes the word before it short, "Dec. 18".
-func (w *Web) shortens(u Word) bool { return w.ends[u] > w.Heard[u]/2 }
-
-// fused says a word joins the one before it and the one behind it to one thing, as "'s" and a dash do.
-func (w *Web) fused(u Word) bool {
-	c := w.close[u]
-	n := c[2]
-	return c[0] > n*.6 && c[1] > n*.6 || w.Words[u] == "'s" || w.Words[u] == "’s"
 }
 
 func isAct(l label) bool { return l == act || l == actDone || l == act2 }
@@ -369,11 +325,6 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 	return out
 }
 
-// rare is how seldom a word is met, in bits of what was heard.
-func (w *Web) rare(u Word) float32 {
-	return float32(math.Log2(float64(w.reader.lines+1) / (w.reader.met(w.Words[u]) + 1)))
-}
-
 // join takes what a line told into the memory, and says which happenings that is, what the line is about first.
 func (w *Web) join(all []told) []Hap {
 	at := make([]Hap, len(all))
@@ -445,7 +396,7 @@ func (w *Web) grow(h Hap, o *Happening) {
 }
 
 func (w *Web) find(u Word, h Hap) {
-	if l := w.by[u]; w.rare(u) >= says && (len(l) == 0 || l[len(l)-1] != h) && !slices.Contains(l, h) {
+	if l := w.by[u]; w.Says(u) >= says && (len(l) == 0 || l[len(l)-1] != h) && !slices.Contains(l, h) {
 		w.by[u] = append(l, h)
 	}
 }
@@ -473,8 +424,8 @@ func (w *Web) same(o *Happening) (Hap, bool) {
 		x, did, acts := float32(0), float32(0), false // did is what is shared beside who it was
 		for u := range o.Act {
 			if had.Act[u] > 0 {
-				x += w.rare(u)
-				did += w.rare(u)
+				x += w.Says(u)
+				did += w.Says(u)
 				acts = true
 			}
 		}
@@ -527,7 +478,7 @@ func (w *Web) meet(a, b map[Thing]float32) (both, all float32) {
 	}
 	slices.Sort(of) // what is added up in any order differs in its last digits
 	for _, u := range of {
-		r := w.rare(u)
+		r := w.Says(u)
 		all += r
 		if y[u] {
 			both += r

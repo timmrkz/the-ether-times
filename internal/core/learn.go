@@ -207,14 +207,10 @@ func Train(ctx context.Context, texts []Text) (*Web, Law) {
 
 // Hide pours each text alone, into a web that shares the words of w, and lights it the way a story is lit.
 func (w *Web) Hide(texts ...Text) []Hidden {
-	heard := slices.Clone(w.Heard)
 	out := make([]Hidden, len(texts))
 	for i, t := range texts {
 		out[i] = Hidden{Lens: w.Lens(t), Told: w.Empty()}
 		out[i].Told.Pour(t)
 	}
-	// What is hidden was not heard, and one the web has was heard once.
-	clear(w.Heard)
-	copy(w.Heard, heard)
 	return out
 }
