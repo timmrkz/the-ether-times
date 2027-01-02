@@ -61,7 +61,7 @@ func (s *Space) Belonging(n, b Node) Shown {
 	if ms := s.members[b]; len(ms) > 0 {
 		tied := 0
 		for _, m := range ms {
-			if m.n != n && (s.Tie(n, m.n) > 0 || s.Tie(m.n, n) > 0) {
+			if m.n != n && (s.tied(n, m.n) || s.tied(m.n, n)) {
 				tied++
 			}
 		}

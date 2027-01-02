@@ -140,6 +140,22 @@ const carryAsked = 16
 // stays. Only what was poured is reshaped, so a line costs what it holds and
 // not what the space holds.
 func (s *Space) pour(line [][]Weighed) {
+	// Each node and the heaviest one after it are asked whether they are a
+	// shape, where that one is among the strongest that followed it. They are
+	// asked before the line's own ties are made, so only a pair that came in
+	// a row before is asked: a shape is what comes in a row again and again.
+	// Asked after, every pair a rare node is first seen in was among its
+	// strongest, since it had no others, and became a shape.
+	for i := 0; i+1 < len(line); i++ {
+		next := heaviest(line[i+1])
+		for _, a := range line[i] {
+			if next.W > 0 && a.N != next.N && slices.Contains(s.Best(a.N, 1), next.N) {
+				if sure := s.Rule.Holds(s.Shaping(a.N, next.N)); sure >= 0.5 {
+					s.shape(a.N, next.N, float32(sure))
+				}
+			}
+		}
+	}
 	for i, here := range line {
 		for j := max(0, i-s.Reach); j <= min(len(line)-1, i+s.Reach); j++ {
 			if j == i {
@@ -153,19 +169,6 @@ func (s *Space) pour(line [][]Weighed) {
 					if a.N != b.N {
 						s.Connect(a.N, b.N, l, a.W*b.W*float32(s.Rule.Holds(s.Joining(a.N, b.N, l))))
 					}
-				}
-			}
-		}
-	}
-	// Each node and the heaviest one after it are asked whether they are a
-	// shape, where that one is among the strongest that followed it: a shape
-	// is what comes in a row again and again, and the rest only costs.
-	for i := 0; i+1 < len(line); i++ {
-		next := heaviest(line[i+1])
-		for _, a := range line[i] {
-			if next.W > 0 && a.N != next.N && slices.Contains(s.Best(a.N, 1), next.N) {
-				if sure := s.Rule.Holds(s.Shaping(a.N, next.N)); sure >= 0.5 {
-					s.shape(a.N, next.N, float32(sure))
 				}
 			}
 		}

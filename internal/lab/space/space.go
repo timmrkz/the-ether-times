@@ -172,6 +172,9 @@ func (s *Space) Tie(a, b Node) float32 {
 	return 0
 }
 
+// tied says whether any connection leads from a to b.
+func (s *Space) tied(a, b Node) bool { return s.nodes[a].to[b] > 0 }
+
 // Each calls f for every connection leaving n of label, with its share of all
 // of that label.
 func (s *Space) Each(n Node, label Label, f func(to Node, share float32)) {
