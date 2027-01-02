@@ -185,6 +185,39 @@ func TestTheLearnerWritesWhatItHoldsTrue(t *testing.T) {
 	}
 }
 
+// Again takes the step before once more, and two steps behavior takes most
+// gather into a step of its own, which takes the two in order.
+func TestBehaviorGathersItsOwnSteps(t *testing.T) {
+	t.Parallel()
+	b := Behavior()
+	if got := b.taken(Again, Follow); !slices.Equal(got, []Node{Follow}) {
+		t.Errorf("again after follow takes %v", got)
+	}
+	if got := b.taken(Again, Start); got != nil {
+		t.Errorf("again at the start takes %v", got)
+	}
+	if Gather(b) {
+		t.Fatal("with every step as strong, two steps gathered")
+	}
+	b.Connect(Into, Follow, 0, 20)
+	if !Gather(b) || b.Nodes() != int(Steps)+1 {
+		t.Fatalf("into then follow, taken most, did not gather: %d nodes", b.Nodes())
+	}
+	g := Steps
+	if got := b.Members(g); !slices.Equal(got, []Node{Into, Follow}) {
+		t.Errorf("the gathered step holds %v", got)
+	}
+	if got := b.taken(g, Lens); !slices.Equal(got, []Node{Into, Follow}) {
+		t.Errorf("the gathered step takes %v", got)
+	}
+	if b.Tie(Start, g) == 0 || b.Tie(g, Stop) == 0 {
+		t.Errorf("the gathered step is not set out from the start or does not stop")
+	}
+	if Gather(b) && b.Members(Steps + 1)[0] == Into && b.Members(Steps + 1)[1] == Follow {
+		t.Errorf("into then follow gathered twice")
+	}
+}
+
 // The lens keeps the light at the place asked on the words of the story: the
 // words of the text asked and those that stood in a text with them before.
 func TestTheLensKeepsTheLightInItsStory(t *testing.T) {

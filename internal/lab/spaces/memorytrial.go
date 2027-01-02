@@ -288,7 +288,7 @@ func brightest(b *graph.Graph) string {
 				next, most = c.To, t
 			}
 		}
-		way = append(way, stepName[next])
+		way = append(way, named(b, next))
 		if next == graph.Stop {
 			break
 		}
@@ -298,4 +298,17 @@ func brightest(b *graph.Graph) string {
 }
 
 // stepName is what each step of the behavior space is called.
-var stepName = map[graph.Node]string{graph.Start: "start", graph.Follow: "follow", graph.Into: "into a bubble", graph.Ask: "ask causation", graph.Lens: "through the lens", graph.Stop: "stop"}
+var stepName = map[graph.Node]string{graph.Start: "start", graph.Follow: "follow", graph.Into: "into a bubble", graph.Ask: "ask causation", graph.Lens: "through the lens", graph.Again: "again", graph.Stop: "stop"}
+
+// named is what the step s of behavior b is called, the steps a gathered one
+// holds in brackets.
+func named(b *graph.Graph, s graph.Node) string {
+	if s < graph.Steps {
+		return stepName[s]
+	}
+	var parts []string
+	for _, m := range b.Members(s) {
+		parts = append(parts, named(b, m))
+	}
+	return "(" + strings.Join(parts, " and ") + ")"
+}

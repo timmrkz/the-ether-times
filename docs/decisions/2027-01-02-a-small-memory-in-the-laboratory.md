@@ -145,7 +145,10 @@ who asks them.
   the words of that text or on words that stood in one story with them, so the
   light stays in its story. The first build looked at two words either side of
   the covered place and nothing else, so it could not tell one story from
-  another. Its connections say which step goes on from
+  another. Again takes the step before once more, so a way can loop. Two steps
+  that behavior takes one after the other at least twice as often as an even
+  choice gather into a step of its own, a bubble of the behavior space holding
+  the two in order, four at most, so behavior grows its own steps. Its connections say which step goes on from
   which.
 - **Causation** has a node for every bubble of information. Its connections
   say, from the bubble around a word seen and how far it stood, which bubbles

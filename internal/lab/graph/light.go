@@ -25,6 +25,8 @@ const (
 	// stood in a text with them before, stays, by how much of the text
 	// lights each.
 	Lens
+	// Again takes the step before once more, so a way can loop.
+	Again
 	// Stop ends the way, and the light that stands at the place asked then
 	// is the answer.
 	Stop
@@ -32,20 +34,82 @@ const (
 )
 
 // Behavior is a behavior space at its start: every step goes on to every
-// other as strongly, and it learns which ways to keep.
+// other as strongly, and it learns which ways to keep. Steps taken one after
+// the other that lead to the truth gather into a step of their own as it
+// learns, see Gather, which is a bubble of the behavior space holding its
+// steps in order.
 func Behavior() *Graph {
 	b := New()
 	for range Steps {
 		b.Add()
 	}
-	for _, from := range []Node{Start, Follow, Into, Ask, Lens} {
-		for _, to := range []Node{Follow, Into, Ask, Lens, Stop} {
-			if from != Start || to != Stop {
+	for _, from := range []Node{Start, Follow, Into, Ask, Lens, Again} {
+		for _, to := range []Node{Follow, Into, Ask, Lens, Again, Stop} {
+			if (from != Start || to != Stop && to != Again) && from != to {
 				b.Connect(from, to, 0, 1)
 			}
 		}
 	}
 	return b
+}
+
+// gatherEvery is how much reward behavior takes in between two times it
+// looks for steps that gather into one.
+const gatherEvery = 256
+
+// gatherMost is how many gathered steps behavior holds at most, so that a way
+// costs what a few steps cost.
+const gatherMost = 4
+
+// Gather makes the two steps taken one after the other that behavior takes
+// most, where it takes them at least twice as often as an even choice would,
+// into a step of its own: a bubble holding the two in order, set out to be
+// taken from every step as often as the rest, and going on as the second did.
+// It gives whether it made one.
+func Gather(b *Graph) bool {
+	if b.Nodes()-int(Steps) >= gatherMost {
+		return false
+	}
+	from, to, most := Node(-1), Node(-1), float32(0)
+	for a := Follow; a < Node(b.Nodes()); a++ {
+		if a == Stop {
+			continue
+		}
+		out := b.Out(a)
+		for _, c := range out {
+			if t := b.Tie(a, c.To); c.To != Stop && t > most && t >= 2/float32(len(out)) && !b.gathered(a, c.To) {
+				from, to, most = a, c.To, t
+			}
+		}
+	}
+	if from < 0 {
+		return false
+	}
+	g := b.Add()
+	b.Join(from, g, 1)
+	b.Join(to, g, 1)
+	for a := Start; a < g; a++ {
+		if a == Stop {
+			continue
+		}
+		if n := len(b.Out(a)); n > 0 {
+			b.Connect(a, g, 0, b.nodes[a].total/float32(n))
+		}
+	}
+	for _, c := range b.Out(to) {
+		b.Connect(g, c.To, 0, c.Strength)
+	}
+	return true
+}
+
+// gathered says whether a step holding a and then b is already there.
+func (b *Graph) gathered(x, y Node) bool {
+	for g := Steps; g < Node(b.Nodes()); g++ {
+		if m := b.Members(g); len(m) == 2 && m[0] == x && m[1] == y {
+			return true
+		}
+	}
+	return false
 }
 
 // spot is a node with light on it, and how many places from the place asked
@@ -90,8 +154,8 @@ func Walk(g, behavior, causation *Graph, line []Node, seen func(int) bool, at, r
 	}
 	lens := Lit(g, line, seen)
 	var ways []Way
-	var walk func(from Node, l Light, share float32, steps []Node)
-	walk = func(from Node, l Light, share float32, steps []Node) {
+	var walk func(from Node, l Light, share float32, steps []Node, last Node)
+	walk = func(from Node, l Light, share float32, steps []Node, last Node) {
 		for _, c := range behavior.Out(from) {
 			s := share * behavior.Tie(from, c.To)
 			way := append(slices.Clip(steps), c.To)
@@ -108,11 +172,36 @@ func Walk(g, behavior, causation *Graph, line []Node, seen func(int) bool, at, r
 				ways = append(ways, Way{Steps: way, Share: s, Gave: gave})
 				continue
 			}
-			walk(c.To, g.step(c.To, l, causation, lens), s, way)
+			next, took := l, last
+			for _, st := range behavior.taken(c.To, last) {
+				next, took = g.step(st, next, causation, lens), st
+			}
+			walk(c.To, next, s, way, took)
 		}
 	}
-	walk(Start, start, 1, nil)
+	walk(Start, start, 1, nil, Start)
 	return ways
+}
+
+// taken are the steps s stands for after last: itself, the step before for
+// Again, none where there is none, or the steps a gathered step holds.
+func (b *Graph) taken(s, last Node) []Node {
+	switch {
+	case s == Again && last == Start:
+		return nil
+	case s == Again:
+		return []Node{last}
+	case s >= Steps:
+		var out []Node
+		for _, m := range b.Members(s) {
+			out = append(out, b.taken(m, last)...)
+			if len(out) > 0 {
+				last = out[len(out)-1]
+			}
+		}
+		return out
+	}
+	return []Node{s}
 }
 
 // step takes the light one step on.
@@ -271,6 +360,12 @@ func Answer(ways []Way) map[Node]float32 {
 // by how much of the light it gave the place asked was on the truth, so the
 // ways that lead to it are taken more.
 func Reward(behavior *Graph, ways []Way, truth Node) {
+	before := behavior.nodes[Start].total
+	defer func() {
+		if int(behavior.nodes[Start].total/gatherEvery) > int(before/gatherEvery) {
+			Gather(behavior)
+		}
+	}()
 	for _, w := range ways {
 		sum := total(w.Gave)
 		if sum == 0 {
