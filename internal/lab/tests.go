@@ -24,6 +24,7 @@ func smallMemory(shapers []spaces.Shaper, teach, held spaces.Text, plan spaces.M
 		Says:    Words{Told: "Judged"}, Head: "Found among its first ten guesses",
 		Means: "Each case is the memories poured as far as it says, with each learner, twice, each time in another order of chance, and judged on the same covered words. The next case goes on pouring from there.",
 		Curve: Curve{X: "texts poured in", Y: "of the words covered last, found among ten guesses"},
+		Lines: spaces.Memories(shapers),
 		Cases: []Case{{No: 1, Name: "After an eighth of the text"}, {No: 2, Name: "After half of the text"}, {No: 3, Name: "After all of the text"}},
 		Try: func(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 			taught, err := l.Texts.Read(ctx, teach)

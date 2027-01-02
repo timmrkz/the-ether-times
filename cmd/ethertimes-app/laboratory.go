@@ -41,7 +41,20 @@ type Laboratory struct {
 	// Lines are how the cases of the run are doing as they run, kept until
 	// the next run starts.
 	Lines []LabLine `json:"lines"`
+	// poured is how many texts the lines of test held together at the times
+	// the last points came, for how fast they come now.
+	poured []poured
 }
+
+type poured struct {
+	test  string
+	at    time.Time
+	texts int
+}
+
+// fastWithin is how far back how fast the lines come is measured: the last
+// minutes alone, since a memory grows slower to pour as it grows.
+const fastWithin = 2 * time.Minute
 
 // LabLine is one line a test draws while it runs: its points, Y once X of Of
 // were done.
@@ -53,8 +66,8 @@ type LabLine struct {
 	Y    []float64 `json:"y"`
 }
 
-// drew adds p to the line it belongs to.
-func (l Laboratory) drew(p lab.Point) Laboratory {
+// drew adds p, which came at at, to the line it belongs to.
+func (l Laboratory) drew(p lab.Point, at time.Time) Laboratory {
 	lines := slices.Clone(l.Lines)
 	i := slices.IndexFunc(lines, func(o LabLine) bool { return o.Test == p.Test && o.Line == p.Line })
 	if i < 0 {
@@ -70,7 +83,48 @@ func (l Laboratory) drew(p lab.Point) Laboratory {
 	line.Of, line.X, line.Y = p.Of, append(slices.Clone(line.X), p.X), append(slices.Clone(line.Y), p.Y)
 	lines[i] = line
 	l.Lines = lines
+	sum := 0
+	for _, o := range lines {
+		if o.Test == p.Test && len(o.X) > 0 {
+			sum += o.X[len(o.X)-1]
+		}
+	}
+	// What another test or a line begun anew poured goes, and so does what
+	// is older than fastWithin, but for the last of that, so what is
+	// measured spans fastWithin once it can.
+	kept := []poured{}
+	for _, o := range l.poured {
+		if o.test != p.Test || o.texts > sum {
+			continue
+		}
+		if at.Sub(o.at) >= fastWithin {
+			kept = kept[:0]
+		}
+		kept = append(kept, o)
+	}
+	l.poured = append(kept, poured{test: p.Test, at: at, texts: sum})
 	return l
+}
+
+// left is how many seconds the lines of t still take at the speed they came
+// lately, and false while that is not known yet.
+func (l Laboratory) left(t lab.Test) (int, bool) {
+	if t.Lines == 0 || len(l.poured) < 2 {
+		return 0, false
+	}
+	first, last := l.poured[0], l.poured[len(l.poured)-1]
+	took := last.at.Sub(first.at).Seconds()
+	if first.test != t.Key || last.test != t.Key || took <= 0 || last.texts <= first.texts {
+		return 0, false
+	}
+	of := 0
+	for _, o := range l.Lines {
+		if o.Test == t.Key {
+			of = max(of, o.Of)
+		}
+	}
+	rest := max(0, t.Lines*of-last.texts)
+	return int(float64(rest) * took / float64(last.texts-first.texts)), true
 }
 
 // LabTest is a test, how many cases it has and what came of those tried.
@@ -119,7 +173,11 @@ func (l *laboratory) view(st Laboratory, kept lab.Kept) Laboratory {
 		st.Tests = append(st.Tests, LabTest{Test: t, Cases: len(t.Cases), Came: came})
 		st.Total += len(t.Cases)
 		st.Done += len(came)
-		st.Seconds += (len(t.Cases) - len(came)) * t.Seconds
+		if left, ok := st.left(t); ok && st.Running && len(came) < len(t.Cases) {
+			st.Seconds += left
+		} else {
+			st.Seconds += (len(t.Cases) - len(came)) * t.Seconds
+		}
 		all += len(t.Cases) * t.Seconds
 	}
 	if !kept.Ended.IsZero() {
@@ -184,7 +242,7 @@ func (l *laboratory) run(ctx context.Context, cancel context.CancelFunc, on *lab
 	}
 	on.Watch = func(p lab.Point) {
 		l.mu.Lock()
-		l.state = l.state.drew(p)
+		l.state = l.view(l.state.drew(p, time.Now()), l.kept) //nolint:forbidigo // how fast the lines come is measured on the real clock
 		l.unlockTell()
 	}
 	turn := on.Turn

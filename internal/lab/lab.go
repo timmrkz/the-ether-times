@@ -49,6 +49,10 @@ type Test struct {
 	// Curve names the axes of the lines a test draws while it runs, none
 	// for a test that draws none.
 	Curve Curve `json:"curve"`
+	// Lines is how many lines a run of it draws, each to the Of of its
+	// points, so how long the rest takes is worked out from how fast they
+	// come, not from Seconds.
+	Lines int `json:"-"`
 	// Try tries one case with what l has. It writes to no story.
 	Try func(ctx context.Context, l *Lab, a Asked) (Outcome, error) `json:"-"`
 }

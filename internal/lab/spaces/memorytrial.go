@@ -124,6 +124,10 @@ func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan M
 	return sayMemory(judged, runs, len(shapers)), nil
 }
 
+// Memories is how many memories RunMemory pours with shapers, each drawing a
+// line of its own.
+func Memories(shapers []Shaper) int { return len(shapers) * len(seeds) }
+
 // learn pours the texts in, in the order of r's chance, until it holds until
 // of them, and asks a gap after every plan.PourEvery, then judges the memory.
 // It goes on from where shelf kept it, and keeps it there on the way, once it
