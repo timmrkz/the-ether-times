@@ -77,6 +77,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?atwork` | two stories are researched and one waits, words are checked, the language model loads and a run of Find waits. `window.__working` sets what runs, and `?afterfind` has the run of Find after a Collect go |
 | `?nosources` | no sources added yet. Otherwise Sources shows the sources under the table |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories, of all three kinds: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
+| `?dropped` | the last Collect took three stories out of Queued, so they stand at its foot |
 | `?failing` | the pane of every story of the brief says that a link of it does not work |
 | `?sent` | Today shows a brief that went out, read only but for Queue and Reject on a story it did not send, and the time it went out opens the panel of where it is out, its page on Ghost first |
 | `?substack` | Ghost is switched off and Substack on, so a copy of the email hands the brief over, and Publish marks the brief sent once the email was copied, with the post's page from the feed when `?onfeed` |

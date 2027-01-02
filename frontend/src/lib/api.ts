@@ -1685,6 +1685,9 @@ export interface Today {
   in_brief: StoryRow[];
   queued: StoryRow[];
   left_out: StoryRow[];
+  // How many days a story waits in Queued before the app takes it back to
+  // Rejected, as the line over the rows dropped says it.
+  dropped_after: number;
   // An act to undo, and one to do again.
   undo: boolean;
   redo: boolean;
@@ -1774,6 +1777,9 @@ export interface StoryRow {
   // newest brief after it went out: one it did not send, as the Go side
   // decides, see review.Unsent.
   unsent: boolean;
+  // A Collect took the story out of Queued and it stayed in Rejected
+  // since, see review.Row.Dropped, absent for any other.
+  dropped?: boolean;
   // How many runs of research the story had, absent for none, or once
   // Undo set what it found aside.
   research_runs?: number;

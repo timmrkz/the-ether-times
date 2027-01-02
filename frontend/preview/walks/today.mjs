@@ -4945,6 +4945,57 @@ try {
   await unread.waitFor({ state: "detached" });
   await page.locator(".pane textarea").first().waitFor();
 
+  say("What the app took out of Queued after three days stands at its foot under Dropped after 3 days, fainter than the rest, J walks onto it, A takes one into the brief and goes on to the next, as X does, Cmd+Z puts one back, and a search narrows them, as Tim asked on 1 January 2027, when five were gone and nothing said so");
+  await page.locator(".pane").getByRole("button", { name: "Close", exact: true }).click();
+  await tab("brief");
+  const sentToWait = (await shownRows()).slice(0, 3);
+  for (const headline of sentToWait) {
+    await page.locator(".today .rows .row", { hasText: headline }).first().click();
+    await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, headline);
+    await settled();
+    await press("q");
+  }
+  await page.locator(".pane").getByRole("button", { name: "Close", exact: true }).click();
+  await tab("queued");
+  await page.evaluate(() => fetch("/brief/waited", { method: "POST" }));
+  const droppedRows = () => page.evaluate(() => [...document.querySelectorAll('.today .rows [aria-label="Dropped after 3 days"] + .card .row .headline')].map((h) => h.textContent));
+  await until((n) => document.querySelectorAll('.today .rows [aria-label="Dropped after 3 days"] + .card .row').length >= n, sentToWait.length);
+  await settled();
+  const wentOut = await droppedRows();
+  expect(sentToWait.every((h) => wentOut.includes(h)), `dropped are ${wentOut.join(" | ")}, of ${sentToWait.join(" | ")}`);
+  const stillQueued = (await shownRows()).length - wentOut.length;
+  await countIs("queued", stillQueued);
+  // By its row, since a story of Tim's own has no headline on its pane.
+  const rowIs = (headline) => until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, headline);
+  const inkOf = (headline) => page.evaluate((h) => Number(getComputedStyle([...document.querySelectorAll(".today .rows .row .headline")].find((e) => e.textContent === h).parentElement).opacity), headline);
+  await page.mouse.move(700, 10);
+  expect((await inkOf(wentOut[1])) < 0.5, `a story dropped is as strong as one in Queued, ${await inkOf(wentOut[1])}`);
+  await page.locator(".today .rows .row", { hasText: wentOut[0] }).first().click();
+  await rowIs(wentOut[0]);
+  await press("j");
+  await rowIs(wentOut[1]);
+  await press("k");
+  await rowIs(wentOut[0]);
+  await press("a");
+  await rowIs(wentOut[1]);
+  expect((await page.locator('.today .tabs [data-tab="queued"]').getAttribute("aria-pressed")) === "true", "A on a story dropped left the tab Queued");
+  expect((await droppedRows()).join("|") === wentOut.slice(1).join("|"), `with one taken in, dropped are ${(await droppedRows()).join(" | ")}`);
+  await undo();
+  await until((n) => document.querySelectorAll('.today .rows [aria-label="Dropped after 3 days"] + .card .row').length === n, wentOut.length);
+  // X takes it out of sight as well, though it is in Rejected already.
+  await page.locator(".today .rows .row", { hasText: wentOut[0] }).first().click();
+  await rowIs(wentOut[0]);
+  await press("x");
+  await rowIs(wentOut[1]);
+  expect((await droppedRows()).join("|") === wentOut.slice(1).join("|"), `with one rejected, dropped are ${(await droppedRows()).join(" | ")}`);
+  await undo();
+  await until((n) => document.querySelectorAll('.today .rows [aria-label="Dropped after 3 days"] + .card .row').length === n, wentOut.length);
+  await page.getByLabel("Search the stories").fill(wentOut[0]);
+  await listIs([wentOut[0]]);
+  expect((await droppedRows()).join("|") === wentOut[0], "a search for a story dropped shows it without its line");
+  await page.getByLabel("Search the stories").fill("");
+  await listIs(wentOut);
+
   // The forum thread typed as a link was refused on purpose, and said at
   // the field, see the step on fixing the main source's link, and so were
   // words alone added on Sources, see the step on what Enter cannot add,
