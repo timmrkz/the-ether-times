@@ -124,12 +124,12 @@ func TestMoreHoldsInBothOrders(t *testing.T) {
 		a, b rights
 		want string
 	}{
-		{"both", of(all, all), of(none, none), "a word more"},
-		{"both the other way", of(none, none), of(all, all), "a word fewer"},
-		{"one only", of(all, none), of(none, none), "a word no different"},
-		{"one each way", of(all, none), of(none, all), "a word no different"},
+		{"both", of(all, all), of(none, none), "more"},
+		{"both the other way", of(none, none), of(all, all), "fewer"},
+		{"one only", of(all, none), of(none, none), ""},
+		{"one each way", of(all, none), of(none, all), ""},
 	} {
-		if got := against(c.a, c.b, "b"); !strings.Contains(got, c.want) {
+		if got := than(c.a, c.b, 0); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}

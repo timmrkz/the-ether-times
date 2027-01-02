@@ -28,18 +28,20 @@ func TestTheMemorySaysWhatCameOfIt(t *testing.T) {
 	if err != nil || again != said {
 		t.Errorf("a second time it says, with %v:\n%s\nand not\n%s", err, again, said)
 	}
-	for i, s := range Shapers {
-		for _, order := range []string{"1", "2"} {
-			if !strings.Contains(said, s.Name+", order "+order+": a word ") {
-				t.Errorf("nothing is said of %s in order %s:\n%s", s.Name, order, said)
+	// One short line for each measure, each naming every memory once.
+	lines := strings.Split(said, "\n")
+	if len(lines) != exercises+2 || !strings.HasPrefix(lines[0], "A word: ") || !strings.HasPrefix(lines[len(lines)-1], "Light goes most: ") {
+		t.Errorf("it says:\n%s", said)
+	}
+	for _, line := range lines {
+		for _, s := range Shapers {
+			if strings.Count(line, s.Name+" ") != 1 {
+				t.Errorf("%s is not said once in %q", s.Name, line)
 			}
 		}
-		if i > 0 && !strings.Contains(said, s.Name+" against "+Shapers[0].Name+": ") {
-			t.Errorf("%s is not held against %s:\n%s", s.Name, Shapers[0].Name, said)
-		}
 	}
-	if !strings.Contains(said, "Ways of the light: start then follow ") {
-		t.Errorf("the ways of the light are not said:\n%s", said)
+	if !strings.Contains(lines[len(lines)-1], " then ") {
+		t.Errorf("the way of the light is not said: %q", lines[len(lines)-1])
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()

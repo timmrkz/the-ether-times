@@ -3,7 +3,6 @@ package spaces
 import (
 	"fmt"
 	"math"
-	"strings"
 )
 
 // seeds are the two orders of chance every memory is poured full in. What
@@ -25,29 +24,25 @@ func safely(name string, work func() error) (err error) {
 // chance.
 type rights [len(seeds)][exercises][]bool
 
-// against says of each exercise whether a found more than b, fewer, or no
-// different, by the gaps only one of the two found. It counts only what holds
-// in both orders of chance.
-func against(a, b rights, name string) string {
-	var parts []string
-	for size := range exercises {
-		word := ""
-		for s := range seeds {
-			w := "no different"
-			switch z := apart(a[s][size], b[s][size]); {
-			case z > sure:
-				w = "more"
-			case z < -sure:
-				w = "fewer"
-			}
-			if s > 0 && w != word {
-				w = "no different"
-			}
-			word = w
+// than says of one exercise whether a found more than b or fewer, by the
+// gaps only one of the two found, or nothing where they are no different. It
+// counts only what holds in both orders of chance.
+func than(a, b rights, size int) string {
+	word := ""
+	for s := range seeds {
+		w := ""
+		switch z := apart(a[s][size], b[s][size]); {
+		case z > sure:
+			w = "more"
+		case z < -sure:
+			w = "fewer"
 		}
-		parts = append(parts, ExerciseName[size]+" "+word)
+		if s > 0 && w != word {
+			return ""
+		}
+		word = w
 	}
-	return "against " + name + ": " + strings.Join(parts, ", ")
+	return word
 }
 
 // sure is how far apart two memories have to be for luck to bring it about
@@ -80,9 +75,4 @@ func count(right []bool) int {
 		}
 	}
 	return n
-}
-
-// share is n of all as the user reads it, the percentage first.
-func share(n, all int) string {
-	return fmt.Sprintf("%.0f %% (%d of %d)", 100*float64(n)/float64(max(1, all)), n, all)
 }

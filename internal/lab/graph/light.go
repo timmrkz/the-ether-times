@@ -58,7 +58,10 @@ type Light map[spot]float32
 const most = 256
 
 // deepest is how many steps a way takes at most before it stops.
-const deepest = 3
+const deepest = Deepest
+
+// Deepest is how many steps a way of the light takes at most.
+const Deepest = 3
 
 // Way is how one way through the behavior space went: the steps it took, the
 // light it gave the place asked, and how much of that was on the truth, once

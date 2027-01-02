@@ -32,10 +32,10 @@ func (never) Correct(graph.Belongs, bool) {}
 // Shapers are the learners the memory is tried with, the first held against
 // the others: the space with no bubbles, then each learner of their rule.
 var Shapers = []Shaper{
-	{Key: "none", Name: "No learner: every connection grows, no bubbles", New: func(uint64) graph.Rule { return never{} }},
-	{Key: "counting", Name: "Graph and bubbles shaped by counting", New: func(uint64) graph.Rule { return learn.NewCounting() }},
-	{Key: "tsetlin", Name: "Graph and bubbles shaped by the Tsetlin Machine", New: func(s uint64) graph.Rule { return learn.NewTsetlin(s) }},
-	{Key: "network", Name: "Graph and bubbles shaped by a small network", New: func(s uint64) graph.Rule { return learn.NewNetwork(s) }},
+	{Key: "none", Name: "No learner", New: func(uint64) graph.Rule { return never{} }},
+	{Key: "counting", Name: "Counting", New: func(uint64) graph.Rule { return learn.NewCounting() }},
+	{Key: "tsetlin", Name: "Tsetlin Machine", New: func(s uint64) graph.Rule { return learn.NewTsetlin(s) }},
+	{Key: "network", Name: "Small network", New: func(s uint64) graph.Rule { return learn.NewNetwork(s) }},
 }
 
 // Point is how a memory is doing as it is poured full: of the gaps it was
@@ -230,20 +230,26 @@ func above(scores []float32, truth int) int {
 // sayMemory is what came of the runs, a line each: first whether each learner
 // found more than the memory with no learner, then the numbers of each memory.
 func sayMemory(judged [exercises][]Gap, runs []*taught, shapers int) string {
-	var verdicts, numbers []string
-	for i := 0; i < shapers; i++ {
-		a, b := runs[2*i], runs[2*i+1]
-		if i > 0 {
-			verdicts = append(verdicts, a.shaper.Name+" "+against(rights{a.right, b.right}, rights{runs[0].right, runs[1].right}, runs[0].shaper.Name))
-		}
-		for _, r := range []*taught{a, b} {
-			var parts []string
-			for size, right := range r.right {
-				parts = append(parts, ExerciseName[size]+" "+share(count(right), len(right)))
+	both := func(i int) rights { return rights{runs[2*i].right, runs[2*i+1].right} }
+	var lines []string
+	for size := range exercises {
+		var parts []string
+		for i := range shapers {
+			r := both(i)
+			part := runs[2*i].shaper.Name + " " + percent(count(r[0][size])+count(r[1][size]), len(r[0][size])+len(r[1][size]))
+			if w := than(r, both(0), size); i > 0 && w != "" {
+				part += " (" + w + ")"
 			}
-			n, all := 0, 0
-			for size, right := range r.right {
-				for k, ok := range right {
+			parts = append(parts, part)
+		}
+		lines = append(lines, upper(ExerciseName[size])+": "+strings.Join(parts, ", "))
+	}
+	var rare, light []string
+	for i := range shapers {
+		n, all := 0, 0
+		for _, right := range both(i) {
+			for size := range exercises {
+				for k, ok := range right[size] {
 					if judged[size][k].Truth >= 10 {
 						all++
 						if ok {
@@ -252,23 +258,44 @@ func sayMemory(judged [exercises][]Gap, runs []*taught, shapers int) string {
 					}
 				}
 			}
-			parts = append(parts, "other than the ten commonest words "+share(n, all))
-			numbers = append(numbers, r.name()+": "+strings.Join(parts, ", ")+". Ways of the light: "+ways(r.memory.Behavior))
 		}
+		rare = append(rare, runs[2*i].shaper.Name+" "+percent(n, all))
+		light = append(light, runs[2*i].shaper.Name+" "+brightest(runs[2*i].memory.Behavior))
 	}
-	return strings.Join(append(verdicts, numbers...), ".\n") + "."
+	lines = append(lines, "Other than the ten commonest words: "+strings.Join(rare, ", "), "Light goes most: "+strings.Join(light, ", "))
+	return strings.Join(lines, ".\n") + "."
+}
+
+// percent is n of all as a whole percent.
+func percent(n, all int) string {
+	if all == 0 {
+		return "none"
+	}
+	return fmt.Sprintf("%.0f %%", 100*float64(n)/float64(all))
+}
+
+func upper(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+
+// brightest is the way behavior takes most, from the start, step by step
+// along its strongest tie, until it stops or has taken as many steps as
+// light does.
+func brightest(b *graph.Graph) string {
+	way, at := []string{}, graph.Start
+	for range graph.Deepest + 1 {
+		next, most := graph.Stop, float32(-1)
+		for _, c := range b.Out(at) {
+			if t := b.Tie(at, c.To); t > most {
+				next, most = c.To, t
+			}
+		}
+		way = append(way, stepName[next])
+		if next == graph.Stop {
+			break
+		}
+		at = next
+	}
+	return strings.Join(way, " then ")
 }
 
 // stepName is what each step of the behavior space is called.
 var stepName = map[graph.Node]string{graph.Start: "start", graph.Follow: "follow", graph.Into: "into a bubble", graph.Ask: "ask causation", graph.Stop: "stop"}
-
-// ways says how often behavior takes each step after each other.
-func ways(b *graph.Graph) string {
-	var parts []string
-	for _, from := range []graph.Node{graph.Start, graph.Follow, graph.Into, graph.Ask} {
-		for _, c := range b.Out(from) {
-			parts = append(parts, fmt.Sprintf("%s then %s %.0f %%", stepName[from], stepName[c.To], 100*b.Tie(from, c.To)))
-		}
-	}
-	return strings.Join(parts, ", ")
-}
