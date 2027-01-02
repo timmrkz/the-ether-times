@@ -28,7 +28,7 @@ type Shelf struct {
 
 // shelfFormat changes whenever the way a learner learns changes, so that what
 // an older build learned is not taken for what this one would.
-const shelfFormat = 1
+const shelfFormat = 2
 
 // keepEvery is how many windows go by between two times a learner is kept.
 const keepEvery = 16
@@ -39,6 +39,7 @@ type kept struct {
 	Rand           []byte
 	Last, Still    []float64
 	Stopped        bool
+	Since, Pace    int
 	Losses, Tuned  []float64
 	Learner        []byte
 }
@@ -61,7 +62,7 @@ func (s Shelf) put(t *training, plan Plan, seed uint64) error {
 	if err != nil {
 		return err
 	}
-	k := kept{Lessons: t.lessons, Draws: t.draws, Rand: r, Last: t.law.last, Still: t.law.still, Stopped: t.law.stopped,
+	k := kept{Lessons: t.lessons, Draws: t.draws, Rand: r, Last: t.law.last, Still: t.law.still, Stopped: t.law.stopped, Since: t.law.since, Pace: t.law.pace,
 		Losses: t.out.Losses, Tuned: t.out.Tuned, Learner: learner}
 	var b bytes.Buffer
 	if err := gob.NewEncoder(&b).Encode(k); err != nil {
@@ -97,7 +98,7 @@ func (s Shelf) take(t *training, plan Plan, seed uint64) (bool, error) {
 		return false, err
 	}
 	t.lessons, t.draws = k.Lessons, k.Draws
-	t.law = grower{last: k.Last, still: k.Still, stopped: k.Stopped}
+	t.law = grower{last: k.Last, still: k.Still, stopped: k.Stopped, since: k.Since, pace: k.Pace}
 	t.out.Losses, t.out.Tuned = k.Losses, k.Tuned
 	return true, nil
 }

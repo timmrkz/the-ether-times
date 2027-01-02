@@ -2,8 +2,8 @@ package spaces
 
 import "testing"
 
-// The law grows where the ranks stand still, waits as long as the learner
-// needs to use what it grew, and stops once a growth brought nothing. A fall
+// The law grows where the ranks stand still, waits after a growth as long as
+// the learner took before, and stops once a growth brought nothing. A fall
 // smaller than luck gives is standing still.
 func TestALearnerGrowsWhereItStandsStill(t *testing.T) {
 	t.Parallel()
@@ -35,10 +35,16 @@ func TestALearnerGrowsWhereItStandsStill(t *testing.T) {
 	}{
 		{at(0.5), false},
 		{at(0.4), false},
+		// It stands still after three windows, and grows.
 		{noisy(0.399, 0.05), true},
 		{at(0.3), false},
-		{noisy(0.299, 0.05), true},
+		// Standing still again before its pace is no reason yet.
+		{noisy(0.299, 0.05), false},
+		{noisy(0.3, 0.05), true},
+		{noisy(0.3, 0.06), false},
 		{noisy(0.3, 0.05), false},
+		// Three windows on it stands where it stood, so it stops.
+		{noisy(0.3, 0.06), false},
 		{at(0.2), false},
 	}
 	var g grower

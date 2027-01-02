@@ -48,27 +48,33 @@ type Grower interface{ Grow() }
 // grower is the law a learner grows by. It starts tiny, and learns for as long
 // as its ranks on the kept gaps fall by more than luck would let them fall once
 // in 100 tries, the bar the judge uses. Where they no longer do, it stands
-// still, and it grows by half. After a growth it learns again until it stands
-// still, as long as that takes, and when it then stands no lower, by that same
-// bar, than where it stood before the growth, growing was of no use and it
-// stops. The gaps are the same each time, so each is held against itself.
+// still, and it grows by half. After a growth it learns at least as many
+// windows as it took to stand still before, its own pace, since what it grew
+// holds nothing yet. When it then stands no lower, by that same bar, than
+// where it stood before the growth, growing was of no use and it stops. The
+// gaps are the same each time, so each is held against itself.
 type grower struct {
 	last, still []float64
 	stopped     bool
+	// since is the windows since it last grew, pace how many it took then.
+	since, pace int
 }
 
 // tick takes the ranks after a window, and says whether to grow.
 func (g *grower) tick(now []float64) bool {
 	last := g.last
 	g.last = now
+	g.since++
 	switch {
 	case g.stopped || last == nil || fell(last, now):
+		return false
+	case g.still != nil && g.since < g.pace:
 		return false
 	case g.still != nil && !fell(g.still, now):
 		g.stopped = true
 		return false
 	}
-	g.still = now
+	g.still, g.pace, g.since = now, g.since, 0
 	return true
 }
 
