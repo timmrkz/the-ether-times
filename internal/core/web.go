@@ -141,3 +141,12 @@ func (n *Nodes) bubble(words []Word) Thing {
 	}
 	return t
 }
+
+// Information is the information space the web reads with: every word a node, with its connections, its bubbles and
+// light. Behavior and causation are spaces of the same kind.
+func (w *Web) Information() *Space {
+	if w.reader == nil {
+		return nil
+	}
+	return w.reader.Space
+}

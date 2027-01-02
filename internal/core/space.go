@@ -61,6 +61,34 @@ func Pour(ctx context.Context, texts []Text, rounds int) *Space {
 	return s
 }
 
+// More pours texts into a space that has some already, as many rounds as rounds says: their words become nodes where they
+// are new, the connections grow, the nodes move by filling in what was hidden of the new lines, and the bubbles are drawn
+// again around where the nodes stand now. Nothing of the texts is kept but that.
+func (s *Space) More(ctx context.Context, texts []Text, rounds int) {
+	var lines [][]Word
+	for _, t := range texts {
+		for _, said := range t {
+			line := s.hear(said)
+			for _, u := range line {
+				s.At(s.Words[u])
+			}
+			for i := 1; i < len(line); i++ {
+				s.beside[[2]Word{line[i-1], line[i]}]++
+			}
+			if len(line) > 1 {
+				lines = append(lines, line)
+			}
+		}
+	}
+	s.practise(ctx, lines, rounds, rand.New(rand.NewPCG(uint64(len(s.Words)), 6))) //nolint:gosec // which are hidden, and no secret
+	s.mid = place{}
+	for _, x := range s.at {
+		x.stretch(1)
+		s.mid.toward(&x, 1/float32(len(s.at)))
+	}
+	s.Settle()
+}
+
 // Settle draws the connections and the bubbles again from where the nodes stand now, as Told moved them.
 func (s *Space) Settle() {
 	s.connect()

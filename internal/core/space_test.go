@@ -136,3 +136,28 @@ func TestToldWhatFitsItComesToFit(t *testing.T) {
 		t.Error("the light went out where it began")
 	}
 }
+
+// Pouring more in reshapes the space it has: new words become nodes in its bubbles, and the connections grow.
+func TestPouringMoreReshapesTheSpace(t *testing.T) {
+	t.Parallel()
+	all := news()
+	s := Pour(context.Background(), all[:len(all)/2], 3)
+	before := len(s.Words)
+	said, _ := s.Find("said")
+	ways := len(s.after[said])
+	s.More(context.Background(), all[len(all)/2:], 3)
+	if len(s.Words) <= before {
+		t.Fatalf("%d words before and %d after", before, len(s.Words))
+	}
+	if len(s.after[said]) <= ways {
+		t.Errorf("%q leads on to %d words before and %d after", "said", ways, len(s.after[said]))
+	}
+	for u := before; u < len(s.Words); u++ {
+		if len(s.In(Word(u))) == 0 {
+			t.Fatalf("the new %q is in no bubble", s.Words[u])
+		}
+	}
+	if lit := s.Light(map[Word]float64{Word(len(s.Words) - 1): 1}, 2); len(lit) < 2 {
+		t.Error("the light of a new word goes nowhere")
+	}
+}

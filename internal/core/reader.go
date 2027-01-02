@@ -16,7 +16,8 @@ import (
 // reads whole sentences and never a headline, and went on by itself: a word it was never taught leans on those that can
 // stand in for it, as its Memory has them, and headlines taught it how they are built with nobody saying who does what in them.
 type Reader struct {
-	*Memory
+	// Space is the information space, whose memory of where words stand it reads with.
+	*Space
 	// leads is how often what a small word behind a thing leads to is that thing's, of 1, before the act and after one.
 	leads map[bool]map[string]float64
 	// back is how likely what is one more of something stands so many things behind it, as a logarithm.
@@ -94,7 +95,7 @@ func Learn(ctx context.Context, texts []Text) *Reader {
 	for _, t := range texts {
 		lines += len(t)
 	}
-	r := &Reader{Memory: Practise(ctx, texts, max(practice, filled/lines)), leads: map[bool]map[string]float64{}}
+	r := &Reader{Space: Pour(ctx, texts, max(practice, filled/lines)), leads: map[bool]map[string]float64{}}
 	type line struct {
 		words  []string
 		at     []int
