@@ -9,8 +9,9 @@ import (
 
 var small = Plan{Guessed: 100, Judged: 8, Checked: 4, Window: 8, Texts: 24}
 
-// Every memory is tried in both orders, its curve grows as it learns and is
-// told as it grows, and what came of it names each memory.
+// Every memory is tried in both orders, the control in one, its curve grows
+// as it learns and is told as it grows, and what came of it names each memory
+// and holds each learner against the control.
 func TestEveryMemoryIsTriedAndItsCurveTold(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
@@ -19,7 +20,7 @@ func TestEveryMemoryIsTriedAndItsCurveTold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(live.Curves) != 2*len(Shapers) {
+	if len(live.Curves) != 2*len(Shapers)-1 {
 		t.Fatalf("%d curves", len(live.Curves))
 	}
 	for _, cv := range live.Curves {
@@ -28,7 +29,13 @@ func TestEveryMemoryIsTriedAndItsCurveTold(t *testing.T) {
 		}
 	}
 	for _, s := range Shapers {
-		if !strings.Contains(said, s.Name+", order 2") {
+		order := ", order 2"
+		if s.Once {
+			order = ", order 1"
+		} else if !strings.Contains(said, s.Name+" against "+Shapers[0].Name) {
+			t.Errorf("%q is not held against the control", s.Name)
+		}
+		if !strings.Contains(said, s.Name+order) {
 			t.Errorf("%q is not in what came of it", s.Name)
 		}
 	}

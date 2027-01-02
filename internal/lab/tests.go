@@ -23,7 +23,7 @@ func smallMemory(shapers []memory.Shaper, teach, held memory.Text, plan memory.P
 		Costs:   "Costs nothing.",
 		Seconds: 1200,
 		Says:    Words{Told: "Judged"}, Head: "Found among its first ten guesses",
-		Means: "Each memory is poured twice, each time in another order of chance, and judged on the same covered words of texts it never saw. More or fewer than the control only counts where it holds in both orders.",
+		Means: "Each learner's memory is poured twice, each time in another order of chance, and the control once, since it learns nothing, and all are judged on the same covered words of texts they never saw. More or fewer than the control only counts where it holds in both orders.",
 		Cases: []Case{{No: 1, Name: "All of the text"}},
 		Try: func(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 			taught, err := l.Texts.Read(ctx, teach)
@@ -34,7 +34,7 @@ func smallMemory(shapers []memory.Shaper, teach, held memory.Text, plan memory.P
 			if err != nil {
 				return Outcome{}, err
 			}
-			said, live, err := memory.Run(ctx, taught, judged, shapers, plan, spare(), l.Live)
+			said, live, err := memory.Run(ctx, taught, judged, shapers, plan, spare(), l.Heard)
 			return Outcome{Came: Told, Said: said, Live: &live}, err
 		},
 	}

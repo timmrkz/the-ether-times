@@ -19,6 +19,9 @@ type Shaper struct {
 	New       func(seed uint64) space.Rule
 	// Fixed has light always follow a tie and stop, see Memory.Fixed.
 	Fixed bool
+	// Once pours it in the first order of chance alone. The control always
+	// takes the same way and learns no rule, so a second order only costs.
+	Once bool
 }
 
 // never lets every connection grow and lets no node join a bubble but the one
@@ -34,10 +37,11 @@ func (never) Holds(f space.Shown) float64 {
 }
 func (never) Correct(space.Shown, bool) {}
 
-// Shapers are the memories tried, the first held against the others.
+// Shapers are the memories tried, the first held against the others. Counting
+// is not among them: it found as much as the network in every run, so it told
+// nothing new, as Tim chose on 2 January 2027.
 var Shapers = []Shaper{
-	{Key: "none", Name: "No learner, no bubbles", New: func(uint64) space.Rule { return never{} }, Fixed: true},
-	{Key: "counting", Name: "Counting", New: func(uint64) space.Rule { return rules.NewCounting() }},
+	{Key: "none", Name: "No learner, no bubbles", New: func(uint64) space.Rule { return never{} }, Fixed: true, Once: true},
 	{Key: "tsetlin", Name: "Tsetlin Machine", New: func(s uint64) space.Rule { return rules.NewTsetlin(s) }},
 	{Key: "network", Name: "Small network", New: func(s uint64) space.Rule { return rules.NewNetwork(s) }},
 }
@@ -99,8 +103,10 @@ type run struct {
 	shaper Shaper
 	seed   uint64
 	memory *Memory
-	right  [sizes][]bool
-	curve  Curve
+	// of is which of the shapers it is.
+	of    int
+	right [sizes][]bool
+	curve Curve
 }
 
 // Run pours teach into a memory for each of shapers in both orders of chance,
@@ -125,9 +131,12 @@ func Run(ctx context.Context, teach, held []byte, shapers []Shaper, plan Plan, b
 		texts = min(texts, plan.Texts)
 	}
 	var runs []*run
-	for _, s := range shapers {
+	for k, s := range shapers {
 		for o, seed := range seeds {
-			runs = append(runs, &run{shaper: s, seed: seed, curve: Curve{Name: s.Name, Key: s.Key, Order: o + 1, Of: texts, Size: SizeName[OneWord]}})
+			if s.Once && o > 0 {
+				break
+			}
+			runs = append(runs, &run{shaper: s, of: k, seed: seed, curve: Curve{Name: s.Name, Key: s.Key, Order: o + 1, Of: texts, Size: SizeName[OneWord]}})
 		}
 	}
 	var mu sync.Mutex
@@ -176,7 +185,7 @@ func Run(ctx context.Context, teach, held []byte, shapers []Shaper, plan Plan, b
 	if err := ctx.Err(); err != nil {
 		return "", live(), err
 	}
-	return say(judged, runs, len(shapers)), live(), nil
+	return say(judged, runs), live(), nil
 }
 
 // learn asks a gap of each text and pours it in, the texts in the order of r's
@@ -268,34 +277,41 @@ func percent(right []bool) float32 {
 
 // say is what came of the runs: first whether each memory found more than the
 // control, then the numbers of each.
-func say(judged [sizes][]Gap, runs []*run, shapers int) string {
+func say(judged [sizes][]Gap, runs []*run) string {
 	var verdicts, numbers []string
-	for i := 0; i < shapers; i++ {
-		a, b := runs[2*i], runs[2*i+1]
-		if i > 0 {
-			verdicts = append(verdicts, a.shaper.Name+" "+against([2][sizes][]bool{a.right, b.right}, [2][sizes][]bool{runs[0].right, runs[1].right}, runs[0].shaper.Name))
-		}
-		for o, r := range []*run{a, b} {
-			var parts []string
-			for size, right := range r.right {
-				parts = append(parts, SizeName[size]+" "+share(count(right), len(right)))
+	rights := func(of int) (out [][sizes][]bool) {
+		for _, r := range runs {
+			if r.of == of {
+				out = append(out, r.right)
 			}
-			n, all := 0, 0
-			for size, right := range r.right {
-				for k, ok := range right {
-					if judged[size][k].Truth >= 10 {
-						all++
-						if ok {
-							n++
-						}
+		}
+		return out
+	}
+	for _, r := range runs {
+		if r.of > 0 && r.seed == seeds[0] {
+			verdicts = append(verdicts, r.shaper.Name+" "+against(rights(r.of), rights(0), runs[0].shaper.Name))
+		}
+	}
+	for _, r := range runs {
+		var parts []string
+		for size, right := range r.right {
+			parts = append(parts, SizeName[size]+" "+share(count(right), len(right)))
+		}
+		n, all := 0, 0
+		for size, right := range r.right {
+			for k, ok := range right {
+				if judged[size][k].Truth >= 10 {
+					all++
+					if ok {
+						n++
 					}
 				}
 			}
-			parts = append(parts, "but for the ten commonest words "+share(n, all),
-				fmt.Sprintf("%d words, %d bubbles, %d connections, %d kinds", r.curve.Words, r.curve.Bubbles, r.curve.Connections, r.curve.Kinds),
-				"ways "+ways(r.memory.Behavior))
-			numbers = append(numbers, fmt.Sprintf("%s, order %d: %s", r.shaper.Name, o+1, strings.Join(parts, ", ")))
 		}
+		parts = append(parts, "but for the ten commonest words "+share(n, all),
+			fmt.Sprintf("%d words, %d bubbles, %d connections, %d kinds", r.curve.Words, r.curve.Bubbles, r.curve.Connections, r.curve.Kinds),
+			"ways "+ways(r.memory.Behavior))
+		numbers = append(numbers, fmt.Sprintf("%s, order %d: %s", r.shaper.Name, r.curve.Order, strings.Join(parts, ", ")))
 	}
 	return strings.Join(append(verdicts, numbers...), ".\n") + "."
 }
@@ -326,14 +342,15 @@ func safely(name string, work func() error) (err error) {
 
 // against says of each size whether a found more than b, fewer, or no
 // different, by the gaps only one of the two found. It counts only what holds
-// in both orders of chance.
-func against(a, b [2][sizes][]bool, name string) string {
+// in every order of chance a was poured in, each held against b in the same
+// order, or in b's one order where b was poured once.
+func against(a, b [][sizes][]bool, name string) string {
 	var parts []string
 	for size := range sizes {
 		word := ""
-		for s := range seeds {
+		for s := range a {
 			w := "no different"
-			switch z := apart(a[s][size], b[s][size]); {
+			switch z := apart(a[s][size], b[min(s, len(b)-1)][size]); {
 			case z > sure:
 				w = "more"
 			case z < -sure:
