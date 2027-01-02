@@ -76,7 +76,7 @@ func (x *Anew) train(ctx context.Context, st Kept) (err error) {
 	return ctx.Err()
 }
 
-// Texts is every post and page st keeps, by what it is of.
+// Texts is every post and page st keeps, whole where the app has it so, by what it is of.
 func Texts(st Kept) (map[string]core.Text, error) {
 	ids, err := st.Briefs()
 	if err != nil {
@@ -88,7 +88,11 @@ func Texts(st Kept) (map[string]core.Text, error) {
 		if err != nil {
 			continue // A damaged brief teaches nothing.
 		}
-		for of, text := range textsOf(st, b) {
+		whole, err := st.Texts(id)
+		if err != nil {
+			return nil, err
+		}
+		for of, text := range textsOf(st, b, whole...) {
 			out[of] = written(text)
 		}
 	}

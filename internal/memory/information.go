@@ -88,6 +88,8 @@ type Kept interface {
 	Briefs() ([]string, error)
 	// PagesIn is every page research kept in brief.
 	PagesIn(brief string) []store.ResearchPage
+	// Texts is every text the app was given for brief, as its source gave it, whole.
+	Texts(brief string) ([]store.Text, error)
 }
 
 // Poured is what one Pour changed, the texts and the words in them, and what the space holds after it.
@@ -257,8 +259,9 @@ func (in *Information) Written(st Kept, of ...string) map[string][]string {
 // textsOf is the posts and pages b holds, by their links, and by its ID a post without one and a
 // finding, since many share the page of their dashboard. Of a page kept twice it is the
 // longer, with the day either knows. Changes to code are left out, which are no news. So is every
-// page of an earlier brief, which has no link: a language model wrote it.
-func textsOf(st Kept, b store.Brief) map[string]keptText {
+// page of an earlier brief, which has no link: a language model wrote it. What b holds is cut, and
+// whole is the same texts as their sources gave them, for who wants them so.
+func textsOf(st Kept, b store.Brief, whole ...store.Text) map[string]keptText {
 	out, code := map[string]keptText{}, map[string]bool{}
 	add := func(name string, t keptText) {
 		had := out[name]
@@ -289,6 +292,13 @@ func textsOf(st Kept, b store.Brief) map[string]keptText {
 	}
 	for _, p := range st.PagesIn(b.ID) {
 		add(store.PageLink(p.Link), keptText{p.Title, p.Text, p.Day})
+	}
+	for _, t := range whole {
+		link := store.PageLink(t.Link)
+		if t.Kind == "finding" {
+			link = ""
+		}
+		add(cmp.Or(link, t.Of), keptText{t.Title, t.Text, t.Day})
 	}
 	maps.DeleteFunc(out, func(name string, _ keptText) bool { return code[name] })
 	return out
