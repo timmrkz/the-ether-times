@@ -672,7 +672,9 @@ func (s *speaker) spellAct(w *word) ([]string, bool) {
 	if !is && !passive && strings.HasSuffix(w.key, "ing") && len(little("aux")) == 0 && !s.led(*w.h) {
 		return nil, false // "the token reaching" is no line yet
 	}
-	if !is && !passive && len(little("aux")) == 0 && s.forms.helped[w.key] > .7*s.forms.of[w.key] {
+	// "The sum halved" is one, however often it has halved.
+	past := strings.HasSuffix(w.key, "ed") && s.forms.passive(w.key) < .3
+	if !is && !passive && !past && len(little("aux")) == 0 && s.forms.helped[w.key] > .7*s.forms.of[w.key] {
 		return nil, false // nor is "the coins taken"
 	}
 	for _, slot := range slots {

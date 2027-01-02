@@ -2,16 +2,21 @@ package lens
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"time"
 )
 
-// enough is when a story has more to tell. Light is how much of the lens has to fall on what a line is connected to, beside
-// the brightest line, for it to be of the story, learned from what came in: how bright three lines said after each other
-// make what goes on with them, and how bright the brightest of other days. A line by itself says little of it, since
-// among so many some of other news are bright by chance. Fresh is how much of a line has to be untold, learned from the
-// stories the user sent.
-type enough struct{ light, fresh float64 }
+// enough is when a story has more to tell. Light is how bright the bubble of a line and that of the story have to shine on
+// each other for the line to be of the story, learned from what came in: how bright the bubble of three lines said after
+// each other is on what goes on with them, and on the brightest of other days. Fresh is how much of a line has to be
+// untold, and gives how much light it has to bring beside the line that opened the story, both learned from the stories
+// the user sent: with less the light of the story is used up, and it is over. Long is how many words a story has that is
+// as long as nearly all they sent, and 0 while none says so.
+type enough struct {
+	light, fresh, gives float64
+	long                int
+}
 
 // oneIn is how few of the steps of the stories sent say less that is new than what still counts: one in ten, since a
 // few of them stand on a line that hardly says what the user wrote.
@@ -20,11 +25,8 @@ const oneIn = 10
 // leastSteps is how many steps or openings have to be seen before they say what is enough.
 const leastSteps = 20
 
-// halfOther is how much fainter what a line is connected to may be where the line itself is bright, as among many short news.
-const halfOther = .25
-
 // unlearned is what is enough before anything was learned.
-var unlearned = enough{.2, .5}
+var unlearned = enough{.235, .5, .3, 0}
 
 // opening is how many lines of a page stand for a story's own, and apart how far another page is from it to tell
 // other news.
@@ -42,22 +44,28 @@ const lenses = 120
 // enough learns it, from the stories sent in from and the pages of w.
 func (w *Web) enough(from []Example) enough {
 	out := unlearned
-	var fresh []float64
+	var fresh, gives []float64
+	var long []int
 	for _, e := range from {
 		if !e.ended {
 			continue
 		}
+		long = append(long, e.words)
 		t := w.begin(e.lens, &Behavior{})
 		for i, l := range e.told {
 			if i > 0 {
 				fresh = append(fresh, t.fresh(l))
+				gives = append(gives, w.gives(e.lens, w.lines[l].words)/(w.gives(e.lens, w.lines[e.told[0]].words)+1e-9))
 			}
 			t.tell(l)
 		}
 	}
 	if len(fresh) >= leastSteps {
 		slices.Sort(fresh)
-		out.fresh = fresh[len(fresh)/oneIn]
+		slices.Sort(gives)
+		slices.Sort(long)
+		out.long = long[len(long)-1-len(long)/oneIn]
+		out.fresh, out.gives = fresh[len(fresh)/oneIn], gives[len(gives)/oneIn]
 	}
 	every := max(1, len(w.pages)/lenses)
 	own, other := make([]float64, len(w.pages)/every), make([]float64, len(w.pages)/every)
@@ -87,20 +95,19 @@ func (w *Web) opened(p page) (own, other float64) {
 			}
 		}
 	}
-	light := w.through(lens)
+	light, belongs := w.through(lens), w.belonging(lens)
 	w.tellable(light)
-	scale(light)
 	day := w.lines[p.first].Day
 	n := 0
 	for _, l := range brightest(light, openMost) {
 		if w.lines[l].Day.Sub(day).Abs() >= apart && n < tried {
-			other, n = max(other, w.round(light, l)), n+1
+			other, n = max(other, belongs(l)), n+1
 		}
 	}
 	every := max(1, int(p.end-p.first-opening)/tried)
 	n = 0
 	for l := p.first + opening; l < p.end && n < tried; l += uint32(every) {
-		own, n = own+w.round(light, l), n+1
+		own, n = own+belongs(l), n+1
 	}
 	return own / float64(max(n, 1)), other
 }
@@ -172,21 +179,6 @@ const within = 2000
 // copied is how much two lines share that are one line told twice.
 const copied = .8
 
-// round is how bright it is round l: the second and third brightest of the lines it is connected to, since one alone may
-// be bright by chance.
-func (w *Web) round(light map[uint32]float32, l uint32) float64 {
-	var most [3]float32
-	for _, l := range w.ties(l) {
-		x := light[l]
-		for i := range most {
-			if x > most[i] {
-				x, most[i] = most[i], x
-			}
-		}
-	}
-	return float64(most[1]+most[2]) / 2
-}
-
 // between is the light under which as large a share of own lies as of other lies over it.
 func between(own, other []float64) float64 {
 	slices.Sort(own)
@@ -200,22 +192,30 @@ func between(own, other []float64) float64 {
 	return own[len(own)-1]
 }
 
-// goesOn says o, with that much of the light of the line that opened the story, is of the story and says something not
-// told yet. A faint one goes on where its page is of the story, and a brighter one where its page is half of other news.
-func (s *speaker) goesOn(o own, light float64, by enough) bool {
-	least := by.light
-	if light >= faded {
-		least *= halfOther
+// gives is how much of the light of lens lies on words, each as bright as it is rare.
+func (w *Web) gives(lens Lens, words []uint32) float64 {
+	all := 0.0
+	for _, u := range words {
+		all += float64(lens[u]) * math.Sqrt(float64(w.says[u]))
 	}
-	return s.unsaid(o.words) >= by.fresh && slices.ContainsFunc(o.in, func(in standing) bool {
-		l := s.lines[in.line].line
-		x, ok := s.rounds[l]
-		if !ok {
-			x = s.w.round(s.t.light, l)
-			s.rounds[l] = x
+	return all
+}
+
+// goesOn says o says something not told yet, and brings enough light beside what the line that opened the story did.
+func (s *speaker) goesOn(o own, opened float64, by enough) bool {
+	return s.unsaid(o.words) >= by.fresh && s.gives(o) >= by.gives*opened
+}
+
+// gives is how much of the story's light o brings.
+func (s *speaker) gives(o own) float64 {
+	var words []uint32
+	for _, word := range o.words {
+		if u, ok := s.w.find(word); ok {
+			words = append(words, uint32(u))
 		}
-		return x >= least
-	})
+	}
+	slices.Sort(words)
+	return s.w.gives(s.lens, slices.Compact(words))
 }
 
 // unsaid is the share of what words say that was not told.

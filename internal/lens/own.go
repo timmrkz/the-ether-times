@@ -325,7 +325,9 @@ func (s *speaker) fits(h happening, act, form string) float64 {
 	})
 	// Nobody is "holds" by somebody else, so "the premium holds at 2 %" is all there is to it.
 	stays := strings.HasSuffix(act, "s") && s.forms.of[act] > s.forms.things[act] && h.fills["obj"] == nil && slices.ContainsFunc(slots, func(slot string) bool { return strings.HasPrefix(slot, "obl ") })
-	if !passive && !acts && !stays && !slices.ContainsFunc(slots, core) && (s.forms.passive(act) > .5 || s.forms.takes(act) > .45) {
+	// And where many lines tell it so, "coins moved to safer addresses", that is how it is told.
+	goes := s.forms.acts[act][form] >= 3 && slices.ContainsFunc(slots, func(slot string) bool { return strings.HasPrefix(slot, "obl ") })
+	if !passive && !acts && !stays && !goes && !slices.ContainsFunc(slots, core) && (s.forms.passive(act) > .5 || s.forms.takes(act) > .45) {
 		return 0 // what is mostly done to somebody is not done by nobody to nothing
 	}
 	if !acts && s.forms.things[act] > 2*s.forms.of[act] && !slices.Contains(slots, "cop") && !s.whole(h, act) {
@@ -706,8 +708,11 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		}
 		s.faint = faint
 	}
+	if by.enough.long > 0 {
+		long = min(long, by.enough.long)
+	}
 	var out []Said
-	first := 0.0
+	first, opened := 0.0, 0.0
 	met := map[string]bool{} // who was told of already
 	for told := 0; told < long; {
 		lines, of := s.t.choice()
@@ -765,7 +770,7 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		if len(out) > 0 {
 			at = -1
 			for i, o := range all {
-				if light[i] > 0 && (at < 0 || light[i] > light[at]) && s.goesOn(o, light[i]/first, by.enough) {
+				if light[i] > 0 && (at < 0 || light[i] > light[at]) && s.goesOn(o, opened, by.enough) {
 					at = i
 				}
 			}
@@ -776,6 +781,9 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		}
 		o, best := all[at], light[at]
 		first = max(first, best)
+		if len(out) == 0 {
+			opened = s.gives(o)
+		}
 		// What else is known of somebody in it is told with it, if it is bright too.
 		more, much := -1, 0.0
 		for i, p := range all {

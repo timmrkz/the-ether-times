@@ -29,6 +29,8 @@ type Example struct {
 	sent Lens
 	// long is how many words the sentences sent have that a line was found for.
 	long int
+	// words is how many words all they sent of it has.
+	words int
 	// counts is how many cases each of its steps stands for.
 	counts float64
 }
@@ -46,6 +48,7 @@ func (w *Web) Sent(s Story) (Example, bool) {
 	light := w.through(e.lens)
 	// The light tells no titles, so none is what it should have told.
 	for _, sentence := range s.Sent {
+		e.words += len(strings.Fields(sentence))
 		q := w.Grind([]string{sentence})
 		mass := float32(0)
 		for u := range q {

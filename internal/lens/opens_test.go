@@ -39,6 +39,7 @@ func TestAWholeSentenceHangsOnItsAct(t *testing.T) {
 		"Spot Ether exchange-traded funds recorded $3.1 million in net outflows over the 90 days through Dec. 11.": "recorded",
 		"Five companies that acquired 14.45% of Vaultco in May 2026 face an estimated $3 billion in paper losses.": "face",
 		"Money locked in DeFi nearly halved in 2026, from $30 in January to $15 by mid-December.":                  "halved",
+		"14 attacks in four days, and three bridges lost most of the $18.6M.":                                      "lost",
 	} {
 		words := mended(grammar.Hang(line))
 		if at := slices.IndexFunc(words, func(w grammar.Hung) bool { return w.On < 0 }); at < 0 || words[at].Text != want {
@@ -48,6 +49,26 @@ func TestAWholeSentenceHangsOnItsAct(t *testing.T) {
 	words := mended(grammar.Hang("Zenbank lowered the bank’s end-2026 price target from $310 to $250."))
 	if at := slices.IndexFunc(words, func(w grammar.Hung) bool { return w.As == "obj" }); at < 0 || words[at].Text != "target" {
 		t.Errorf("what was lowered is not the target: %v", words)
+	}
+}
+
+// Who a line is about was taken from the wrong word, so "14 attacks lost most of it" was told of three bridges.
+func TestWhoItIsAboutIsTheOneThatDidIt(t *testing.T) {
+	t.Parallel()
+	for line, want := range map[string]string{
+		"14 attacks in four days, and three bridges lost most of the $18.6M.":         "bridges",
+		"The gap between stocks and gold has collapsed to roughly $300 million.":      "gap",
+		"Old Bitcoin worth more than $30 billion moved to safer addresses in a week.": "Bitcoin",
+	} {
+		var who []string
+		for _, w := range mended(grammar.Hang(line)) {
+			if w.As == "nsubj" {
+				who = append(who, w.Text)
+			}
+		}
+		if !slices.Equal(who, []string{want}) {
+			t.Errorf("%q is about %q, want %q", line, who, want)
+		}
 	}
 }
 

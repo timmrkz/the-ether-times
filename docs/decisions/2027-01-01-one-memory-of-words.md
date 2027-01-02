@@ -145,10 +145,8 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
 - **The same words are one voice,** on however many sites, since copies of one report outvoted all others.
 - **The light looks again,** `internal/lens/again.go`, as the user asked: "looping should be a primitive". A story was over
   once nothing left was a twentieth as bright as its first line, and all twelve of the Laboratory ended so, with 29 to 147
-  things untold. Now the lens is laid on what is not told yet again, and the story goes on while that is connected to
-  the story and says something new. How bright that is, memory learns from what came in: an
-  opening lights what goes on with it, and hardly ever the news of another day as much. One line alone could not tell, its
-  light is less than that of the brightest lines of other days. How new a line has to be is learned from the stories sent.
+  things untold. Now the lens is laid on what is not told yet again, and the story goes on while there is something of it
+  that says something new and brings light enough.
 - **Looking again makes a story longer, not better.** Another agent read its lines without knowing which were which: of 43
   told before the lens looked again 10 were whole and worth telling, and of 62 told after it 7.
 - **When, where and for how much are asked too.** An act was told only with the parts its usual form has, so lines stopped
@@ -174,6 +172,15 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   the brighter questions. Another agent had called 47 of 146 lines broken, and 20 of those are no longer told.
 - **A sentence with "we" in it is read too.** It was left out whole, and "US" counted as that "us", so nearly nothing about the
   United States was told. Only a told line may have no "we". A year in common makes no two happenings one any more.
+- **What is told lies in the story's bubble,** `internal/lens/belongs.go`. A story told its news and then went to others that shared
+  a rare word with it: of 100 lines two readers marked, 22 were about something else. A line's bubble is its words and those of what is told right
+  around it, fainter with every step, a story's is its own words, and only where the two shine on each other enough is the line told. The idea and the
+  first weights are another session's, from 844 answers marked by hand, where 92 % of what it let in belonged. How bright is
+  enough the app learns by itself: between what goes on with an opening and the brightest of other days. In 59 stories of 14 to 22
+  December the lines about other news are nearly gone, by the builder's eye. A thin story gets shorter for it, mostly one line.
+- **A story is over when its light is used up.** How much light a line has to bring beside the opening, and how long a story gets, is learned
+  from the briefs sent: what nine in ten of their steps bring, and as long as nine in ten of them are, 64 to 70 words then. Before,
+  a hundred words were the most, set by hand.
 - **No page decides what belongs,** `ties` in `again.go`. A page is where a line was read, for its link and to check it. A
   line is connected to the lines that share its rarest words, wherever they stand, and to the two said right before and after it. How bright
   those are says how much it belongs to the story, whether the story goes on with it, which "team" is meant and when "the protocol"

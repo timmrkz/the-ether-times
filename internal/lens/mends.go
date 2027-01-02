@@ -22,6 +22,43 @@ func mended(words []grammar.Hung) []grammar.Hung {
 			w.As = "appos"
 		}
 	}
+	for k := range words {
+		w := &words[k]
+		// "The gap has collapsed" is done to nobody: with no "was" nothing is.
+		if w.As == "nsubj:pass" && w.On >= 0 && !slices.ContainsFunc(kids[w.On], func(x int) bool { return words[x].As == "aux:pass" }) {
+			w.As = "nsubj"
+		}
+		// "Bitcoin worth $30 billion moved" is about Bitcoin, and not about a worth.
+		if strings.EqualFold(w.Text, "worth") && strings.HasPrefix(w.As, "nsubj") && k > 0 && words[k-1].On == k && strings.Contains(" NOUN PROPN ", " "+words[k-1].Kind+" ") {
+			words[k-1].On, words[k-1].As = w.On, w.As
+			w.On, w.As = k-1, "acl"
+			for _, x := range kids[k] {
+				if x < k-1 {
+					words[x].On = k - 1
+				}
+			}
+		}
+	}
+	// In "14 attacks, and three bridges lost $5 million" the bridges lost it.
+	for k := range words {
+		var who []int
+		for _, x := range kids[k] {
+			if strings.HasPrefix(words[x].As, "nsubj") && x < k {
+				who = append(who, x)
+			}
+			for _, y := range kids[x] {
+				if strings.HasPrefix(words[x].As, "nsubj") && y < k && words[y].As == "conj" && len(kids[y]) > 1 && words[kids[y][0]].Text == "," && words[kids[y][1]].As == "cc" &&
+					!slices.ContainsFunc(kids[x], func(z int) bool { return z != y && words[z].As == "conj" }) && words[x].On == k {
+					who = append(who, y)
+				}
+			}
+		}
+		if len(who) == 2 && words[k].Kind == "VERB" {
+			words[who[1]].On, words[who[1]].As = k, words[who[0]].As
+			words[who[0]].On, words[who[0]].As = k, "parataxis"
+		}
+	}
+	kids = kidsOf(words)
 	// "End-2026 target" is a target and no end.
 	for k := range words {
 		of := words[k].On

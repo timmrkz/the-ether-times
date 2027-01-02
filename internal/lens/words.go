@@ -102,8 +102,6 @@ type speaker struct {
 	forms *Forms
 	// faint is the light under which a question is not asked any more.
 	faint float64
-	// rounds is how bright it is round each line that was asked about, see round.
-	rounds map[uint32]float64
 	// ties is what the lines asked about are connected to.
 	ties map[uint32][]uint32
 	// points is what the line being spelled only points to, see own.
@@ -123,23 +121,37 @@ func kidsOf(words []grammar.Hung) [][]int {
 // Near is the lines whose connections the light of lens may go over.
 func (w *Web) Near(lens Lens) []bubbles.Telling {
 	var out []bubbles.Telling
-	for _, l := range w.begin(lens, &Behavior{}).evidence() {
+	for _, l := range w.begin(lens, &Behavior{}).evidence(nil, 0) {
 		out = append(out, w.lines[l].Telling)
 	}
 	return out
 }
 
-// evidence is the brightest lines, and the brightest titles.
-func (t *telling) evidence() []uint32 {
+// evidence is the brightest lines, and the brightest titles, of what belongs to the story: what only shares a word with it
+// lies in another bubble.
+func (t *telling) evidence(belongs func(l uint32) float64, least float64) []uint32 {
 	out := brightest(t.light, evidence)
-	most := float32(0)
+	name := float32(0)
 	for _, x := range t.names {
-		most = max(most, x)
+		name = max(name, x)
 	}
 	names := maps.Clone(t.names)
-	maps.DeleteFunc(names, func(_ uint32, x float32) bool { return x < max(aside, most/2) })
-	return append(out, brightest(names, titles)...)
+	maps.DeleteFunc(names, func(_ uint32, x float32) bool { return x < max(aside, name/2) })
+	out = append(out, brightest(names, titles)...)
+	if t.w.by != nil || least == 0 {
+		return out // the days of a number are its light by themselves
+	}
+	// A story put together from several news has no bubble as bright, and is what its brightest tells.
+	most := 0.0
+	for _, l := range out {
+		most = max(most, belongs(l))
+	}
+	least = min(least, nearly*most)
+	return slices.DeleteFunc(out, func(l uint32) bool { return belongs(l) < least })
 }
+
+// nearly is how bright a bubble is beside the brightest to be of the same news.
+const nearly = .8
 
 // aside is the light under which a title is of other news.
 const aside = .2
@@ -153,8 +165,8 @@ const alike = 4
 // speaker hangs the words of every line lens lights.
 func (w *Web) speaker(lens Lens, by Weights, f *Forms, written func(bubbles.Telling) string) *speaker {
 	t := w.begin(lens, by.behavior)
-	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens, forms: f, faint: faint, rounds: map[uint32]float64{}, ties: map[uint32][]uint32{}}
-	for _, l := range t.evidence() {
+	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens, forms: f, faint: faint, ties: map[uint32][]uint32{}}
+	for _, l := range t.evidence(w.belonging(lens), by.enough.light) {
 		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(max(t.light[l], t.names[l])), words: mended(grammar.Hang(f.read(written(w.lines[l].Telling))))}
 		if as := f.recast(h.words); w.title(l) && as != "" {
 			h.words = mended(grammar.Hang(as))

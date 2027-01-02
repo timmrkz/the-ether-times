@@ -20,7 +20,7 @@ func TestAStoryGoesOnWithWhatIsFaintBesideItsFirstLine(t *testing.T) {
 	k.pour("two", day, "Gateway moves", "Gateway bought nine trains in Porto.", "The trains delayed customers of Gateway.", "Porto thanked the drivers.")
 	w := See(&k.space, till(day.Add(time.Hour)))
 	told := tells(w, w.Grind([]string{"Zenbank refunds 40 customers after a bug in the chat", "The chat sent paid letters to customers."}),
-		Weights{behavior: &Behavior{}, enough: enough{.2, .5}}, k)
+		Weights{behavior: &Behavior{}, enough: enough{light: .2, fresh: .5, gives: .1}}, k)
 	at := slices.IndexFunc(told, func(s Said) bool { return strings.HasPrefix(s.Line, "Customers lost 12 coins") })
 	if at < 1 || !told[at].Again {
 		t.Errorf("the faint line of its own page is not told after the lens looked again: %q", lines(told))
@@ -80,5 +80,26 @@ func TestALineIsConnectedToWhatSaysTheSameElsewhere(t *testing.T) {
 	}
 	if slices.Contains(ties, line("The tiger slept.")) {
 		t.Errorf("what has nothing to do with it is connected: %v", ties)
+	}
+}
+
+// A theft of another firm shares its words, "exploited" and "bridge", and is no part of the story, and what is told around
+// a line of it in the same text is, whatever words it has.
+func TestOnlyWhatLiesInTheStorysBubbleBelongsToIt(t *testing.T) {
+	t.Parallel()
+	k := market()
+	for i := range 20 {
+		k.pour(fmt.Sprintf("farm%d", i), day, "Goats", fmt.Sprintf("Farmer%d exploited the bridge of a village.", i), "Goats sleep.")
+	}
+	k.pour("one", day, "Zenbank bridge exploited", "Zenbank lost 40 coins as its bridge was exploited.", "The thief of Zenbank sold 12 coins.", "Withdrawals stopped at noon.")
+	k.pour("two", day, "Gateway bridge exploited", "Gateway lost 90 trains as its bridge was exploited.", "Porto thanked the drivers.")
+	w := See(&k.space, till(day.Add(time.Hour)))
+	belongs := w.belonging(w.Grind([]string{"Zenbank bridge exploited", "Zenbank lost 40 coins as its bridge was exploited."}))
+	light := func(says string) float64 {
+		return belongs(uint32(slices.IndexFunc(w.lines, func(l line) bool { return k.written(l.Telling) == says })))
+	}
+	own, other := light("Withdrawals stopped at noon."), light("Gateway lost 90 trains as its bridge was exploited.")
+	if own < 2*other || own < .4 {
+		t.Errorf("what is told beside the theft has %.2f and another theft %.2f", own, other)
 	}
 }
