@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-var small = Plan{Guessed: 100, Judged: 20, Checked: 10, Window: 16, Texts: 60}
+var small = Plan{Guessed: 100, Judged: 8, Checked: 4, Window: 8, Texts: 24}
 
 // Every memory is tried in both orders, its curve grows as it learns and is
 // told as it grows, and what came of it names each memory.

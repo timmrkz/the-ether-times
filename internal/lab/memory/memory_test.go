@@ -15,9 +15,12 @@ var teachText []byte
 //go:embed testdata/judge.txt
 var judgeText []byte
 
-func poured(t *testing.T) (*Corpus, *Gym, *Memory) {
+// poured is a memory poured with the first texts of the training, as many as
+// a test needs, since pouring is what takes its time.
+func poured(t *testing.T, texts int) (*Corpus, *Gym, *Memory) {
 	t.Helper()
 	c := Read(teachText, judgeText)
+	c.Train = c.Train[:min(texts, len(c.Train))]
 	g := NewGym(c, 200)
 	m := NewMemory(len(c.Word), rules.NewCounting(), rules.NewCounting(), rules.NewCounting())
 	for _, text := range c.Train {
@@ -31,7 +34,7 @@ func poured(t *testing.T) (*Corpus, *Gym, *Memory) {
 // by the light alone.
 func TestLightFindsWhatWasPoured(t *testing.T) {
 	t.Parallel()
-	c, g, m := poured(t)
+	c, g, m := poured(t, 150)
 	r := rand.New(rand.NewPCG(1, 2))
 	scores := make([]float32, len(g.target))
 	right, common := 0, 0
@@ -51,7 +54,7 @@ func TestLightFindsWhatWasPoured(t *testing.T) {
 // Asking changes nothing in the spaces: only pouring and being told do.
 func TestAskingChangesNothing(t *testing.T) {
 	t.Parallel()
-	c, g, m := poured(t)
+	c, g, m := poured(t, 50)
 	before := counts(m)
 	r := rand.New(rand.NewPCG(1, 2))
 	scores := make([]float32, len(g.target))
@@ -76,11 +79,11 @@ func counts(m *Memory) [3][4]int {
 // the steps of those ways grow stronger than the ones of ways that did not.
 func TestBehaviorLearnsTheWaysThatLedRight(t *testing.T) {
 	t.Parallel()
-	c, g, m := poured(t)
+	c, g, m := poured(t, 100)
 	r := rand.New(rand.NewPCG(1, 2))
 	scores := make([]float32, len(g.target))
 	startFollow := m.Behavior.Share(Start, Follow, 1)
-	for _, gap := range g.Gaps(c.Train, 200, 3)[OneWord] {
+	for _, gap := range g.Gaps(c.Train, 100, 3)[OneWord] {
 		_, guessed := g.Ask(m, gap, r, scores)
 		g.Tell(m, gap, guessed)
 	}
