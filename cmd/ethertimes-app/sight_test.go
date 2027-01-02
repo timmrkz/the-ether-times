@@ -16,7 +16,7 @@ import (
 // know: a process it does not name, or one started again in between.
 func TestTheLogSaysHowLongTheAppWasOutOfSight(t *testing.T) {
 	start := time.Date(2026, 10, 25, 13, 47, 46, 0, time.UTC)
-	unknown := cpuUse{web: -1, gpu: -1, app: -1}
+	unknown := cpuUse{web: -1, gpu: -1, app: -1, fast: -1}
 	steps := []struct {
 		visible bool
 		after   time.Duration
@@ -26,15 +26,15 @@ func TestTheLogSaysHowLongTheAppWasOutOfSight(t *testing.T) {
 		away    time.Duration
 		spent   cpuUse
 	}{
-		{true, 0, cpuUse{100, 50, 10}, false, false, 0, unknown},
-		{false, 2 * time.Second, cpuUse{1200, 300, 500}, true, false, 0, unknown},
-		{false, 3 * time.Second, cpuUse{1210, 301, 501}, false, false, 0, unknown},
-		{true, 72 * time.Second, cpuUse{1500, 340, 900}, true, true, 70 * time.Second, cpuUse{300, 40, 400}},
-		{true, 73 * time.Second, cpuUse{1510, 341, 901}, false, false, 0, unknown},
-		{false, 74 * time.Second, cpuUse{1520, -1, 910}, true, false, 0, unknown},
-		{true, 75*time.Second + 354*time.Millisecond, cpuUse{1540, 400, 915}, true, true, 1354 * time.Millisecond, cpuUse{20, -1, 5}},
-		{false, 80 * time.Second, cpuUse{1600, 410, -1}, true, false, 0, unknown},
-		{true, 90 * time.Second, cpuUse{40, 420, 950}, true, true, 10 * time.Second, cpuUse{-1, 10, -1}},
+		{true, 0, cpuUse{100, 50, 10, 9}, false, false, 0, unknown},
+		{false, 2 * time.Second, cpuUse{1200, 300, 500, 400}, true, false, 0, unknown},
+		{false, 3 * time.Second, cpuUse{1210, 301, 501, 401}, false, false, 0, unknown},
+		{true, 72 * time.Second, cpuUse{1500, 340, 900, 650}, true, true, 70 * time.Second, cpuUse{300, 40, 400, 250}},
+		{true, 73 * time.Second, cpuUse{1510, 341, 901, 651}, false, false, 0, unknown},
+		{false, 74 * time.Second, cpuUse{1520, -1, 910, 660}, true, false, 0, unknown},
+		{true, 75*time.Second + 354*time.Millisecond, cpuUse{1540, 400, 915, -1}, true, true, 1354 * time.Millisecond, cpuUse{20, -1, 5, -1}},
+		{false, 80 * time.Second, cpuUse{1600, 410, -1, 670}, true, false, 0, unknown},
+		{true, 90 * time.Second, cpuUse{40, 420, 950, 670}, true, true, 10 * time.Second, cpuUse{-1, 10, -1, 0}},
 	}
 	s := &sight{}
 	for i, st := range steps {

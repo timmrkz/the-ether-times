@@ -193,3 +193,13 @@ it, in seconds:
 
 Before, five researches had to have run. One run is enough now, since a rough
 time was asked for over none.
+
+## macOS hears it too
+
+2 January 2027. An app that other apps cover may be napped by
+macOS, which then gives it less of the Mac, unless the app says that it does
+work the user asked for. Runs took up to six times as long out of sight, and
+that is the likeliest cause, not proven: `app_fast_cpu_ms` in the log tells. So
+macOS hears from the same list as the window: from the first run that begins
+to the end of the last, `fullSpeed`. Work that is in no run is napped, as it
+is unseen, so there is one thing to forget and not two.

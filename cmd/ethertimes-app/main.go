@@ -224,6 +224,7 @@ func main() {
 	svc.collecting.handed = svc.sentFromSubstack
 	// A language model that arrives judges what waited for one.
 	svc.keeping.loaded = svc.collecting.modelHere
+	svc.speed.ask = askFullSpeed
 	// What the Go side tells the window goes through Wails' events, once
 	// the app is made, see events.go.
 	svc.tellWindow(emitterFunc(func(name string, data ...any) bool {
@@ -404,6 +405,9 @@ type EtherTimes struct {
 	// The same for the report window, the one made last, see bugs.go.
 	reportChrome atomic.Pointer[chromeWatch]
 	store        *store
+	// What keeps macOS from slowing the app while it works, see
+	// fullspeed.go.
+	speed fullSpeed
 	// The lock on the app's folder, held until the app has ended, see
 	// running.go. nil in a test.
 	lock *folderLock
