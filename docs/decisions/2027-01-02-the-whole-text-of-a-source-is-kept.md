@@ -114,7 +114,8 @@ internal/store       briefs/<id>/texts.jsonl.zst, Text, AddTexts, Texts
   2,000, and writes one frame each time it keeps a batch.
 - What the app never had is not there: a feed that gives a summary, the
   replies under a forum's topic, the text in a picture, what is behind a
-  paywall, and what was cut before this was built.
+  paywall, and what was cut before this was built, which
+  [is read again](2027-01-02-what-was-cut-is-read-again.md).
 - A reader added later can forget to give the whole text. The test
   `TestEveryReaderGivesTheWholeText` names each one.
 - It would be wrong if a day came to more than 10 MB, or if Collect got slower
