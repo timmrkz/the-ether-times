@@ -42,34 +42,46 @@ const window = 8192
 // Grower is a learner whose size is set from outside it, by the law of grower.
 type Grower interface{ Grow() }
 
-// grower is the law a network grows by: it starts tiny, and when a window of
-// corrections brings its loss down by less than a hundredth it grows by half.
-// When the four windows after a growth bring it down by less than that
-// together, growing was of no use, and it stops. The loss is that on the same
-// gaps kept from training each time, so luck in which gaps came moves nothing.
+// grower is the law a learner grows by. It starts tiny, and learns for as long
+// as its ranks on the kept gaps fall by more than luck would let them fall once
+// in 100 tries, the bar the judge uses. Where they no longer do, it stands
+// still, and it grows by half. After a growth it learns again until it stands
+// still, as long as that takes, and when it then stands no lower, by that same
+// bar, than where it stood before the growth, growing was of no use and it
+// stops. The gaps are the same each time, so each is held against itself.
 type grower struct {
-	last, before float64
-	after        int
-	stopped      bool
+	last, still []float64
+	stopped     bool
 }
 
-// tick takes the loss after a window, and says whether to grow.
-func (g *grower) tick(now float64) bool {
-	gained := (g.last - now) / g.last
-	first := g.last == 0
+// tick takes the ranks after a window, and says whether to grow.
+func (g *grower) tick(now []float64) bool {
+	last := g.last
 	g.last = now
 	switch {
-	case g.stopped || first:
+	case g.stopped || last == nil || fell(last, now):
 		return false
-	case g.after > 0:
-		g.after--
-		g.stopped = g.after == 0 && (g.before-now)/g.before < 0.01
-		return false
-	case gained >= 0.01:
+	case g.still != nil && !fell(g.still, now):
+		g.stopped = true
 		return false
 	}
-	g.before, g.after = now, 4
+	g.still = now
 	return true
+}
+
+// fell says whether the ranks fell from before to now by more than luck
+// gives once in 100 tries, by a paired test over the gaps.
+func fell(before, now []float64) bool {
+	n := float64(len(now))
+	sum, squares := 0.0, 0.0
+	for i := range now {
+		d := before[i] - now[i]
+		sum += d
+		squares += d * d
+	}
+	m := sum / n
+	spread := math.Sqrt(max(0, squares/n-m*m) / n)
+	return m > 0 && (spread == 0 || m/spread > 2.326)
 }
 
 // Counting is the floor to beat: it counts which bits stood with which word,

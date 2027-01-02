@@ -50,7 +50,8 @@ type Trained struct {
 	// Right says of each judged gap whether the truth was among the ten
 	// words expected most.
 	Right [exercises][]bool
-	// Losses is its loss after each window, and Tuned the share it found
+	// Losses is how high it ranked the truth after each window, as ranks
+	// has it, and Tuned the share it found
 	// before each level and at the end, both on texts kept from training.
 	Losses []float64
 	Tuned  []float64
@@ -140,22 +141,10 @@ func (j *Judge) Train(ctx context.Context, v Variant, plan Plan, seed uint64) (T
 		l.Correct(plan.Sizes.words(gap), gap.Truth, against)
 		// Only a learner that grows needs its loss on the way.
 		if (i+1)%window == 0 && grows != nil {
-			// The rules say what their mistakes were, where the network
-			// is judged on its loss over the kept gaps. Mistakes rise while
-			// the gaps get bigger, which is no sign of too little room, so
-			// the rules are judged only once every size comes.
-			var now float64
-			switch {
-			case rules == nil:
-				now = j.loss(l, plan)
-			case 3*i < 2*plan.Steps:
-				rules.Mistakes()
-				continue
-			default:
-				now = rules.Mistakes()
-			}
+			ranks := j.ranks(l, plan)
+			now := mean(ranks)
 			out.Losses = append(out.Losses, now)
-			if law.tick(now) {
+			if law.tick(ranks) {
 				grows.Grow()
 			}
 		}
@@ -172,24 +161,38 @@ func (j *Judge) Train(ctx context.Context, v Variant, plan Plan, seed uint64) (T
 	return out, nil
 }
 
-// loss is how far off l is on the gaps kept from training, over every word
-// guessed.
-func (j *Judge) loss(l Learner, plan Plan) float64 {
-	scores, z := make([]float32, plan.Sizes.Guessed), make([]float64, plan.Sizes.Guessed)
-	sum, n := 0.0, 0
+// ranks are, for every gap kept from training, the share of the words guessed
+// that l holds likelier than the truth there, a tie as half. It is the same
+// measure for every learner, whether it counts, votes or has a loss.
+func (j *Judge) ranks(l Learner, plan Plan) []float64 {
+	scores := make([]float32, plan.Sizes.Guessed)
+	var out []float64
 	for _, gaps := range j.tuned {
 		for _, gap := range gaps {
 			clear(scores)
 			l.Expect(plan.Sizes.words(gap), scores)
+			above := 0.0
 			for w, s := range scores {
-				z[w] = float64(s)
+				switch {
+				case w == int(gap.Truth):
+				case s > scores[gap.Truth]:
+					above++
+				case s == scores[gap.Truth]:
+					above += 0.5
+				}
 			}
-			z[0], z[gap.Truth] = z[gap.Truth], z[0]
-			sum += softmax(z)
-			n++
+			out = append(out, above/float64(len(scores)-1))
 		}
 	}
-	return sum / float64(max(1, n))
+	return out
+}
+
+func mean(x []float64) float64 {
+	sum := 0.0
+	for _, v := range x {
+		sum += v
+	}
+	return sum / float64(max(1, len(x)))
 }
 
 // some is a word guessed, each as likely as any other, so what a learner

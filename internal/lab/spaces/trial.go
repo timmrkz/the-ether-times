@@ -146,12 +146,12 @@ func (j *Judge) numbers(o Trained) string {
 		}
 	}
 	parts = append(parts, "but for the ten commonest words "+share(n, all), fmt.Sprintf("size %d", o.Learner.Size()), fmt.Sprintf("on the way %.3f", o.Tuned))
-	// Only a learner that grows is looked at on the way: the rules by their
-	// mistakes, the network by its loss.
+	// Only a learner that grows is looked at on the way.
+	if len(o.Losses) > 0 {
+		parts = append(parts, fmt.Sprintf("words ranked over the truth on the way %.3f", o.Losses))
+	}
 	if _, ok := o.Learner.(*Rules); ok {
-		parts = append(parts, fmt.Sprintf("mistakes %.2f", o.Losses), fmt.Sprintf("levels of bubbles %d", o.Levels))
-	} else if len(o.Losses) > 0 {
-		parts = append(parts, fmt.Sprintf("loss %.2f", o.Losses))
+		parts = append(parts, fmt.Sprintf("levels of bubbles %d", o.Levels))
 	}
 	if k := j.Kinds(o.Learner); k.Numbers[1]+k.Months[1] > 0 {
 		parts = append(parts, fmt.Sprintf("beside a number a number %s, by lot %.0f %%", share(k.Numbers[0], k.Numbers[1]), 100*k.NumbersLot),

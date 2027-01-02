@@ -23,8 +23,6 @@ type Rules struct {
 	// words is the word of each word guessed.
 	words   []int32
 	machine *tsetlin.Coalesced
-	// wrong and lessons count the mistakes since the last look.
-	wrong, lessons int
 	// reads is the views each pool reads.
 	reads [][views]bool
 	// levels are the bubbles of the levels learned so far, the space.
@@ -97,15 +95,6 @@ func (l *Rules) Grow() {
 	l.margin()
 }
 
-// Mistakes is the share of lessons since the last look in which the machine
-// held the word it was corrected against as likely as the truth, before it
-// learned. It is how a machine of rules knows whether its mistakes still fall.
-func (l *Rules) Mistakes() float64 {
-	share := float64(l.wrong) / float64(max(1, l.lessons))
-	l.wrong, l.lessons = 0, 0
-	return share
-}
-
 // Size is how many clauses hold a literal, of all it grew to.
 func (l *Rules) Size() int {
 	n := 0
@@ -143,10 +132,7 @@ func (l *Rules) Expect(b Bits, scores []float32) {
 // has no loss to give.
 func (l *Rules) Correct(b Bits, truth int32, against []int32) float64 {
 	l.mark(&b)
-	if l.machine.Learn(l.inputs(b), int(truth), int(against[l.r.IntN(len(against))])) {
-		l.wrong++
-	}
-	l.lessons++
+	l.machine.Learn(l.inputs(b), int(truth), int(against[l.r.IntN(len(against))]))
 	return 0
 }
 
