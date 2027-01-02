@@ -165,7 +165,12 @@ learner says. Nothing is corrected then. Asking a covered word tests the spaces,
 truth corrects them: behavior's ways grow by how much of their light was on the
 truth, causation is told which bubble the truth was around, and the learner is
 told that the connections to the truth should have grown and those to a wrong
-guess should not. A stand-in in the bubble of a word seen belongs there where
+guess should not. Where a connection grows as a text is poured, the learner is
+also asked whether it should reach the two nodes that stand in surest for its
+other end, and where it says yes that connection grows by half as much: so the
+learner writes into the graph what it holds true beyond what was poured. Before,
+a learner could only keep a connection from growing, so the memory with no
+learner was as far as any learner could get. A stand-in in the bubble of a word seen belongs there where
 it leads to the truth from where that word stood, and does not where it leads
 only to the wrong guess.
 

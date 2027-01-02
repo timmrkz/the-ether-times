@@ -165,6 +165,26 @@ func TestLightReachesWhatStoodThere(t *testing.T) {
 	}
 }
 
+// Where a connection grows, the learner is asked whether it should reach what
+// stands in for its other end as well, so the graph holds more than was
+// poured.
+func TestTheLearnerWritesWhatItHoldsTrue(t *testing.T) {
+	t.Parallel()
+	g := New()
+	line(g, 6)
+	for _, l := range [][]Node{{0, 1, 2}, {0, 3, 2}, {0, 1, 2}} {
+		g.Pour(l, 1, always(true))
+	}
+	if s := g.Strength(4, 3, 1); s != 0 {
+		t.Fatalf("4 to 3 is %v strong before 4 was ever poured", s)
+	}
+	// 3 stands in for 1, so 4 before 1 reaches 3 as well, at half.
+	g.Pour([]Node{4, 1}, 1, always(true))
+	if s := g.Strength(4, 3, 1); s != .5 {
+		t.Errorf("4 to 3, which stands in for 1, is %v strong, not .5", s)
+	}
+}
+
 // The lens keeps the light at the place asked on the words of the story: the
 // words of the text asked and those that stood in a text with them before.
 func TestTheLensKeepsTheLightInItsStory(t *testing.T) {
