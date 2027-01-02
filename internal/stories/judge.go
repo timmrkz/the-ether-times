@@ -465,7 +465,7 @@ func AppsPicks(briefs []store.Brief, log []store.Decision) map[string]bool {
 	for _, b := range briefs {
 		items := Items(&b)
 		for _, s := range b.Stories {
-			if app[s.ID] && pickedIn(s, items) != "" {
+			if app[s.ID] && PickedIn(s, items) != "" {
 				delete(app, s.ID)
 			}
 		}

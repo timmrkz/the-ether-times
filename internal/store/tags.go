@@ -421,7 +421,8 @@ func (d *Data) Tag(id int64) *Tag {
 
 // AddTag adds the account of a link to a profile, as a tag Tim keeps,
 // or as one he rejected, never, named by its handle until he names it.
-// An account he removed or rejected before is taken back.
+// An account he removed or rejected before is taken back, and one he has
+// comes with ErrTagExists.
 func (d *Data) AddTag(link string, never bool, now time.Time) (Tag, error) {
 	return d.AddNamedTag(link, "", never, now)
 }
@@ -438,7 +439,7 @@ func (d *Data) AddNamedTag(link, name string, never bool, now time.Time) (Tag, e
 	}
 	if t, ok := d.Tags.Of(network, handle); ok {
 		if !t.Never && !never {
-			return Tag{}, ErrTagExists
+			return *t, ErrTagExists
 		}
 		if !never {
 			if err := d.tokenTaken(*t); err != nil {

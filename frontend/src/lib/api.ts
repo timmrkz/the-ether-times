@@ -447,9 +447,11 @@ export const api = {
   // added from a profile link, never true for a suggestion rejected,
   // typed over a field at a time, removed and put back, and a
   // suggestion's check or trash can taken back by forgetTag. What is
-  // typed over a suggestion stays on it and adds nothing.
+  // typed over a suggestion stays on it and adds nothing. tagAccount is the
+  // tag of a profile link pasted in a draft, kept already or from then on.
   tags: () => call<TagsPage>("Tags"),
   addTag: (link: string, name: string, never: boolean) => call<TagRow>("AddTag", link, name, never),
+  tagAccount: (link: string) => call<TagRow>("TagAccount", link),
   addTags: (text: string) => call<AddedTags>("AddTags", text),
   editTag: (id: number, field: TagField, words: string) => call<TagRow>("EditTag", id, field, words),
   editSuggested: (link: string, name: string, field: TagField, words: string) => call<void>("EditSuggested", link, name, field, words),
