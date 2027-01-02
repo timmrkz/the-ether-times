@@ -9,18 +9,18 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// light tells stories of past briefs from the new memory, to see whether it flies, as the user asked
-// on 1 January 2027: "so that we can try out the whole thing in its rough shape".
-var light = Test{
-	Key:     "light",
-	Tab:     "Light",
-	Name:    "Does the new memory tell a story by itself?",
-	Does:    "Pours every post and page the app kept into one memory of words, learns from the briefs you sent before, and lets the light of each story tell it. Your language model only makes a paragraph of each first blurb.",
+// anew tells stories of past briefs from the web of words alone, beside what the memory before tells of them, as the
+// user asked on 2 January 2027: root causes, in the app's own code, and in the Laboratory only.
+var anew = Test{
+	Key:     "core",
+	Tab:     "New and old",
+	Name:    "Does a web of words alone tell a story?",
+	Does:    "Pours every post and page the app kept into a web of words and of what happened, which learns by hiding texts and telling them again. Then each story is told from that web with no sentence opened, six lines at most since it doesn't know yet when a story is over, and beside it by the memory before. Your language model only makes the paragraphs of the memory before.",
 	Costs:   "No cost, it writes to no story",
-	Seconds: 15,
+	Seconds: 20,
 	Says:    Words{Told: "Told"},
 	Head:    "First blurb",
-	Means:   "Told is a story the light told. Many lines are still broken or wrong.",
+	Means:   "Told is a story the web told. Many lines are still broken or wrong.",
 	Cases: []Case{
 		{1, "2026-12-29", "e46d7a5c21262c5a"},
 		{2, "2026-12-29", "53e0d23355f31e8f"},
@@ -48,6 +48,9 @@ func shine(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 		return Outcome{}, err
 	}
 	if told.SentencesWritten, err = paragraph(ctx, l.Model, told.Sentences); err != nil {
+		return Outcome{}, err
+	}
+	if told.Anew, err = l.Anew.Tell(ctx, l.Store, l.Store.Home(a.Case.Brief, a.Case.Story), a.Case.Story); err != nil {
 		return Outcome{}, err
 	}
 	return Outcome{Came: Told, Said: told.Blurb, Light: &told}, nil

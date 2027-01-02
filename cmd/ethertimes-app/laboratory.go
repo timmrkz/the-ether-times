@@ -210,8 +210,8 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	}
 	embed, stop := e.Asking()
 	return &lab.Lab{
-		Lenses: &memory.Lenses{},
-		Store:  s.store.data, Build: runningVersion(), Model: e.Model, Writer: s.writerNow(),
+		Lenses: &memory.Lenses{}, Anew: &memory.Anew{},
+		Store: s.store.data, Build: runningVersion(), Model: e.Model, Writer: s.writerNow(),
 		Embed: embed, Close: stop,
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})

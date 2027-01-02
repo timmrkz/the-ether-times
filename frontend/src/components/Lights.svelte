@@ -1,7 +1,8 @@
 <script lang="ts">
-  // What the light told of past stories, in the Laboratory: the stories on the
-  // left, and of the one picked the light going through both spaces, the lines
-  // it told from the words one after another, then the first blurb and the
+  // What memory told of past stories, in the Laboratory: the stories on the
+  // left, and of the one picked what the web of words alone told, each line with
+  // how much of it one sentence has. Beside it stands what the memory before
+  // told, and its light going through both spaces: the first blurb and the
   // writer's paragraph of it, under the name of the model that wrote it and
   // beside that of another model, the same out of whole sentences, and what the
   // user sent. LightPlay.svelte plays it, as on Memory. The user asked for it on 1 January 2027, "so
@@ -43,12 +44,22 @@
   </ul>
   {#if light && wrote}
     <div class="told">
-      <div class="played">{#key told.no}<LightPlay {light} />{/key}</div>
       <div class="texts" data-private>
-        {@render text("From the words", light.blurb, wrote.words)}
+        {#if light.anew}
+          <section class="card">
+            <h3>New: the web of words alone</h3>
+            {#each light.anew as l, i (i)}
+              <p>{l.line} <span class="muted num">{l.near ?? 0} of {l.says ?? 0} words in one sentence</span></p>
+            {:else}
+              <p class="muted">The web told nothing</p>
+            {/each}
+          </section>
+        {/if}
+        {@render text(light.anew ? "Before: from the words" : "From the words", light.blurb, wrote.words)}
         {@render text("In the articles' own sentences", light.sentences, wrote.sentences)}
         <section class="card"><h3>What you sent</h3><p>{light.sent || "It did not go out"}</p></section>
       </div>
+      <div class="played">{#key told.no}<LightPlay {light} />{/key}</div>
     </div>
   {:else if told}
     <p class="card muted" data-private>{told.why || "The light told nothing of this story"}</p>

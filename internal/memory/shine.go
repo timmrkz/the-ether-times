@@ -30,6 +30,8 @@ type Shone struct {
 	// Sentences is the first blurb out of whole sentences, with pieces left out, and its paragraph.
 	Sentences        string `json:"sentences"`
 	SentencesWritten string `json:"sentencesWritten,omitempty"`
+	// Anew is the same story told by the core alone, a line for each step, see Anew. The Laboratory has it told.
+	Anew []Lit `json:"anew,omitempty"`
 	// Sent is the user's own blurb of the story.
 	Sent string `json:"sent,omitempty"`
 	// Beats are the steps the light took, each a question asked and answered. They are the causation layer, the

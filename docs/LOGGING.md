@@ -322,7 +322,8 @@ What the steps are, each inside the one before it:
 - **laboratory**: try a case, each with its `test` and its number, `case`. For the light of a story
   the first case of an evening pours the memory as it stood then, gathers the words into `bubbles` and learns
   how stories are told, from so many sent `stories` and `pages`. Then each shines a light, and the
-  language model words what it found.
+  language model words what it found. Beside it the first case has memory **learn the web of words anew**, with how many
+  `texts`, `words` and `happenings` it holds, and each **tell a story from the web alone**.
 - **write**, **polish** and **check the user's words**: read a page, write
   the drafts, check the facts.
 - **mark the answers**: opening Memory has the reading model mark the answers of cards

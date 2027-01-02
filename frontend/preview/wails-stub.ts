@@ -525,7 +525,7 @@ function stubLight(headline: string, seed: number): LightTold {
   };
   const moves = { kinds: ["go deeper", "come back", "jump to a new line", "go out", "take a beaten path", "step to the next of its kind"], follows: [[25, 4, 7, 45, 8, 11], [30, 14, 7, 28, 14, 6], [39, 12, 0, 41, 4, 3], [31, 5, 7, 32, 16, 9], [27, 5, 17, 14, 29, 8], [18, 6, 16, 31, 12, 17]] };
   const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, from: ["https://example.org/a", "https://example.net/b"], pages: 7, parts: line.startsWith("The") ? [{ text: "The client cuts", words: 3, from: "https://example.org/a" }, { text: "its archive to a third", words: 5, from: "https://example.net/b" }] : [{ text: line.slice(0, -1), words: 8, from: "https://example.org/a" }] }));
-  return { headline, steps, blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", sentences: steps[0].line, sentencesWritten: steps[0].line, sent: "A client cuts its archive to a third.", beats, information, moves };
+  return { headline, steps, anew: steps.map((s) => ({ ...s, says: 6, near: 5 })), blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", sentences: steps[0].line, sentencesWritten: steps[0].line, sent: "A client cuts its archive to a third.", beats, information, moves };
 }
 if (location.search.includes("laboratory=light")) {
   labTests[0].cases.forEach((c, i) => {

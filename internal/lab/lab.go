@@ -160,6 +160,8 @@ type Lab struct {
 	Close func()
 	// Lenses tells a story by its light, from the memory as it stood that day.
 	Lenses *memory.Lenses
+	// Anew tells it with the core alone.
+	Anew *memory.Anew
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)

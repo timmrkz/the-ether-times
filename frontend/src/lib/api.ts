@@ -1217,9 +1217,21 @@ export interface LabOutcome {
 // of it, the same out of the articles' own sentences, what the user sent, the
 // beats of the light, the information it went through, and the kinds of steps it
 // can take with how often each follows each, in percent.
+export interface LightLine {
+  line: string;
+  asks?: string;
+  from: string[];
+  pages: number;
+  parts: { text: string; words: number; from: string }[];
+  says?: number;
+  near?: number;
+}
+
 export interface LightTold {
   headline: string;
-  steps: { line: string; asks?: string; from: string[]; pages: number; parts: { text: string; words: number; from: string }[]; says?: number; near?: number }[];
+  steps: LightLine[];
+  // The same story told from the web of words alone, in the Laboratory.
+  anew?: LightLine[];
   blurb: string;
   written?: string;
   sentences: string;
