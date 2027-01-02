@@ -113,12 +113,12 @@ func Of(b *store.Brief, marks func(source int64) bool) Brief {
 	})
 	out := Brief{ID: b.ID, out: b.Out(), At: b.Day().UnixMilli(), Stories: make([]Story, len(in))}
 	for i := range in {
-		out.Stories[i] = storyOf(&in[i], items, marks)
+		out.Stories[i] = storyOf(b, &in[i], items, marks)
 	}
 	return out
 }
 
-func storyOf(s *store.Story, items map[string]store.Item, marks func(source int64) bool) Story {
+func storyOf(b *store.Brief, s *store.Story, items map[string]store.Item, marks func(source int64) bool) Story {
 	sent, drafted := s.Wording()
 	out := Story{ID: s.ID, Headline: sent.Headline, Area: stories.SectionName(s.Section)}
 	var its []*store.Item
@@ -135,9 +135,9 @@ func storyOf(s *store.Story, items map[string]store.Item, marks func(source int6
 			finding = finding || it.Kind == "finding"
 		}
 	}
-	if main, ok := items[thebrief.Main(s, items)]; ok {
+	if main, ok := items[thebrief.Main(b, s, items)]; ok {
 		out.main = store.Item{Source: main.Source, Author: main.Author, URL: main.URL, Kind: main.Kind}
-	} else if links := thebrief.Links(s, items, nil); len(links) > 0 {
+	} else if links := thebrief.Links(b, s, items, nil); len(links) > 0 {
 		out.From = links[0].Name
 	}
 	out.Kind = stories.KindOf(s, its, marks)

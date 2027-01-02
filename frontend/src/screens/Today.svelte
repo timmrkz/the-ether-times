@@ -37,7 +37,7 @@
   import { escapeClears } from "../lib/pagekey";
   import { keymap } from "../lib/keymap.svelte";
   import { Drag, tabAt, type Hand } from "../lib/drag.svelte";
-  import { busyIn, cards, dragged, dropAct, dropBefore, LEAST, markAct, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepTo, tally, TAB_OF, tabOf, TABS, tabWork, takesDone, keyActName, todayKey, typedOver, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
+  import { busyIn, cards, dragged, dropAct, dropBefore, dropped, LEAST, markAct, merges, MOST, inLine, rowOf, searched, snapShare, STEP, stepped, stepTo, tally, TAB_OF, tabOf, TABS, tabWork, takesDone, keyActName, todayKey, typedOver, unsent, walked, workOn, type Group, type TodayKey } from "../lib/today";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
   import { onePress } from "../lib/press";
@@ -123,6 +123,11 @@
     const rows = hits[today.tab];
     return sorting && drag ? dragged(rows, drag.id, drag.to) : rows;
   });
+  // The stories the app took out of Queued in this brief, at the foot of
+  // Queued under a line that says so, so none is gone without a word, as
+  // Tim asked on 1 January 2027 of the five that went at once.
+  const gone = $derived(dropped(t, today.tab, today.query));
+  $effect(() => shows("dropped from Queued", gone.map((r) => r.id).join(", ") || "none"));
   const dragging = $derived(drag?.moved ? rowOf(t, drag.id) : undefined);
   // The rows on their cards: the brief breaks after the least and the
   // most stories Settings asks for, each break a line with its number,
@@ -293,7 +298,7 @@
       case "previous": {
         // From the story open, or with none the one closed last.
         const from = id ?? today.last;
-        const to = stepTo(shown, from, k === "next" ? 1 : -1, today.stood?.id === from ? today.stood.rows : []);
+        const to = stepTo([...shown, ...gone], from, k === "next" ? 1 : -1, today.stood?.id === from ? today.stood.rows : []);
         if (to) show(to);
         break;
       }
@@ -429,7 +434,7 @@
     // On a brief that went out, a story it did not send is still dragged
     // between Queued and Rejected, see unsent.
     if (today.readOnly && !unsent(row)) return;
-    rowDrag.start(e, { id: row.id, from: today.tab, top: 0, to: shown.findIndex((r) => r.id === row.id), over: null, into: null });
+    rowDrag.start(e, { id: row.id, from: gone.includes(row) ? "left out" : today.tab, top: 0, to: shown.findIndex((r) => r.id === row.id), over: null, into: null });
   }
   function dragMove(drag: Lifted & Hand, e: PointerEvent) {
     // Which tab and which row the pointer is over, read from where they
@@ -583,7 +588,7 @@
       {#if today.problem}<Failed head="Could not read Today" why={today.problem} again={() => today.load()} report="Today could not be read" />{/if}
     {:else if empty || !t.brief}
       <Empty head="No stories yet" line="The stories of the day will be here, collected from the sources, judged and ready to add or reject." />
-    {:else if shown.length === 0 && !canAdd}
+    {:else if shown.length === 0 && gone.length === 0 && !canAdd}
       {#if today.query}
         <Empty
           head={kind && !asked(today.query).words ? "No story of that kind here" : "Nothing here says that"}
@@ -604,7 +609,7 @@
         onMark = null;
       }}>
         <div class="lane">
-          {#snippet story(row: StoryRow)}
+          {#snippet story(row: StoryRow, faint = false)}
             {const doing = $derived(working(row))}
             {const place = $derived(doing === "Researching" ? today.placeOf(row.id) : 0)}
             <button
@@ -614,6 +619,8 @@
                 {
                   open: (today.open ?? today.last) === row.id,
                   held: drag?.moved && drag.id === row.id,
+                  // Work on it shows as on any other row.
+                  faint: faint && !doing,
                 },
               ]}
               data-id={row.id}
@@ -653,7 +660,9 @@
           <!-- Every row is keyed by the brief too: a story queued into the
                next brief keeps its id, and its mark on another brief is
                another mark, at rest, not the last one running off. -->
-          {#if shown.length > 0}<div class="stack">{#if today.tab === "brief"}{#each laid as e (`${t?.brief}/${e.key}`)}
+          {const over = $derived(shown.length === 0 && gone.length > 0)}
+          {#if over}{@render slot()}{/if}
+          {#if shown.length > 0 || gone.length > 0}<div class="stack">{#if today.tab === "brief"}{#each laid as e (`${t?.brief}/${e.key}`)}
             {#if "at" in e}
               <!-- A break in the brief at the least or the most stories
                    Settings asks for, the number in the middle of its line. -->
@@ -665,9 +674,16 @@
                    same element. The other lists, long, are one card. -->
               <div class={["card piece", { top: e.top, foot: e.foot }]}>{@render story(e.row)}</div>
             {/if}
-          {/each}{:else}<div class="card">
+          {/each}{:else if shown.length > 0}<div class="card">
             {#each shown as row (`${t?.brief}/${row.id}`)}{@render story(row)}{/each}
           </div>{/if}
+          {#if gone.length > 0}
+            {const said = $derived(`Dropped after ${t.dropped_after} days`)}
+            <div class="break" role="separator" aria-label={said}><span class="num">{said}</span></div>
+            <div class="card">
+              {#each gone as row (`${t.brief}/${row.id}`)}{@render story(row, true)}{/each}
+            </div>
+          {/if}
           {#if dragging && !drag?.over && !drag?.into && !today.query}
             <!-- The story held, lifted under the pointer while the rows
                  make room for it. -->
@@ -679,7 +695,8 @@
               </div>
             </div>
           {/if}</div>{/if}
-          {#if canAdd}
+          {#if !over}{@render slot()}{/if}
+          {#snippet slot()}{#if canAdd}
             <!-- New story, a slot the size of a row under the card, as a
                  place to drop into: drawn while the pointer is on it, or
                  the keyboard is, and always on a list with nothing in
@@ -693,7 +710,7 @@
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>New story
             </button>
-          {/if}
+          {/if}{/snippet}
         </div>
       </div>
     {/if}
@@ -1070,6 +1087,32 @@
     height: var(--line-w);
     margin-top: 8px;
     background: var(--line);
+  }
+
+  /* A break that says something keeps its words on one line, and stands at
+     the top of a list with nothing over it. */
+  .break > span {
+    flex: none;
+  }
+
+  .stack:first-child > .break:first-child {
+    margin-top: 0;
+  }
+
+  /* A story dropped is over, so its row stands back, its words and its
+     colours, as Tim asked on 1 January 2027, and comes forward under the
+     pointer and once it is the one open. */
+  .row.faint > :global(*) {
+    opacity: 0.38;
+  }
+
+  .row.faint > :global(:not(.words)) {
+    filter: saturate(0.25);
+  }
+
+  .row.faint:hover > :global(*),
+  .row.faint.open > :global(*) {
+    opacity: 0.75;
   }
 
   /* The story itself, lifted off the list as a card of one row under

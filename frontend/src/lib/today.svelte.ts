@@ -3,7 +3,7 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onDrafting, onPreview, onResearch, onToday, type DraftCard, type Researching, type StoryRow, type StoryView, type Today } from "./api";
-import { after, groupOf, heardDraft, heardResearch, letGoOf, merges, placeAtPress, placesTyped, rowOf, sameRow, storyKey, typeOver, UNSENT, unsent, walked, type Group, type Hand, type Heard, type Live } from "./today";
+import { after, dropped, groupOf, heardDraft, heardResearch, letGoOf, merges, placeAtPress, placesTyped, rowOf, sameRow, storyKey, typeOver, stepped, UNSENT, unsent, type Group, type Hand, type Heard, type Live } from "./today";
 import { polishOf } from "./polished";
 import type { InLine } from "./researchline";
 import { Saves } from "./saves.svelte";
@@ -319,7 +319,7 @@ class TodayState {
   // With nothing left in its list the story closes. A preview over it
   // stays, as it does in follow.
   private gone(before: Today | null, id: string) {
-    const next = before ? after(before, this.now!, id) : id;
+    const next = before ? after(before, this.now!, id, this.tab) : id;
     if (next !== id) this.choose(next);
     else {
       const previewing = this.previewing;
@@ -345,7 +345,9 @@ class TodayState {
     this.returned = to && rowOf(t, to.story) ? to : null;
     if (this.returned) {
       // Where the story is now, since the app may have moved it meanwhile.
-      this.tab = groupOf(t, this.returned.story) ?? this.returned.tab;
+      // One dropped stands under Queued as well as in Rejected.
+      const { story, tab } = this.returned;
+      this.tab = dropped(t, tab).some((r) => r.id === story) ? tab : (groupOf(t, story) ?? tab);
       this.query = this.returned.query;
     }
     if (!this.open && !this.returned) return;
@@ -497,16 +499,19 @@ class TodayState {
     // Done moves the story open up its list, so J and K go on from
     // where it stood, see stepTo.
     if (what === "accept" && this.open === id) {
-      const rows = walked(before, this.tab, this.query).map((r) => r.id);
+      const rows = stepped(before, this.tab, this.query).map((r) => r.id);
       if (rows.includes(id)) this.stood = { id, rows };
     }
     try {
       await this.saves.settled();
       const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));
       const from = groupOf(before, id);
-      if (from && from !== groupOf(t, id) && this.open === id) {
-        if (this.dictated()) this.stood = { id, rows: walked(before, this.tab, this.query).map((r) => r.id) };
-        else this.show(after(before, t, id));
+      // One dropped is in Rejected already, so X on it changes no list, and
+      // takes its row from under Queued all the same.
+      const was = (now: Today) => dropped(now, this.tab, this.query).some((r) => r.id === id);
+      if (from && (from !== groupOf(t, id) || (was(before) && !was(t))) && this.open === id) {
+        if (this.dictated()) this.stood = { id, rows: stepped(before, this.tab, this.query).map((r) => r.id) };
+        else this.show(after(before, t, id, this.tab));
       }
       this.take(t);
     } catch (e) {
@@ -712,7 +717,7 @@ class TodayState {
     if (this.redrafting.includes(id) || this.readOnly || setup.refuses("today")) return;
     this.redrafting = [...this.redrafting, id];
     this.cuts(id, false);
-    const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
+    const rows = stepped(this.now, this.tab, this.query).map((r) => r.id);
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };
     try {
       if (await this.unsaved(polish ? "nothing was polished" : "nothing was written", id)) return this.cuts(id, true);
@@ -759,7 +764,7 @@ class TodayState {
     if (place > 0) this.heardOf = { ...this.heardOf, places: { ...this.heardOf.places, [id]: place } };
     this.pressed = [...this.pressed, id];
     this.cuts(id, false);
-    const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
+    const rows = stepped(this.now, this.tab, this.query).map((r) => r.id);
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };
     try {
       if (await this.unsaved("nothing was researched", id)) return this.cuts(id, true);
