@@ -264,7 +264,10 @@ When the app goes out of sight and comes back is a `window` line too,
 `the app went out of sight` and `the app came back into sight` with
 `away_ms`, and with what WebKit's processes and the app's own used of
 the processor while the app was away, `web_cpu_ms`, `gpu_cpu_ms` and
-`app_cpu_ms`. The line also says the memory the app's own process holds
+`app_cpu_ms`, and what of the last ran on the Mac's fast cores,
+`app_fast_cpu_ms`. Where that is little while the app worked, macOS
+slowed it, though the app tells it of its work, see `fullspeed.go`. The
+line also says the memory the app's own process holds
 as it comes back, the number Activity Monitor shows, `app_memory_mb`,
 and its `goroutines`, so memory or goroutines that grow show from one
 line to the next.

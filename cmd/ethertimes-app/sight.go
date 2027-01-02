@@ -32,10 +32,10 @@ type sight struct {
 
 // cpuUse is the processor time WebKit's processes for the app's window
 // have used, in ms: the web process that runs the page and the GPU process
-// that draws it, and the app's own process beside them. Below zero where
-// it is not known.
+// that draws it, and the app's own process beside them, with what of that
+// ran on the Mac's fast cores. Below zero where it is not known.
 type cpuUse struct {
-	web, gpu, app float64
+	web, gpu, app, fast float64
 }
 
 // since is what was used from the earlier reading to this one, below zero
@@ -48,7 +48,7 @@ func (u cpuUse) since(before cpuUse) cpuUse {
 		}
 		return now - then
 	}
-	return cpuUse{web: spent(u.web, before.web), gpu: spent(u.gpu, before.gpu), app: spent(u.app, before.app)}
+	return cpuUse{web: spent(u.web, before.web), gpu: spent(u.gpu, before.gpu), app: spent(u.app, before.app), fast: spent(u.fast, before.fast)}
 }
 
 // sightChange is what one answer from macOS changed: whether the app came
@@ -73,7 +73,7 @@ func (s *sight) seen(visible bool, at time.Time, used cpuUse) (sightChange, bool
 	if !first && s.away == !visible {
 		return sightChange{}, false
 	}
-	change := sightChange{back: visible, used: cpuUse{web: -1, gpu: -1, app: -1}}
+	change := sightChange{back: visible, used: cpuUse{web: -1, gpu: -1, app: -1, fast: -1}}
 	if visible && !first {
 		change.away = at.Sub(s.since)
 		change.used = used.since(s.used)
@@ -97,7 +97,7 @@ func watchSight(window *application.WebviewWindow) {
 	}
 	s := &sight{}
 	tell := func(*application.WindowEvent) {
-		used := cpuUse{app: ownUse().cpu}
+		used := cpuUse{app: ownUse().cpu, fast: fastCPU()}
 		application.InvokeSync(func() {
 			web, gpu := webProcesses(window.NativeWindow())
 			used.web, used.gpu = useOf(web).cpu, useOf(gpu).cpu
@@ -119,6 +119,11 @@ func watchSight(window *application.WebviewWindow) {
 		}
 		if change.used.app >= 0 {
 			line = line.Int64("app_cpu_ms", int64(math.Round(change.used.app)))
+		}
+		// Work out of sight that ran on the slow cores was slowed by macOS, see
+		// fullspeed.go.
+		if change.used.fast >= 0 {
+			line = line.Int64("app_fast_cpu_ms", int64(math.Round(change.used.fast)))
 		}
 		// What the app holds as it comes back, so memory that grows shows
 		// from one line to the next.

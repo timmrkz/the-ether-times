@@ -76,7 +76,7 @@ type openUse struct {
 
 // noUse is a system that says nothing of it.
 func noUse() openUse {
-	return openUse{cpu: cpuUse{web: -1, gpu: -1, app: -1}, back: broughtBack{read: -1, swapped: -1, unpacked: -1}, pressure: -1}
+	return openUse{cpu: cpuUse{web: -1, gpu: -1, app: -1, fast: -1}, back: broughtBack{read: -1, swapped: -1, unpacked: -1}, pressure: -1}
 }
 
 // broughtBack is what the whole Mac has brought back into memory since it
@@ -139,7 +139,7 @@ func newOpening(ctx context.Context, now func() time.Time, began, main time.Time
 // into sight once Today is drawn, and ask it what it draws.
 func (o *opening) watch(window *application.WebviewWindow) {
 	o.uses = func() openUse {
-		use := openUse{cpu: cpuUse{app: ownUse().cpu}, back: memoryBack(), pressure: memoryPressure()}
+		use := openUse{cpu: cpuUse{app: ownUse().cpu, fast: -1}, back: memoryBack(), pressure: memoryPressure()}
 		application.InvokeSync(func() {
 			web, gpu := webProcesses(window.NativeWindow())
 			use.cpu.web, use.cpu.gpu = useOf(web).cpu, useOf(gpu).cpu

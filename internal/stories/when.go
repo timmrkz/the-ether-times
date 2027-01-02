@@ -56,18 +56,31 @@ type timeSaid struct {
 	of func(m []string, told time.Time, is grammar.Time) Span
 }
 
+// ofMonth says that it is read only where a text names a month, which most do not.
+func (t timeSaid) ofMonth() bool { return strings.Contains(t.is.String(), monthName) }
+
 // timesSaid are those the app reads, the one that says most first: of two that share
 // words the first is meant, "14 December 2026" before "December 2026".
 var timesSaid = []timeSaid{
 	{regexp.MustCompile(`\b(20\d\d)-(\d\d)-(\d\d)(?:T\d|\b)`), func(m []string, _ time.Time, _ grammar.Time) Span {
 		return dayAlone(atoi(m[1]), time.Month(atoi(m[2])), atoi(m[3]))
 	}},
+	// "7 to 10 December", and "December 28 to 3 January". Two days with an "and" are
+	// joined only by a "between", and a dash with a space may part an issue's number
+	// from its day.
+	{regexp.MustCompile(`(?i)\b(?:between\s+(?:` + monthName + `\b\.?\s+)?(?:the\s+)?([12]?\d|3[01])` + daySuffix + `\s+and\s+|(?:` + monthName + `\b\.?\s+)?([12]?\d|3[01])` + daySuffix + `(?:\s+(?:to|through)\s+|[-–]))(?:the\s+)?(\d{1,2})` + daySuffix + `(?:\s+of)?\s+` + monthName + `\b\.?` + yearAfter), func(m []string, told time.Time, is grammar.Time) Span {
+		month := monthOf(m[6])
+		end := dayOfYear(month, atoi(m[5]), 0, atoi(m[7]), told, is)
+		if first := cmp.Or(m[1], m[3]); first != "" {
+			month = monthOf(first)
+		}
+		return end.since(month, atoi(cmp.Or(m[2], m[4])))
+	}},
 	{regexp.MustCompile(`(?i)\b(\d{1,2})` + daySuffix + `(?:\s+of)?\s+` + monthName + `\b\.?` + yearAfter), func(m []string, told time.Time, is grammar.Time) Span {
 		return dayOfYear(monthOf(m[2]), atoi(m[1]), 0, atoi(m[3]), told, is)
 	}},
-	{regexp.MustCompile(`(?i)\b` + monthName + `\b\.?\s+(\d{1,2})` + daySuffix + `(?:\s*(?:[-–]|to)\s*(\d{1,2})` + daySuffix + `)?\b` + yearAfter), func(m []string, told time.Time, is grammar.Time) Span {
-		return dayOfYear(monthOf(m[1]), atoi(m[2]), atoi(m[3]), atoi(m[4]), told, is)
-	}},
+	{regexp.MustCompile(`(?i)\bbetween\s+` + monthName + `\b\.?\s+(\d{1,2})` + daySuffix + `\s+and\s+(?:the\s+)?(\d{1,2})` + daySuffix + `\b` + yearAfter), monthFirst},
+	{regexp.MustCompile(`(?i)\b` + monthName + `\b\.?\s+(\d{1,2})` + daySuffix + `(?:\s*(?:[-–]|to|through)\s*(?:the\s+)?(\d{1,2})` + daySuffix + `)?\b` + yearAfter), monthFirst},
 	{regexp.MustCompile(`(?i)\b` + monthName + `\b\.?,?\s+(?:of\s+)?(20\d\d)\b`), func(m []string, _ time.Time, _ grammar.Time) Span {
 		return wholeMonths(atoi(m[2]), monthOf(m[1]), 1)
 	}},
@@ -114,11 +127,17 @@ var timesSaid = []timeSaid{
 }
 
 var (
-	fromThen = regexp.MustCompile(`(?i)\b(?:since|from|after|starting|beginning|between)\s+(?:on\s+|in\s+|the\s+|early\s+|late\s+)*$`)
+	fromThen = regexp.MustCompile(`(?i)\b(?:since|(from|between)|after|starting|beginning)\s+(?:on\s+|in\s+|the\s+|early\s+|late\s+)*$`)
 	// upTo joins the end of a time to where it began, "from Oct. 30 to Nov. 30". Alone it
 	// ends none: a launch moved to March is of March.
 	upTo   = regexp.MustCompile(`(?i)^\s*(?:to|through|until|till|and|[-–])\s+$`)
 	toThen = regexp.MustCompile(`(?i)\b(?:by|until|till|before|through|ahead\s+of)\s+(?:the\s+)?(?:end\s+of\s+)?$`)
+	// twoDays is a time of two joined days, which a "from" or a "between" leaves its end.
+	twoDays = regexp.MustCompile(`(?i)\d` + daySuffix + `(?:\s+(?:to|through|and)\s+|\s*[-–]\s*)(?:the\s+)?\d`)
+	// clockOr is a number that is no day of a month: a time of day, or money.
+	clockOr   = regexp.MustCompile(`(?i)\b\d{1,2}:\d\d|(?:\b(?:and|to|through)\s+|[-–]\s*)\d{1,2}\s*[ap]\.?m\b|[$€£]\d[\d.,]*`)
+	yearSaid  = regexp.MustCompile(`\b20\d\d\b`)
+	monthSaid = regexp.MustCompile(`(?i)\b` + monthName + `\b`)
 )
 
 // A Time is a time a text names, from the byte At to the byte End.
@@ -138,7 +157,21 @@ func TimesIn(text string, told time.Time, is grammar.Time) []Time {
 		told = told.UTC().Truncate(24 * time.Hour)
 	}
 	var said []Time
+	months := monthSaid.MatchString(text)
+	if months {
+		text = clockOr.ReplaceAllStringFunc(text, func(no string) string {
+			return strings.Map(func(r rune) rune {
+				if r >= '0' && r <= '9' {
+					return 'x'
+				}
+				return r
+			}, no)
+		})
+	}
 	for rank, t := range timesSaid {
+		if !months && t.ofMonth() {
+			continue
+		}
 		for _, at := range t.is.FindAllStringSubmatchIndex(text, -1) {
 			if slices.ContainsFunc(said, func(h Time) bool { return h.Meets(at[0], at[1]) }) {
 				continue
@@ -148,6 +181,10 @@ func TimesIn(text string, told time.Time, is grammar.Time) []Time {
 				if at[2*i] >= 0 {
 					m[i] = strings.ToLower(text[at[2*i]:at[2*i+1]])
 				}
+			}
+			// The word before two days says how they are read, as any word before a time.
+			if strings.HasPrefix(strings.ToLower(text[at[0]:at[1]]), "between") {
+				at[0] += len("between ")
 			}
 			said = append(said, Time{t.of(m, told, is), at[0], at[1], rank})
 		}
@@ -159,12 +196,20 @@ func TimesIn(text string, told time.Time, is grammar.Time) []Time {
 			continue
 		}
 		before := text[:s.At]
-		if n := len(out); n > 0 && upTo.MatchString(text[out[n-1].End:s.At]) && out[n-1].To.IsZero() && !s.To.Before(out[n-1].From) {
-			out[n-1].To, out[n-1].End = s.To, s.End
-			continue
+		if n := len(out); n > 0 && upTo.MatchString(text[out[n-1].End:s.At]) && out[n-1].To.IsZero() {
+			from, began := out[n-1].From, text[out[n-1].At:out[n-1].End]
+			if monthSaid.MatchString(began) && !yearSaid.MatchString(began) && monthSaid.MatchString(text[s.At:s.End]) && yearSaid.MatchString(text[s.At:s.End]) {
+				from = s.since(from.Month(), from.Day()).From
+			}
+			if !s.To.Before(from) {
+				out[n-1].From, out[n-1].To, out[n-1].End = from, s.To, s.End
+				continue
+			}
 		}
+		then := fromThen.FindStringSubmatch(before)
 		switch {
-		case fromThen.MatchString(before):
+		case then != nil && then[1] != "" && !s.From.Equal(s.To) && twoDays.MatchString(text[s.At:s.End]):
+		case then != nil:
 			s.To = time.Time{}
 		case toThen.MatchString(before):
 			s.From = time.Time{}
@@ -223,6 +268,31 @@ func dayOfYear(month time.Month, day, last, year int, told time.Time, is grammar
 		}
 		return s
 	})
+}
+
+// monthFirst reads "December 7" and "December 7 to 10".
+func monthFirst(m []string, told time.Time, is grammar.Time) Span {
+	return dayOfYear(monthOf(m[1]), atoi(m[2]), atoi(m[3]), atoi(m[4]), told, is)
+}
+
+// since is s from the last such day of month before its end, or s where month has none:
+// "28 to 3 January" began in December.
+func (s Span) since(month time.Month, day int) Span {
+	if !s.Known() {
+		return s
+	}
+	on := time.Date(s.To.Year(), month, day, 0, 0, 0, 0, time.UTC)
+	switch {
+	case !on.After(s.To):
+	case month == s.To.Month():
+		on = time.Date(s.To.Year(), month-1, day, 0, 0, 0, 0, time.UTC)
+	default:
+		on = time.Date(s.To.Year()-1, month, day, 0, 0, 0, 0, time.UTC)
+	}
+	if on.Day() != day {
+		return s
+	}
+	return Span{on, s.To}
 }
 
 // nearestYear is of in the year said, or where none is, in the one that puts it nearest

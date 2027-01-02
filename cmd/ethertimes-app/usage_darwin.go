@@ -32,6 +32,19 @@ static struct useOut useOf(int pid) {
 	return out;
 }
 
+// fastMs is how much of its processor time this program had on the fast cores,
+// in ms, -1 where the system does not say. The rest ran on the slow ones, where
+// macOS puts an app it naps.
+static double fastMs(void) {
+	struct rusage_info_v6 use;
+	if (proc_pid_rusage(getpid(), RUSAGE_INFO_V6, (rusage_info_t *)&use) != 0) {
+		return -1;
+	}
+	mach_timebase_info_data_t base;
+	mach_timebase_info(&base);
+	return (double)(use.ri_user_ptime + use.ri_system_ptime) * base.numer / base.denom / 1e6;
+}
+
 // awakeMs is how long the Mac was awake since it started, in ms. This
 // clock stands still while it sleeps.
 static long long awakeMs(void) {
@@ -92,6 +105,9 @@ func useOf(pid int) processUse {
 	use := C.useOf(C.int(pid))
 	return processUse{cpu: float64(use.cpu), memory: int64(use.memory)}
 }
+
+// fastCPU is how much of its processor time the app had on the fast cores, in ms.
+func fastCPU() float64 { return float64(C.fastMs()) }
 
 // awake is how long the Mac was awake since it started, in ms.
 func awake() int64 { return int64(C.awakeMs()) }
