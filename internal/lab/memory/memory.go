@@ -397,22 +397,41 @@ func (m *Memory) Ask(text []int32, seen func(int) bool, at int, r *rand.Rand, gu
 // the text they are asked about is poured in after, as any other.
 func (m *Memory) Told(truth, guess space.Node) {
 	a := m.asked
-	right := make([]float32, len(a.ways))
-	mean := float32(0)
-	for i, w := range a.ways {
-		if w.sum > 0 {
-			right[i] = w.gave[truth] / w.sum
+	// A way helped where the guess of all the ways together stood the truth
+	// further above the best wrong word than it would have without it: the
+	// memory is rewarded as a whole, so ways that find what the others miss
+	// count, and not only the one best way.
+	total := map[space.Node]float32{}
+	for _, w := range a.ways {
+		for n, v := range w.gave {
+			total[n] += v / w.sum
 		}
-		mean += right[i] / float32(len(a.ways))
 	}
-	for i, w := range a.ways {
-		for k := 1; k < len(w.Steps); k++ {
-			m.Behavior.Rule.Correct(m.Behavior.Joining(w.Steps[k-1], w.Steps[k], 1), right[i] > mean)
+	margin := func(skip int) float32 {
+		part := func(n space.Node) float32 {
+			if skip < 0 || a.ways[skip].sum == 0 {
+				return 0
+			}
+			return a.ways[skip].gave[n] / a.ways[skip].sum
 		}
-		if right[i] > 0 {
+		best := float32(0)
+		for n, v := range total {
+			if n != truth {
+				best = max(best, v-part(n))
+			}
+		}
+		return total[truth] - part(truth) - best
+	}
+	all := margin(-1)
+	for i, w := range a.ways {
+		added := all - margin(i)
+		for k := 1; k < len(w.Steps); k++ {
+			m.Behavior.Rule.Correct(m.Behavior.Joining(w.Steps[k-1], w.Steps[k], 1), added > 0)
+		}
+		if added > 0 {
 			line := make([][]space.Weighed, len(w.Steps))
 			for k, s := range w.Steps {
-				line[k] = []space.Weighed{{N: s, W: sqrt(right[i])}}
+				line[k] = []space.Weighed{{N: s, W: sqrt(added)}}
 			}
 			m.Behavior.Pour(line)
 		}
