@@ -129,3 +129,30 @@ func TestALineWithAHoleIsNotTold(t *testing.T) {
 		}
 	}
 }
+
+// What makers write of their own news says "we" somewhere, and all of it was left out.
+func TestALineOfTheMakersOwnIsToldWithoutTheWe(t *testing.T) {
+	t.Parallel()
+	lines := []string{"Vaultco opened 12 banks, and we hired a guard."}
+	for i := range 14 {
+		lines = append(lines, fmt.Sprintf("Farmer%d opened 12 zoos.", i), fmt.Sprintf("Farmer%d hired a guard.", i))
+	}
+	got := toldOf(lines...)
+	if !slices.Contains(got, "Vaultco opened 12 banks.") {
+		t.Errorf("it told %q, and not what Vaultco opened", got)
+	}
+	for _, line := range got {
+		if ours(strings.Fields(strings.ToLower(line))) {
+			t.Errorf("it told %q, and memory is no we", line)
+		}
+	}
+}
+
+// "The report is live" and another firm's "report showed 6 %" became one line, for a year both had.
+func TestAYearInCommonMakesNoTwoThingsOne(t *testing.T) {
+	t.Parallel()
+	got := toldOf("The Vaultco 2026 report is live.", "The 2026 report of Gateway showed 6% in losses.", "Money locked in Vaultco halved from $30 in January to $15.")
+	if !slices.Contains(got, "The Vaultco 2026 report is live.") && !slices.Contains(got, "The Vaultco report is live.") {
+		t.Errorf("it told %q, and not that the report is live", got)
+	}
+}

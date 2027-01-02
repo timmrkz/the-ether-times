@@ -411,7 +411,7 @@ func (s *speaker) opens(w *word, light float64) ([]question, bool) {
 		out = append(out, *q)
 	}
 	for slot := range s.forms.with[key] {
-		if s.forms.needs(key, slot) > .7 && !had[slot] && !small(slot) && slot != "punct" && slot != "case" && slot != "det" {
+		if s.forms.needs(key, slot) > .7 && !monthly(key) && !had[slot] && !small(slot) && slot != "punct" && slot != "case" && slot != "det" {
 			return nil, false
 		}
 	}

@@ -56,16 +56,13 @@ func mended(words []grammar.Hung) []grammar.Hung {
 			continue
 		}
 		who = of
-		if !led(k) {
-			if strings.HasSuffix(words[k].Text, "ed") && slices.ContainsFunc(kids[k], func(x int) bool { return words[x].As == "obj" }) {
-				act = k
-			}
-			break
-		}
 		for _, x := range kids[k] {
 			if x > k && words[x].As == "conj" && words[x].Kind == "VERB" && !led(x) && !slices.ContainsFunc(kids[x], func(y int) bool { return words[y].As == "cc" }) {
-				act = x
+				act = x // "firms that bought shares face a loss", "money locked in banks halved"
 			}
+		}
+		if act < 0 && !led(k) && strings.HasSuffix(words[k].Text, "ed") && slices.ContainsFunc(kids[k], func(x int) bool { return words[x].As == "obj" }) {
+			act = k
 		}
 		break
 	}

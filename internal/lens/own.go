@@ -77,11 +77,11 @@ func (l *hung) refuses(k int) bool {
 	return l.denies(k) || slices.ContainsFunc(l.kids[k], func(x int) bool { return l.words[x].Kind != "VERB" && l.refuses(x) })
 }
 
-// numbers is the numbers told with the act at k.
+// numbers is the numbers told with the act at k, without the years, which two things that are not the same share.
 func (l *hung) numbers(k int) map[string]bool {
 	out := map[string]bool{}
 	for u := range l.clause(k) {
-		if digit(strings.TrimLeft(u, "$")) {
+		if digit(strings.TrimLeft(u, "$")) && !(len(u) == 4 && (u[:2] == "19" || u[:2] == "20")) {
 			out[u] = true
 		}
 	}
@@ -170,11 +170,18 @@ func (l *hung) sound() bool {
 		return false
 	}
 	for k, x := range l.words {
-		if strings.Contains(" dep list discourse vocative orphan ", " "+x.As+" ") || strings.Contains(" | • … ... i we you your our my us ", " "+l.keys[k]+" ") || strings.Contains(l.keys[k], "http") {
+		if strings.Contains(" dep list discourse vocative orphan ", " "+x.As+" ") || strings.Contains(" | • … ... ", " "+l.keys[k]+" ") || strings.Contains(l.keys[k], "http") {
 			return false
 		}
 	}
 	return true
+}
+
+// ours says somebody tells it of themselves, or of who reads it: memory has no "we" and no "you".
+func ours(words []string) bool {
+	return slices.ContainsFunc(words, func(w string) bool {
+		return strings.Contains(" i we you your our my us ", " "+strings.ToLower(w)+" ") && w != "US"
+	})
 }
 
 // clear says the act at k is the line's own and nobody's words: no quote and no list is in what hangs on it, it is none
@@ -692,7 +699,7 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		}
 		// What breaks off with all that is bright enough may stand with less: only its brightest parts are asked for then.
 		for _, s.faint = range []float64{faint, 1.5 * faint, 2.2 * faint} {
-			if o, ok := s.ask(h, act, form); ok && !s.breaksOff(o) && !s.holed(o) {
+			if o, ok := s.ask(h, act, form); ok && !ours(o.words) && !s.breaksOff(o) && !s.holed(o) {
 				all = append(all, o)
 				break
 			}

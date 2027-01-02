@@ -38,6 +38,7 @@ func TestAWholeSentenceHangsOnItsAct(t *testing.T) {
 	for line, want := range map[string]string{
 		"Spot Ether exchange-traded funds recorded $3.1 million in net outflows over the 90 days through Dec. 11.": "recorded",
 		"Five companies that acquired 14.45% of Vaultco in May 2026 face an estimated $3 billion in paper losses.": "face",
+		"Money locked in DeFi nearly halved in 2026, from $30 in January to $15 by mid-December.":                  "halved",
 	} {
 		words := mended(grammar.Hang(line))
 		if at := slices.IndexFunc(words, func(w grammar.Hung) bool { return w.On < 0 }); at < 0 || words[at].Text != want {
