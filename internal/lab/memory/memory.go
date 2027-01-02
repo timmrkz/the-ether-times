@@ -35,9 +35,6 @@ const (
 	reach = 2
 	// bubbleMost is how many nodes a bubble holds at most.
 	bubbleMost = 32
-	// kindsAPlace is how many of the bubbles a word is in stand for it when a
-	// text is poured into causation.
-	kindsAPlace = 4
 	// lit is how many spots light keeps after each step, the brightest.
 	lit = 256
 	// deepest is how many steps a way takes at most.
@@ -129,19 +126,14 @@ func (m *Memory) Pour(text []int32) {
 	m.Cause.Pour(line)
 }
 
-// kinds are the nodes of causation of the bubbles w is in, the surest, each
-// weighed by how sure.
+// kinds are the nodes of causation of the bubbles information carries w up
+// by, each weighed as it carries it.
 func (m *Memory) kinds(w space.Node) []space.Weighed {
-	ks := m.Info.Kinds(w, kindsAPlace)
-	out := make([]space.Weighed, 0, len(ks))
-	sum := float32(0)
-	for _, b := range ks {
-		sum += m.Info.Sure(w, b)
+	ks := m.Info.Carried([]space.Weighed{{N: w, W: 1}})
+	for i := range ks {
+		ks[i].N = m.kindNode(ks[i].N)
 	}
-	for _, b := range ks {
-		out = append(out, space.Weighed{N: m.kindNode(b), W: m.Info.Sure(w, b) / sum})
-	}
-	return out
+	return ks
 }
 
 // spot is a node with light on it: in which space, causation or not, and how
@@ -390,6 +382,10 @@ func (m *Memory) Told(truth, guess space.Node) {
 			m.Info.Rule.Correct(m.Info.Belonging(p.n, p.bubble), false)
 		}
 	}
+	// A bubble that brought light to the place carried a word seen up well
+	// where it gave the truth, and badly where it gave only the wrong word
+	// guessed.
+	carried(m.Info, a.seen, a.delivered, truth, guess)
 	if tk, gk := m.kinds(truth), m.kinds(guess); len(tk) > 0 && len(gk) > 0 {
 		var seen []placed
 		for _, p := range a.seen {
@@ -409,6 +405,51 @@ func (m *Memory) Told(truth, guess space.Node) {
 		}
 		if has := m.Info.In(truth, b); has || m.Info.In(guess, b) {
 			m.Cause.Rule.Correct(m.Cause.Belonging(p.n, p.bubble), has)
+		}
+	}
+	var kinds []placed
+	for _, p := range a.seen {
+		for _, k := range m.kinds(p.n) {
+			kinds = append(kinds, placed{k.N, p.away})
+		}
+	}
+	gave := map[pair]float32{}
+	for p, v := range a.kindsDelivered {
+		if b, ok := m.bubbleOf(p.n); ok {
+			switch {
+			case m.Info.In(truth, b):
+				gave[pair{p.bubble, truth}] += v
+			case m.Info.In(guess, b):
+				gave[pair{p.bubble, guess}] += v
+			}
+		}
+	}
+	carried(m.Cause, kinds, gave, truth, guess)
+}
+
+// carried teaches the learner of s which bubbles carry a node seen up: of
+// those that gave light to the truth yes, and of those that gave it only to
+// the wrong word guessed no, for each node seen that is in one.
+func carried(s *space.Space, seen []placed, gave map[pair]float32, truth, guess space.Node) {
+	yes := map[space.Node]bool{}
+	for _, p := range order(gave) {
+		switch {
+		case p.n == truth:
+			yes[p.bubble] = true
+		case p.n == guess && !yes[p.bubble]:
+			yes[p.bubble] = false
+		}
+	}
+	bubbles := make([]space.Node, 0, len(yes))
+	for b := range yes {
+		bubbles = append(bubbles, b)
+	}
+	slices.Sort(bubbles)
+	for _, b := range bubbles {
+		for _, p := range seen {
+			if s.In(p.n, b) {
+				s.Rule.Correct(s.Carrying(p.n, b, s.CarryShare(p.n, b)), yes[b])
+			}
 		}
 	}
 }

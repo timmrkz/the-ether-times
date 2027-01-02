@@ -23,35 +23,66 @@ func (s *Space) Pour(line [][]Weighed) {
 	}
 }
 
-// Up is the line one level up: at each place the bubbles its nodes are in,
-// weighed by the node's weight and how sure the rule was, the heaviest upMost
-// of them.
+// Up is the line one level up: at each place the bubbles the rule carries its
+// nodes up by, see Carried.
 func (s *Space) Up(line [][]Weighed) [][]Weighed {
 	out := make([][]Weighed, len(line))
 	for i, here := range line {
-		w := map[Node]float32{}
-		for _, a := range here {
-			ks := s.Kinds(a.N, upMost)
-			sum := float32(0)
-			for _, b := range ks {
-				sum += s.sure(a.N, b)
-			}
-			for _, b := range ks {
-				w[b] += a.W * s.sure(a.N, b) / sum
-			}
-		}
-		for b, v := range w {
-			out[i] = append(out[i], Weighed{b, v})
-		}
-		slices.SortFunc(out[i], func(x, y Weighed) int { return cmp.Or(cmp.Compare(y.W, x.W), cmp.Compare(x.N, y.N)) })
-		out[i] = out[i][:min(upMost, len(out[i]))]
+		out[i] = s.Carried(here)
 	}
 	return out
 }
 
-// upMost is how many bubbles stand for a place one level up, and of those a
-// node is in. It only bounds the cost.
-const upMost = 4
+// Carried are the bubbles that carry a place one level up, each weighed by
+// the weight of the nodes it carries, how sure the rule was of each in it, and
+// how sure it is that the bubble carries it. Which carry it, the rule says: it
+// is asked of the surest carryAsked bubbles each node is in. The heaviest carryMost stay, which
+// only bounds the cost.
+func (s *Space) Carried(here []Weighed) []Weighed {
+	w := map[Node]float32{}
+	for _, a := range here {
+		sum := float32(0)
+		for _, sure := range s.ofSure[a.N] {
+			sum += sure
+		}
+		for k, b := range s.of[a.N][:min(carryAsked, len(s.of[a.N]))] {
+			share := s.ofSure[a.N][k] / sum
+			if sure := s.Rule.Holds(s.Carrying(a.N, b, share)); sure >= 0.5 {
+				w[b] += a.W * share * float32(sure)
+			}
+		}
+	}
+	out := make([]Weighed, 0, len(w))
+	for b, v := range w {
+		out = append(out, Weighed{b, v})
+	}
+	slices.SortFunc(out, func(x, y Weighed) int { return cmp.Or(cmp.Compare(y.W, x.W), cmp.Compare(x.N, y.N)) })
+	return out[:min(carryMost, len(out))]
+}
+
+// CarryShare is the share of n's place that the bubble b holds, as Carried
+// weighs it, 0 where n is not in b.
+func (s *Space) CarryShare(n, b Node) float32 {
+	sum := float32(0)
+	for _, sure := range s.ofSure[n] {
+		sum += sure
+	}
+	if sum == 0 {
+		return 0
+	}
+	return s.sure(n, b) / sum
+}
+
+// carryMost is how many bubbles carry a place up at most. It only bounds the
+// cost: every node at a place is tied to every node at the places beside it,
+// so twice as many a place is four times the work, and 16 a place poured 500
+// texts in over 200 s where 4 took 8.
+const carryMost = 4
+
+// carryAsked is how many of the bubbles a node is in the rule is asked about
+// carrying it, the surest first. A common word is in thousands, so it only
+// bounds the cost.
+const carryAsked = 16
 
 // pour takes one level of a line into the space. A place of the line may hold several
 // nodes, each weighed. Each two within Reach of each other are connected, both

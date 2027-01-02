@@ -1,17 +1,19 @@
 package space
 
 // Shown is what a space says of one question of its shape, each a share from 0
-// to 1, and it is all a rule is shown. The question is whether the node N joins
-// the bubble B, or, where Connection says so, whether the connection from N to
-// another node grows.
+// to 1, and it is all a rule is shown. The question is whether a node joins a
+// bubble, or, where Connection says so, whether the connection from a node to
+// another grows, or, where Carry says so, whether a bubble a node is in
+// carries the node's place one level up.
 type Shown struct {
-	Connection bool
+	Connection, Carry bool
 	// Tie is how strongly the first node is tied to the second, the node the
 	// bubble is around for a bubble, and Back the other way, as Space.Tie.
 	Tie, Back float32
 	// Share is, for a connection, its share of those of its label that leave
-	// the first node, and for a bubble the share of its members the node is
-	// tied to either way.
+	// the first node, for a bubble the share of its members the node is tied
+	// to either way, and for a carry the share of the place's weight the
+	// bubble holds.
 	Share float32
 	// Slot is the share of the strongest places the second node stood in that
 	// the first stood in too, beside the same neighbour as far away. It is
@@ -24,16 +26,15 @@ type Shown struct {
 	In bool
 }
 
-// Shares is what is shown, as shares, In and Connection as 1 or 0.
-func (f Shown) Shares() [7]float32 {
-	in, of := float32(0), float32(0)
-	if f.In {
-		in = 1
+// Shares is what is shown, as shares, In, Connection and Carry as 1 or 0.
+func (f Shown) Shares() [8]float32 {
+	bit := func(b bool) float32 {
+		if b {
+			return 1
+		}
+		return 0
 	}
-	if f.Connection {
-		of = 1
-	}
-	return [7]float32{f.Tie, f.Back, f.Share, f.Slot, f.Overlap, in, of}
+	return [8]float32{f.Tie, f.Back, f.Share, f.Slot, f.Overlap, bit(f.In), bit(f.Connection), bit(f.Carry)}
 }
 
 // Rule is the learner of a space's rules: it is shown what the space says and
@@ -101,6 +102,16 @@ func (s *Space) overlap(a, b Node) float32 {
 		}
 	}
 	return float32(both) / float32(len(s.members[x]))
+}
+
+// Carrying is what the space says of the bubble b carrying n's place one level
+// up, where b holds share of the place's weight: how n is tied to the node b is
+// around each way, that share, how sure the rule was that n is in b, in Slot,
+// and how much of the bubble around n is in b, in Overlap. It is asked of
+// every bubble of every place, so it reads no member of b but n.
+func (s *Space) Carrying(n, b Node, share float32) Shown {
+	c := s.center[b]
+	return Shown{Carry: true, Tie: s.Tie(n, c), Back: s.Tie(c, n), Share: share, Slot: s.sure(n, b), Overlap: s.overlap(n, c), In: true}
 }
 
 // Reshape asks the rule whether n belongs in the bubble b, and puts it in or

@@ -15,7 +15,7 @@ import (
 const features = shared * (levels - 1) * 2
 
 // shared is how many shares the graph says.
-const shared = 7
+const shared = 8
 
 // The shares the space says are as many as the learners read.
 var _ [shared]float32 = space.Shown{}.Shares()
