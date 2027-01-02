@@ -47,34 +47,38 @@ type Grower interface{ Grow() }
 
 // grower is the law a learner grows by. It starts tiny, and learns for as long
 // as its ranks on the kept gaps fall by more than luck would let them fall once
-// in 100 tries, the bar the judge uses. Where they no longer do, it stands
-// still, and it grows by half. After a growth it learns at least as many
-// windows as it took to stand still before, its own pace, since what it grew
-// holds nothing yet. When it then stands no lower, by that same bar, than
-// where it stood before the growth, growing was of no use and it stops. The
-// gaps are the same each time, so each is held against itself.
+// in 100 tries, the bar the judge uses. A learner gains less in one window
+// than luck moves, so the fall is taken over the second half of the time
+// since it last grew, which grows with that time: a slow fall shows in the
+// end, and standing still never does. Where it stands still, it grows by half.
+// After a growth it learns at least as many windows as it took to stand still
+// before, its own pace, since what it grew holds nothing yet. When it then
+// stands no lower, by that same bar, than where it stood before the growth,
+// growing was of no use and it stops. The gaps are the same each time, so
+// each is held against itself.
 type grower struct {
-	last, still []float64
-	stopped     bool
-	// since is the windows since it last grew, pace how many it took then.
-	since, pace int
+	// since are the ranks after each window since it last grew.
+	since   [][]float64
+	still   []float64
+	stopped bool
+	// pace is how many windows it took to stand still the last time.
+	pace int
 }
 
 // tick takes the ranks after a window, and says whether to grow.
 func (g *grower) tick(now []float64) bool {
-	last := g.last
-	g.last = now
-	g.since++
+	g.since = append(g.since, now)
+	n := len(g.since)
 	switch {
-	case g.stopped || last == nil || fell(last, now):
+	case g.stopped || n < 2 || fell(g.since[(n-1)/2], now):
 		return false
-	case g.still != nil && g.since < g.pace:
+	case g.still != nil && n < g.pace:
 		return false
 	case g.still != nil && !fell(g.still, now):
 		g.stopped = true
 		return false
 	}
-	g.still, g.pace, g.since = now, g.since, 0
+	g.still, g.pace, g.since = now, n, nil
 	return true
 }
 
