@@ -281,7 +281,7 @@ func upper(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
 // light does.
 func brightest(b *graph.Graph) string {
 	way, at := []string{}, graph.Start
-	for range graph.Deepest + 1 {
+	for range graph.Deepest {
 		next, most := graph.Stop, float32(-1)
 		for _, c := range b.Out(at) {
 			if t := b.Tie(at, c.To); t > most {

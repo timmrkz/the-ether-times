@@ -19,7 +19,7 @@ import (
 // memoryFormat changes whenever the way a memory is poured full or learns
 // changes, so that what an older build learned is not taken for what this one
 // would.
-const memoryFormat = 3
+const memoryFormat = 4
 
 // keepTexts is how many texts are poured in between two times a memory is
 // kept.

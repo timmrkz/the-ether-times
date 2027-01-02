@@ -2,9 +2,7 @@ package graph
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/gob"
-	"slices"
 )
 
 // kept is a space as a file holds it, all of it, so that what is added up
@@ -14,6 +12,7 @@ type kept struct {
 	Sums    []map[Label]float32
 	To      []map[Node]float32
 	Total   []float32
+	Top     []map[Label][]Node
 	Around  []Node
 	Center  []Node
 	Members map[Node][]keptMember
@@ -30,7 +29,7 @@ type keptMember struct {
 func (g *Graph) GobEncode() ([]byte, error) {
 	k := kept{Around: g.around, Center: g.center, Members: map[Node][]keptMember{}, Of: g.of, Most: g.Most}
 	for _, n := range g.nodes {
-		k.By, k.Sums, k.To, k.Total = append(k.By, n.by), append(k.Sums, n.sums), append(k.To, n.to), append(k.Total, n.total)
+		k.By, k.Sums, k.To, k.Total, k.Top = append(k.By, n.by), append(k.Sums, n.sums), append(k.To, n.to), append(k.Total, n.total), append(k.Top, n.top)
 	}
 	for b, ms := range g.members {
 		for _, m := range ms {
@@ -61,16 +60,11 @@ func (g *Graph) GobDecode(b []byte) error {
 		if n.to == nil {
 			n.to = map[Node]float32{}
 		}
-		// The strongest of each label are what the strengths say, the
-		// lower node first among equals, as placed keeps them.
-		n.top = map[Label][]Node{}
-		for l, m := range n.by {
-			top := make([]Node, 0, len(m))
-			for to := range m {
-				top = append(top, to)
-			}
-			slices.SortFunc(top, func(x, y Node) int { return cmp.Or(cmp.Compare(m[y], m[x]), cmp.Compare(x, y)) })
-			n.top[l] = top[:min(len(top), topMost)]
+		// Which belong most was worked out as they were poured, and is
+		// kept as it was.
+		n.top = k.Top[i]
+		if n.top == nil {
+			n.top = map[Label][]Node{}
 		}
 		g.nodes = append(g.nodes, n)
 	}

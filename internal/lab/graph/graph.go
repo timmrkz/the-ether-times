@@ -88,32 +88,27 @@ func (g *Graph) Connect(a, b Node, label Label, by float32) {
 	n.sums[label] += by
 	n.to[b] += by
 	n.total += by
-	n.top[label] = placed(n.top[label], b, m)
+	n.top[label] = g.placed(n.top[label], b, m)
 }
 
-// placed is top with b where its strength in m puts it, since a strength
-// only grows: the strongest first, the lower node first among equals, at
-// most topMost.
-func placed(top []Node, b Node, m map[Node]float32) []Node {
-	before := func(x, y Node) bool { return m[x] > m[y] || m[x] == m[y] && x < y }
-	i := slices.Index(top, b)
-	if i < 0 {
-		if len(top) >= topMost && !before(b, top[len(top)-1]) {
-			return top
-		}
-		if len(top) >= topMost {
-			top = top[:len(top)-1]
-		}
-		top, i = append(top, b), len(top)
+// placed is top with b where it belongs, at most topMost, the one that
+// belongs most first, the lower node first among equals. How much a node
+// belongs at the end of a connection is how strong it is times the share of
+// all that node's connections that this one is, so that a node that stands
+// everywhere does not crowd out one that stands here above all. Since that
+// share changes as the node is poured elsewhere, the order is worked out
+// anew each time.
+func (g *Graph) placed(top []Node, b Node, m map[Node]float32) []Node {
+	belongs := func(x Node) float32 { return m[x] * m[x] / (g.nodes[x].total + m[x]) }
+	if !slices.Contains(top, b) {
+		top = append(top, b)
 	}
-	for ; i > 0 && before(top[i], top[i-1]); i-- {
-		top[i], top[i-1] = top[i-1], top[i]
-	}
-	return top
+	slices.SortFunc(top, func(x, y Node) int { return cmp.Or(cmp.Compare(belongs(y), belongs(x)), cmp.Compare(x, y)) })
+	return top[:min(len(top), topMost)]
 }
 
-// Strongest are the strongest connections of label from n, the strongest
-// first, at most a few, not to be changed.
+// Strongest are the connections of label from n whose other end belongs there
+// most, the most first, at most a few, not to be changed.
 func (g *Graph) Strongest(n Node, label Label) []Node { return g.nodes[n].top[label] }
 
 // Alike is how alike the places a and b stand in are, from 0 to 1: the share

@@ -89,8 +89,9 @@ func TestBubblesHoldWhatStandsInForTheirNode(t *testing.T) {
 	}
 }
 
-// A node keeps its strongest connections of each label at hand, in order, and
-// a space taken up again keeps them the same.
+// A node keeps at hand the connections of each label whose other end belongs
+// there most, in order, a node that stands everywhere less than one that
+// stands there above all, and a space taken up again keeps them the same.
 func TestTheStrongestStayInOrder(t *testing.T) {
 	t.Parallel()
 	g := New()
@@ -112,6 +113,15 @@ func TestTheStrongestStayInOrder(t *testing.T) {
 	}
 	if got := again.Strongest(0, 1); err != nil || !slices.Equal(got, want) {
 		t.Errorf("taken up again, with %v, the strongest are %v", err, got)
+	}
+	// 11 stands everywhere else too, so beside 0 it belongs less than 5.
+	for range 100 {
+		g.Connect(11, 1, 2, 1)
+	}
+	g.Connect(0, 4, 1, 1)
+	want = []Node{2, 10, 9, 8, 7, 6, 4, 5}
+	if got := g.Strongest(0, 1); !slices.Equal(got, want) {
+		t.Errorf("with 11 everywhere, the ones that belong most are %v, not %v", got, want)
 	}
 }
 

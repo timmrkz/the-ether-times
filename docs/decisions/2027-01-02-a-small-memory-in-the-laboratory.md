@@ -157,8 +157,10 @@ ways the light takes, and causation where a way says so. Neither sees a word.
 
 **When what changes.** Pouring a text in reshapes information: each connection
 between words within two places grows where the learner says so, and the
-bubble of each word is offered the words that stood most often beside the same
-neighbours at the same distance, which it takes in or lets go of as the
+bubble of each word is offered the words that belong most beside the same
+neighbours at the same distance, by how often they stood there times the share
+of all their places that this one is, so a word that stands everywhere does not
+crowd out one that stands there above all, which it takes in or lets go of as the
 learner says. Nothing is corrected then. Asking a covered word tests the spaces, and the
 truth corrects them: behavior's ways grow by how much of their light was on the
 truth, causation is told which bubble the truth was around, and the learner is
