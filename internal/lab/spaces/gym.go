@@ -2,7 +2,6 @@ package spaces
 
 import (
 	"math/rand/v2"
-	"slices"
 )
 
 // The sizes of what the gym covers, from the easiest: one word, three words
@@ -17,10 +16,9 @@ const (
 // ExerciseName is what each exercise is called on the page.
 var ExerciseName = [exercises]string{"a word", "three words", "a sentence"}
 
-// Sizes says how many words the learner knows as bits, and how many it
-// guesses among.
+// Sizes says how many of the commonest words the memory guesses among.
 type Sizes struct {
-	Known, Guessed int
+	Guessed int
 }
 
 // Gap is one question of the gym: a text with a part covered, and the word at
@@ -109,100 +107,3 @@ func (g *Gym) Gaps(seed uint64, n int) [exercises][]Gap {
 	return out
 }
 
-// The views: which bits a space looks at.
-const (
-	Information = iota
-	Behavior
-	Causation
-	views
-)
-
-// ViewName is what each space is called.
-var ViewName = [views]string{"information", "behavior", "causation"}
-
-// The bits of information are the words near the gap whatever their order,
-// within reach. Those of behavior are the words at each place before and
-// after it, as far as far.
-const (
-	reach = 12
-	far   = 3
-)
-
-// Bits is what a learner is shown of a gap, the bits of each view that are
-// on, each a number of its own.
-type Bits [views][]uint32
-
-// Seen is what a learner is shown of a gap: its bits, and the bits of each of
-// the places beside it as if that place were the gap, covered too, two before
-// and two after, none where the text ends. What the other spaces expect at a
-// place beside the gap is read from those.
-type Seen struct {
-	Bits
-	Beside [places - 1]Bits
-}
-
-// seen is all a learner is shown of gap.
-func (s Sizes) seen(gap Gap) Seen {
-	out := Seen{Bits: s.words(gap)}
-	for place, d := range besides {
-		if at := gap.At + d; at >= 0 && at < len(gap.Text) {
-			g := gap
-			g.At, g.beside = at, true
-			out.Beside[place] = s.words(g)
-		}
-	}
-	return out
-}
-
-// besides are the places beside the gap, in the order of their numbers.
-var besides = [places - 1]int{-2, -1, 1, 2}
-
-// The numbers of the bits, a range for each view: a word of information, a
-// word at a place of behavior, with two more for a covered place and the
-// edge of the text, and a bubble at a place of causation.
-func (s Sizes) behavior() uint32 { return uint32(s.Known) }
-func (s Sizes) causation() uint32 {
-	return s.behavior() + uint32(2*far)*uint32(s.Known+2)
-}
-
-// places are the places of causation: the two words before and after the
-// gap, and the gap itself, whose bubbles are those that light up there.
-const places = 5
-
-// bubbleRoom is the room in the numbers for the bubbles of one level.
-const bubbleRoom = 1 << 14
-
-// words are the bits of information and behavior of gap.
-func (s Sizes) words(gap Gap) Bits {
-	var b Bits
-	for i := max(0, gap.At-reach); i <= min(len(gap.Text)-1, gap.At+reach); i++ {
-		if id := gap.Text[i]; !gap.covered(i) && id > 0 && int(id) < s.Known {
-			b[Information] = append(b[Information], uint32(id))
-		}
-	}
-	slices.Sort(b[Information])
-	b[Information] = slices.Compact(b[Information])
-	slot := uint32(0)
-	for d := -far; d <= far; d++ {
-		if d == 0 {
-			continue
-		}
-		i := gap.At + d
-		var w uint32
-		switch {
-		case i < 0 || i >= len(gap.Text):
-			w = uint32(s.Known + 1)
-		case gap.covered(i):
-			w = uint32(s.Known)
-		default:
-			if id := gap.Text[i]; id > 0 && int(id) < s.Known {
-				w = uint32(id)
-			}
-		}
-		if w > 0 {
-			b[Behavior] = append(b[Behavior], s.behavior()+slot*uint32(s.Known+2)+w)
-		}
-		slot++
-	}
-	return b
-}

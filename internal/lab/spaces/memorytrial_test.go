@@ -20,11 +20,11 @@ import (
 func TestTheMemorySaysWhatCameOfIt(t *testing.T) {
 	t.Parallel()
 	plan := MemoryPlan{Guessed: 100, PourEvery: 2, Judged: 40}
-	said, err := RunMemory(t.Context(), teach, held, Shapers, plan, 8, Shelf{})
+	said, err := RunMemory(t.Context(), teach, held, Shapers, plan, 1, 8, Shelf{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := RunMemory(t.Context(), teach, held, Shapers, plan, 1, Shelf{})
+	again, err := RunMemory(t.Context(), teach, held, Shapers, plan, 1, 1, Shelf{})
 	if err != nil || again != said {
 		t.Errorf("a second time it says, with %v:\n%s\nand not\n%s", err, again, said)
 	}
@@ -43,7 +43,7 @@ func TestTheMemorySaysWhatCameOfIt(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	if _, err := RunMemory(ctx, teach, held, Shapers, plan, 8, Shelf{}); !errors.Is(err, context.Canceled) {
+	if _, err := RunMemory(ctx, teach, held, Shapers, plan, 1, 8, Shelf{}); !errors.Is(err, context.Canceled) {
 		t.Errorf("stopped, it gave %v", err)
 	}
 }
@@ -59,7 +59,7 @@ func TestAStoppedMemoryLosesNothing(t *testing.T) {
 	for _, s := range Shapers {
 		shelf := Shelf{Files: afero.NewMemMapFs(), Dir: "/learned"}
 		whole := &taught{shaper: s, seed: 1}
-		if err := whole.learn(t.Context(), c, gym, judged, plan, shelf); err != nil {
+		if err := whole.learn(t.Context(), c, gym, judged, plan, len(c.Train), shelf); err != nil {
 			t.Fatal(err)
 		}
 		again := &taught{shaper: s, seed: 1}
@@ -70,13 +70,13 @@ func TestAStoppedMemoryLosesNothing(t *testing.T) {
 		if !same(whole.memory, again.memory) {
 			t.Errorf("%s took up a memory other than it kept", s.Name)
 		}
-		if err := again.learn(t.Context(), c, gym, judged, plan, shelf); err != nil || fmt.Sprint(again.right) != fmt.Sprint(whole.right) {
+		if err := again.learn(t.Context(), c, gym, judged, plan, len(c.Train), shelf); err != nil || fmt.Sprint(again.right) != fmt.Sprint(whole.right) {
 			t.Errorf("%s taken up judged otherwise, with %v", s.Name, err)
 		}
 		// Stopped, it keeps where it stood.
 		ctx, stop := context.WithCancel(t.Context())
 		stop()
-		if err := (&taught{shaper: s, seed: 2}).learn(ctx, c, gym, judged, plan, shelf); !errors.Is(err, context.Canceled) {
+		if err := (&taught{shaper: s, seed: 2}).learn(ctx, c, gym, judged, plan, len(c.Train), shelf); !errors.Is(err, context.Canceled) {
 			t.Errorf("%s stopped gave %v", s.Name, err)
 		}
 		if poured, err := shelf.takeMemory(&taught{shaper: s, seed: 2}, plan); err != nil || poured != 0 {
@@ -105,4 +105,30 @@ func same(a, b *Memory) bool {
 		}
 	}
 	return reflect.DeepEqual(a.Rule, b.Rule)
+}
+
+// A memory poured full in parts holds what one poured full at once holds, and
+// is judged the same.
+func TestAMemoryPouredInPartsIsTheSame(t *testing.T) {
+	t.Parallel()
+	plan := MemoryPlan{Guessed: 100, PourEvery: 2, Judged: 40}
+	c := Read(teach, held)
+	gym := NewGym(c, c.Train, Sizes{Guessed: plan.Guessed})
+	judged := NewGym(c, c.Judge, Sizes{Guessed: plan.Guessed}).Gaps(7, plan.Judged)
+	s := Shapers[1]
+	whole := &taught{shaper: s, seed: 1}
+	if err := whole.learn(t.Context(), c, gym, judged, plan, len(c.Train), Shelf{}); err != nil {
+		t.Fatal(err)
+	}
+	shelf := Shelf{Files: afero.NewMemMapFs(), Dir: "/learned"}
+	var parts *taught
+	for _, until := range []int{len(c.Train) / 8, len(c.Train) / 2, len(c.Train)} {
+		parts = &taught{shaper: s, seed: 1}
+		if err := parts.learn(t.Context(), c, gym, judged, plan, until, shelf); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !same(whole.memory, parts.memory) || fmt.Sprint(whole.right) != fmt.Sprint(parts.right) {
+		t.Error("poured in parts, the memory is another")
+	}
 }

@@ -58,10 +58,12 @@ type taught struct {
 }
 
 // RunMemory pours teach into a memory for each of shapers in both orders of
-// chance, at most beside at once, asking it gaps on the way, then judges each
-// on gaps of held and says what came of it. Each goes on from what shelf kept
-// of it, and is kept there as it is poured full and when it is stopped.
-func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan MemoryPlan, beside int, shelf Shelf) (string, error) {
+// chance, at most beside at once, asking it gaps on the way, until it holds
+// the share part of all the texts. Then it judges each on gaps of held and
+// says what came of it. Each goes on from what shelf kept of it, and is kept
+// there as it is poured and when it is stopped, so a part after another pours
+// only what the one before did not.
+func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan MemoryPlan, part float64, beside int, shelf Shelf) (string, error) {
 	var c *Corpus
 	var gym *Gym
 	var judged [exercises][]Gap
@@ -89,7 +91,7 @@ func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan M
 		all.Go(func() {
 			room <- struct{}{}
 			defer func() { <-room }()
-			err := safely(r.shaper.Name, func() error { return r.learn(ctx, c, gym, judged, plan, shelf) })
+			err := safely(r.shaper.Name, func() error { return r.learn(ctx, c, gym, judged, plan, int(part*float64(len(c.Train))), shelf) })
 			if err != nil {
 				once.Do(func() { failed = err; stop() })
 			}
@@ -102,11 +104,11 @@ func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan M
 	return sayMemory(judged, runs, len(shapers)), nil
 }
 
-// learn pours every text in, in the order of r's chance, and asks a gap after
-// every plan.PourEvery, then judges the memory. It goes on from where shelf
-// kept it, and keeps it there on the way, once it is full and when it is
-// stopped.
-func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercises][]Gap, plan MemoryPlan, shelf Shelf) error {
+// learn pours the texts in, in the order of r's chance, until it holds until
+// of them, and asks a gap after every plan.PourEvery, then judges the memory.
+// It goes on from where shelf kept it, and keeps it there on the way, once it
+// holds until and when it is stopped.
+func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercises][]Gap, plan MemoryPlan, until int, shelf Shelf) error {
 	from, err := shelf.takeMemory(r, plan)
 	if err != nil || from == 0 {
 		// What cannot be read is poured anew.
@@ -117,7 +119,8 @@ func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercis
 	order := rand.New(rand.NewPCG(r.seed, 29)).Perm(len(c.Train))
 	chance := rand.New(r.chance)
 	scores := make([]float32, plan.Guessed)
-	for i := from; i < len(order); i++ {
+	until = min(until, len(order))
+	for i := from; i < until; i++ {
 		if i%256 == 0 && ctx.Err() != nil {
 			if err := shelf.putMemory(r, plan, i); err != nil {
 				return err
@@ -137,8 +140,8 @@ func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercis
 			r.memory.Correct(gym, gap, best(scores))
 		}
 	}
-	if from < len(order) {
-		if err := shelf.putMemory(r, plan, len(order)); err != nil {
+	if from < until {
+		if err := shelf.putMemory(r, plan, until); err != nil {
 			return err
 		}
 	}
@@ -185,12 +188,11 @@ func above(scores []float32, truth int) int {
 // sayMemory is what came of the runs: first whether each learner found more
 // than the space with no bubbles, then the numbers of each.
 func sayMemory(judged [exercises][]Gap, runs []*taught, shapers int) string {
-	as := func(r *taught) Trained { return Trained{Right: r.right} }
 	var verdicts, numbers []string
 	for i := 0; i < shapers; i++ {
 		a, b := runs[2*i], runs[2*i+1]
 		if i > 0 {
-			verdicts = append(verdicts, a.shaper.Name+" "+against([2]Trained{as(a), as(b)}, [2]Trained{as(runs[0]), as(runs[1])}, runs[0].shaper.Name))
+			verdicts = append(verdicts, a.shaper.Name+" "+against(rights{a.right, b.right}, rights{runs[0].right, runs[1].right}, runs[0].shaper.Name))
 		}
 		for s, r := range []*taught{a, b} {
 			var parts []string

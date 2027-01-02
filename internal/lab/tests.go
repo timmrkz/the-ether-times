@@ -22,8 +22,8 @@ func smallMemory(shapers []spaces.Shaper, teach, held spaces.Text, plan spaces.M
 		Costs:   "Costs nothing.",
 		Seconds: 900,
 		Says:    Words{Told: "Judged"}, Head: "Found among its first ten guesses",
-		Means: "Judged is a memory poured full with each learner, twice, each time in another order of chance, and judged on the same covered words.",
-		Cases: []Case{{No: 1, Name: "Graph and bubbles shaped by each learner, against no learner"}},
+		Means: "Each case is the memories poured as far as it says, with each learner, twice, each time in another order of chance, and judged on the same covered words. The next case goes on pouring from there.",
+		Cases: []Case{{No: 1, Name: "After an eighth of the text"}, {No: 2, Name: "After half of the text"}, {No: 3, Name: "After all of the text"}},
 		Try: func(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 			taught, err := l.Texts.Read(ctx, teach)
 			if err != nil {
@@ -33,11 +33,16 @@ func smallMemory(shapers []spaces.Shaper, teach, held spaces.Text, plan spaces.M
 			if err != nil {
 				return Outcome{}, err
 			}
-			said, err := spaces.RunMemory(ctx, taught, judged, shapers, plan, spare(), l.Learned)
+			said, err := spaces.RunMemory(ctx, taught, judged, shapers, plan, parts[a.Case.No-1], spare(), l.Learned)
 			return Outcome{Came: Told, Said: said}, err
 		},
 	}
 }
+
+// parts are how much of the text each case of the small memory has poured in,
+// each going on from the one before, so the first says within minutes whether
+// anything works.
+var parts = []float64{1.0 / 8, 1.0 / 2, 1}
 
 // spare is how many learners are taught at once: all the cores but a few, which
 // stay for what the user does meanwhile.

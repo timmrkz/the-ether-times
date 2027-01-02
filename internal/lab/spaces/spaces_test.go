@@ -1,11 +1,9 @@
 package spaces
 
 import (
-	"context"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
-	"errors"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/spf13/afero"
+
+	learn "ethertimes/internal/lab/rules"
 )
 
 //go:embed testdata/teach.txt
@@ -21,9 +21,6 @@ var teach []byte
 
 //go:embed testdata/judge.txt
 var held []byte
-
-// tiny is enough learning to see every part work.
-var tiny = Plan{Sizes: Sizes{Known: 500, Guessed: 100}, Steps: 3000, More: 1500, Judged: 60, Tuned: 30}
 
 // A text is fetched once and read from the folder after that, whatever build
 // asks. One that was damaged there is fetched again, and bytes that are not the
@@ -77,68 +74,38 @@ func TestALineIsSplitIntoWords(t *testing.T) {
 	}
 }
 
-// No learner is shown a word that is covered, and no text that was taught is
-// judged.
+// The gym covers the word it asks for, no text that was taught is judged,
+// and what the memory expects does not change with the words covered.
 func TestTheGymKeepsWhatItCovers(t *testing.T) {
 	t.Parallel()
 	c := Read(teach, append(slices.Clone(teach), held...))
 	if only := Read(teach, held); len(c.Judge) != len(only.Judge) || len(only.Judge) == 0 {
 		t.Errorf("%d texts are judged with the taught ones beside them, and %d without", len(c.Judge), len(only.Judge))
 	}
-	g := NewGym(c, c.Train, tiny.Sizes)
+	g := NewGym(c, c.Train, Sizes{Guessed: 100})
+	m := NewMemory(len(c.Word), learn.NewCounting())
+	for _, text := range c.Train {
+		m.Pour(text)
+	}
 	r := rand.New(rand.NewPCG(1, 1))
-	for i := range 3000 {
+	a, b := make([]float32, 100), make([]float32, 100)
+	for i := range 300 {
 		gap := g.Gap(r, i%exercises)
 		if gap.At < gap.Lo || gap.At > gap.Hi || g.target[gap.Truth] != gap.Text[gap.At] {
 			t.Fatalf("the gap %+v does not cover its word", gap)
 		}
-		seen := map[uint32]bool{}
-		for at, id := range gap.Text {
-			if !gap.covered(at) {
-				seen[uint32(id)] = true
-			}
+		other := gap
+		other.Text = slices.Clone(gap.Text)
+		for at := gap.Lo; at <= gap.Hi; at++ {
+			other.Text[at] = 1
 		}
-		b := tiny.Sizes.words(gap)
-		for _, f := range b[Information] {
-			if !seen[f] {
-				t.Fatalf("%q is shown and stands only under the cover", c.Word[f])
-			}
+		clear(a)
+		clear(b)
+		m.Expect(g, gap, a)
+		m.Expect(g, other, b)
+		if !slices.Equal(a, b) {
+			t.Fatalf("the memory expects otherwise with other words under the cover of %+v", gap)
 		}
-		for _, f := range b[Behavior] {
-			if w := (f - tiny.Sizes.behavior()) % uint32(tiny.Sizes.Known+2); int(w) < tiny.Sizes.Known && !seen[w] {
-				t.Fatalf("%q is shown at a place and stands only under the cover", c.Word[w])
-			}
-		}
-	}
-}
-
-// A trial says the same of the same text every time, names each learner in
-// both orders, and ends at once when it is stopped.
-func TestATrialSaysWhatCameOfIt(t *testing.T) {
-	t.Parallel()
-	trial := Trial{Variants: []Variant{placed, network, rules, without(Causation)}}
-	said, err := trial.Run(t.Context(), teach, held, tiny, 8, Shelf{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := trial.Run(t.Context(), teach, held, tiny, 1, Shelf{})
-	if err != nil || again != said {
-		t.Errorf("a second time it says, with %v:\n%s\nand not\n%s", err, again, said)
-	}
-	for _, v := range trial.Variants {
-		for _, order := range []string{"1", "2"} {
-			if !strings.Contains(said, v.Name+", order "+order+": a word ") {
-				t.Errorf("nothing is said of %s in order %s:\n%s", v.Name, order, said)
-			}
-		}
-	}
-	if !strings.Contains(said, "Without causation against Tsetlin, three pools: ") {
-		t.Errorf("the rules without a space are not held against those with all:\n%s", said)
-	}
-	ctx, stop := context.WithCancel(t.Context())
-	stop()
-	if _, err := trial.Run(ctx, teach, held, tiny, 8, Shelf{}); !errors.Is(err, context.Canceled) {
-		t.Errorf("stopped, it gave %v", err)
 	}
 }
 
@@ -146,15 +113,15 @@ func TestATrialSaysWhatCameOfIt(t *testing.T) {
 func TestMoreHoldsInBothOrders(t *testing.T) {
 	t.Parallel()
 	all, none := slices.Repeat([]bool{true}, 20), make([]bool, 20)
-	of := func(a, b []bool) (out [len(seeds)]Trained) {
+	of := func(a, b []bool) (out rights) {
 		for size := range exercises {
-			out[0].Right[size], out[1].Right[size] = a, b
+			out[0][size], out[1][size] = a, b
 		}
 		return out
 	}
 	for _, c := range []struct {
 		name string
-		a, b [len(seeds)]Trained
+		a, b rights
 		want string
 	}{
 		{"both", of(all, all), of(none, none), "a word more"},
@@ -164,28 +131,6 @@ func TestMoreHoldsInBothOrders(t *testing.T) {
 	} {
 		if got := against(c.a, c.b, "b"); !strings.Contains(got, c.want) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
-		}
-	}
-}
-
-// Every Tsetlin Machine a trial holds against another starts with as many
-// clauses, so a space taken out or one pool for all three is not also a
-// smaller machine.
-func TestEveryMachineHasAsManyClauses(t *testing.T) {
-	t.Parallel()
-	sizes := Sizes{Known: 50, Guessed: 10}
-	for _, trial := range Trials {
-		for _, v := range trial.Variants {
-			if v.Kind != KindRules {
-				continue
-			}
-			n := 0
-			for _, p := range NewRules(sizes, make([]int32, sizes.Guessed), v.Pools, 1).machine.Pools {
-				n += p.Clauses()
-			}
-			if n != Setting.Clauses {
-				t.Errorf("%s has %d clauses, not %d", v.Name, n, Setting.Clauses)
-			}
 		}
 	}
 }
