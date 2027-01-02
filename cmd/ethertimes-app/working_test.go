@@ -68,7 +68,7 @@ func TestEveryRunIsSaidOnTheScreen(t *testing.T) {
 		t.Fatalf("reading %s: %v", path, err)
 	}
 	var said []string
-	for _, m := range regexp.MustCompile(`(?m)^  (?:"([^"]+)"|([a-z]+)): \{ page: "[a-z]+", says: "[^"]+", why: "[^"]+" \},$`).FindAllStringSubmatch(string(body), -1) {
+	for _, m := range regexp.MustCompile(`(?m)^  (?:"([^"]+)"|([a-z]+)): \{ page: "[a-z]+", says: "[^"]+", why: "[^"]+"(?:, stop: "[a-z]+")? \},$`).FindAllStringSubmatch(string(body), -1) {
 		said = append(said, m[1]+m[2])
 	}
 	runs := append(jobNames(t), "load the language model", "load the speech model", "open the app", "ask")
