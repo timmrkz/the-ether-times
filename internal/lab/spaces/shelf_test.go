@@ -48,3 +48,28 @@ func TestAStopLosesNothing(t *testing.T) {
 		t.Errorf("from the shelf it says, with %v:\n%s\nand fresh\n%s", err, said, fresh)
 	}
 }
+
+// What the rules learned stays in the space: each connection leads from a bit
+// its rule holds to a word of that rule's bubble, the strongest first.
+func TestTheSpaceHoldsWhatWasLearned(t *testing.T) {
+	t.Parallel()
+	j := NewJudge(Read(teach, held), tiny)
+	o, err := j.Train(t.Context(), rules, tiny, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := o.Learner.(*Rules).space
+	all := s.Connections()
+	if len(s.Levels) == 0 || len(all) == 0 {
+		t.Fatalf("the space has %d levels and %d connections", len(s.Levels), len(all))
+	}
+	for i, c := range all {
+		lv := s.Levels[c.Level]
+		if !slices.Contains(lv.clauses[c.Bubble], c.From) || !slices.Contains(lv.Bubbles[c.Bubble], c.To) {
+			t.Fatalf("connection %d leads from %d to %d, which bubble %d does not hold", i, c.From, c.To, c.Bubble)
+		}
+		if i > 0 && c.Strength > all[i-1].Strength {
+			t.Fatalf("connection %d is stronger than the one before it", i)
+		}
+	}
+}

@@ -25,8 +25,8 @@ type Rules struct {
 	machine *tsetlin.Coalesced
 	// reads is the views each pool reads.
 	reads [][views]bool
-	// levels are the bubbles of the levels learned so far, the space.
-	levels []*Level
+	// space is what it shaped so far.
+	space *Space
 	// stamp and now say which bits are on at the place mark reads.
 	stamp []uint32
 	now   uint32
@@ -35,13 +35,14 @@ type Rules struct {
 }
 
 // Level is the bubbles one level of learning drew. Bubble b is the words that
-// the clause it was drawn from counted for most, and Of says which bubbles each
-// word is in, by its id.
+// the clause it was drawn from counted for most, Strength how much it counted
+// for each of them, and Of says which bubbles each word is in, by its id.
 type Level struct {
-	clauses [][]uint32
-	Bubbles [][]int32
-	Of      map[int32][]int32
-	base    uint32
+	clauses  [][]uint32
+	Bubbles  [][]int32
+	Strength [][]int32
+	Of       map[int32][]int32
+	base     uint32
 }
 
 // The settings of the pools. The papers choose them for each task, and so do
@@ -66,7 +67,7 @@ const (
 // NewRules is the machine with a pool for each set of views.
 func NewRules(sizes Sizes, words []int32, pools [][views]bool, seed uint64) *Rules {
 	src := rand.NewPCG(seed, 5)
-	l := &Rules{sizes: sizes, words: words, reads: pools, r: rand.New(src), src: src}
+	l := &Rules{sizes: sizes, words: words, reads: pools, space: &Space{}, r: rand.New(src), src: src}
 	l.machine = &tsetlin.Coalesced{}
 	for range pools {
 		set := Setting
@@ -151,7 +152,7 @@ func (l *Rules) Correct(s Seen, truth int32, against []int32) float64 {
 func (l *Rules) mark(s Seen) Bits {
 	b := s.Bits
 	b[Causation] = nil
-	if len(l.levels) == 0 {
+	if len(l.space.Levels) == 0 {
 		return b
 	}
 	at := func(place int) Bits {
@@ -161,7 +162,7 @@ func (l *Rules) mark(s Seen) Bits {
 		return s.Beside[place]
 	}
 	var here [places][]uint32
-	for _, lv := range l.levels {
+	for _, lv := range l.space.Levels {
 		for place := range places {
 			on := at(place)
 			l.now++
@@ -211,7 +212,7 @@ func (l *Rules) holds(features []uint32) bool {
 // the space, and from now on they are bits of causation. A word is kept in the
 // bubbles that count for it most.
 func (l *Rules) Draw() *Level {
-	lv := &Level{Of: map[int32][]int32{}, base: l.sizes.causation() + uint32(len(l.levels))*places*bubbleRoom}
+	lv := &Level{Of: map[int32][]int32{}, base: l.sizes.causation() + uint32(len(l.space.Levels))*places*bubbleRoom}
 	type seat struct {
 		bubble int32
 		weight int32
@@ -227,9 +228,12 @@ func (l *Rules) Draw() *Level {
 			b := int32(len(lv.clauses))
 			lv.clauses = append(lv.clauses, held)
 			lv.Bubbles = append(lv.Bubbles, top(ws, members))
-			for _, w := range lv.Bubbles[b] {
+			strength := make([]int32, len(lv.Bubbles[b]))
+			for i, w := range lv.Bubbles[b] {
 				seats[w] = append(seats[w], seat{b, ws[w]})
+				strength[i] = ws[w]
 			}
+			lv.Strength = append(lv.Strength, strength)
 		}
 	}
 	for w, in := range seats {
@@ -240,7 +244,7 @@ func (l *Rules) Draw() *Level {
 			lv.Of[l.words[w]] = append(lv.Of[l.words[w]], s.bubble)
 		}
 	}
-	l.levels = append(l.levels, lv)
+	l.space.Levels = append(l.space.Levels, lv)
 	return lv
 }
 

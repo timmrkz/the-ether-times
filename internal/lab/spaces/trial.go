@@ -198,6 +198,9 @@ func (j *Judge) numbers(o Trained) string {
 		if few := j.Bubbles(r, 6); len(few) > 0 {
 			parts = append(parts, "bubbles: "+strings.Join(few, " | "))
 		}
+		if few := j.Connections(r, 8); len(few) > 0 {
+			parts = append(parts, "strongest connections: "+strings.Join(few, " | "))
+		}
 	}
 	return strings.Join(parts, ", ")
 }

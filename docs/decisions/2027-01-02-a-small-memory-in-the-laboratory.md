@@ -130,6 +130,11 @@ The sparse form is needed for size alone. A gap has about 40,000 bits and about
 60 of them on. A clause of the dense machine keeps an automaton for each bit, so
 6,000 clauses would hold 240 million, where the sparse clauses hold a few each.
 
+What the machine shapes stays apart from it, in a space that can be looked at:
+the words are its nodes, a bubble is the words one rule counts for, and a
+connection leads from a bit a rule holds to each word of its bubble, as strong
+as the rule counts for it. The report names the strongest.
+
 Each space has a pool of its own, the same code three times, and the pools vote
 together as one machine. It starts with 96 clauses and grows by the law the
 network grows by, half as many again when its mistakes stop falling, and stops

@@ -28,7 +28,7 @@ type Shelf struct {
 
 // shelfFormat changes whenever the way a learner learns changes, so that what
 // an older build learned is not taken for what this one would.
-const shelfFormat = 2
+const shelfFormat = 3
 
 // keepEvery is how many windows go by between two times a learner is kept.
 const keepEvery = 16
@@ -177,10 +177,11 @@ type rulesKept struct {
 }
 
 type levelKept struct {
-	Clauses [][]uint32
-	Bubbles [][]int32
-	Of      map[int32][]int32
-	Base    uint32
+	Clauses  [][]uint32
+	Bubbles  [][]int32
+	Strength [][]int32
+	Of       map[int32][]int32
+	Base     uint32
 }
 
 func (l *Rules) keep() ([]byte, error) {
@@ -192,8 +193,8 @@ func (l *Rules) keep() ([]byte, error) {
 	for _, p := range l.machine.Pools {
 		k.Pools = append(k.Pools, p.State())
 	}
-	for _, lv := range l.levels {
-		k.Levels = append(k.Levels, levelKept{lv.clauses, lv.Bubbles, lv.Of, lv.base})
+	for _, lv := range l.space.Levels {
+		k.Levels = append(k.Levels, levelKept{lv.clauses, lv.Bubbles, lv.Strength, lv.Of, lv.base})
 	}
 	return encode(k)
 }
@@ -213,13 +214,13 @@ func (l *Rules) take(body []byte) error {
 		l.machine.Pools[i] = tsetlin.Restore(st, l.r)
 	}
 	l.machine.T = k.T
-	l.levels = nil
+	l.space = &Space{}
 	for _, lv := range k.Levels {
 		of := lv.Of
 		if of == nil {
 			of = map[int32][]int32{}
 		}
-		l.levels = append(l.levels, &Level{clauses: lv.Clauses, Bubbles: lv.Bubbles, Of: of, base: lv.Base})
+		l.space.Levels = append(l.space.Levels, &Level{clauses: lv.Clauses, Bubbles: lv.Bubbles, Strength: lv.Strength, Of: of, base: lv.Base})
 	}
 	return nil
 }

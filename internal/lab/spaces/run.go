@@ -3,6 +3,7 @@ package spaces
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -189,7 +190,7 @@ func (j *Judge) teach(ctx context.Context, t *training, plan Plan, until int, re
 			t.out.Losses = append(t.out.Losses, mean(ranks))
 			// The rules are whole only once causation has its first
 			// bubbles, so until then their size is not judged.
-			if (t.rules == nil || len(t.rules.levels) > 0) && t.law.tick(ranks) {
+			if (t.rules == nil || len(t.rules.space.Levels) > 0) && t.law.tick(ranks) {
 				t.grows.Grow()
 			}
 		}
@@ -211,7 +212,7 @@ func (j *Judge) finish(t *training, plan Plan) Trained {
 	t.out.Lessons = t.lessons
 	if t.rules != nil {
 		// The bubbles it ends with are drawn once more, to be looked at.
-		t.out.Levels = len(t.rules.levels)
+		t.out.Levels = len(t.rules.space.Levels)
 		t.rules.Draw()
 	}
 	for size, gaps := range j.gaps {
@@ -331,10 +332,10 @@ func (j *Judge) Kinds(l Learner) Kinds {
 	has := func(int) bool { return true }
 	switch l := l.(type) {
 	case *Rules:
-		if len(l.levels) == 0 {
+		if len(l.space.Levels) == 0 {
 			return Kinds{}
 		}
-		lv := l.levels[len(l.levels)-1]
+		lv := l.space.Levels[len(l.space.Levels)-1]
 		of := func(i int) []int32 { return lv.Of[words[i]] }
 		has = func(i int) bool { return len(of(i)) > 0 }
 		alike = func(a, b int) float64 {
@@ -423,10 +424,10 @@ func (j *Judge) Kinds(l Learner) Kinds {
 // Bubbles says a few bubbles in words: the bits of the rule and the words it
 // holds, the largest first.
 func (j *Judge) Bubbles(l *Rules, n int) []string {
-	if len(l.levels) == 0 {
+	if len(l.space.Levels) == 0 {
 		return nil
 	}
-	lv := l.levels[len(l.levels)-1]
+	lv := l.space.Levels[len(l.space.Levels)-1]
 	var out []string
 	for b, rule := range lv.clauses {
 		if len(lv.Bubbles[b]) < 4 || len(out) >= n {
@@ -471,5 +472,27 @@ func (j *Judge) bit(f uint32) string {
 		}
 		return word + " " + string(rune('0'+d)) + " " + where
 	}
-	return "a bubble"
+	at := f - s.causation()
+	level, place, b := at/(places*bubbleRoom), at/bubbleRoom%places, at%bubbleRoom
+	where := "at the gap"
+	if place < places-1 {
+		d := besides[place]
+		where = fmt.Sprintf("%d after", d)
+		if d < 0 {
+			where = fmt.Sprintf("%d before", -d)
+		}
+	}
+	return fmt.Sprintf("bubble %d of level %d %s", b, level+1, where)
+}
+
+// Connections says the n strongest connections of the space of l in words.
+func (j *Judge) Connections(l *Rules, n int) []string {
+	var out []string
+	for _, c := range l.space.Connections() {
+		if len(out) >= n {
+			break
+		}
+		out = append(out, fmt.Sprintf("%s → %s (%d)", j.bit(c.From), j.c.Word[j.learn.target[c.To]], c.Strength))
+	}
+	return out
 }
