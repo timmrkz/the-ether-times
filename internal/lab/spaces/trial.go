@@ -1,0 +1,217 @@
+package spaces
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"strings"
+	"sync"
+)
+
+// Trial is learners tried side by side, each with both orders of chance. The
+// others are held against the first, and against the one their Beside names.
+type Trial struct {
+	Name     string
+	Variants []Variant
+}
+
+// seeds are the two orders of chance every learner is taught in. What holds in
+// only one of them does not hold.
+var seeds = [2]uint64{1, 2}
+
+// The learners, by what they are.
+var (
+	each   = [][views]bool{{Information: true}, {Behavior: true}, {Causation: true}}
+	shared = [][views]bool{{true, true, true}}
+
+	common   = Variant{Key: "common", Name: "How common words are, alone", Kind: KindRules}
+	counting = Variant{Key: "counting", Name: "Counting", Kind: KindCounting}
+	network  = Variant{Key: "network", Name: "Small network", Kind: KindNetwork}
+	rules    = Variant{Key: "rules", Name: "Rules, three pools", Kind: KindRules, Pools: each, Levels: levelsMost}
+)
+
+// levelsMost is how many levels of bubbles a learner of rules may draw. It
+// stops sooner once a level does not help.
+const levelsMost = 3
+
+// without is the rules with one space taken out.
+func without(view int) Variant {
+	v := Variant{Key: "no " + ViewName[view], Name: "Without " + ViewName[view], Kind: KindRules, Levels: levelsMost, Beside: rules.Key}
+	for i, p := range each {
+		if i != view {
+			v.Pools = append(v.Pools, p)
+		}
+	}
+	// The bubbles are only read by causation, so without it there is no
+	// second level to learn.
+	if view == Causation {
+		v.Levels = 1
+	}
+	return v
+}
+
+// Trials are the trials of issue 797, in the order they run. The last is a
+// probe: the same rules with many from the start, so a report tells rules that
+// learn nothing from rules that never grew.
+var Trials = []Trial{
+	{Name: "Counting against a small network", Variants: []Variant{counting, common, network}},
+	{Name: "Rules in three spaces, and each space taken out", Variants: []Variant{counting, rules, without(Information), without(Behavior), without(Causation)}},
+	{Name: "Rules in one pool for all three spaces", Variants: []Variant{counting, rules,
+		{Key: "one pool", Name: "Rules, one pool", Kind: KindRules, Pools: shared, Levels: levelsMost, Beside: rules.Key}}},
+	{Name: "Rules with many from the start", Variants: []Variant{counting,
+		{Key: "many", Name: "Rules, 256 a pool from the start", Kind: KindRules, Pools: each, Levels: levelsMost, First: 256}}},
+}
+
+// Standard is how much each learner of a trial learns and how much is judged.
+var Standard = Plan{Sizes: Sizes{Known: 5000, Guessed: 1000}, Steps: 300_000, More: 150_000, Judged: 2000, Tuned: 500}
+
+// Run teaches every learner of t with both orders of chance, at most beside of
+// them at once, and says what came of it in words and numbers.
+func (t Trial) Run(ctx context.Context, teach, held []byte, plan Plan, beside int) (string, error) {
+	j := NewJudge(Read(teach, held), plan)
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	got := make([][len(seeds)]Trained, len(t.Variants))
+	room := make(chan struct{}, max(1, beside))
+	var all sync.WaitGroup
+	var once sync.Once
+	var failed error
+	for i, v := range t.Variants {
+		for s, seed := range seeds {
+			all.Go(func() {
+				room <- struct{}{}
+				defer func() { <-room }()
+				out, err := j.safely(ctx, v, plan, seed)
+				if err != nil {
+					once.Do(func() { failed = err; stop() })
+				}
+				got[i][s] = out
+			})
+		}
+	}
+	all.Wait()
+	if failed != nil {
+		return "", failed
+	}
+	return j.say(t, got), nil
+}
+
+// safely is Train behind a recover, since it runs on a goroutine of its own,
+// where a panic would end the app and not the case.
+func (j *Judge) safely(ctx context.Context, v Variant, plan Plan, seed uint64) (out Trained, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%s stopped unexpectedly: %v", v.Name, r)
+		}
+	}()
+	return j.Train(ctx, v, plan, seed)
+}
+
+// say is what came of a trial: first whether more was found, then the numbers
+// of each learner, and for a learner of rules a few of its bubbles.
+func (j *Judge) say(t Trial, got [][len(seeds)]Trained) string {
+	at := map[string]int{}
+	for i, v := range t.Variants {
+		at[v.Key] = i
+	}
+	var verdicts, numbers []string
+	for i, v := range t.Variants {
+		if i > 0 {
+			verdicts = append(verdicts, v.Name+" "+against(got[i], got[0], t.Variants[0].Name))
+		}
+		if v.Beside != "" {
+			verdicts = append(verdicts, v.Name+" "+against(got[i], got[at[v.Beside]], t.Variants[at[v.Beside]].Name))
+		}
+		for s, o := range got[i] {
+			numbers = append(numbers, fmt.Sprintf("%s, order %d: %s", v.Name, s+1, j.numbers(o)))
+		}
+	}
+	return strings.Join(append(verdicts, numbers...), ".\n") + "."
+}
+
+// numbers are those of one learner taught once.
+func (j *Judge) numbers(o Trained) string {
+	var parts []string
+	for size, right := range o.Right {
+		parts = append(parts, ExerciseName[size]+" "+share(count(right), len(right)))
+	}
+	parts = append(parts, fmt.Sprintf("size %d", o.Learner.Size()), fmt.Sprintf("levels %d", o.Levels), fmt.Sprintf("tuned %.3f", o.Tuned))
+	// Counting has no loss to bring down.
+	if _, ok := o.Learner.(*Counting); !ok {
+		parts = append(parts, fmt.Sprintf("loss %.2f", o.Losses))
+	}
+	if k := j.Kinds(o.Learner); k.Numbers[1]+k.Months[1] > 0 {
+		parts = append(parts, fmt.Sprintf("beside a number a number %s, by lot %.0f %%", share(k.Numbers[0], k.Numbers[1]), 100*k.NumbersLot),
+			fmt.Sprintf("beside a month a month %s, by lot %.0f %%", share(k.Months[0], k.Months[1]), 100*k.MonthsLot))
+	}
+	if r, ok := o.Learner.(*Rules); ok {
+		held, bits := r.held()
+		parts = append(parts, fmt.Sprintf("rules that hold a bit %s with %.1f bits each", share(held, r.Size()), bits))
+		if few := j.Bubbles(r, 6); len(few) > 0 {
+			parts = append(parts, "bubbles: "+strings.Join(few, " | "))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// against says of each exercise whether a found more than b, fewer, or no
+// different, by the gaps only one of the two found. It counts only what holds
+// in both orders of chance.
+func against(a, b [len(seeds)]Trained, name string) string {
+	var parts []string
+	for size := range exercises {
+		word := ""
+		for s := range seeds {
+			w := "no different"
+			switch z := apart(a[s].Right[size], b[s].Right[size]); {
+			case z > sure:
+				w = "more"
+			case z < -sure:
+				w = "fewer"
+			}
+			if s > 0 && w != word {
+				w = "no different"
+			}
+			word = w
+		}
+		parts = append(parts, ExerciseName[size]+" "+word)
+	}
+	return "against " + name + ": " + strings.Join(parts, ", ")
+}
+
+// sure is how far apart two learners have to be for luck to bring it about
+// once in 100 tries.
+const sure = 2.326
+
+// apart is how far a is ahead of b in standard deviations of luck, by the
+// gaps only one of them found, which is McNemar's test.
+func apart(a, b []bool) float64 {
+	only, other := 0, 0
+	for i := range a {
+		switch {
+		case a[i] && !b[i]:
+			only++
+		case b[i] && !a[i]:
+			other++
+		}
+	}
+	if only+other == 0 {
+		return 0
+	}
+	return float64(only-other) / math.Sqrt(float64(only+other))
+}
+
+func count(right []bool) int {
+	n := 0
+	for _, ok := range right {
+		if ok {
+			n++
+		}
+	}
+	return n
+}
+
+// share is n of all as the user reads it, the percentage first.
+func share(n, all int) string {
+	return fmt.Sprintf("%.0f %% (%d of %d)", 100*float64(n)/float64(max(1, all)), n, all)
+}

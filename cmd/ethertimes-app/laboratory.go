@@ -4,15 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
+	"github.com/spf13/afero"
 
 	"ethertimes/engine"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/lab"
+	"ethertimes/internal/lab/spaces"
+	"ethertimes/internal/sources"
 )
 
 // Laboratory is the page of the same name: the tests of this build, what came
@@ -167,7 +171,11 @@ func (l *laboratory) waits(on bool) {
 	l.unlockTell()
 }
 
-// newLab is the app's own parts for a run, its models.
+// textsWait is how long one text to learn from may take to fetch, 9 MB.
+const textsWait = 5 * time.Minute
+
+// newLab is the app's own parts for a run: its models, and the folder of the
+// Mac's caches where the texts to learn from stay, whatever build runs.
 func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	if blocks := s.lookAtSetup().blocks(); len(blocks) > 0 {
 		return nil, errors.New("Set this up in Settings first: " + strings.Join(blocks, ", ") + ".") //nolint:staticcheck // shown as it is.
@@ -176,10 +184,14 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	if e.Model == nil {
 		return nil, errors.New("The tests need the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.
 	}
+	texts := spaces.Library{Files: afero.NewOsFs(), Client: sources.PublicClient(textsWait)}
+	if caches := cachesDir(); caches != "" {
+		texts.Dir = filepath.Join(caches, "The Ether Times", "texts")
+	}
 	embed, stop := e.Asking()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
-		Embed: embed, Close: stop,
+		Embed: embed, Close: stop, Texts: texts,
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},

@@ -13,6 +13,7 @@
 package lab
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"ethertimes/engine/trace"
+	"ethertimes/internal/lab/spaces"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -55,10 +57,13 @@ type Words struct {
 	Whole string `json:"whole,omitempty"`
 }
 
-// Case is a story a test is tried on.
+// Case is a story a test is tried on, or, with a Name, a trial of its own that
+// is about no story.
 type Case struct {
 	No           int
 	Brief, Story string
+	// Name is what the page calls a case without a story.
+	Name string
 }
 
 // What came of a case.
@@ -123,9 +128,12 @@ type Lab struct {
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
+	// Texts are the texts a test learns from that are not the user's news,
+	// fetched once.
+	Texts spaces.Library
 }
 
-// Asked is the story of a case.
+// Asked is the story of a case, none for a case with a Name.
 type Asked struct {
 	Case Case
 	// Day is when the collection of its brief ended.
@@ -174,7 +182,9 @@ func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept))
 
 // one tries the case c of t. Its error is that of a run that was stopped.
 func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
-	if l.Turn != nil {
+	// A case without a story asks no language model, so it takes no turn
+	// from research.
+	if l.Turn != nil && c.Name == "" {
 		give, err := l.Turn(ctx)
 		if err != nil {
 			return Outcome{}, err
@@ -183,7 +193,10 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	}
 	ctx, step := trace.Start(ctx, "try a case", trace.Word("test", t.Key), trace.Int("case", c.No))
 	began := l.Store.Now()
-	s, err := l.find(c)
+	s, err := Asked{Case: c}, error(nil)
+	if c.Name == "" {
+		s, err = l.find(c)
+	}
 	o := Outcome{Came: Gone}
 	if err == nil {
 		if o, err = t.Try(ctx, l, s); err != nil {
@@ -197,7 +210,7 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	if err != nil {
 		o.Why = err.Error()
 	}
-	o.No, o.Headline, o.Ms = c.No, s.Story.Headline, l.Store.Now().Sub(began).Milliseconds()
+	o.No, o.Headline, o.Ms = c.No, cmp.Or(c.Name, s.Story.Headline), l.Store.Now().Sub(began).Milliseconds()
 	return o, nil
 }
 
