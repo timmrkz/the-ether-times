@@ -232,7 +232,7 @@ func Parse(doc []byte, base *url.URL) ([]Post, error) {
 // MaxLinks, see sources.LinksOut.
 func (p Post) Item() (store.Item, bool) {
 	title := sources.PlainHTML(p.entry.title, sources.MaxTitle)
-	text := sources.LinesHTML(p.entry.text, sources.MaxText)
+	text := sources.LinesHTML(p.entry.text, sources.MaxUncut)
 	if title == "" && text == "" {
 		return store.Item{}, false
 	}
@@ -246,7 +246,9 @@ func (p Post) Item() (store.Item, bool) {
 		At:     p.At.UTC(),
 		URL:    p.URL,
 		Title:  title,
-		Text:   text,
+		Text:   sources.Cut(text, sources.MaxText),
+		Uncut:  text,
+		Raw:    sources.Raw(p.entry.text, text),
 		Links:  sources.LinksOut(p.entry.text, page, MaxLinks),
 		Kind:   "article",
 	}, true

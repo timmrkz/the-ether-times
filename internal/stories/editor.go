@@ -92,8 +92,11 @@ type Result struct {
 	NewsUnmeasured int `json:"news_unmeasured"`
 	// Unsettled is how many stories the model gave no news for, see Settle.
 	Unsettled int `json:"unsettled"`
-	Thin      int `json:"thin"`
-	Made      int `json:"made"`
+	// Unkept is how many pages a note links to were read and could not be kept whole,
+	// see store.AddTexts.
+	Unkept int `json:"unkept"`
+	Thin   int `json:"thin"`
+	Made   int `json:"made"`
 	// Wordless is how many stories in the brief got no drafts since
 	// nothing says a word of them, see nothingSaid.
 	Wordless int `json:"wordless"`

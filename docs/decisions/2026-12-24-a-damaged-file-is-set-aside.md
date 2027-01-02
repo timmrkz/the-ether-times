@@ -1,5 +1,8 @@
 # A damaged file is set aside
 
+Replaced by [the whole text of a source is kept](2027-01-02-the-whole-text-of-a-source-is-kept.md)
+where it has Forget empty the damaged file after 60 days.
+
 24 December 2026, found reading the code.
 
 ## The problem

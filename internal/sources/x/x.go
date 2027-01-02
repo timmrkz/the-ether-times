@@ -555,7 +555,7 @@ func parsePosts(doc []byte, name string, most int) (page Posts, err error) {
 		if d.NoteTweet != nil && strings.TrimSpace(d.NoteTweet.Text) != "" {
 			text = d.NoteTweet.Text
 		}
-		text = sources.Lines(text, sources.MaxText)
+		text = sources.Lines(text, sources.MaxUncut)
 		if text == "" {
 			continue
 		}
@@ -582,7 +582,8 @@ func parsePosts(doc []byte, name string, most int) (page Posts, err error) {
 			ID:     sources.ItemID("x", d.ID),
 			At:     d.CreatedAt.UTC(),
 			URL:    "https://x.com/i/status/" + d.ID,
-			Text:   text,
+			Text:   sources.Cut(text, sources.MaxText),
+			Uncut:  text,
 			Links:  links,
 			Linked: linked,
 			Kind:   "post",

@@ -235,7 +235,7 @@ func FuzzParseTopic(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if !utf8.ValidString(first.Text+first.Author) || utf8.RuneCountInString(first.Text) > sources.MaxText || strings.ContainsAny(first.Text, "\r\t") || strings.ContainsAny(first.Author, "\n\r\t") {
+		if !utf8.ValidString(first.Text+first.Author) || utf8.RuneCountInString(first.Text) > sources.MaxUncut || strings.ContainsAny(first.Text, "\r\t") || strings.ContainsAny(first.Author, "\n\r\t") {
 			t.Fatalf("first post %+v", first)
 		}
 	})

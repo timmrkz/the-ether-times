@@ -103,7 +103,7 @@ func ParseEmbed(doc []byte) (store.Linked, error) {
 	if err := json.Unmarshal(doc, &a); err != nil {
 		return store.Linked{}, errors.New("X's answer about the post could not be read")
 	}
-	l := store.Linked{Text: sources.PlainHTML(a.HTML, sources.MaxText)}
+	l := store.Linked{Text: sources.PlainHTML(a.HTML, sources.MaxText), Uncut: sources.LinesHTML(a.HTML, sources.MaxUncut), Raw: a.HTML}
 	if author := sources.Plain(a.Author, sources.MaxTitle-len("A post by ")); author != "" {
 		l.Title = "A post by " + author
 	}

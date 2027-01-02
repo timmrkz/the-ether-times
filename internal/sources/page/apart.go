@@ -41,12 +41,13 @@ const tooMuch = 3
 // answer is what the process says of a PDF: what it reads, or why it
 // gives nothing, in the words of one of whys.
 type answer struct {
-	Title, Whole, Why string
+	Title, Uncut, Why string
 }
 
 // maxAnswer is the most of the process's answer that is read, in bytes:
-// a title and a text, each letter written as six bytes at most.
-const maxAnswer = 8 * (sources.MaxTitle + sources.MaxWhole)
+// a title and a text, each letter written as six bytes at most, and its start
+// before it, see readPDF.
+const maxAnswer = 2 * 8 * (sources.MaxTitle + sources.MaxUncut)
 
 // Read is what the PDF doc says. It ends with ctx, and the process with
 // it.
@@ -60,15 +61,26 @@ func (a Apart) Read(ctx context.Context, doc []byte) (store.Linked, error) {
 	var out capped
 	cmd.Stdout = &out
 	err := cmd.Run()
+	// The last answer that came whole: the start of a PDF, where the process was
+	// ended before it read the rest.
+	var said answer
+	answered := false
+	for d := json.NewDecoder(bytes.NewReader(out.kept)); ; answered = true {
+		var a answer
+		if d.Decode(&a) != nil || answered && a.Why != "" {
+			break
+		}
+		said = a
+	}
 	var ended *exec.ExitError
 	switch {
 	case ctx.Err() != nil:
 		return store.Linked{}, ctx.Err()
+	case answered:
 	case in.Err() != nil, errors.As(err, &ended) && ended.ExitCode() == tooMuch:
 		return store.Linked{}, errHeavy
 	}
-	var said answer
-	if err != nil || json.Unmarshal(out.kept, &said) != nil {
+	if !answered {
 		return store.Linked{}, errBroken
 	}
 	for _, why := range whys {
@@ -76,7 +88,7 @@ func (a Apart) Read(ctx context.Context, doc []byte) (store.Linked, error) {
 			return store.Linked{}, why
 		}
 	}
-	l := store.Linked{Title: sources.Plain(said.Title, sources.MaxTitle), Text: sources.Plain(said.Whole, MaxText), Whole: sources.Plain(said.Whole, sources.MaxWhole)}
+	l := pdfSaid(said.Title, said.Uncut)
 	if l.Text == "" {
 		return store.Linked{}, errBroken
 	}
@@ -103,13 +115,15 @@ func ServePDF(in io.Reader, out io.Writer) int {
 	if err != nil {
 		return 1
 	}
-	var a answer
-	if l, err := readPDF(doc); err != nil {
+	said := json.NewEncoder(out)
+	a := answer{}
+	l, err := readPDF(doc, func(start store.Linked) { _ = said.Encode(answer{Title: start.Title, Uncut: start.Uncut}) })
+	if err != nil {
 		a.Why = err.Error()
 	} else {
-		a.Title, a.Whole = l.Title, l.Whole
+		a.Title, a.Uncut = l.Title, l.Uncut
 	}
-	if err := json.NewEncoder(out).Encode(a); err != nil {
+	if err := said.Encode(a); err != nil {
 		return 1
 	}
 	return 0

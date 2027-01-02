@@ -2,6 +2,7 @@ package page
 
 import (
 	"bytes"
+	"context"
 	"regexp"
 	"slices"
 	"strconv"
@@ -35,7 +36,8 @@ const (
 // built, never from what stands next to what: a row whose cells do not match
 // the heads has a mark that says so. desc is the page's description, which comes
 // first, as in Linked.Text.
-func laid(doc []byte, desc string) []string {
+// It ends early, with what it has, once ctx is over.
+func laid(ctx context.Context, doc []byte, desc string) []string {
 	root, err := xhtml.Parse(bytes.NewReader(doc))
 	if err != nil {
 		return nil
@@ -54,7 +56,7 @@ func laid(doc []byte, desc string) []string {
 		}
 	}
 	read := func(parts []*xhtml.Node) []string {
-		w := layout{}
+		w := layout{ended: func() bool { return ctx.Err() != nil }, said: map[*xhtml.Node]*saying{}, highest: map[*xhtml.Node]highest{}}
 		for _, n := range parts {
 			w.element(n)
 			w.end()
@@ -121,11 +123,28 @@ type layout struct {
 	at    strings.Builder
 	// edge says an inline element began or ended since the last text.
 	edge bool
+	// ended says the time for the page is over.
+	ended func() bool
 	// over are the headings that stand over what is read now, the closest
 	// last, and shown those the lines say stand over them.
 	over  []head
 	shown []string
+	// said and highest are what scopeOf and heads worked out of an element, so a
+	// page of a hundred thousand headings is gone through once, not once for each.
+	said    map[*xhtml.Node]*saying
+	highest map[*xhtml.Node]highest
 }
+
+// saying is the first two elements in one that say something, as far as they were
+// looked for, next being the one to go on from.
+type saying struct {
+	found []*xhtml.Node
+	next  *xhtml.Node
+}
+
+// highest is the level of the highest headings in a section, and how many there
+// are of it.
+type highest struct{ level, count int }
 
 // head is a heading, the element it is the heading of, see scopeOf, and how
 // deep it stands among those of the same element: 2 of an h2, levelBold of
@@ -141,12 +160,12 @@ const (
 	levelGroup = 8
 )
 
-func (w *layout) full() bool { return w.runes > sources.MaxWhole }
+func (w *layout) full() bool { return w.runes > sources.MaxUncut || w.ended() }
 
 // end ends the line being gathered. What the page itself starts with a mark
 // loses it, so only what the reader laid out has one.
 func (w *layout) end() {
-	s := sources.Plain(w.at.String(), sources.MaxWhole+1)
+	s := sources.Plain(w.at.String(), sources.MaxUncut+1)
 	w.at.Reset()
 	w.edge = false
 	for {
@@ -218,7 +237,7 @@ func (w *layout) entry(mark, text string) {
 
 // headed adds the heading n is.
 func (w *layout) headed(n *xhtml.Node, text string) {
-	w.heads(text, scopeOf(n), levelOf(n))
+	w.heads(text, w.scopeOf(n), levelOf(n))
 	w.under()
 }
 
@@ -248,10 +267,10 @@ func levelOf(n *xhtml.Node) int {
 // its level in, and else the closest element around it that says more than n
 // does. A heading in a card stands over that card, and not over the table
 // under the card.
-func scopeOf(n *xhtml.Node) *xhtml.Node {
+func (w *layout) scopeOf(n *xhtml.Node) *xhtml.Node {
 	for p := range n.Ancestors() {
 		if p.DataAtom == atom.Section {
-			if heads(p, n) {
+			if w.namesAll(p, n) {
 				return p
 			}
 			break
@@ -260,23 +279,47 @@ func scopeOf(n *xhtml.Node) *xhtml.Node {
 	for p := n.Parent; p != nil; n, p = p, p.Parent {
 		// An inline element ends no line, so it is nothing a heading can
 		// stand over.
-		for c := range p.ChildNodes() {
-			if c != n && !sources.Inline(p.DataAtom) && saysMore(c) {
-				return p
-			}
+		if !sources.Inline(p.DataAtom) && w.saysBeside(p, n) {
+			return p
 		}
 	}
 	return nil
 }
 
-// heads says heading n names all of section: no other in it stands as high.
-func heads(section, n *xhtml.Node) bool {
-	for e := range section.Descendants() {
-		if e != n && e.Type == xhtml.ElementNode && levelOf(e) <= levelOf(n) && levelOf(e) < levelBold {
-			return false
-		}
+// saysBeside says p has something to say beside its child n.
+func (w *layout) saysBeside(p, n *xhtml.Node) bool {
+	s := w.said[p]
+	if s == nil {
+		s = &saying{next: p.FirstChild}
+		w.said[p] = s
 	}
-	return levelOf(n) < levelBold
+	// The second is looked for only where the first is n itself.
+	for s.next != nil && (len(s.found) == 0 || len(s.found) == 1 && s.found[0] == n) {
+		if saysMore(s.next) {
+			s.found = append(s.found, s.next)
+		}
+		s.next = s.next.NextSibling
+	}
+	return slices.ContainsFunc(s.found, func(c *xhtml.Node) bool { return c != n })
+}
+
+// namesAll says heading n names all of section: no other in it stands as high.
+func (w *layout) namesAll(section, n *xhtml.Node) bool {
+	h, ok := w.highest[section]
+	if !ok {
+		h.level = levelBold
+		for e := range section.Descendants() {
+			if e.Type != xhtml.ElementNode || levelOf(e) > h.level || levelOf(e) == levelBold {
+				continue
+			}
+			if levelOf(e) < h.level {
+				h = highest{level: levelOf(e)}
+			}
+			h.count++
+		}
+		w.highest[section] = h
+	}
+	return levelOf(n) < levelBold && levelOf(n) == h.level && h.count == 1
 }
 
 func saysMore(n *xhtml.Node) bool {
@@ -369,7 +412,7 @@ func (w *layout) element(n *xhtml.Node) {
 		if n.DataAtom == atom.Summary {
 			// What opens under a number is of that number: Fees (30d), and
 			// under it the fees of each chain.
-			w.heads(name, scopeOf(n), levelBold)
+			w.heads(name, w.scopeOf(n), levelBold)
 		}
 		return
 	}
@@ -413,7 +456,7 @@ func (w *layout) element(n *xhtml.Node) {
 			w.cut(from)
 			w.entry(store.EntryMark, s)
 		}
-	case len(made) > 2 && !strings.ContainsFunc(first, unicode.IsDigit) && utf8.RuneCountInString(first) <= nameMost && !slices.ContainsFunc(made[1:], func(l string) bool {
+	case len(made) > 2 && len(first) <= nameMost*utf8.UTFMax && !strings.ContainsFunc(first, unicode.IsDigit) && utf8.RuneCountInString(first) <= nameMost && !slices.ContainsFunc(made[1:], func(l string) bool {
 		return !strings.HasPrefix(l, store.EntryMark) && !strings.HasPrefix(l, store.NumberMark)
 	}):
 		// A line with nothing but entries under it is their heading, whatever
@@ -462,7 +505,7 @@ func labelOf(n *xhtml.Node) string {
 	if name, _ := pairOf(p); name != "" {
 		return name
 	}
-	s := sources.Plain(wordsOf(p), nameMost+1)
+	s := sources.Plain(wordsOf(p, nameMost+1), nameMost+1)
 	if !word.MatchString(s) || utf8.RuneCountInString(s) > nameMost || strings.ContainsAny(s[len(s)-1:], ".!?:") {
 		return ""
 	}
@@ -638,23 +681,39 @@ func piecesOf(n *xhtml.Node) ([]string, bool) {
 			return false
 		}
 		// Words around others, "#7 of 1,875 chains", are one piece.
-		pieces = append(pieces[:from], sources.Plain(wordsOf(e), nameMost+1))
+		pieces = append(pieces[:from], sources.Plain(wordsOf(e, nameMost+1), nameMost+1))
 		return true
 	}
 	return pieces, walk(n) && len(pieces) <= pairPieces
 }
 
-// wordsOf is all the text in n.
-func wordsOf(n *xhtml.Node) string {
+// wordsOf is the text in n, as far as most letters of it, the spaces not counted.
+func wordsOf(n *xhtml.Node, most int) string {
 	var b strings.Builder
-	for c := range n.ChildNodes() {
-		switch {
-		case c.Type == xhtml.TextNode:
-			b.WriteString(c.Data)
-		case c.Type == xhtml.ElementNode && !hidden(c):
-			b.WriteString(wordsOf(c))
+	letters := 0
+	var read func(*xhtml.Node)
+	read = func(n *xhtml.Node) {
+		for c := range n.ChildNodes() {
+			switch {
+			case letters > most:
+				return
+			case c.Type == xhtml.TextNode:
+				end := strings.IndexFunc(c.Data, func(r rune) bool {
+					if !unicode.IsSpace(r) {
+						letters++
+					}
+					return letters > most
+				})
+				if end < 0 {
+					end = len(c.Data)
+				}
+				b.WriteString(c.Data[:end])
+			case c.Type == xhtml.ElementNode && !hidden(c):
+				read(c)
+			}
 		}
 	}
+	read(n)
 	return b.String()
 }
 

@@ -1513,7 +1513,8 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	if e.nothingSaid(*s, in.items, cmp.Or(strings.TrimSpace(asked), s.Note)) {
 		return 0, nil, Result{}, ErrNothingSaid
 	}
-	pages, unread := readNote(ctx, e.Pages, asked)
+	var r Result
+	pages, unread := e.notePages(ctx, id, asked, &r)
 	note := asked
 	// Research drafts with nothing asked: its drafts are steered by the
 	// story's note, as Write's are, and the fact check takes the note's
@@ -1535,7 +1536,6 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	// it, see review.shown, as he asked on 21 December 2026.
 	under := typedInto(*s)
 	want := max(set.variants-len(under), 1)
-	var r Result
 	told, settled := e.Settle(ctx, id, *s, in.items)
 	if !settled {
 		r.Unsettled++

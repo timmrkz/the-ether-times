@@ -68,6 +68,8 @@ enough. The report is one zip file on the Desktop, shown in Finder:
 - the pages research gave the model for the stories of the last seven
   briefs, `pages/2026-12-14/<story>.json` and on, so a way of asking
   can be tried again on them
+- every text the sources gave for those seven briefs, whole and as it was
+  sent, `texts/2026-12-14.jsonl` and on, a line of JSON for each
 - what the app chose for each brief, `choices/2026-12-28.json` and on, like
   which two posts tell one event, what spoke for it and who chose, so a way
   of learning from it can be tried again. IDs and numbers alone

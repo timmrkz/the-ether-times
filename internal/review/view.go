@@ -327,9 +327,9 @@ func listIDs(ss []*store.Story) []string {
 	return out
 }
 
-// Forgotten is the headline of a story whose words were taken out once
-// its brief was 60 days old, see store.Forget.
-const Forgotten = "Words removed after 60 days"
+// Forgotten is the headline of a story whose words were taken out of its brief
+// once that was 60 days old. They are kept beside it, see store.Forget.
+const Forgotten = "Not shown after 60 days"
 
 func rowOf(b *store.Brief, s store.Story, srcs map[int64]source, at map[string]int) Row {
 	from := map[int64]bool{}

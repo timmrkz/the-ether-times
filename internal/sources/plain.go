@@ -14,11 +14,18 @@ import (
 	"ethertimes/engine/runes"
 )
 
-// MaxText is the most of an item's text that is kept, in runes. A blurb
-// is a sentence or two, and the model reads 70 tokens a story, so a whole
-// article is never needed, and keeping less of what people wrote is
-// kinder to them.
+// MaxText is the most of an item's text that stands in its brief, in runes,
+// for grouping, the judge and the drafts to read: brief.json is read and written
+// whole at every act, and the model reads 70 tokens a story. All of it is kept
+// beside the brief, see MaxUncut.
 const MaxText = 2000
+
+// MaxUncut is the most of a text that is kept as its source gave it, in runes, in
+// store.TextsFile. It cuts nothing a source gives: an answer over MaxAnswer bytes
+// is refused whole, and no text has more letters than its answer has bytes. Only
+// a PDF, or a search with several texts in one answer, could reach it, at some
+// 1,500 pages.
+const MaxUncut = MaxAnswer
 
 // MaxTitle is the most of an item's title that is kept, in runes.
 const MaxTitle = 300
@@ -51,6 +58,16 @@ func Lines(s string, most int) string {
 		w.end()
 	}
 	return w.text()
+}
+
+// Raw is raw, the HTML or the Markdown text was made of, or nothing where it is
+// those words already.
+func Raw(raw, text string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == text {
+		return ""
+	}
+	return raw
 }
 
 // PlainHTML is the text of a piece of HTML, an article or a forum post,
@@ -193,18 +210,27 @@ func (w *words) put(text string) {
 	}
 }
 
-// text is what was gathered, cut to most runes with an ellipsis where it
-// was cut. Nothing is given for most under 1.
-func (w *words) text() string {
-	s := w.out.String()
-	if w.most < 1 {
+// text is what was gathered, see Cut.
+func (w *words) text() string { return Cut(w.out.String(), w.most) }
+
+// Cut is text that is plain already, as Lines and the others here give it, cut to
+// most runes with an ellipsis where it was cut. Nothing is given for most under 1.
+// It is what they give for most themselves, so a text is read once, whole, and
+// its start taken from it.
+func Cut(text string, most int) string {
+	if most < 1 {
 		return ""
 	}
-	if w.runes <= w.most {
-		return s
+	n, end := 0, 0
+	for i := range text {
+		if n == most-1 {
+			end = i
+		}
+		if n++; n > most {
+			return strings.TrimRightFunc(text[:end], unicode.IsSpace) + "…"
+		}
 	}
-	runes := []rune(s)
-	return strings.TrimRightFunc(string(runes[:w.most-1]), unicode.IsSpace) + "…"
+	return text
 }
 
 // What Markdown marks, as PlainMarkdown leaves it out.
@@ -225,8 +251,21 @@ var (
 //
 // What it gives is text, not markup, see Plain.
 func PlainMarkdown(s string, most int) string {
+	return PlainHTML(unmarked(s, most, ""), most)
+}
+
+// LinesMarkdown is the text of a piece of Markdown as PlainMarkdown gives it, but
+// in its lines, see Lines: a heading, an entry of a list and a paragraph end one. A
+// paragraph written over several lines is one.
+func LinesMarkdown(s string, most int) string {
+	return LinesHTML(unmarked(s, most, "<br>"), most)
+}
+
+// unmarked is s without its marks, with end where one of its lines ends for a
+// reader.
+func unmarked(s string, most int, end string) string {
 	var b strings.Builder
-	fence := ""
+	fence, heading := "", false
 	for line := range strings.Lines(s) {
 		if b.Len() > most*16 {
 			break
@@ -249,12 +288,17 @@ func PlainMarkdown(s string, most int) string {
 		t = mdLink.ReplaceAllString(t, "$1")
 		t = mdMarks.Replace(mdLead.ReplaceAllString(t, ""))
 		if strings.Trim(t, "-=*_: ") == "" {
+			b.WriteString(end)
 			continue
 		}
+		if heading || mdLead.MatchString(strings.TrimSpace(line)) {
+			b.WriteString(end)
+		}
+		heading = strings.HasPrefix(strings.TrimSpace(line), "#")
 		b.WriteString(t)
 		b.WriteByte('\n')
 	}
-	return PlainHTML(b.String(), most)
+	return b.String()
 }
 
 // TitleOf is the title an HTML page gives itself in its head, as plain

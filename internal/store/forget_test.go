@@ -74,11 +74,11 @@ func TestAnOldBriefKeepsOnlyTheWordsOfWhatItRan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 3 {
-		t.Errorf("Forget emptied %d items, want b and c of the old brief, and d, which stood beside what it told", n)
+	if n != 2 {
+		t.Errorf("Forget emptied %d items, want b and c of the old brief", n)
 	}
-	if d := itemOf(t, s, gone, "d"); !d.Forgotten() {
-		t.Errorf("an item beside what the brief told kept its words: %+v", d)
+	if d := itemOf(t, s, gone, "d"); d.Forgotten() {
+		t.Errorf("an item beside what the brief told lost its words: %+v", d)
 	}
 	if a := itemOf(t, s, gone, "a"); a.Forgotten() || a.Text != "What they wrote" {
 		t.Errorf("the item of a story the brief ran lost its words: %+v", a)
@@ -145,10 +145,10 @@ func TestAHeldSentenceGoesWithItsPage(t *testing.T) {
 	}
 }
 
-// A brief that never went out ran nothing, so it keeps no words, but
-// the newest, the one Today works on, is never touched while it is
+// A brief that never went out is still one the app made, so its stories stay as a
+// sent one's do, and the newest, the one Today works on, is never touched while it is
 // open, however old.
-func TestABriefNeverSentKeepsNoWordsButTheOpenOneKeepsAll(t *testing.T) {
+func TestABriefNeverSentKeepsItsStoriesAndTheOpenOneKeepsAll(t *testing.T) {
 	s, _, c := open(t)
 	day := c.now()
 	unsent := oldBrief(t, s, day, day.Add(time.Hour), false)
@@ -158,12 +158,19 @@ func TestABriefNeverSentKeepsNoWordsButTheOpenOneKeepsAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"a", "b", "c"} {
-		if got := itemOf(t, s, unsent, id); !got.Forgotten() {
-			t.Errorf("an old brief that never went out kept the words of %s", id)
+		if got := itemOf(t, s, unsent, id); got.Forgotten() == (id == "a") {
+			t.Errorf("of an old brief that never went out, with a story of a, %s is %+v", id, got)
 		}
 		if got := itemOf(t, s, open, id); got.Forgotten() {
 			t.Errorf("the open brief lost the words of %s", id)
 		}
+	}
+	b, err := s.Brief(unsent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := b.Stories[0]; st.Headline == "" || st.Research == nil {
+		t.Errorf("a brief that never went out lost its story: %+v", st)
 	}
 }
 

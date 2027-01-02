@@ -237,6 +237,9 @@ func (s *EtherTimes) research(ctx context.Context, brief, id string, e *stories.
 			if err := s.store.data.AddPages(home(), id, pages); err != nil {
 				theLog.line(zerolog.WarnLevel, "research").Err(err).Int("pages", len(pages)).Msg("the pages research read could not be kept")
 			}
+			if err := s.store.data.AddTexts(home(), istore.TextsOfPages(pages)); err != nil {
+				theLog.line(zerolog.WarnLevel, "research").Err(err).Int("pages", len(pages)).Msg("the whole text of the pages research read could not be kept")
+			}
 		},
 		Graded: s.graded,
 		Right:  s.right,
@@ -1271,7 +1274,7 @@ func (s *EtherTimes) readPage(ctx context.Context, link string) (research.Page, 
 	if whole := sources.Plain(l.Whole, page.MaxText); l.Laid == "" && utf8.RuneCountInString(l.Text) <= sources.MaxLinked && len(whole) > len(l.Text) {
 		text = whole
 	}
-	return research.Page{Link: link, Title: l.Title, Text: text, Whole: l.Whole, Links: l.Links, Said: l.Said, Profiles: l.Profiles, Paywall: l.Paywall, At: l.Published}, nil
+	return research.Page{Link: link, Title: l.Title, Text: text, Whole: l.Whole, Uncut: cmp.Or(l.Uncut, l.Whole, l.Text), Links: l.Links, Said: l.Said, Profiles: l.Profiles, Paywall: l.Paywall, At: l.Published}, nil
 }
 
 // placed tells the window a place the app gave a story by itself, see
