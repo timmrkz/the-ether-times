@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/afero"
 
+	"ethertimes/internal/lab/memory"
 	"ethertimes/internal/store"
 )
 
@@ -99,5 +100,60 @@ func TestARunGoesOnWhereItWasStopped(t *testing.T) {
 	}
 	if had := Last(st).Before; len(had) != keptBefore || had[0].Before != nil {
 		t.Errorf("after many runs %d are kept beside the last", len(had))
+	}
+}
+
+// The curves of the case running are kept every checkpoint, so a run stopped
+// keeps them as they stood at the stop, and a case that ends hands them to its
+// outcome.
+func TestTheCurvesOfACaseAreKeptAsItRuns(t *testing.T) {
+	t.Parallel()
+	now := noon
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(texts int) memory.Live { return memory.Live{Curves: []memory.Curve{{Texts: texts}}} }
+	kept := func() int {
+		r := Last(st).Running
+		if r == nil {
+			return 0
+		}
+		return r.Curves[0].Texts
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	tests := []Test{{Key: "m", Cases: []Case{{No: 1, Name: "All of the text"}},
+		Try: func(ctx context.Context, l *Lab, _ Asked) (Outcome, error) {
+			for _, step := range []struct {
+				after time.Duration
+				texts int
+				kept  int
+			}{{0, 100, 100}, {2 * time.Second, 200, 100}, {3 * time.Second, 300, 300}, {time.Second, 400, 300}} {
+				now = now.Add(step.after)
+				l.Heard(at(step.texts))
+				if got := kept(); got != step.kept {
+					t.Errorf("at %d texts, %d were kept, not %d", step.texts, got, step.kept)
+				}
+			}
+			stop()
+			return Outcome{}, ctx.Err()
+		}}}
+	l := &Lab{Store: st, Build: "b"}
+	if err := l.Run(ctx, tests, Kept{}, func(Kept) {}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("the run stopped gave %v", err)
+	}
+	if got := kept(); got != 400 {
+		t.Errorf("a run stopped kept its curves at %d texts, not at the stop's 400", got)
+	}
+	tests[0].Try = func(_ context.Context, l *Lab, _ Asked) (Outcome, error) {
+		l.Heard(at(500))
+		v := at(500)
+		return Outcome{Came: Told, Live: &v}, nil
+	}
+	if err := l.Run(t.Context(), tests, Last(st), func(Kept) {}); err != nil {
+		t.Fatal(err)
+	}
+	if got := Last(st); got.Running != nil || got.Came["m"][0].Live.Curves[0].Texts != 500 {
+		t.Errorf("a case that ended left %+v running and %+v in its outcome", got.Running, got.Came["m"][0].Live)
 	}
 }

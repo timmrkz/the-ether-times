@@ -95,12 +95,20 @@ type Outcome struct {
 // the cases of each test, by its key. Before are the runs before it, the latest
 // first, since an answer that comes and goes shows only over several.
 type Kept struct {
-	Build  string               `json:"build"`
-	Began  time.Time            `json:"began"`
-	Ended  time.Time            `json:"ended,omitzero"`
-	Came   map[string][]Outcome `json:"came"`
-	Before []Kept               `json:"before,omitempty"`
+	Build string               `json:"build"`
+	Began time.Time            `json:"began"`
+	Ended time.Time            `json:"ended,omitzero"`
+	Came  map[string][]Outcome `json:"came"`
+	// Running is how the memories of the case running learned so far, kept
+	// every few seconds, so a run stopped, a quit or a report has its curves.
+	// The case's Outcome carries them once it ends.
+	Running *memory.Live `json:"running,omitempty"`
+	Before  []Kept       `json:"before,omitempty"`
 }
+
+// checkpoint is how often the curves of the case running are kept, as Tim
+// asked on 2 January 2027, after a report of two runs he stopped held none.
+const checkpoint = 5 * time.Second
 
 // keptBefore is how many runs before the last are kept.
 const keptBefore = 4
@@ -136,6 +144,19 @@ type Lab struct {
 	// Live hears how the memories of a case learn while it runs. Nil hears
 	// nothing.
 	Live func(memory.Live)
+	// keeping keeps the curves of the case running, set by Run while it runs.
+	keeping func(memory.Live)
+}
+
+// Heard is how a case tells how its memories learn: Live hears it, and the run
+// keeps it every checkpoint.
+func (l *Lab) Heard(v memory.Live) {
+	if l.Live != nil {
+		l.Live(v)
+	}
+	if l.keeping != nil {
+		l.keeping(v)
+	}
 }
 
 // Asked is the story of a case, none for a case with a Name.
@@ -161,6 +182,19 @@ func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept))
 		came[key] = slices.Clone(had)
 	}
 	kept.Came = came
+	// A case tells its curves from its own goroutines, one at a time, while
+	// the loop below waits on it, so nothing else touches kept meanwhile.
+	var last time.Time
+	var latest *memory.Live
+	l.keeping = func(v memory.Live) {
+		latest = &v
+		if now := l.Store.Now(); now.Sub(last) >= checkpoint {
+			last, kept.Running = now, &v
+			// A checkpoint that cannot be written is tried again at the next.
+			_ = l.keep(kept)
+		}
+	}
+	defer func() { l.keeping = nil }()
 	for _, t := range tests {
 		for _, c := range t.Cases {
 			if slices.ContainsFunc(came[t.Key], func(o Outcome) bool { return o.No == c.No }) {
@@ -168,8 +202,16 @@ func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept))
 			}
 			o, err := l.one(ctx, t, c)
 			if err != nil {
+				// A run stopped keeps its curves as they stood at the stop.
+				if latest != nil {
+					kept.Running = latest
+					if kerr := l.keep(kept); kerr != nil {
+						return errors.Join(err, kerr)
+					}
+				}
 				return err
 			}
+			kept.Running, last, latest = nil, time.Time{}, nil
 			came[t.Key] = append(came[t.Key], o)
 			if err := l.keep(kept); err != nil {
 				return err

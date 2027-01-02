@@ -37,8 +37,8 @@ type Laboratory struct {
 	Ended *time.Time `json:"ended"`
 	// Error is why the last run did not go on.
 	Error string `json:"error"`
-	// Live is how the memories of the case running learn, null while none
-	// does.
+	// Live is how the memories of the case running learn, or of the case a
+	// run was stopped in, null while there is none.
 	Live *memory.Live `json:"live"`
 }
 
@@ -102,7 +102,8 @@ func (l *laboratory) view(st Laboratory, kept lab.Kept) Laboratory {
 func (l *laboratory) atStart(kept lab.Kept) {
 	l.mu.Lock()
 	l.kept = kept
-	l.state = l.view(Laboratory{}, kept)
+	// A run that was stopped shows its curves as they were last kept.
+	l.state = l.view(Laboratory{Live: kept.Running}, kept)
 	l.mu.Unlock()
 }
 
