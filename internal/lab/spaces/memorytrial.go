@@ -88,6 +88,7 @@ func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan M
 	var once sync.Once
 	var failed error
 	for _, r := range runs {
+		// No recover: safely has one around all that can go wrong here.
 		all.Go(func() {
 			room <- struct{}{}
 			defer func() { <-room }()
