@@ -15,7 +15,7 @@ import (
 const features = shared * (levels - 1) * 2
 
 // shared is how many shares the graph says.
-const shared = len([5]float32{})
+const shared = len([6]float32{})
 
 // bits are the features on for what the graph says.
 func bits(f graph.Belongs, into []uint32) []uint32 {
@@ -75,7 +75,7 @@ const hidden = 8
 // Network is a small network of one hidden layer, taught by the gradient of
 // its log loss.
 type Network struct {
-	in  [hidden][6]float64 // the last is the bias
+	in  [hidden][shared + 1]float64 // the last is the bias
 	out [hidden + 1]float64
 	h   [hidden]float64
 }

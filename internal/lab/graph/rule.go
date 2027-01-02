@@ -1,8 +1,15 @@
 package graph
 
-// Belongs is what the graph says of whether the node n belongs in the bubble
-// b, each a share from 0 to 1. It is all a rule of bubbles is shown.
+// Belongs is what the graph says of one question of its shape, each a share
+// from 0 to 1. It is all a rule is shown. The question is whether the node n
+// belongs in the bubble b, or where Connection says so, whether the
+// connection from n to another node of a label should grow.
 type Belongs struct {
+	// Connection says the question is of a connection. Its shares are then
+	// Tie and Back as they are, Members the share of n's connections of the
+	// label that lead to the other node, and Overlap how much the bubbles
+	// around the two overlap.
+	Connection bool
 	// Tie is how strongly n is tied to the node b is around, and Back how
 	// strongly that node is tied to n, as Graph.Tie has it.
 	Tie, Back float32
@@ -14,13 +21,17 @@ type Belongs struct {
 	In bool
 }
 
-// Shares are what the graph says, each a share from 0 to 1, In as 1 or 0.
-func (f Belongs) Shares() [5]float32 {
-	in := float32(0)
+// Shares are what the graph says, each a share from 0 to 1, In and
+// Connection as 1 or 0.
+func (f Belongs) Shares() [6]float32 {
+	in, of := float32(0), float32(0)
 	if f.In {
 		in = 1
 	}
-	return [5]float32{f.Tie, f.Back, f.Members, f.Overlap, in}
+	if f.Connection {
+		of = 1
+	}
+	return [6]float32{f.Tie, f.Back, f.Members, f.Overlap, in, of}
 }
 
 // Rule is a learner of one rule of a space: it is shown what the graph says,
@@ -54,6 +65,24 @@ func (g *Graph) Belonging(n, b Node) Belongs {
 			}
 		}
 		f.Overlap = float32(both) / float32(len(g.members[a]))
+	}
+	return f
+}
+
+// Joining is what the graph says of the connection from a to b of label.
+func (g *Graph) Joining(a, b Node, label Label) Belongs {
+	f := Belongs{Connection: true, Tie: g.Tie(a, b), Back: g.Tie(b, a), In: g.Strength(a, b, label) > 0}
+	if s := g.nodes[a].sums[label]; s > 0 {
+		f.Members = g.Strength(a, b, label) / s
+	}
+	if x, y := g.around[a], g.around[b]; x >= 0 && y >= 0 && len(g.members[x]) > 0 {
+		both := 0
+		for _, o := range g.members[x] {
+			if g.In(o.n, y) {
+				both++
+			}
+		}
+		f.Overlap = float32(both) / float32(len(g.members[x]))
 	}
 	return f
 }

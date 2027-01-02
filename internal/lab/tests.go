@@ -18,12 +18,12 @@ func smallMemory(shapers []spaces.Shaper, teach, held spaces.Text, plan spaces.M
 	return Test{
 		Key: "spaces", Tab: "Small memory",
 		Name:    "Does a memory of spaces learn from text, with its learners shaping it?",
-		Does:    "Pours all of Simple English Wikipedia into the memory's spaces, a word a node, and on the way covers words and lets the memory guess them, which teaches behavior its ways and the learner the rule of the bubbles. Then it judges each memory on texts it never saw. The text, 18 MB, is fetched once and kept.",
+		Does:    "Pours all of Simple English Wikipedia into the memory's spaces, a word a node, and on the way covers words and lets the memory guess them, which teaches behavior its ways, causation what kind was missing, and the learner which connections of the graph grow and which nodes join a bubble. Then it judges each memory on texts it never saw. The text, 18 MB, is fetched once and kept.",
 		Costs:   "Costs nothing.",
 		Seconds: 900,
 		Says:    Words{Told: "Judged"}, Head: "Found among its first ten guesses",
 		Means: "Judged is a memory poured full with each learner, twice, each time in another order of chance, and judged on the same covered words.",
-		Cases: []Case{{No: 1, Name: "Bubbles shaped by each learner, against connections alone"}},
+		Cases: []Case{{No: 1, Name: "Graph and bubbles shaped by each learner, against no learner"}},
 		Try: func(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 			taught, err := l.Texts.Read(ctx, teach)
 			if err != nil {

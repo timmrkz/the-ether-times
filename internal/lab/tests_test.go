@@ -32,7 +32,7 @@ func TestTheSmallMemoryIsTriedWithoutAStory(t *testing.T) {
 		t.Fatal(err)
 	}
 	came := Last(st).Came["spaces"]
-	if len(came) != 1 || came[0].Headline != tests[0].Cases[0].Name || came[0].Came != Told || !strings.Contains(came[0].Said, "Bubbles shaped by a small network") {
+	if len(came) != 1 || came[0].Headline != tests[0].Cases[0].Name || came[0].Came != Told || !strings.Contains(came[0].Said, "Graph and bubbles shaped by a small network") {
 		t.Errorf("kept %+v", came)
 	}
 }

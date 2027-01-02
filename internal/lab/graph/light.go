@@ -248,13 +248,20 @@ func Reward(behavior *Graph, ways []Way, truth Node) {
 
 // Taught corrects rule where the light went astray at the place at: the truth
 // belongs in the bubbles around the nodes seen within reach, and the guess the
-// bubbles held in its place does not, where it was not the truth.
+// bubbles held in its place does not, where it was not the truth. So with the
+// connections: those from the nodes seen to the truth should grow, and those
+// to a wrong guess should not.
 func (g *Graph) Taught(line []Node, seen func(int) bool, at, reach int, truth, guess Node, rule Rule) {
 	for i := max(0, at-reach); i <= min(len(line)-1, at+reach); i++ {
 		if i == at || !seen(i) {
 			continue
 		}
-		b := g.around[line[i]]
+		w, l := line[i], Label(at-i)
+		rule.Correct(g.Joining(w, truth, l), true)
+		if guess != truth && g.Strength(w, guess, l) > 0 {
+			rule.Correct(g.Joining(w, guess, l), false)
+		}
+		b := g.around[w]
 		if b < 0 {
 			continue
 		}

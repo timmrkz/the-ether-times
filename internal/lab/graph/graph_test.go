@@ -16,6 +16,17 @@ func (a always) Holds(Belongs) float64 {
 }
 func (always) Correct(Belongs, bool) {}
 
+// connects says yes to every connection and no to every bubble.
+type connects struct{}
+
+func (connects) Holds(f Belongs) float64 {
+	if f.Connection {
+		return 1
+	}
+	return 0
+}
+func (connects) Correct(Belongs, bool) {}
+
 func line(g *Graph, n int) []Node {
 	for g.Nodes() < n {
 		g.Add()
@@ -33,8 +44,8 @@ func TestPouringConnectsWhatStandsTogether(t *testing.T) {
 	t.Parallel()
 	g := New()
 	l := line(g, 5)
-	g.Pour(l, 2, always(false))
-	g.Pour(l, 2, always(false))
+	g.Pour(l, 2, connects{})
+	g.Pour(l, 2, connects{})
 	if s := g.Strength(0, 2, 2); s != 2 {
 		t.Errorf("0 to 2, two places on, is %v strong, not 2", s)
 	}
@@ -112,8 +123,8 @@ func TestLightReachesWhatStoodThere(t *testing.T) {
 	}
 	told := &tally{}
 	g.Taught(l, seen, 2, 2, 2, 0, told)
-	if told.yes != 3 || told.no != 2 {
-		t.Errorf("the rule is told yes %d and no %d times, not 3 and 2", told.yes, told.no)
+	if told.yes != 6 || told.no != 2 {
+		t.Errorf("the rule is told yes %d and no %d times, not 6 and 2", told.yes, told.no)
 	}
 }
 

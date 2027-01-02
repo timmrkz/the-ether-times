@@ -17,20 +17,25 @@ type Shaper struct {
 	New       func(seed uint64) graph.Rule
 }
 
-// never says no to every question, so no bubble holds more than the node it is
-// around, and light goes along connections alone.
+// never lets every connection grow and says no to every bubble, so no bubble
+// holds more than the node it is around, and light goes along connections alone.
 type never struct{}
 
-func (never) Holds(graph.Belongs) float64 { return 0 }
+func (never) Holds(f graph.Belongs) float64 {
+	if f.Connection {
+		return 1
+	}
+	return 0
+}
 func (never) Correct(graph.Belongs, bool) {}
 
 // Shapers are the learners the memory is tried with, the first held against
 // the others: the space with no bubbles, then each learner of their rule.
 var Shapers = []Shaper{
-	{Key: "none", Name: "No learner, connections alone", New: func(uint64) graph.Rule { return never{} }},
-	{Key: "counting", Name: "Bubbles shaped by counting", New: func(uint64) graph.Rule { return learn.NewCounting() }},
-	{Key: "tsetlin", Name: "Bubbles shaped by the Tsetlin Machine", New: func(s uint64) graph.Rule { return learn.NewTsetlin(s) }},
-	{Key: "network", Name: "Bubbles shaped by a small network", New: func(s uint64) graph.Rule { return learn.NewNetwork(s) }},
+	{Key: "none", Name: "No learner: every connection grows, no bubbles", New: func(uint64) graph.Rule { return never{} }},
+	{Key: "counting", Name: "Graph and bubbles shaped by counting", New: func(uint64) graph.Rule { return learn.NewCounting() }},
+	{Key: "tsetlin", Name: "Graph and bubbles shaped by the Tsetlin Machine", New: func(s uint64) graph.Rule { return learn.NewTsetlin(s) }},
+	{Key: "network", Name: "Graph and bubbles shaped by a small network", New: func(s uint64) graph.Rule { return learn.NewNetwork(s) }},
 }
 
 // MemoryPlan is how a memory is taught and judged: among how many words it

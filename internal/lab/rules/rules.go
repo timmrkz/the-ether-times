@@ -18,16 +18,16 @@ func level(v float32) int { return min(levels-1, max(0, int(v*levels))) }
 // Counting counts, for what the graph says cut into steps, how often the answer
 // was yes. It is the floor the others have to rise above.
 type Counting struct {
-	yes, all map[[5]int]float64
+	yes, all map[[6]int]float64
 }
 
 // NewCounting is counting that has seen nothing.
 func NewCounting() *Counting {
-	return &Counting{yes: map[[5]int]float64{}, all: map[[5]int]float64{}}
+	return &Counting{yes: map[[6]int]float64{}, all: map[[6]int]float64{}}
 }
 
-func key(f graph.Belongs) [5]int {
-	var k [5]int
+func key(f graph.Belongs) [6]int {
+	var k [6]int
 	for i, v := range f.Shares() {
 		k[i] = level(v)
 	}
