@@ -106,4 +106,3 @@ func (g *Gym) Gaps(seed uint64, n int) [exercises][]Gap {
 	}
 	return out
 }
-
