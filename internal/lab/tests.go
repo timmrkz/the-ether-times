@@ -33,7 +33,7 @@ func smallMemory(shapers []spaces.Shaper, teach, held spaces.Text, plan spaces.M
 			if err != nil {
 				return Outcome{}, err
 			}
-			said, err := spaces.RunMemory(ctx, taught, judged, shapers, plan, spare())
+			said, err := spaces.RunMemory(ctx, taught, judged, shapers, plan, spare(), l.Learned)
 			return Outcome{Came: Told, Said: said}, err
 		},
 	}

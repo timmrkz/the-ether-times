@@ -36,16 +36,18 @@ func bits(f graph.Belongs, into []uint32) []uint32 {
 // Tsetlin is the loss-guided coalesced Tsetlin Machine, with two answers, no
 // and yes, set as it learns noisy XOR.
 type Tsetlin struct {
-	m  *tsetlin.Coalesced
-	on []uint32
-	z  [2]float32
+	m   *tsetlin.Coalesced
+	src *rand.PCG
+	on  []uint32
+	z   [2]float32
 }
 
 // NewTsetlin is a Tsetlin Machine that has learned nothing, drawn by seed.
 func NewTsetlin(seed uint64) *Tsetlin {
-	r := rand.New(rand.NewPCG(seed, 11))
+	src := rand.NewPCG(seed, 11)
+	r := rand.New(src)
 	set := tsetlin.PoolSettings{Clauses: 100, Answers: 2, Features: features, S: 3.9, States: 100, Drop: 1, MostLiterals: features, Active: features, Uniform: true}
-	return &Tsetlin{m: &tsetlin.Coalesced{Pools: []*tsetlin.Pool{tsetlin.NewPool(set, r)}}}
+	return &Tsetlin{m: &tsetlin.Coalesced{Pools: []*tsetlin.Pool{tsetlin.NewPool(set, r)}}, src: src}
 }
 
 // Holds is the chance of yes the votes give, their softmax scaled by half the

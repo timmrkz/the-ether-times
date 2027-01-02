@@ -22,6 +22,9 @@ type Memory struct {
 	ways      []graph.Way
 }
 
+// memoryReach is how many places either side of a word it is connected to.
+const memoryReach = 2
+
 // bubbleMost is how many nodes a bubble holds at most, so that asking costs
 // what a place holds and not what the space holds.
 const bubbleMost = 32
@@ -29,7 +32,7 @@ const bubbleMost = 32
 // NewMemory is a space of as many nodes as the corpus has words, shaped by
 // rule.
 func NewMemory(words int, rule graph.Rule) *Memory {
-	m := &Memory{Space: graph.New(), Behavior: graph.Behavior(), Causation: graph.New(), Rule: rule, reach: 2}
+	m := &Memory{Space: graph.New(), Behavior: graph.Behavior(), Causation: graph.New(), Rule: rule, reach: memoryReach}
 	m.Space.Most = bubbleMost
 	for range words {
 		m.Space.Add()

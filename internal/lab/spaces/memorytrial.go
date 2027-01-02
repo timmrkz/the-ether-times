@@ -53,13 +53,15 @@ type taught struct {
 	shaper Shaper
 	seed   uint64
 	memory *Memory
+	chance *rand.PCG
 	right  [exercises][]bool
 }
 
 // RunMemory pours teach into a memory for each of shapers in both orders of
 // chance, at most beside at once, asking it gaps on the way, then judges each
-// on gaps of held and says what came of it.
-func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan MemoryPlan, beside int) (string, error) {
+// on gaps of held and says what came of it. Each goes on from what shelf kept
+// of it, and is kept there as it is poured full and when it is stopped.
+func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan MemoryPlan, beside int, shelf Shelf) (string, error) {
 	var c *Corpus
 	var gym *Gym
 	var judged [exercises][]Gap
@@ -87,7 +89,7 @@ func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan M
 		all.Go(func() {
 			room <- struct{}{}
 			defer func() { <-room }()
-			err := safely(r.shaper.Name, func() error { return r.learn(ctx, c, gym, judged, plan) })
+			err := safely(r.shaper.Name, func() error { return r.learn(ctx, c, gym, judged, plan, shelf) })
 			if err != nil {
 				once.Do(func() { failed = err; stop() })
 			}
@@ -101,22 +103,43 @@ func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan M
 }
 
 // learn pours every text in, in the order of r's chance, and asks a gap after
-// every plan.PourEvery, then judges the memory.
-func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercises][]Gap, plan MemoryPlan) error {
-	r.memory = NewMemory(len(c.Word), r.shaper.New(r.seed))
-	chance := rand.New(rand.NewPCG(r.seed, 31))
-	order := chance.Perm(len(c.Train))
+// every plan.PourEvery, then judges the memory. It goes on from where shelf
+// kept it, and keeps it there on the way, once it is full and when it is
+// stopped.
+func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercises][]Gap, plan MemoryPlan, shelf Shelf) error {
+	from, err := shelf.takeMemory(r, plan)
+	if err != nil || from == 0 {
+		// What cannot be read is poured anew.
+		from = 0
+		r.memory = NewMemory(len(c.Word), r.shaper.New(r.seed))
+		r.chance = rand.NewPCG(r.seed, 31)
+	}
+	order := rand.New(rand.NewPCG(r.seed, 29)).Perm(len(c.Train))
+	chance := rand.New(r.chance)
 	scores := make([]float32, plan.Guessed)
-	for i, t := range order {
+	for i := from; i < len(order); i++ {
 		if i%256 == 0 && ctx.Err() != nil {
+			if err := shelf.putMemory(r, plan, i); err != nil {
+				return err
+			}
 			return ctx.Err()
 		}
-		r.memory.Pour(c.Train[t])
+		if i > from && i%keepTexts == 0 {
+			if err := shelf.putMemory(r, plan, i); err != nil {
+				return err
+			}
+		}
+		r.memory.Pour(c.Train[order[i]])
 		if i%plan.PourEvery == 0 && len(gym.spots) > 0 {
 			gap := gym.Gap(chance, chance.IntN(exercises))
 			clear(scores)
 			r.memory.Expect(gym, gap, scores)
 			r.memory.Correct(gym, gap, best(scores))
+		}
+	}
+	if from < len(order) {
+		if err := shelf.putMemory(r, plan, len(order)); err != nil {
+			return err
 		}
 	}
 	for size, gaps := range judged {
