@@ -23,7 +23,7 @@ func (w *Web) ways(o *Happening) [][2]Word {
 	who := Word(allActs)
 	if len(o.At[Who]) > 0 {
 		t, _ := surest(o.At[Who], func(a, b Thing) bool { return a < b })
-		who = w.Lights(t)[0]
+		who = w.Things[t][0]
 	}
 	return append(out, [2]Word{doer, who})
 }

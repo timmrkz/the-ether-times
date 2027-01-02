@@ -23,13 +23,10 @@ func (w *Web) Lens(of ...Text) Lens {
 	return out
 }
 
-// seen is the nodes these words light, each once: a number only with what stands beside it, as far as the web knows that.
+// seen is the nodes of these words, each once, as far as the web has them.
 func (w *Web) seen(words []string) []Word {
 	var out []Word
-	for i, word := range words {
-		if node(word) == "#" {
-			word = counting(words, i)
-		}
+	for _, word := range words {
 		if u, ok := w.Find(word); ok && !slices.Contains(out, u) {
 			out = append(out, u)
 		}

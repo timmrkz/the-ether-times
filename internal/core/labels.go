@@ -1,7 +1,6 @@
 package core
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
@@ -63,17 +62,6 @@ var after = func() (out [stages][]int) {
 	}
 	return out
 }()
-
-var number = regexp.MustCompile(`^[.,]?\d[\d.,]*[kmbx]?$`)
-
-// node is a word as the reader knows it: what a number is matters to what is told, never to who did it.
-func node(word string) string {
-	word = strings.ToLower(word)
-	if number.MatchString(word) {
-		return "#"
-	}
-	return word
-}
 
 // taught is what the teacher says each word of a line is, from how it hangs the words on each other. It is nil where the
 // teacher has nothing sure to say: it takes a line for one that tells an act and finds nobody in it.

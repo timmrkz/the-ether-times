@@ -53,7 +53,7 @@ func TestSayReadsTheWebAlone(t *testing.T) {
 
 func TestWhoeverItWasDoneToOpensTheLine(t *testing.T) {
 	w := poured()
-	for _, want := range []string{"Emergency personnel were notified.", "Four of those were discovered by passengers."} {
+	for _, want := range []string{"Emergency personnel were notified.", "Twelve police officers were killed as the result of an ambush by gunmen in Guerrero."} {
 		found(t, w, want)
 	}
 }
@@ -62,35 +62,13 @@ func TestMemoryLearnsWhatStandsAsALine(t *testing.T) {
 	w := poured()
 	for says, whole := range map[string]bool{
 		"The panel was founded in 1988 by the United Nations.": true,
-		"Four of those were discovered by passengers.":         true,
+		"Twelve police officers were killed":                   true,
 		"Which operates the Border Agency.":                    false,
 		"Germany winning the opening tip-off.":                 false,
 	} {
 		if got := w.Whole(found(t, w, says)); got >= .5 != whole {
 			t.Errorf("%q stands as a line %.2f, want %v", says, got, whole)
 		}
-	}
-}
-
-func TestANumberLightsOnlyWithWhatItCounts(t *testing.T) {
-	w := poured()
-	flights, _ := w.Find("450 flights")
-	number, _ := w.Find("450")
-	storm := found(t, w, "450 flights")
-	lit := map[Word]bool{}
-	for _, things := range w.Haps[storm].At {
-		for thing := range things {
-			for _, u := range w.Lights(thing) {
-				lit[u] = true
-			}
-		}
-	}
-	if !lit[flights] || lit[number] {
-		t.Errorf("450 flights lights %v and 450 alone %v, want only the first", lit[flights], lit[number])
-	}
-	lens := w.Lens(Text{"Over 450 flights at Miami International Airport were canceled this weekend"})
-	if lens[flights] == 0 || lens[number] != 0 {
-		t.Errorf("a story with 450 flights is lit by them %v and by 450 %v, want only the first", lens[flights], lens[number])
 	}
 }
 

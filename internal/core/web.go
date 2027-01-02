@@ -11,8 +11,6 @@ package core
 
 import (
 	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 // A Word, a Thing and a Place are what Nodes names, and a Hap is one of the Haps of a Web.
@@ -45,9 +43,6 @@ type Nodes struct {
 	// Things are the words of each thing in their order: "open interest", or one word alone.
 	Things [][]Word
 	Places []string
-
-	// lights is what of each thing light goes by, see Lights.
-	lights [][]Word
 
 	spelled []map[string]int
 	// asAct says a word was told as what happened: where no sentence wrote it, it is no name.
@@ -178,14 +173,6 @@ func (n *Nodes) hear(u Word, as string) {
 	}
 }
 
-// aNumber is the node every number settles as. Its place lasts and its value changes, so which one it was says nothing
-// by itself: 125 % and 125 wallets have nothing in common.
-const aNumber = "\x00number"
-
-// Lights is what of a thing light goes by, and what two tellings are held against each other by: its words, and for its
-// numbers the one node of all numbers and a node for each with the words right beside it, "$ 3.5 million" and "erc 8551".
-func (n *Nodes) Lights(t Thing) []Word { return n.lights[t] }
-
 // bubble is the thing these words are together.
 func (n *Nodes) bubble(words []Word) Thing {
 	var key strings.Builder
@@ -197,50 +184,7 @@ func (n *Nodes) bubble(words []Word) Thing {
 	if !ok {
 		t = Thing(len(n.Things))
 		n.thing[key.String()] = t
-		n.Things, n.lights = append(n.Things, words), append(n.lights, nil)
-		spelled := make([]string, len(words))
-		for i, u := range words {
-			spelled[i] = n.Words[u]
-		}
-		for i, u := range words {
-			if node(n.Words[u]) != "#" {
-				n.lights[t] = append(n.lights[t], u)
-				continue
-			}
-			if name := counting(spelled, i); name != "" {
-				n.lights[t] = append(n.lights[t], n.At(name))
-			}
-			n.lights[t] = append(n.lights[t], n.At(aNumber))
-		}
-	}
-	for _, u := range n.lights[t] {
-		if strings.ContainsAny(n.Words[u], " \x00") {
-			n.Heard[u]++
-		}
+		n.Things = append(n.Things, words)
 	}
 	return t
-}
-
-// counting is the name of the number at i with the words right beside it, "$ 3.5 million", "450 flights", "erc 8551", or
-// nothing where it stands alone. Marks between them don't count, and a word before it only where none is behind it.
-func counting(words []string, i int) string {
-	next := func(step int) string {
-		for k := i + step; k >= 0 && k < len(words) && k != i+3*step; k += step {
-			if r, _ := utf8.DecodeRuneInString(words[k]); !unicode.IsPunct(r) || r == '%' {
-				return strings.ToLower(words[k])
-			}
-		}
-		return ""
-	}
-	before, behind, number := next(-1), next(1), strings.ToLower(words[i])
-	sign, _ := utf8.DecodeRuneInString(before)
-	switch {
-	case behind != "" && before != "" && !unicode.IsLetter(sign) && !unicode.IsNumber(sign):
-		return before + " " + number + " " + behind
-	case behind != "":
-		return number + " " + behind
-	case before != "":
-		return before + " " + number
-	}
-	return ""
 }

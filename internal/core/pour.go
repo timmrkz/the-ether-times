@@ -170,23 +170,19 @@ func (w *Web) parts(at []Word, labels []label, sure []float64) []part {
 }
 
 // runsOn says the word at k still belongs to the thing the one before it is of: a word of the same thing that is not done
-// yet, what is written onto it, and the numbers behind a name, "Dec. 18", with what they count.
+// yet, and what is written onto it.
 func (w *Web) runsOn(at []Word, labels []label, k int) bool {
-	counts := node(w.Words[at[k]]) == "#"
 	if labels[k] == mark && k < len(at)-1 && w.shortens(at[k]) || labels[k-1] == mark && w.shortens(at[k-1]) && labels[k] != link && !isAct(labels[k]) {
-		return labels[k] == mark || counts || kind(labels[k]) != rest
+		return labels[k] == mark || kind(labels[k]) != rest
 	}
-	if labels[k] == mark && !counts && !w.fused(at[k]) {
+	if labels[k] == mark && !w.fused(at[k]) {
 		return false
 	}
 	if w.onto(at[k-1], at[k]) || w.fused(at[k-1]) {
 		return true
 	}
-	if labels[k] == mark && !counts || isAct(labels[k]) || labels[k] == link || labels[k] == helper || labels[k] == the {
+	if labels[k] == mark || isAct(labels[k]) || labels[k] == link || labels[k] == helper || labels[k] == the {
 		return false
-	}
-	if counts || node(w.Words[at[k-1]]) == "#" && labels[k] != rest {
-		return true
 	}
 	return kind(labels[k]) == kind(labels[k-1]) && (labels[k-1] != kind(labels[k-1]) || labels[k] != kind(labels[k]))
 }
@@ -375,11 +371,7 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 
 // rare is how seldom a word is met, in bits of what was heard.
 func (w *Web) rare(u Word) float32 {
-	met := w.reader.met(w.Words[u])
-	if met == 0 {
-		met = float64(w.Heard[u]) // a number with what it counts, which the reader never meets as one
-	}
-	return float32(math.Log2(float64(w.reader.lines+1) / (met + 1)))
+	return float32(math.Log2(float64(w.reader.lines+1) / (w.reader.met(w.Words[u]) + 1)))
 }
 
 // join takes what a line told into the memory, and says which happenings that is, what the line is about first.
@@ -445,7 +437,7 @@ func (w *Web) grow(h Hap, o *Happening) {
 			if _, ok := had.led[t]; !ok {
 				had.led[t] = o.led[t]
 			}
-			for _, u := range w.Lights(t) {
+			for _, u := range w.Things[t] {
 				w.find(u, h)
 			}
 		}
@@ -464,7 +456,7 @@ func (w *Web) same(o *Happening) (Hap, bool) {
 	share := map[Hap]bool{}
 	for _, things := range o.At {
 		for t := range things {
-			for _, u := range w.Lights(t) {
+			for _, u := range w.Things[t] {
 				for _, h := range w.by[u] {
 					share[h] = true
 				}
@@ -519,7 +511,7 @@ func (w *Web) meet(a, b map[Thing]float32) (both, all float32) {
 	words := func(m map[Thing]float32) map[Word]bool {
 		out := map[Word]bool{}
 		for t := range m {
-			for _, u := range w.Lights(t) {
+			for _, u := range w.Things[t] {
 				out[u] = true
 			}
 		}

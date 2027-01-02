@@ -15,9 +15,8 @@ import (
 type Reader struct {
 	word map[string]int
 	// lines is how many lines it read, and in how many each word stood.
-	lines   int
-	numbers map[string]int
-	stood   []float64
+	lines int
+	stood []float64
 	// leads is how often a small word leads on from a thing where no act was told yet, of 1.
 	leads map[string]float64
 	// said is how much more often each label is said with each word than by chance, by label and word.
@@ -28,9 +27,6 @@ type Reader struct {
 
 // met is in how many of the lines it read a word stood.
 func (r *Reader) met(word string) float64 {
-	if number.MatchString(strings.ToLower(word)) {
-		return float64(r.numbers[strings.ToLower(word)])
-	}
 	if u, ok := r.word[strings.ToLower(word)]; ok {
 		return r.stood[u]
 	}
@@ -92,7 +88,7 @@ const (
 // Learn reads all of texts and comes back able to say who does what in lines like theirs. Once ctx ends it stops, and
 // what it gives is of no use.
 func Learn(ctx context.Context, texts []Text) *Reader {
-	r := &Reader{word: map[string]int{}, numbers: map[string]int{}, leads: map[string]float64{}}
+	r := &Reader{word: map[string]int{}, leads: map[string]float64{}}
 	type line struct {
 		words  []string
 		at     []int
@@ -110,10 +106,7 @@ func Learn(ctx context.Context, texts []Text) *Reader {
 			had[said] = true
 			l := line{words: words, at: make([]int, len(words))}
 			for k, word := range words {
-				key := node(word)
-				if key == "#" {
-					r.numbers[strings.ToLower(word)]++
-				}
+				key := strings.ToLower(word)
 				u, ok := r.word[key]
 				if !ok {
 					u = len(r.word)
@@ -460,7 +453,7 @@ func (r *Reader) read(words []string, title bool) ([]label, []float64) {
 	}
 	line := make([]int, len(words))
 	for k, word := range words {
-		u, ok := r.word[node(word)]
+		u, ok := r.word[strings.ToLower(word)]
 		if !ok {
 			u = len(r.said[0]) - 1
 		}

@@ -189,7 +189,7 @@ func (w *Web) shine() *light {
 		}
 		for _, p := range slices.Sorted(maps.Keys(h.At)) {
 			if t, sure := surest(h.At[p], earlier); sure > 0 {
-				for _, u := range w.Lights(t) {
+				for _, u := range w.Things[t] {
 					s.has[i] = append(s.has[i], stood{u, p, float64(sure)})
 				}
 			}
