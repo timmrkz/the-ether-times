@@ -1,0 +1,479 @@
+package core
+
+import (
+	"math"
+	"slices"
+	"strings"
+
+	"ethertimes/internal/grammar"
+)
+
+const (
+	// settles is how rare what two tellings share has to be, added up, for them to tell one happening.
+	settles = 14
+	// says is how rare a word is that one happening is found by.
+	says = 8
+	// own is how often a small word leads on from a thing with no act told yet, for it to belong to the thing: "the price
+	// of gold". What follows others belongs to the act, "sold to".
+	own = .3
+)
+
+// Pour takes texts in. Their words settle as nodes, and each act they tell becomes a happening, or makes one surer that
+// is there already.
+func (w *Web) Pour(texts ...Text) {
+	type line struct {
+		said   string
+		words  []string
+		labels []label
+		sure   []float64
+	}
+	var all []line
+	for _, t := range texts {
+		for _, said := range t {
+			all = append(all, line{said: said})
+		}
+	}
+	each(len(all), func(i int) {
+		l := &all[i]
+		if l.words = grammar.Words(l.said); len(l.words) >= 3 && len(l.words) <= longest {
+			l.labels, l.sure = w.reader.read(l.words, short(l.said))
+		}
+	})
+	for _, l := range all {
+		if l.labels != nil {
+			w.join(w.told(w.settle(l.said, l.words, short(l.said)), l.labels, l.sure))
+		}
+	}
+}
+
+// settle makes each word of a line a node, and learns how it is written from a sentence.
+func (w *Web) settle(line string, words []string, head bool) []Word {
+	at, from := make([]Word, len(words)), 0
+	for k, word := range words {
+		at[k] = w.At(word)
+		w.Heard[at[k]]++
+		if !head && k > 0 {
+			w.hear(at[k], word)
+		}
+		next := strings.Index(line[from:], word)
+		if next < 0 {
+			continue
+		}
+		w.close[at[k]][2]++
+		if next == 0 && k > 0 {
+			w.close[at[k]][0]++
+			w.close[at[k-1]][1]++
+		}
+		from += next + len(word)
+	}
+	return at
+}
+
+// told is a happening as one line tells it, and how it is tied to the one before.
+type told struct {
+	Happening
+	// order is its places as they were told, the act among them.
+	order []Place
+	by    Word
+	tied  int // which of the line it is tied to, -1 for none
+	sure  float32
+}
+
+// part is a run of words of a line that is one thing, or an act.
+type part struct {
+	words []Word
+	what  label
+	sure  float32
+	link  Word // the small word that leads to it
+	linked,
+	marked bool // a mark stands before it
+	led    []Word // "the"
+	before []Word // what an act is told with
+}
+
+// parts are the things and acts of a line.
+func (w *Web) parts(at []Word, labels []label, sure []float64) []part {
+	var out []part
+	var p part
+	clear := func() { p = part{} }
+	for k := 0; k < len(at); k++ {
+		switch l := labels[k]; l {
+		case act, actDone, act2:
+			p.words, p.what, p.sure = []Word{at[k]}, l, float32(sure[k])
+			out = append(out, p)
+			clear()
+		case link:
+			p.link, p.linked, p.led = at[k], true, nil
+		case the:
+			p.led = append(p.led, at[k])
+		case helper, rest:
+			p.before = append(p.before, at[k])
+		case mark:
+			marked := !w.fused(at[k])
+			clear()
+			p.marked = marked
+		default:
+			from := k
+			for k++; k < len(at) && w.runsOn(at, labels, k); k++ {
+			}
+			p.words, p.what = slices.Clone(at[from:k]), kind(l)
+			for x := from; x < k; x++ {
+				p.sure = max(p.sure, float32(sure[x]))
+			}
+			k--
+			if n := len(out) - 1; n >= 0 && p.linked && !isAct(out[n].what) && (w.fused(p.link) || w.reader.owns(w.Words[p.link])) {
+				// "The price of gold" is one thing, and so is "Ada's mill".
+				out[n].words = append(append(append(out[n].words, p.link), p.led...), p.words...)
+			} else {
+				out = append(out, p)
+			}
+			clear()
+		}
+	}
+	return out
+}
+
+// runsOn says the word at k still belongs to the thing the one before it is of: a word of the same thing that is not done
+// yet, what is written onto it, and the numbers behind a name, "Dec. 18", with what they count.
+func (w *Web) runsOn(at []Word, labels []label, k int) bool {
+	counts := node(w.Words[at[k]]) == "#"
+	if labels[k] == mark && !counts && !w.fused(at[k]) {
+		return false
+	}
+	if w.onto(at[k-1], at[k]) || w.fused(at[k-1]) {
+		return true
+	}
+	if labels[k] == mark && !counts || isAct(labels[k]) || labels[k] == link || labels[k] == helper || labels[k] == the {
+		return false
+	}
+	if counts || node(w.Words[at[k-1]]) == "#" && labels[k] != rest {
+		return true
+	}
+	return kind(labels[k]) == kind(labels[k-1]) && (labels[k-1] != kind(labels[k-1]) || labels[k] != kind(labels[k]))
+}
+
+// onto says b is written onto a, with no space between them.
+func (w *Web) onto(a, b Word) bool {
+	return w.close[a][1]/max(w.close[a][2], 1)+w.close[b][0]/max(w.close[b][2], 1) >= .95
+}
+
+// fused says a word joins the one before it and the one behind it to one thing, as "'s" and a dash do.
+func (w *Web) fused(u Word) bool {
+	c := w.close[u]
+	n := c[2]
+	return c[0] > n*.6 && c[1] > n*.6 || w.Words[u] == "'s" || w.Words[u] == "’s"
+}
+
+func isAct(l label) bool { return l == act || l == actDone || l == act2 }
+
+// kind is a label without where in its thing the word stands.
+func kind(l label) label {
+	switch l {
+	case whoPart:
+		return whoHead
+	case whatPart:
+		return whatHead
+	case who2Part:
+		return who2Head
+	case what2Part:
+		return what2Head
+	case thingPart:
+		return thingHead
+	}
+	return l
+}
+
+// told is what a line says happened.
+func (w *Web) told(at []Word, labels []label, sure []float64) []told {
+	parts := w.parts(at, labels, sure)
+	var acts []int
+	main := -1
+	for i, p := range parts {
+		if isAct(p.what) {
+			if p.what != act2 {
+				main = len(acts)
+			}
+			acts = append(acts, i)
+		}
+	}
+	if len(acts) == 0 {
+		return nil
+	}
+	out := make([]told, len(acts))
+	for n, i := range acts {
+		p := parts[i]
+		out[n] = told{Happening: Happening{
+			Act: map[Word]float32{p.words[0]: p.sure}, At: map[Place]map[Thing]float32{}, N: 1, done: p.what == actDone,
+			with: map[Word][]Word{p.words[0]: p.before}, led: map[Thing][]Word{},
+		}, tied: -1, sure: p.sure}
+	}
+	nearest := func(i int) int {
+		n := 0
+		for k, a := range acts {
+			if a < i {
+				n = k
+			}
+		}
+		if acts[n] > i && main >= 0 {
+			n = main
+		}
+		return n
+	}
+	type stands struct {
+		part  int
+		place Place
+	}
+	order := make([][]stands, len(acts))
+	put := func(n, i int, place Place, much float32) {
+		p := parts[i]
+		t := w.bubble(p.words)
+		o := &out[n]
+		if o.At[place] == nil {
+			o.At[place] = map[Thing]float32{}
+		} else if place == Who || place == What {
+			return // the first is it
+		}
+		o.At[place][t] = max(o.At[place][t], p.sure*much)
+		o.led[t] = p.led
+		order[n] = append(order[n], stands{i, place})
+	}
+	for i, p := range parts {
+		switch p.what {
+		case whoHead, whatHead:
+			if main < 0 {
+				continue
+			}
+			place := What
+			if p.what == whoHead {
+				place = Who
+			}
+			if p.linked && i > acts[main] {
+				put(nearest(i), i, w.Place(w.Words[p.link]), 1)
+				continue
+			}
+			put(main, i, place, 1)
+		case who2Head:
+			if k := slices.IndexFunc(acts, func(a int) bool { return a > i }); k >= 0 {
+				put(k, i, Who, 1)
+			}
+		case what2Head:
+			n := nearest(i)
+			if p.linked {
+				put(n, i, w.Place(w.Words[p.link]), 1)
+			} else {
+				put(n, i, What, 1)
+			}
+		case thingHead:
+			switch n := nearest(i); {
+			case p.linked:
+				put(n, i, w.Place(w.Words[p.link]), 1)
+			case i > 0 && i-1 == acts[n]:
+				put(n, i, Beside, .5)
+			}
+		}
+	}
+	for n, i := range acts {
+		p := parts[i]
+		order[n] = append(order[n], stands{i, itself})
+		slices.SortStableFunc(order[n], func(a, b stands) int { return a.part - b.part })
+		for _, s := range order[n] {
+			out[n].order = append(out[n].order, s.place)
+		}
+		if n == main {
+			continue
+		}
+		to := main
+		if n > 0 && acts[n-1] > acts[max(main, 0)] {
+			to = n - 1
+		}
+		if to < 0 || to == n {
+			continue
+		}
+		if p.linked {
+			out[n].tied, out[n].by = to, p.link
+		}
+		// Whoever did the one before does this too, where nobody else is named, but less surely.
+		if out[n].At[Who] == nil && !out[n].done && !out[to].done {
+			for t, x := range out[to].At[Who] {
+				out[n].At[Who] = map[Thing]float32{t: x * .5}
+				out[n].led[t] = out[to].led[t]
+			}
+		}
+	}
+	return out
+}
+
+// rare is how seldom a word is met, in bits of what was heard.
+func (w *Web) rare(u Word) float32 {
+	return float32(math.Log2(float64(w.reader.lines+1) / float64(w.reader.met(w.Words[u])+1)))
+}
+
+// join takes what a line told into the memory.
+func (w *Web) join(all []told) {
+	at := make([]Hap, len(all))
+	for i, o := range all {
+		w.learn(o)
+		h, ok := w.same(&o.Happening)
+		if !ok {
+			h = Hap(len(w.Haps))
+			w.Haps = append(w.Haps, Happening{Act: map[Word]float32{}, At: map[Place]map[Thing]float32{}, with: map[Word][]Word{}, led: map[Thing][]Word{}, done: o.done})
+		}
+		w.grow(h, &o.Happening)
+		at[i] = h
+	}
+	for i, o := range all {
+		if o.tied >= 0 && at[i] != at[o.tied] {
+			w.tie(Tie{at[o.tied], at[i], o.by, o.sure})
+		}
+	}
+}
+
+// tie makes two happenings hang together, more surely each time it is told.
+func (w *Web) tie(t Tie) {
+	i := slices.IndexFunc(w.Ties, func(had Tie) bool { return had.From == t.From && had.To == t.To && had.By == t.By })
+	if i < 0 {
+		w.Ties = append(w.Ties, t)
+		return
+	}
+	w.Ties[i].Sure = either(w.Ties[i].Sure, t.Sure)
+}
+
+// either is how sure something is that two tell, each as surely.
+func either(a, b float32) float32 { return 1 - (1-a)*(1-b) }
+
+// grow adds a telling to what happened.
+func (w *Web) grow(h Hap, o *Happening) {
+	had := &w.Haps[h]
+	had.N++
+	for u, x := range o.Act {
+		had.Act[u] = either(had.Act[u], x)
+		if _, ok := had.with[u]; !ok {
+			had.with[u] = o.with[u]
+		}
+		w.find(u, h)
+	}
+	for p, things := range o.At {
+		if had.At[p] == nil {
+			had.At[p] = map[Thing]float32{}
+		}
+		for t, x := range things {
+			had.At[p][t] = either(had.At[p][t], x)
+			if _, ok := had.led[t]; !ok {
+				had.led[t] = o.led[t]
+			}
+			for _, u := range w.Things[t] {
+				w.find(u, h)
+			}
+		}
+	}
+}
+
+func (w *Web) find(u Word, h Hap) {
+	if l := w.by[u]; w.rare(u) >= says && (len(l) == 0 || l[len(l)-1] != h) && !slices.Contains(l, h) {
+		w.by[u] = append(l, h)
+	}
+}
+
+// same is the happening o tells again, if it does: rare words meet at the same places of both, and
+// neither names another for who or what.
+func (w *Web) same(o *Happening) (Hap, bool) {
+	share := map[Hap]bool{}
+	for _, things := range o.At {
+		for t := range things {
+			for _, u := range w.Things[t] {
+				for _, h := range w.by[u] {
+					share[h] = true
+				}
+			}
+		}
+	}
+	best, most := Hap(0), float32(settles)
+	for h := range share {
+		had := &w.Haps[h]
+		if had.done != o.done && len(o.At[Who]) > 0 {
+			continue
+		}
+		x, acts := float32(0), false
+		for u := range o.Act {
+			if had.Act[u] > 0 {
+				x += w.rare(u)
+				acts = true
+			}
+		}
+		good := true
+		for p := range o.At {
+			y, all := w.meet(o.At[p], had.At[p])
+			x += y
+			if (p == Who || p == What) && len(had.At[p]) > 0 && y < all*.4 {
+				good = false
+			}
+		}
+		if !acts && (len(had.At[What]) == 0 || len(o.At[What]) == 0) {
+			good = false // another act of the same one
+		}
+		if good && (x > most || x == most && h < best) {
+			best, most = h, x
+		}
+	}
+	return best, most > settles
+}
+
+// meet is how rare the words are that both have, added up, and how rare those of the shorter are.
+func (w *Web) meet(a, b map[Thing]float32) (both, all float32) {
+	words := func(m map[Thing]float32) map[Word]bool {
+		out := map[Word]bool{}
+		for t := range m {
+			for _, u := range w.Things[t] {
+				out[u] = true
+			}
+		}
+		return out
+	}
+	x, y := words(a), words(b)
+	if len(y) < len(x) {
+		x, y = y, x
+	}
+	var of []Word
+	for u := range x {
+		of = append(of, u)
+	}
+	slices.Sort(of) // what is added up in any order differs in its last digits
+	for _, u := range of {
+		r := w.rare(u)
+		all += r
+		if y[u] {
+			both += r
+		}
+	}
+	return both, all
+}
+
+// allActs is the act that stands for all acts.
+const allActs = Word(1<<32 - 1)
+
+// learn takes in how an act is told: with which places, and in which order.
+func (w *Web) learn(o told) {
+	var acts []Word
+	for u := range o.Act {
+		acts = append(acts, u)
+	}
+	for _, u := range append(acts, allActs) {
+		w.acts[u]++
+		if w.had[u] == nil {
+			w.had[u], w.order[u], w.Usual[u] = map[Place]float32{}, map[[2]Place]float32{}, map[Place]float32{}
+		}
+		for i, p := range o.order {
+			if !slices.Contains(o.order[:i], p) {
+				w.had[u][p]++
+			}
+			for _, q := range o.order[i+1:] {
+				w.order[u][[2]Place{p, q}]++
+			}
+		}
+		for p, x := range w.had[u] {
+			if p != itself {
+				w.Usual[u][p] = x / w.acts[u]
+			}
+		}
+	}
+}
