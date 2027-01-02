@@ -502,7 +502,7 @@ const labCases = (["told", "whole", "told", "told", "gone", "failed", "told"] as
   why: came === "failed" ? "the language model gave no drafts" : came === "gone" ? "no brief has this story's research any more" : undefined,
   ms: 121000 + 17000 * i,
 }));
-const labTests = [{ key: "made", tab: "Made up", name: "Does the model answer about past stories?", does: "Asks the language model once for each of 7 stories. Your stories stay as they are.", costs: "Costs nothing.", says: { told: "Answered", whole: "Nothing to ask" }, means: "Answered is a story the model said something of.", head: "Facts", seconds: 80, cases: labCases, curve: { x: "texts poured in", y: "of the words covered last, found among ten guesses" } }];
+const labTests = [{ key: "made", tab: "Made up", name: "Does the model answer about past stories?", does: "Asks the language model once for each of 7 stories. Your stories stay as they are.", costs: "Costs nothing.", says: { told: "Answered", whole: "Nothing to ask" }, means: "Answered is a story the model said something of.", head: "Facts", seconds: 80, cases: labCases, curve: { x: "texts poured in", y: "of the same 200 words covered in texts never poured in, found among ten guesses" } }];
 // Made up lines of four learners in two orders of chance, drawn as far as the
 // run came, so the chart of the Laboratory has something to show.
 function labLines(done: number) {

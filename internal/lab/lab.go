@@ -158,6 +158,11 @@ type Point struct {
 	X    int
 	Of   int
 	Y    float64
+	// Done of Whole steps of the line's work are done, judging with the
+	// pouring, for how long the rest takes. A point with a Done and the X of
+	// the last point before says how far that work has come, and adds nothing
+	// to the line. With no Whole the work is X of Of.
+	Done, Whole int
 }
 
 // Asked is the story of a case, none for a case with a Name.

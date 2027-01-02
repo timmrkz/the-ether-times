@@ -64,6 +64,8 @@ type LabLine struct {
 	Of   int       `json:"of"`
 	X    []int     `json:"x"`
 	Y    []float64 `json:"y"`
+	// done of whole steps of its work are done, for how long the rest takes.
+	done, whole int
 }
 
 // drew adds p, which came at at, to the line it belongs to.
@@ -75,18 +77,27 @@ func (l Laboratory) drew(p lab.Point, at time.Time) Laboratory {
 		i = len(lines) - 1
 	}
 	line := lines[i]
-	// A case goes on from the one before, so a point further back starts the
-	// line anew.
-	if n := len(line.X); n > 0 && p.X <= line.X[n-1] {
-		line.X, line.Y = nil, nil
+	n := len(line.X)
+	switch {
+	case n > 0 && p.X == line.X[n-1] && p.Done > line.done:
+		// Only how far the work has come, such as judging.
+	case n > 0 && p.X <= line.X[n-1]:
+		// A case goes on from the one before, so a point further back
+		// starts the line anew.
+		line.X, line.Y = []int{p.X}, []float64{p.Y}
+	default:
+		line.X, line.Y = append(slices.Clone(line.X), p.X), append(slices.Clone(line.Y), p.Y)
 	}
-	line.Of, line.X, line.Y = p.Of, append(slices.Clone(line.X), p.X), append(slices.Clone(line.Y), p.Y)
+	line.Of, line.done, line.whole = p.Of, p.Done, p.Whole
+	if p.Whole == 0 {
+		line.done, line.whole = p.X, p.Of
+	}
 	lines[i] = line
 	l.Lines = lines
 	sum := 0
 	for _, o := range lines {
 		if o.Test == p.Test && len(o.X) > 0 {
-			sum += o.X[len(o.X)-1]
+			sum += o.done
 		}
 	}
 	// What another test or a line begun anew poured goes, and so does what
@@ -117,13 +128,19 @@ func (l Laboratory) left(t lab.Test) (int, bool) {
 	if first.test != t.Key || last.test != t.Key || took <= 0 || last.texts <= first.texts {
 		return 0, false
 	}
-	of := 0
+	// Lines that have not drawn yet have as much to do as the largest.
+	whole, drawn := 0, 0
 	for _, o := range l.Lines {
 		if o.Test == t.Key {
-			of = max(of, o.Of)
+			whole, drawn = max(whole, o.whole), drawn+1
 		}
 	}
-	rest := max(0, t.Lines*of-last.texts)
+	rest := max(0, whole*max(t.Lines-drawn, 0))
+	for _, o := range l.Lines {
+		if o.Test == t.Key {
+			rest += max(0, o.whole-o.done)
+		}
+	}
 	return int(float64(rest) * took / float64(last.texts-first.texts)), true
 }
 

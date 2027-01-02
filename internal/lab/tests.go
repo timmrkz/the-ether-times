@@ -23,7 +23,7 @@ func smallMemory(shapers []spaces.Shaper, teach, held spaces.Text, plan spaces.M
 		Seconds: 180,
 		Says:    Words{Told: "Judged"}, Head: "Found among its first ten guesses",
 		Means: "Each case is the memories poured as far as it says, with each learner, twice, each time in another order of chance, and judged on the same covered words. The next case goes on pouring from there.",
-		Curve: Curve{X: "texts poured in", Y: "of the words covered last, found among ten guesses"},
+		Curve: Curve{X: "texts poured in", Y: "of the same 200 words covered in texts never poured in, found among ten guesses"},
 		Lines: spaces.Memories(shapers),
 		Cases: []Case{{No: 1, Name: "After an eighth of the text"}, {No: 2, Name: "After half of the text"}, {No: 3, Name: "After all of the text"}},
 		Try: func(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
@@ -37,7 +37,8 @@ func smallMemory(shapers []spaces.Shaper, teach, held spaces.Text, plan spaces.M
 			}
 			said, err := spaces.RunMemory(ctx, taught, judged, shapers, plan, parts[a.Case.No-1], spare(), l.Learned, func(p spaces.Point) {
 				if l.Watch != nil {
-					l.Watch(Point{Test: "spaces", Line: p.Line, X: p.Texts, Of: p.Of, Y: p.Found})
+					done := spaces.Work(p.Texts, plan, a.Case.No-1) + p.Judged
+					l.Watch(Point{Test: "spaces", Line: p.Line, X: p.Texts, Of: p.Of, Y: p.Found, Done: done, Whole: spaces.Work(p.Of, plan, len(parts))})
 				}
 			})
 			return Outcome{Came: Told, Said: said}, err

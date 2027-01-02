@@ -130,6 +130,58 @@ func sameRule(a, b graph.Rule) bool {
 	return reflect.DeepEqual(a, b)
 }
 
+// Stop is heard at the next text, not hundreds later, and where it stood is
+// kept.
+func TestAMemoryStopsAtTheNextText(t *testing.T) {
+	t.Parallel()
+	plan := MemoryPlan{Guessed: 100, PourEvery: 2, Judged: 40}
+	c := Read(few, held)
+	gym := NewGym(c, c.Train, Sizes{Guessed: plan.Guessed})
+	judged := NewGym(c, c.Judge, Sizes{Guessed: plan.Guessed}).Gaps(7, plan.Judged)
+	shelf := Shelf{Files: afero.NewMemMapFs(), Dir: "/learned"}
+	ctx := &stopsAfter{Context: t.Context(), left: 5}
+	if err := (&taught{shaper: Shapers[1], seed: 1}).learn(ctx, c, gym, judged, plan, len(c.Train), shelf, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("stopped, it gave %v", err)
+	}
+	if poured, err := shelf.takeMemory(&taught{shaper: Shapers[1], seed: 1}, plan); err != nil || poured != 5 {
+		t.Errorf("stopped at the sixth text, it kept %d poured, with %v", poured, err)
+	}
+}
+
+// A memory's line starts before anything is poured, and the judging says how
+// far it has come.
+func TestAMemorySaysHowFarItHasCome(t *testing.T) {
+	t.Parallel()
+	plan := MemoryPlan{Guessed: 100, PourEvery: 2, Judged: 40}
+	c := Read(few, held)
+	gym := NewGym(c, c.Train, Sizes{Guessed: plan.Guessed})
+	judged := NewGym(c, c.Judge, Sizes{Guessed: plan.Guessed}).Gaps(7, plan.Judged)
+	var points []Point
+	if err := (&taught{shaper: Shapers[1], seed: 1}).learn(t.Context(), c, gym, judged, plan, len(c.Train), Shelf{}, func(p Point) { points = append(points, p) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(points) != 2 || points[0].Texts != 0 || points[0].Judged != 0 || points[1].Texts != len(c.Train) || points[1].Judged != judgedEvery {
+		t.Errorf("it said %+v", points)
+	}
+	if Work(len(c.Train), plan, 1) <= Work(len(c.Train), plan, 0) {
+		t.Error("judging is no work")
+	}
+}
+
+// stopsAfter is stopped once it was asked left times whether it is.
+type stopsAfter struct {
+	context.Context
+	left int
+}
+
+func (s *stopsAfter) Err() error {
+	if s.left == 0 {
+		return context.Canceled
+	}
+	s.left--
+	return nil
+}
+
 // A memory poured full in parts holds what one poured full at once holds, and
 // is judged the same.
 func TestAMemoryPouredInPartsIsTheSame(t *testing.T) {

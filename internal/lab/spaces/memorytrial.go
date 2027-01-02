@@ -38,20 +38,36 @@ var Shapers = []Shaper{
 	{Key: "network", Name: "Small network", New: func(s uint64) graph.Rule { return learn.NewNetwork(s) }},
 }
 
-// Point is how a memory is doing as it is poured full: of the gaps it was
-// asked last, the share it found among its first ten guesses, once Texts of
-// the Of texts are poured in.
+// Point is how a memory is doing as it is poured full: of the same words
+// covered in texts it is never poured, the share it found among its first ten
+// guesses, once Texts of the Of texts are poured in. Since every point asks the
+// same words, a line that climbs is a memory that learned.
 type Point struct {
 	Line      string
 	Texts, Of int
 	Found     float64
+	// Judged is how many covered words the memory was judged on once poured
+	// as far as the case asks, a point that adds nothing to the line and says
+	// how far the judging has come.
+	Judged int
 }
 
-// watchEvery is how many texts are poured between two points, and asked how
-// many of the gaps asked last a point counts.
+// Work is how many steps a memory takes to pour texts in, a step a text poured
+// or a word asked, and to be judged judgings times after that, so that how
+// long the rest takes counts the judging too.
+func Work(texts int, plan MemoryPlan, judgings int) int {
+	return texts + texts/plan.PourEvery + (texts/watchEvery+1)*watched + judgings*exercises*plan.Judged
+}
+
+// judgedEvery is how many covered words are judged between two points that
+// say how far the judging has come.
+const judgedEvery = 100
+
+// watchEvery is how many texts are poured between two points, and watched how
+// many covered words of those it is judged on at the end a point asks.
 const (
 	watchEvery = 500
-	asked      = 250
+	watched    = 200
 )
 
 // MemoryPlan is how a memory is taught and judged: among how many words it
@@ -149,10 +165,36 @@ func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercis
 	order := rand.New(rand.NewPCG(r.seed, 29)).Perm(len(c.Train))
 	chance := rand.New(r.chance)
 	scores := make([]float32, plan.Guessed)
-	var last []bool
 	until = min(until, len(order))
+	point := func(texts int) error {
+		if watch == nil {
+			return nil
+		}
+		gaps := judged[0][:min(watched, len(judged[0]))]
+		n := 0
+		for _, gap := range gaps {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			clear(scores)
+			r.memory.Expect(gym, gap, scores)
+			if above(scores, int(gap.Truth)) < found {
+				n++
+			}
+		}
+		if len(gaps) > 0 {
+			watch(Point{Line: r.name(), Texts: texts, Of: len(order), Found: float64(n) / float64(len(gaps))})
+		}
+		return nil
+	}
+	if from == 0 {
+		if err := point(0); err != nil {
+			return err
+		}
+	}
 	for i := from; i < until; i++ {
-		if i%256 == 0 && ctx.Err() != nil {
+		// Stop is heard at every text, so it takes what one text takes.
+		if ctx.Err() != nil {
 			if err := shelf.putMemory(r, plan, i); err != nil {
 				return err
 			}
@@ -169,16 +211,17 @@ func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercis
 			if gap, ok := gym.GapIn(chance, chance.IntN(exercises), order[i]); ok {
 				clear(scores)
 				r.memory.Expect(gym, gap, scores)
-				last = append(last, above(scores, int(gap.Truth)) < found)
-				if len(last) > asked {
-					last = last[1:]
-				}
 				r.memory.Correct(gym, gap, best(scores))
 			}
 		}
 		r.memory.Pour(c.Train[order[i]])
-		if watch != nil && (i+1)%watchEvery == 0 && len(last) > 0 {
-			watch(Point{Line: r.name(), Texts: i + 1, Of: len(order), Found: float64(count(last)) / float64(len(last))})
+		if (i+1)%watchEvery == 0 {
+			if err := point(i + 1); err != nil {
+				if err := shelf.putMemory(r, plan, i+1); err != nil {
+					return err
+				}
+				return ctx.Err()
+			}
 		}
 	}
 	if from < until {
@@ -186,9 +229,16 @@ func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercis
 			return err
 		}
 	}
+	n := 0
 	for size, gaps := range judged {
 		r.right[size] = make([]bool, len(gaps))
 		for i, gap := range gaps {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if n++; watch != nil && n%judgedEvery == 0 {
+				watch(Point{Line: r.name(), Texts: until, Of: len(order), Judged: n})
+			}
 			clear(scores)
 			r.memory.Expect(gym, gap, scores)
 			r.right[size][i] = above(scores, int(gap.Truth)) < found

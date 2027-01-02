@@ -195,3 +195,28 @@ func TestTheTimeLeftComesFromHowFastTheLinesCome(t *testing.T) {
 		t.Errorf("left %d, %v after it slowed, want 80", left, ok)
 	}
 }
+
+// The judging after the pouring counts in how long the rest takes, so the time
+// left is not 0 while a memory is still judged, and it draws nothing.
+func TestTheJudgingCountsInTheTimeLeft(t *testing.T) {
+	t.Parallel()
+	test := lab.Test{Key: "spaces", Lines: 1, Seconds: 180}
+	at := time.Date(2027, 1, 2, 18, 0, 0, 0, time.UTC)
+	var l Laboratory
+	// 1,000 texts poured of 1,000, then 1,000 words to judge, 10 steps a second.
+	for done := 100; done <= 1000; done += 100 {
+		at = at.Add(10 * time.Second)
+		l = l.drew(lab.Point{Test: "spaces", Line: "a", X: done, Of: 1000, Y: .4, Done: done, Whole: 2000}, at)
+	}
+	if left, ok := l.left(test); !ok || left != 100 {
+		t.Errorf("poured full, left %d, %v, want 100", left, ok)
+	}
+	at = at.Add(10 * time.Second)
+	l = l.drew(lab.Point{Test: "spaces", Line: "a", X: 1000, Of: 1000, Done: 1100, Whole: 2000}, at)
+	if left, ok := l.left(test); !ok || left != 90 {
+		t.Errorf("judging, left %d, %v, want 90", left, ok)
+	}
+	if got := fmt.Sprint(l.Lines[0].X); got != "[100 200 300 400 500 600 700 800 900 1000]" {
+		t.Errorf("judging drew %s", got)
+	}
+}

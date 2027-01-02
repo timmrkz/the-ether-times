@@ -217,6 +217,19 @@ guesses, and with bubbles counting 59 % (587), the Tsetlin Machine 58 % (579)
 and the network 58 % (584). So the learners do not yet shape bubbles that help,
 and the test on the user's Mac, over all of the text, is where it is judged.
 
+**The lines it draws.** Every 500 texts each memory is asked the same 200
+covered words of texts it is never poured, so a line that climbs is a memory
+that learned. The first build drew the share found among the last 250 words
+asked as it poured, and those grow harder as the memory holds more words, so a
+falling line could not say whether it learned. How long the rest takes counts
+the judging after the pouring too, a step for a text poured and one for a word
+asked, since the user's run of 2 January 2027 said 0 seconds for minutes while
+every memory was judged. Stop is heard at the next text, not 256 texts later.
+In the cloud, one run each, 200 covered words, 4,000 texts: the memory with no
+learner found 63 % after 500 texts and 64 % after 4,000, against 46 % for the
+ten commonest words, and answering a word took 3.5 ms at first and 37 ms at
+the end. So it stops learning early and grows slower, and the lines now show it.
+
 ## What follows
 
 - It costs the user some minutes of their processor when they press, and the
