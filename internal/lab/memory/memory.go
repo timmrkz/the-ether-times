@@ -184,8 +184,18 @@ func (m *Memory) step(s space.Node, l light) light {
 		}
 		switch s {
 		case Follow:
-			if sp.away != 0 {
-				on.Each(sp.n, sp.away, func(to space.Node, share float32) { next[spot{sp.cause, to, 0}] += v * share })
+			// Light follows the ties toward the covered place, as far as a
+			// tie reaches: straight there where it is near, and a part of
+			// the way where it is far, so a next step goes on from there.
+			far, sign := sp.away, space.Label(1)
+			if far < 0 {
+				far, sign = -far, -1
+			}
+			most := min(far, reach)
+			for l := space.Label(1); l <= most; l++ {
+				on.Each(sp.n, sign*l, func(to space.Node, share float32) {
+					next[spot{sp.cause, to, sp.away - sign*l}] += v * share / float32(most)
+				})
 			}
 		case Out:
 			// A bubble of information goes out to its kind in causation, one
@@ -342,11 +352,17 @@ func (m *Memory) Ask(text []int32, seen func(int) bool, at int, r *rand.Rand, gu
 	start := light{}
 	m.asked = asked{delivered: map[pair]float32{}, kindsDelivered: map[pair]float32{}}
 	a := &m.asked
-	for i := max(0, at-reach); i <= min(len(text)-1, at+reach); i++ {
-		if i != at && seen(i) {
-			p := placed{space.Node(text[i]), space.Label(at - i)}
-			a.seen = append(a.seen, p)
-			start[spot{false, p.n, p.away}] += 1
+	// Light starts from the nearest words seen on either side of the
+	// covered place, however far: reach of them each side.
+	for _, side := range []int{-1, 1} {
+		n := 0
+		for i := at + side; i >= 0 && i < len(text) && n < reach; i += side {
+			if seen(i) {
+				p := placed{space.Node(text[i]), space.Label(at - i)}
+				a.seen = append(a.seen, p)
+				start[spot{false, p.n, p.away}] += 1
+				n++
+			}
 		}
 	}
 	memo := map[string]light{"": start}
@@ -523,6 +539,10 @@ func carried(s *space.Space, seen []placed, gave map[pair]float32, truth, guess 
 // from what was seen to the truth, and not those to a wrong guess.
 func teach(s *space.Space, seen []placed, truth, guess space.Node) {
 	for _, p := range seen {
+		// A tie reaches only so far.
+		if p.away > space.Label(s.Reach) || p.away < -space.Label(s.Reach) {
+			continue
+		}
 		s.Rule.Correct(s.Joining(p.n, truth, p.away), true)
 		if guess != truth && s.Strength(p.n, guess, p.away) > 0 {
 			s.Rule.Correct(s.Joining(p.n, guess, p.away), false)
