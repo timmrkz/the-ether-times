@@ -101,9 +101,11 @@ The texts are embedded in the app, so nothing is fetched.
 The first.
 
 ```
-internal/lab/tests.go     the test and its cases, one for each trial
+internal/lab/tests.go     the test and its cases, one for each part of the text poured in
 internal/lab/             runs them. A case with a name has no story and takes no turn
-internal/lab/spaces/      the learners, the gym, the judge, and Library, which keeps the texts
+internal/lab/spaces/      the memory, the gym, the trial, the shelf, and Library, which keeps the texts
+internal/lab/graph/       one space, the same code three times
+internal/lab/rules/       the learners of the rules of a space
 engine/fileio/            a file replaced in one step
 ```
 
@@ -115,51 +117,70 @@ engine/fileio/            a file replaced in one step
 - **The learners run side by side**, on all cores but four, each behind a
   recover, so one that goes wrong ends its case and not the app.
 
-## How a rule learns
+## The memory and its rules
 
-A rule is a clause of the Tsetlin Machine, learned only the papers' way. The
-first try here invented its own way, rules born from mistakes, and the user
-rejected it: the test is of the papers' machine, not of a new one. So
-`internal/lab/tsetlin/` holds the machine of the first paper, ported from the
-user's own getlin at the commit that follows it, then the coalesced machine,
-whose clauses all answers share with a weight each, and its sparse form, whose
-clauses hold only the features they took up. A flaw found on the way is fixed
-where it is, and said. The machine in the memory learns by the explicit loss of
-the loss-guided machine, in place of the margin: a clause's feedback comes from
-how much it changes the cross entropy, and its weights follow the loss. The
-loss counts the truth and the words it is held against, as the network's does.
+The first build poured the texts into the learners, so the three spaces were
+only a view of them. The user rejected that on 2 January 2027: the learners are
+there only to learn the rules of the graphs and bubbles of the spaces. So the
+memory is the spaces, and the learners only shape them.
 
-The sparse form is needed for size alone. A gap has about 40,000 bits and about
-60 of them on. A clause of the dense machine keeps an automaton for each bit, so
-6,000 clauses would hold 240 million, where the sparse clauses hold a few each.
+**One space, three times.** `internal/lab/graph/` is a space: nodes,
+connections between them with a label and a strength, and bubbles. A bubble is
+a node too, the surroundings of one node, and holds the nodes that belong
+there, so bubbles overlap and can hold bubbles. Information, behavior and
+causation are that code three times. What differs is what their nodes are and
+who asks them.
 
-What the machine shapes stays apart from it, in a space that can be looked at:
-the words are its nodes, a bubble is the words one rule counts for, and a
-connection leads from a bit a rule holds to each word of its bubble, as strong
-as the rule counts for it. The report names the strongest.
+- **Information** has a node for every word. Its connections are labelled by
+  how many places apart two words stood.
+- **Behavior** has a node for every step the light can take: follow the
+  connections that lead to the place asked, go into the bubble around a lit
+  node, ask causation, and stop. Its connections say which step goes on from
+  which.
+- **Causation** has a node for every bubble of information. Its connections
+  say, from the bubble around a word seen and how far it stood, which bubbles
+  the missing thing was in.
 
-Each space has a pool of its own, the same code three times, and the pools vote
-together as one machine. It starts with 96 clauses and grows by the law the
-network grows by, half as many again when its mistakes stop falling, and stops
-when growing no longer helps. Every machine a trial compares starts as big. After every window a rule that held something and never fired
-starts again, so it is used for something else. One pool for all three spaces is the test beside it.
-The words a clause counts for most are its bubble. Causation reads which
-bubbles the other spaces expect at the gap and at the two places on either side,
-each looked at as if it were the gap: a bubble is expected where the rule it was
-drawn from holds, so it says what kind of thing belongs there, and the machine
-then says which word. A level is added for as long as the last one made the
-guesses on the kept gaps better, three at most, since each needs room in the
-bits. The rules of the machine hold noisy XOR and
-a planted rare feature as the paper's machine does, which tests hold.
+**Who talks to whom.** The gym talks to information alone. It asks what stands
+at a covered place and tells the truth after. Information asks behavior which
+ways the light takes, and causation where a way says so. Neither sees a word.
 
-Every learner learns until its size stops growing, up to 4 million lessons, and
-then all of a trial as long as the longest, as the user chose. What each learned
-is kept as it learns and when it is stopped, as the user asked, so the
-Laboratory can be stopped at any moment and goes on from there.
+**When what changes.** Pouring a text in reshapes information: each connection
+between words within two places grows where the learner says so, and the bubble
+around each word takes in or lets go of the words beside it as the learner
+says. Nothing is corrected then. Asking a covered word tests the spaces, and the
+truth corrects them: behavior's ways grow by how much of their light was on the
+truth, causation is told which bubble the truth was around, and the learner is
+told that the connections to the truth and its place in the bubbles around the
+words seen should have been, and those of a wrong guess should not.
+
+**The learners.** One learner per space answers every question of its shape, of
+a connection or of a bubble, told by the question which it is. It is shown only
+what the graph says: how strongly the two are tied either way, how much of the
+bubble or of the label the node takes up, and how much the bubbles around the
+two overlap, each a share. The Tsetlin Machine is the loss-guided coalesced
+machine as `internal/lab/tsetlin/` ports it, reading each share as steps that
+are reached and steps that are not. The network has one hidden layer of eight.
+Counting counts the answers of each set of steps, and the control lets every
+connection grow and keeps no bubbles, so no learner is asked anything.
+
+**What is tried.** All of the text is poured into one memory for each learner,
+in two orders of chance, with a covered word asked after every fourth text.
+The Laboratory reports after an eighth of the text, after half and after all of
+it, each part going on from the memories the one before kept, so the first
+report comes within minutes, as the user asked. A memory is kept every 4,096
+texts and when it is stopped, so the Laboratory can be stopped at any moment
+and goes on from there.
+
+**What was first seen**, in a cloud session, one run each, an eighth of the
+text: the control found 62 % (618 of 1,000) covered words among its ten
+guesses, and with bubbles counting 59 % (587), the Tsetlin Machine 58 % (579)
+and the network 58 % (584). So the learners do not yet shape bubbles that help,
+and the test on the user's Mac, over all of the text, is where it is judged.
 
 ## What follows
 
-- It costs the user a few minutes of their processor when they press, and the
+- It costs the user some minutes of their processor when they press, and the
   app's build a package for as long as the test is open.
 - It buys an answer on the user's Mac to those questions, each with its line drawn
   before the run.
