@@ -127,6 +127,9 @@ func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan M
 // asksSeed sets the learner of causation's rules apart from information's.
 const asksSeed = 1 << 32
 
+// actsSeed sets the learner of behavior's rules apart from the other two.
+const actsSeed = 2 << 32
+
 // Memories is how many memories RunMemory pours with shapers, each drawing a
 // line of its own.
 func Memories(shapers []Shaper) int { return len(shapers) * len(seeds) }
@@ -140,7 +143,7 @@ func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercis
 	if err != nil || from == 0 {
 		// What cannot be read is poured anew.
 		from = 0
-		r.memory = NewMemory(len(c.Word), r.shaper.New(r.seed), r.shaper.New(r.seed+asksSeed))
+		r.memory = NewMemory(len(c.Word), r.shaper.New(r.seed), r.shaper.New(r.seed+asksSeed), r.shaper.New(r.seed+actsSeed))
 		r.chance = rand.NewPCG(r.seed, 31)
 	}
 	order := rand.New(rand.NewPCG(r.seed, 29)).Perm(len(c.Train))

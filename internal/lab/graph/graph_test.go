@@ -196,11 +196,14 @@ func TestBehaviorGathersItsOwnSteps(t *testing.T) {
 	if got := b.taken(Again, Start); got != nil {
 		t.Errorf("again at the start takes %v", got)
 	}
-	if Gather(b) {
+	if Gather(b, taken{}) {
 		t.Fatal("with every step as strong, two steps gathered")
 	}
 	b.Connect(Into, Follow, 0, 20)
-	if !Gather(b) || b.Nodes() != int(Steps)+1 {
+	if Gather(b, never{}) {
+		t.Fatal("two steps gathered that the learner holds do not go together")
+	}
+	if !Gather(b, taken{}) || b.Nodes() != int(Steps)+1 {
 		t.Fatalf("into then follow, taken most, did not gather: %d nodes", b.Nodes())
 	}
 	g := Steps
@@ -213,7 +216,7 @@ func TestBehaviorGathersItsOwnSteps(t *testing.T) {
 	if b.Tie(Start, g) == 0 || b.Tie(g, Stop) == 0 {
 		t.Errorf("the gathered step is not set out from the start or does not stop")
 	}
-	if Gather(b) && b.Members(Steps + 1)[0] == Into && b.Members(Steps + 1)[1] == Follow {
+	if Gather(b, taken{}) && b.Members(Steps + 1)[0] == Into && b.Members(Steps + 1)[1] == Follow {
 		t.Errorf("into then follow gathered twice")
 	}
 }
@@ -288,12 +291,44 @@ func TestBehaviorLearnsTheWaysThatLeadRight(t *testing.T) {
 	right := Way{Steps: []Node{Follow, Stop}, Gave: map[Node]float32{1: 1}}
 	wrong := Way{Steps: []Node{Into, Stop}, Gave: map[Node]float32{2: 1}}
 	for range 10 {
-		Reward(b, []Way{right, wrong}, 1)
+		Reward(b, []Way{right, wrong}, 1, taken{})
 	}
 	if b.Tie(Start, Follow) <= b.Tie(Start, Into) {
 		t.Errorf("following is taken %.2f of the time and going into bubbles %.2f", b.Tie(Start, Follow), b.Tie(Start, Into))
 	}
 }
+
+// Behavior's learner is told that the steps of the way that led most right go
+// together, and those of the way that led least right do not.
+func TestBehaviorsLearnerIsToldWhichStepsGoTogether(t *testing.T) {
+	t.Parallel()
+	b := Behavior()
+	right := Way{Steps: []Node{Follow, Into, Stop}, Gave: map[Node]float32{1: 1}}
+	wrong := Way{Steps: []Node{Into, Lens, Follow, Stop}, Gave: map[Node]float32{2: 1}}
+	told := &tally{}
+	Reward(b, []Way{right, wrong}, 1, told)
+	if told.yes != 1 || told.no != 2 {
+		t.Errorf("the learner is told yes %d and no %d times, not 1 and 2", told.yes, told.no)
+	}
+}
+
+// taken is a learner of behavior that holds two steps go together where the
+// one is taken after the other more than half of the time.
+type taken struct{}
+
+func (taken) Holds(f Belongs) float64 {
+	if f.Tie > .5 {
+		return 1
+	}
+	return 0
+}
+func (taken) Correct(Belongs, bool) {}
+
+// never is a learner that holds nothing goes together.
+type never struct{}
+
+func (never) Holds(Belongs) float64 { return 0 }
+func (never) Correct(Belongs, bool) {}
 
 type tally struct{ yes, no int }
 

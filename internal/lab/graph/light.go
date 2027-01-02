@@ -62,12 +62,12 @@ const gatherEvery = 256
 // costs what a few steps cost.
 const gatherMost = 4
 
-// Gather makes the two steps taken one after the other that behavior takes
-// most, where it takes them at least twice as often as an even choice would,
-// into a step of its own: a bubble holding the two in order, set out to be
-// taken from every step as often as the rest, and going on as the second did.
-// It gives whether it made one.
-func Gather(b *Graph) bool {
+// Gather makes two steps taken one after the other into a step of its own,
+// where rule, behavior's learner, holds that the two lead right together: a
+// bubble holding the two in order, set out to be taken from every step as
+// often as the rest, and going on as the second did. Of the pairs it holds
+// to, the one taken most gathers. It gives whether it made one.
+func Gather(b *Graph, rule Rule) bool {
 	if b.Nodes()-int(Steps) >= gatherMost {
 		return false
 	}
@@ -76,9 +76,8 @@ func Gather(b *Graph) bool {
 		if a == Stop {
 			continue
 		}
-		out := b.Out(a)
-		for _, c := range out {
-			if t := b.Tie(a, c.To); c.To != Stop && t > most && t >= 2/float32(len(out)) && !b.gathered(a, c.To) {
+		for _, c := range b.Out(a) {
+			if t := b.Tie(a, c.To); c.To != Stop && t > most && !b.gathered(a, c.To) && rule.Holds(b.Joining(a, c.To, 0)) >= .5 {
 				from, to, most = a, c.To, t
 			}
 		}
@@ -365,24 +364,50 @@ func Answer(ways []Way) map[Node]float32 {
 
 // Reward strengthens the connections of the behavior space along every way
 // by how much of the light it gave the place asked was on the truth, so the
-// ways that lead to it are taken more.
-func Reward(behavior *Graph, ways []Way, truth Node) {
+// ways that lead to it are taken more, and teaches rule, behavior's learner,
+// which steps go together, see Gather.
+func Reward(behavior *Graph, ways []Way, truth Node, rule Rule) {
 	before := behavior.nodes[Start].total
 	defer func() {
 		if int(behavior.nodes[Start].total/gatherEvery) > int(before/gatherEvery) {
-			Gather(behavior)
+			Gather(behavior, rule)
 		}
 	}()
-	for _, w := range ways {
+	best, worst := -1, -1
+	rights := make([]float32, len(ways))
+	for i, w := range ways {
 		sum := total(w.Gave)
 		if sum == 0 {
 			continue
 		}
-		right := w.Gave[truth] / sum
+		rights[i] = w.Gave[truth] / sum
+		if best < 0 || rights[i] > rights[best] {
+			best = i
+		}
+		if worst < 0 || rights[i] < rights[worst] {
+			worst = i
+		}
 		from := Start
 		for _, s := range w.Steps {
-			behavior.Connect(from, s, 0, right)
+			behavior.Connect(from, s, 0, rights[i])
 			from = s
+		}
+	}
+	// The learner is told that the steps of the way that led most right go
+	// together, and those of the way that led least right do not, as they
+	// stand once the light went along them.
+	if best >= 0 && rights[best] > rights[worst] {
+		behavior.teach(ways[best].Steps, true, rule)
+		behavior.teach(ways[worst].Steps, false, rule)
+	}
+}
+
+// teach tells rule of each two steps one after the other in steps, but for
+// the start and the stop, which gather with nothing, whether they go together.
+func (b *Graph) teach(steps []Node, yes bool, rule Rule) {
+	for i := 1; i < len(steps); i++ {
+		if x, y := steps[i-1], steps[i]; x != Stop && y != Stop {
+			rule.Correct(b.Joining(x, y, 0), yes)
 		}
 	}
 }

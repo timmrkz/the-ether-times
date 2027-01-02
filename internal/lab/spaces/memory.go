@@ -22,8 +22,11 @@ type Memory struct {
 	Causation *graph.Graph
 	Rule      graph.Rule
 	Asks      graph.Rule
-	reach     int
-	ways      []graph.Way
+	// Acts is the learner of behavior's rules: which two steps go together
+	// and gather into one.
+	Acts  graph.Rule
+	reach int
+	ways  []graph.Way
 }
 
 // memoryReach is how many places either side of a word it is connected to.
@@ -34,9 +37,9 @@ const memoryReach = 2
 const bubbleMost = 32
 
 // NewMemory is a space of as many nodes as the corpus has words, shaped by
-// rule, and causation shaped by asks.
-func NewMemory(words int, rule, asks graph.Rule) *Memory {
-	m := &Memory{Space: graph.New(), Behavior: graph.Behavior(), Causation: graph.New(), Rule: rule, Asks: asks, reach: memoryReach}
+// rule, causation shaped by asks and behavior by acts.
+func NewMemory(words int, rule, asks, acts graph.Rule) *Memory {
+	m := &Memory{Space: graph.New(), Behavior: graph.Behavior(), Causation: graph.New(), Rule: rule, Asks: asks, Acts: acts, reach: memoryReach}
 	m.Space.Most, m.Causation.Most = bubbleMost, bubbleMost
 	for range words {
 		m.Space.Add()
@@ -74,7 +77,7 @@ func (m *Memory) Expect(g *Gym, gap Gap, scores []float32) {
 // guessed guess, the index of a word guessed.
 func (m *Memory) Correct(g *Gym, gap Gap, guess int) {
 	truth := graph.Node(g.target[gap.Truth])
-	graph.Reward(m.Behavior, m.ways, truth)
+	graph.Reward(m.Behavior, m.ways, truth, m.Acts)
 	seen := func(i int) bool { return !gap.covered(i) }
 	line, wrong := nodes(gap.Text), graph.Node(g.target[guess])
 	m.Space.Taught(line, seen, gap.At, m.reach, truth, wrong, m.Rule)

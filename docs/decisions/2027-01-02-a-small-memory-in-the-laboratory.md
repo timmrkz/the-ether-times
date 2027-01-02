@@ -146,10 +146,14 @@ who asks them.
   light stays in its story. The first build looked at two words either side of
   the covered place and nothing else, so it could not tell one story from
   another. Again takes the step before once more, so a way can loop. Two steps
-  that behavior takes one after the other at least twice as often as an even
-  choice gather into a step of its own, a bubble of the behavior space holding
-  the two in order, four at most, so behavior grows its own steps. Its connections say which step goes on from
-  which.
+  that behavior's own learner holds to go together gather into a step of its
+  own, the pair taken most first, a bubble of the behavior space holding the
+  two in order, four at most, so behavior grows its own steps. The learner is
+  told after each covered word that the steps of the way that led most right
+  go together and those of the way that led least right do not. The first
+  build gathered the pair taken twice as often as an even choice, a number
+  chosen by hand, and prototype 2 of the same design gave behavior a learner
+  of its own. Its connections say which step goes on from which.
 - **Causation** has a node for every bubble of information, and is poured
   with every text as information is, each word swapped for its kind: the
   bubble of the commonest word among those that stand in for it. So it is the

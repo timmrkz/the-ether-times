@@ -84,7 +84,7 @@ func TestTheGymKeepsWhatItCovers(t *testing.T) {
 		t.Errorf("%d texts are judged with the taught ones beside them, and %d without", len(c.Judge), len(only.Judge))
 	}
 	g := NewGym(c, c.Train, Sizes{Guessed: 100})
-	m := NewMemory(len(c.Word), learn.NewCounting(), learn.NewCounting())
+	m := NewMemory(len(c.Word), learn.NewCounting(), learn.NewCounting(), learn.NewCounting())
 	for _, text := range c.Train {
 		m.Pour(text)
 	}

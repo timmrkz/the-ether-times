@@ -114,7 +114,7 @@ func same(a, b *Memory) bool {
 			return false
 		}
 	}
-	return sameRule(a.Rule, b.Rule) && sameRule(a.Asks, b.Asks)
+	return sameRule(a.Rule, b.Rule) && sameRule(a.Asks, b.Asks) && sameRule(a.Acts, b.Acts)
 }
 
 // sameRule says whether two learners hold the same. A learner with room of

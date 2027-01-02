@@ -19,7 +19,7 @@ import (
 // memoryFormat changes whenever the way a memory is poured full or learns
 // changes, so that what an older build learned is not taken for what this one
 // would.
-const memoryFormat = 8
+const memoryFormat = 9
 
 // keepTexts is how many texts are poured in between two times a memory is
 // kept.
@@ -31,7 +31,7 @@ type memoryKept struct {
 	Poured                     int
 	Chance                     []byte
 	Space, Behavior, Causation *graph.Graph
-	Rule, Asks                 []byte
+	Rule, Asks, Acts           []byte
 }
 
 func (s Shelf) memoryPath(r *taught, plan MemoryPlan) string {
@@ -49,14 +49,14 @@ func (s Shelf) putMemory(r *taught, plan MemoryPlan, poured int) error {
 		return err
 	}
 	k := memoryKept{Poured: poured, Chance: chance, Space: r.memory.Space, Behavior: r.memory.Behavior, Causation: r.memory.Causation}
-	if e, ok := r.memory.Rule.(gob.GobEncoder); ok {
-		if k.Rule, err = e.GobEncode(); err != nil {
-			return err
-		}
-	}
-	if e, ok := r.memory.Asks.(gob.GobEncoder); ok {
-		if k.Asks, err = e.GobEncode(); err != nil {
-			return err
+	for _, l := range []struct {
+		rule graph.Rule
+		kept *[]byte
+	}{{r.memory.Rule, &k.Rule}, {r.memory.Asks, &k.Asks}, {r.memory.Acts, &k.Acts}} {
+		if e, ok := l.rule.(gob.GobEncoder); ok {
+			if *l.kept, err = e.GobEncode(); err != nil {
+				return err
+			}
 		}
 	}
 	body, err := encode(k)
@@ -90,11 +90,11 @@ func (s Shelf) takeMemory(r *taught, plan MemoryPlan) (int, error) {
 	if err := chance.UnmarshalBinary(k.Chance); err != nil {
 		return 0, err
 	}
-	rule, asks := r.shaper.New(r.seed), r.shaper.New(r.seed+asksSeed)
+	rule, asks, acts := r.shaper.New(r.seed), r.shaper.New(r.seed+asksSeed), r.shaper.New(r.seed+actsSeed)
 	for _, l := range []struct {
 		rule graph.Rule
 		kept []byte
-	}{{rule, k.Rule}, {asks, k.Asks}} {
+	}{{rule, k.Rule}, {asks, k.Asks}, {acts, k.Acts}} {
 		if d, ok := l.rule.(gob.GobDecoder); ok && l.kept != nil {
 			if err := d.GobDecode(l.kept); err != nil {
 				return 0, err
@@ -102,6 +102,6 @@ func (s Shelf) takeMemory(r *taught, plan MemoryPlan) (int, error) {
 		}
 	}
 	r.chance = chance
-	r.memory = &Memory{Space: k.Space, Behavior: k.Behavior, Causation: k.Causation, Rule: rule, Asks: asks, reach: memoryReach}
+	r.memory = &Memory{Space: k.Space, Behavior: k.Behavior, Causation: k.Causation, Rule: rule, Asks: asks, Acts: acts, reach: memoryReach}
 	return k.Poured, nil
 }
