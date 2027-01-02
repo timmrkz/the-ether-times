@@ -66,6 +66,9 @@ func NewMemory(words int, info, behavior, cause space.Rule) *Memory {
 	// Causation's nodes are information's bubbles, the first level of kinds,
 	// and it holds the kinds of those above them.
 	m.Cause.Levels = causeLevels
+	// Information holds the shapes and bubbles of its words one level up,
+	// tied to the words beside them, and causation the levels above that.
+	m.Info.Levels = 2
 	for range words {
 		m.Info.Add()
 	}
@@ -96,6 +99,12 @@ func (m *Memory) kindNode(b space.Node) space.Node {
 	m.kind[b] = k
 	m.bubble = append(m.bubble, b)
 	return k
+}
+
+// isBubble says whether the node n of information is a bubble.
+func (m *Memory) isBubble(n space.Node) bool {
+	_, ok := m.Info.Center(n)
+	return ok
 }
 
 // bubbleOf is the bubble of information a node of causation stands for.
@@ -153,7 +162,8 @@ func (m *Memory) kindsAt(w space.Node) []space.Weighed {
 }
 
 // spot is a node with light on it: in which space, causation or not, and how
-// many places from the covered place it stands, 0 at the place.
+// many places after it the covered place is, 0 at the place, negative where
+// it stands after it.
 type spot struct {
 	cause bool
 	n     space.Node
@@ -178,10 +188,20 @@ func (m *Memory) step(s space.Node, l light) light {
 				on.Each(sp.n, sp.away, func(to space.Node, share float32) { next[spot{sp.cause, to, 0}] += v * share })
 			}
 		case Out:
-			// Light goes out by the bubbles the learner carries the node up
-			// by, as pouring does, not spread over every bubble it is in.
+			// A bubble of information goes out to its kind in causation, one
+			// level up. Anything else goes out by the bubbles the learner
+			// carries it up by, in its own space, as pouring does, not spread
+			// over every bubble it is in.
+			if !sp.cause && m.isBubble(sp.n) {
+				// Asking changes nothing: a bubble causation was never
+				// poured with is not lit there.
+				if k, ok := m.kind[sp.n]; ok {
+					next[spot{true, k, sp.away}] += v
+				}
+				continue
+			}
 			// A shape stands where its second node stands, so light from
-			// its first goes one place on.
+			// its first goes one place on, a place nearer a gap after it.
 			at, after := on.Carried([]space.Weighed{{N: sp.n, W: 1}})
 			sum := float32(0)
 			for _, c := range append(at, after...) {
@@ -189,49 +209,35 @@ func (m *Memory) step(s space.Node, l light) light {
 			}
 			for by, carried := range [][]space.Weighed{at, after} {
 				for _, c := range carried {
-					b := c.N
-					if !sp.cause {
-						// Asking changes nothing: a bubble causation was never
-						// poured with is not lit there.
-						k, ok := m.kind[b]
-						if !ok {
-							continue
-						}
-						b = k
-					}
-					next[spot{true, b, sp.away + space.Label(by)}] += v * c.W / sum
+					next[spot{sp.cause, c.N, sp.away - space.Label(by)}] += v * c.W / sum
 				}
 			}
 		case In:
-			if !sp.cause {
+			// A kind goes in to the bubble of information it stands for, and
+			// a bubble to its members.
+			if b, ok := m.bubbleOf(sp.n); ok && sp.cause {
+				next[spot{false, b, sp.away}] += v
 				continue
 			}
-			if b, ok := m.bubbleOf(sp.n); ok {
-				// A shape's first node stands one place before its second.
-				parts, shape := m.Info.Parts(b)
-				m.Info.Members(b, func(n space.Node, share float32) {
-					away := sp.away
-					if shape && n == parts[0] && n != parts[1] {
-						away--
-					}
-					next[spot{false, n, away}] += v * share
-					if away == 0 {
-						m.asked.delivered[pair{b, n}] += v * share
-					}
-				})
-			} else if _, ok := m.Cause.Center(sp.n); ok {
-				parts, shape := m.Cause.Parts(sp.n)
-				m.Cause.Members(sp.n, func(n space.Node, share float32) {
-					away := sp.away
-					if shape && n == parts[0] && n != parts[1] {
-						away--
-					}
-					next[spot{true, n, away}] += v * share
-					if away == 0 {
-						m.asked.kindsDelivered[pair{sp.n, n}] += v * share
-					}
-				})
+			if _, bubble := on.Center(sp.n); !bubble {
+				continue
 			}
+			// A shape's first node stands one place before its second.
+			parts, shape := on.Parts(sp.n)
+			on.Members(sp.n, func(n space.Node, share float32) {
+				away := sp.away
+				if shape && n == parts[0] && n != parts[1] {
+					away++
+				}
+				next[spot{sp.cause, n, away}] += v * share
+				switch {
+				case away != 0:
+				case sp.cause:
+					m.asked.kindsDelivered[pair{sp.n, n}] += v * share
+				default:
+					m.asked.delivered[pair{sp.n, n}] += v * share
+				}
+			})
 		}
 	}
 	return next.brightest()
@@ -367,7 +373,8 @@ func (m *Memory) Ask(text []int32, seen func(int) bool, at int, r *rand.Rand, gu
 		}
 		w := Way{Steps: so, gave: map[space.Node]float32{}}
 		for sp, v := range l {
-			if !sp.cause && sp.away == 0 {
+			// Only a word can be the covered word, not a bubble of them.
+			if !sp.cause && sp.away == 0 && int(sp.n) < len(guess) {
 				w.gave[sp.n] += v
 				w.sum += v
 			}

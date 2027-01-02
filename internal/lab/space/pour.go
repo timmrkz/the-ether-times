@@ -18,8 +18,32 @@ type Weighed struct {
 func (s *Space) Pour(line [][]Weighed) {
 	s.pour(line)
 	for range s.Levels - 1 {
-		line = s.Up(line)
-		s.pour(line)
+		up := s.Up(line)
+		s.pour(up)
+		s.across(up, line)
+		line = up
+	}
+}
+
+// across ties each node of a level to the nodes of the level below that stood
+// within Reach of it, but at its own place, which it holds, both ways, growing
+// by as much as the rule says. So a shape is tied to what came after it.
+func (s *Space) across(up, below [][]Weighed) {
+	for i, here := range up {
+		for j := max(0, i-s.Reach); j <= min(len(below)-1, i+s.Reach); j++ {
+			if j == i {
+				continue
+			}
+			l := Label(j - i)
+			for _, a := range here {
+				for _, b := range below[j] {
+					if a.N != b.N {
+						s.Connect(a.N, b.N, l, a.W*b.W*float32(s.Rule.Holds(s.Joining(a.N, b.N, l))))
+						s.Connect(b.N, a.N, -l, a.W*b.W*float32(s.Rule.Holds(s.Joining(b.N, a.N, -l))))
+					}
+				}
+			}
+		}
 	}
 }
 
