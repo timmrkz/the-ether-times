@@ -19,9 +19,6 @@ type Shaper struct {
 	New       func(seed uint64) space.Rule
 	// Fixed has light always follow a tie and stop, see Memory.Fixed.
 	Fixed bool
-	// Once pours it in the first order of chance alone. The control always
-	// takes the same way and learns no rule, so a second order only costs.
-	Once bool
 }
 
 // never lets every connection grow and lets no node join a bubble but the one
@@ -41,7 +38,7 @@ func (never) Correct(space.Shown, bool) {}
 // is not among them: it found as much as the network in every run, so it told
 // nothing new, as Tim chose on 2 January 2027.
 var Shapers = []Shaper{
-	{Key: "none", Name: "No learner, no bubbles", New: func(uint64) space.Rule { return never{} }, Fixed: true, Once: true},
+	{Key: "none", Name: "No learner, no bubbles", New: func(uint64) space.Rule { return never{} }, Fixed: true},
 	{Key: "tsetlin", Name: "Tsetlin Machine", New: func(s uint64) space.Rule { return rules.NewTsetlin(s) }},
 	{Key: "network", Name: "Small network", New: func(s uint64) space.Rule { return rules.NewNetwork(s) }},
 }
@@ -57,9 +54,11 @@ type Plan struct {
 // Standard pours all of the text, and judges on 1,000 gaps of each size.
 var Standard = Plan{Guessed: 1000, Judged: 1000, Checked: 200, Window: 512}
 
-// seeds are the two orders of chance every memory is poured in. What holds in
-// only one of them does not hold.
-var seeds = [2]uint64{1, 2}
+// seeds are the orders of chance every memory is poured in, one each, so as
+// many ideas as can be are tried: while the memories are far from finding
+// nine in ten, a gap of a few points between two orders does not matter, as
+// Tim said on 2 January 2027. A second seed here holds every verdict to both.
+var seeds = []uint64{1}
 
 // Point is a point of a learning curve: how many texts were poured, and the
 // share of covered words found among the first ten guesses, in percent.
@@ -112,7 +111,7 @@ type run struct {
 	curve Curve
 }
 
-// Run pours teach into a memory for each of shapers in both orders of chance,
+// Run pours teach into a memory for each of shapers in each order of chance,
 // at most beside at once, asking each text before it is poured, and then
 // judges each on gaps of held and says what came of it. watch hears the curves
 // as they grow.
@@ -136,9 +135,6 @@ func Run(ctx context.Context, teach, held []byte, shapers []Shaper, plan Plan, b
 	var runs []*run
 	for k, s := range shapers {
 		for o, seed := range seeds {
-			if s.Once && o > 0 {
-				break
-			}
 			runs = append(runs, &run{shaper: s, of: k, seed: seed, curve: Curve{Name: s.Name, Key: s.Key, Order: o + 1, Of: texts, Size: SizeName[OneWord]}})
 		}
 	}

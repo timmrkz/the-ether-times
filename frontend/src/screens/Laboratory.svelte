@@ -125,7 +125,7 @@
               {/each}
             </ul>
             <figcaption class="muted">
-              Up: how often a covered word was among the memory's first ten guesses. The line asks each text just before it is poured in, the dots ask texts it never learns from, "unseen". Each memory is poured twice in another order of chance, the second line faded, so what differs only between the two is luck, and the two numbers are the two orders. Across: texts poured in, {drawn.to.toLocaleString("en-GB")} of {drawn.of.toLocaleString("en-GB")} so far.
+              Up: how often a covered word was among the memory's first ten guesses. The line asks each text just before it is poured in, the dots ask texts it never learns from, "unseen". Across: texts poured in, {drawn.to.toLocaleString("en-GB")} of {drawn.of.toLocaleString("en-GB")} so far.
             </figcaption>
           </figure>
         {/if}
