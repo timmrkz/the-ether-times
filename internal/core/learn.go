@@ -18,7 +18,7 @@ type Hidden struct {
 
 const (
 	// turns is how often the texts are told again, since what was learned changes where the light goes.
-	turns = 3
+	turns = 8
 	// offered is how many of the brightest answers are compared at each step, and mostTaught how many steps of a text.
 	offered    = 24
 	mostTaught = 12
@@ -29,15 +29,17 @@ const (
 	pace, fade = .1, 1e-3
 )
 
-// Train is what telling the texts again teaches. Each step is compared with the text: of all answers the light
-// reaches, those that stand together in one happening of it should be the brightest. The ways into the right ones become
-// worth more, and those into the others less. How much a story has to tell is learned last, as the energy by which the
-// hidden texts are told again best, neither too short nor too long.
+// Train is what telling the texts again teaches. Each step is compared with the text: how well an answer the light reaches
+// fits is how much of what it says stands together in one happening of it. The ways into what fits become worth more, and
+// those into the others less. How much a story has to tell is how much these texts say.
 func (w *Web) Train(ctx context.Context, texts []Hidden) Law {
 	law, s := unlearned(), w.shine()
 	truths := make([]*light, len(texts))
 	each(len(texts), func(i int) { truths[i] = texts[i].Told.shine() })
-	var ends []ended
+	law.energy = 0
+	for _, truth := range truths {
+		law.energy += s.size(truth) / float64(len(texts))
+	}
 	for turn := range turns {
 		for from := 0; from < len(texts); from += atOnce {
 			if ctx.Err() != nil {
@@ -49,96 +51,43 @@ func (w *Web) Train(ctx context.Context, texts []Hidden) Law {
 				told[i] = s.begin(h.Lens)
 				told[i].untied = h.Had
 				// At first it is led through the text, and then it goes its own way and learns from where that went wrong.
-				told[i].retell(truths[from+i], law, turn == 0, turn == turns-1)
+				told[i].retell(truths[from+i], law, turn == 0)
 			})
 			for _, t := range told {
 				law.move(t.moves)
-				law.belongs.move(t.belongs)
-				ends = append(ends, t.ends...)
 			}
 		}
 	}
-	law.energy = best(ends)
 	return law
 }
 
-// ended is how well a text would be told again if its story ended before a step, and the energy that step needs. First is for the
-// first step of a story.
-type ended struct {
-	needs, rebuilt float64
-	first          bool
-}
-
-// best is the energy by which the texts are told again best. A story goes on for as long as no step needs more.
-func best(ends []ended) float64 {
-	sums := make([]float64, energies)
-	at := energies
-	rest := func(rebuilt float64) {
-		for ; at < energies; at++ {
-			sums[at] += rebuilt
-		}
-	}
-	was := 0.0
-	for _, e := range ends {
-		if e.first {
-			rest(was)
-			at = 0
-		}
-		for ; at < energies && energy(at) < e.needs; at++ {
-			sums[at] += e.rebuilt
-		}
-		was = e.rebuilt
-	}
-	rest(was)
-	return energy(slices.Index(sums, slices.Max(sums)))
-}
-
-// energies is how many are tried, each a quarter more than the one before.
-const energies = 40
-
-func energy(at int) float64 { return math.Pow(1.25, float64(at)) }
-
-// retell tells truth again, and keeps what every step teaches, and with ends how well it was told before each.
-func (t *walk) retell(truth *light, law Law, led, ends bool) {
+// retell tells truth again, and keeps what every step teaches.
+func (t *walk) retell(truth *light, law Law, led bool) {
 	for len(t.told) < mostTaught {
 		next := t.answers(law)
 		if len(next) == 0 {
 			return
 		}
-		var of []answer
-		var good []float64
-		goes, sum := 0, 0.0
+		goes, most := 0, 0.0
 		for i, a := range next {
+			_, both := t.closest(a.hap, truth)
 			// A right answer teaches however dark it is.
-			x := t.good(a.hap, truth)
-			if i >= offered && x == 0 {
+			if i >= offered && both == 0 {
 				continue
 			}
-			of, good = append(of, a), append(good, x)
-			sum += x
-			if led && good[len(good)-1] > good[goes] {
-				goes = len(good) - 1
+			teach(&t.moves, a.ways, both/max(a.says, 1e-9)-a.fits)
+			if x := t.good(a.hap, truth); led && x > most {
+				goes, most = i, x
 			}
 		}
-		chance := chances(of)
-		if sum > 0 {
-			for i, a := range of {
-				teach(&t.moves, a.ways, good[i]/sum-chance[i])
-			}
-		}
-		gives, ways := t.gives(of[goes], chance[goes], law)
-		near, both := t.closest(of[goes].hap, truth)
-		teach(&t.belongs, ways, both/max(t.all[of[goes].hap], 1e-9)-gives)
-		for _, p := range t.parts(of[goes].hap) {
+		near, both := t.closest(next[goes].hap, truth)
+		for _, p := range t.parts(next[goes].hap) {
 			if both == 0 {
 				break // the text says nothing of it, so it teaches no place
 			}
-			teach(&t.moves, p.ways, t.said(of[goes].hap, p.at, near, truth)-1/(1+math.Exp(-law.sum(p.ways))))
+			teach(&t.moves, p.ways, t.said(next[goes].hap, p.at, near, truth)-law.fits(p.ways))
 		}
-		if ends {
-			t.ends = append(t.ends, ended{t.needs(of[goes], chance[goes], law), t.rebuilt(t.told, truth), len(t.told) == 0})
-		}
-		t.tell(of[goes], chance[goes], law)
+		t.tell(next[goes], law)
 	}
 }
 
@@ -212,7 +161,7 @@ func (t *walk) said(h Hap, p Place, near Hap, truth *light) float64 {
 // falls with what is told and not in the text, and with what the text says and was not told.
 func (s *light) rebuilt(told []Step, truth *light) float64 {
 	t := s.begin(Lens{})
-	both, said, whole := 0.0, 0.0, 0.0
+	both, said := 0.0, 0.0
 	for _, step := range told {
 		var has []stood
 		for _, x := range s.has[step.Hap] {
@@ -229,7 +178,12 @@ func (s *light) rebuilt(told []Step, truth *light) float64 {
 			}
 		}
 	}
-	met := map[Word]bool{}
+	return 2 * both / max(said+s.size(truth), 1e-9)
+}
+
+// size is how much a text says, each word once.
+func (s *light) size(truth *light) float64 {
+	met, whole := map[Word]bool{}, 0.0
 	for _, has := range truth.has {
 		for _, x := range has {
 			if !met[x.word] {
@@ -238,7 +192,7 @@ func (s *light) rebuilt(told []Step, truth *light) float64 {
 			}
 		}
 	}
-	return 2 * both / max(said+whole, 1e-9)
+	return whole
 }
 
 // one in hides is a text that is kept out of the web to learn from, and shortest how many lines one has to have for that.

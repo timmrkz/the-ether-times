@@ -30,8 +30,8 @@ type Lens map[Word]float64
 
 // Step is one happening told: the places of it to say, and the way the light came that gave the most, from the word Of,
 // said at From before, to where it stands now, At. Asked is the place that light went out at, which is what was asked.
-// Dark says something was known there and was darkened to ask. Sure is how likely this was the one to tell, among all, and
-// Left how much of the lens was not told yet.
+// Dark says something was known there and was darkened to ask. Sure is how well it fitted, and Left how much of the lens was
+// not told yet.
 type Step struct {
 	Hap             Hap
 	Say             []Place
@@ -71,10 +71,9 @@ const (
 	leads                  // it is tied to what was told, by from, and stood before it
 	covers                 // how much of what it says the story's own words say, as a share
 	meets                  // the same, all together, so that one word of a story is less than four
-	pays                   // a step is worth its energy
+	every                  // any step at all
 	unlit                  // the same, by how much of the lens was told
 	dimmer                 // by how much less light falls on anything than at its start
-	likely                 // by how likely it was among all
 	voiced                 // what stands at to is said
 	voicedNew              // and was not told yet
 	voicedLit              // and the lens lights it
@@ -94,13 +93,10 @@ type worths struct {
 	moved []float64
 }
 
-// Law is what was learned: by what ways one step is better than another, and by what ways a step belongs to the story at
-// all. These differ, since the best of many steps may still be of something else.
+// Law is what was learned: what each way says about whether a step fits the story, and how much a story has to tell. What is
+// told uses that up. One number picks the next step and ends the story: it goes on for as long as a step makes it better.
 type Law struct {
 	worths
-	belongs worths
-	// energy is how much a story has to tell. What is told uses it up, and what was right of it gives some back, so the
-	// story is over when the next step is likely to give less for what it uses than the steps so far.
 	energy float64
 }
 
@@ -129,13 +125,16 @@ func (w way) number() int {
 	return n
 }
 
-// unlearned follows the light, all ways worth the same, and knows no end.
+// unlearned follows the light alone, and knows no end.
 func unlearned() Law {
 	n := 2 * int(whats) * mostPlaces * mostPlaces
-	l := Law{worths: worths{make([]float64, n), make([]float64, n)}, belongs: worths{make([]float64, n), make([]float64, n)}}
+	l := Law{worths: worths{make([]float64, n), make([]float64, n)}, energy: 1}
 	l.of[on(shines, around-1, nowhere).number()] = 1
 	return l
 }
+
+// fits is how well what these ways lead to fits, from 0 to 1.
+func (l worths) fits(all []went) float64 { return 1 / (1 + math.Exp(-l.sum(all))) }
 
 func (l worths) worth(w way) float64 { return l.of[w.number()] }
 
@@ -224,7 +223,7 @@ type walk struct {
 	// toldBy is what was told with each word in it.
 	toldBy map[Word][]Hap
 	told   []Step
-	// used is how much was told, and right how much of it likely belongs to the story.
+	// used is how much was told, and right how much of it likely fits.
 	used, right float64
 	// falls is how much light falls on each happening in each round, and first the most of the last round at the start.
 	falls [around]falls
@@ -234,9 +233,7 @@ type walk struct {
 	// untied leaves the ties out, where a text is told again that the web has, since they would give it away.
 	untied bool
 	// moves is how the law should change by what was compared so far.
-	moves, belongs []went
-	// ends is how well it was told before each step.
-	ends []ended
+	moves []went
 }
 
 func (s *light) begin(lens Lens) *walk {
@@ -266,8 +263,8 @@ func (t *walk) left() float64 {
 type answer struct {
 	hap  Hap
 	ways []went
-	// light is what all of them are worth.
-	light float64
+	// fits is how well it fits, says how much it says that is new, and gives how much better the story is with it.
+	fits, says, gives float64
 }
 
 // falls is how much light falls on each happening, and on which.
@@ -488,29 +485,25 @@ func (t *walk) small(u Word) Place {
 	return Place(u) // one of its own, "next"
 }
 
-// gives is how much of what the next step would say is likely to be what the story needs, from 0 to 1, and by what.
-func (t *walk) gives(a answer, sure float64, law Law) (float64, []went) {
-	ways := append(slices.Clone(a.ways), went{on(pays, nowhere, nowhere), 1}, went{on(unlit, nowhere, nowhere), 1 - t.left()},
-		went{on(dimmer, nowhere, nowhere), math.Log(t.first / max(t.falls[around-1].most, 1e-30))},
-		went{on(likely, nowhere, nowhere), math.Log(sure)})
-	return 1 / (1 + math.Exp(-law.belongs.sum(ways))), ways
-}
-
-// answers is the happenings light falls on that were not told, the brightest first.
+// answers is the happenings light falls on that were not told, the one that gives most first.
 func (t *walk) answers(law Law) []answer {
 	t.run()
 	var out []answer
 	lit := t.falls[around-1].lit
+	now := []went{{on(every, nowhere, nowhere), 1}, {on(unlit, nowhere, nowhere), 1 - t.left()},
+		{on(dimmer, nowhere, nowhere), math.Log(t.first / max(t.falls[around-1].most, 1e-30))}}
 	// A story that lights nothing that stands as a line is told by what it does light, since a line with a hole in it says
 	// more than none.
 	whole := len(t.told) > 0 || slices.ContainsFunc(lit, func(h Hap) bool { return t.alone[h] })
 	for _, h := range lit {
 		if !t.done[h] && t.untold(h) && (t.alone[h] || !whole) {
-			ways := t.enters(h)
-			out = append(out, answer{h, ways, law.sum(ways)})
+			ways := append(t.enters(h), now...)
+			fits := law.fits(ways)
+			says := t.news(h)
+			out = append(out, answer{h, ways, fits, says, t.well(law, says, fits) - t.well(law, 0, 0)})
 		}
 	}
-	slices.SortStableFunc(out, func(a, b answer) int { return cmp.Compare(b.light, a.light) })
+	slices.SortStableFunc(out, func(a, b answer) int { return cmp.Compare(b.gives, a.gives) })
 	return out
 }
 
@@ -519,21 +512,10 @@ func (t *walk) untold(h Hap) bool {
 	return slices.ContainsFunc(t.has[h], func(x stood) bool { return t.lit[x.word] == nil || t.lit[x.word].used == 0 })
 }
 
-// chances is how likely each of these is the one to tell, by how bright it is.
-func chances(of []answer) []float64 {
-	most, sum := math.Inf(-1), 0.0
-	for _, a := range of {
-		most = max(most, a.light)
-	}
-	out := make([]float64, len(of))
-	for i, a := range of {
-		out[i] = math.Exp(a.light - most)
-		sum += out[i]
-	}
-	for i := range out {
-		out[i] /= sum
-	}
-	return out
+// well is how well the story is likely told once more is said that fits so well: what is right of all it said, by that and by
+// all it has to tell.
+func (t *walk) well(law Law, more, fits float64) float64 {
+	return (t.right + more*fits) / (t.used + more + law.energy)
 }
 
 // spot is a place of a happening that could be said.
@@ -577,15 +559,9 @@ func (t *walk) news(h Hap) float64 {
 	return sum
 }
 
-// needs is the energy a story has to have for a to be worth its telling after what was told.
-func (t *walk) needs(a answer, sure float64, law Law) float64 {
-	gives, _ := t.gives(a, sure, law)
-	return t.right/max(gives, 1e-9) - t.used
-}
-
 // tell tells a. What is said was used once more, shines from where it stands now, and is lit if it was dark.
-func (t *walk) tell(a answer, sure float64, law Law) {
-	step := Step{Hap: a.hap, Sure: sure, From: nowhere, At: nowhere, Asked: nowhere}
+func (t *walk) tell(a answer, law Law) {
+	step := Step{Hap: a.hap, Sure: a.fits, From: nowhere, At: nowhere, Asked: nowhere}
 	in, out := 0.0, math.Inf(-1)
 	for _, w := range a.ways {
 		worth := law.worth(w.way) * w.much
@@ -605,10 +581,7 @@ func (t *walk) tell(a answer, sure float64, law Law) {
 			step.Of = x.word
 		}
 	}
-	gives, _ := t.gives(a, sure, law)
-	news := t.news(a.hap)
-	t.used += news
-	t.right += news * gives
+	t.used, t.right = t.used+a.says, t.right+a.says*a.fits
 	best := math.Inf(-1)
 	var first Place
 	for _, p := range t.parts(a.hap) {
@@ -653,14 +626,10 @@ func (s *light) story(lens Lens, law Law) []Step {
 	t := s.begin(lens)
 	for len(t.told) < mostSteps {
 		next := t.answers(law)
-		if len(next) == 0 {
+		if len(next) == 0 || next[0].gives <= 0 {
 			break
 		}
-		sure := chances(next)[0]
-		if t.needs(next[0], sure, law) > law.energy {
-			break
-		}
-		t.tell(next[0], sure, law)
+		t.tell(next[0], law)
 	}
 	return t.told
 }

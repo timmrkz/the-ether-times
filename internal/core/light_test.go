@@ -38,25 +38,34 @@ var learned = sync.OnceValue(func() *archive {
 	return x
 })
 
-// A story is lit by the words of one article, in a web of sixty. What it tells is of that article, and it ends.
+// A story is lit by the words of one article, in a web of them all. More of what it tells is of that article than where the
+// light alone leads in as many steps, and it ends.
 func TestAStoryIsToldOfTheNewsThatLightsIt(t *testing.T) {
 	t.Parallel()
 	x := learned()
-	steps, own := 0, 0
+	s := x.shine()
+	steps, learned, light := 0, 0, 0
 	for i := 0; i < len(x.texts); i += 3 {
-		told := x.Tell(x.Lens(x.texts[i]), x.law)
+		lens := x.Lens(x.texts[i])
+		told := s.story(lens, x.law)
 		if len(told) == 0 || len(told) >= mostSteps/2 {
 			t.Errorf("%q is told in %d steps", x.texts[i][0], len(told))
 		}
-		for _, step := range told {
-			if x.of[step.Hap] == i {
-				own++
+		own := func(told []Step) (n int) {
+			for _, step := range told {
+				if x.of[step.Hap] == i {
+					n++
+				}
 			}
+			return n
 		}
+		alone := s.story(lens, unlearned())
+		learned += own(told)
+		light += own(alone[:min(len(told), len(alone))])
 		steps += len(told)
 	}
-	if own*5 < steps*4 {
-		t.Errorf("%d of %d steps are of the article that lit them, want four in five", own, steps)
+	if learned <= light || learned*4 < steps*3 {
+		t.Errorf("%d of %d steps are of the article that lit them, and %d by the light alone, want more, and three in four", learned, steps, light)
 	}
 }
 
@@ -126,15 +135,25 @@ func TestAStoryIsToldTheSameEveryTime(t *testing.T) {
 	}
 }
 
-// The energy learned is the one by which the texts are told again best on the whole. Both are at their best before the
-// step that needs 10, and the second only after the one that needs 5.
-func TestTheEnergyIsWhatTellsMostTextsBest(t *testing.T) {
+// What a step adds makes the story better where it fits better than the whole does, and a story ends where none is left
+// that does.
+func TestAStoryEndsWhereNothingMakesItBetter(t *testing.T) {
 	t.Parallel()
-	ends := []ended{
-		{needs: 0, rebuilt: 0, first: true}, {needs: 10, rebuilt: .5}, {needs: 30, rebuilt: .4},
-		{needs: 0, rebuilt: 0, first: true}, {needs: 5, rebuilt: .1}, {needs: 10, rebuilt: .7}, {needs: 30, rebuilt: .6},
-	}
-	if got := best(ends); got < 5 || got >= 10 {
-		t.Errorf("the energy is %v, want one from 5 up to 10", got)
+	x := learned()
+	s := x.shine()
+	for i := 0; i < len(x.texts); i += 10 {
+		told := s.begin(x.Lens(x.texts[i]))
+		for range s.story(x.Lens(x.texts[i]), x.law) {
+			next := told.answers(x.law)[0]
+			if was := told.right / (told.used + x.law.energy); next.fits <= was {
+				t.Errorf("%q goes on with what fits %.2f well, and is told %.2f well", x.texts[i][0], next.fits, was)
+			}
+			told.tell(next, x.law)
+		}
+		for _, next := range told.answers(x.law) {
+			if was := told.right / (told.used + x.law.energy); next.says > 0 && next.fits > was+1e-9 && len(told.told) < mostSteps {
+				t.Errorf("%q ends, and something fits %.2f well where it is told %.2f well", x.texts[i][0], next.fits, was)
+			}
+		}
 	}
 }
