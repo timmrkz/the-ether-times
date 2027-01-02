@@ -13,6 +13,7 @@
 package lab
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"ethertimes/engine/trace"
+	"ethertimes/internal/lab/spaces"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -44,8 +46,21 @@ type Test struct {
 	Says  Words  `json:"says"`
 	Head  string `json:"head"`
 	Means string `json:"means"`
+	// Curve names the axes of the lines a test draws while it runs, none
+	// for a test that draws none.
+	Curve Curve `json:"curve"`
+	// Lines is how many lines a run of it draws, each to the Of of its
+	// points, so how long the rest takes is worked out from how fast they
+	// come, not from Seconds.
+	Lines int `json:"-"`
 	// Try tries one case with what l has. It writes to no story.
 	Try func(ctx context.Context, l *Lab, a Asked) (Outcome, error) `json:"-"`
+}
+
+// Curve is what the lines of a test say: X across, Y up, a share from 0 to 1.
+type Curve struct {
+	X string `json:"x,omitempty"`
+	Y string `json:"y,omitempty"`
 }
 
 // Words are a test's words for what came of a case, "" for what it never comes
@@ -55,10 +70,13 @@ type Words struct {
 	Whole string `json:"whole,omitempty"`
 }
 
-// Case is a story a test is tried on.
+// Case is a story a test is tried on, or, with a Name, a trial of its own that
+// is about no story.
 type Case struct {
 	No           int
 	Brief, Story string
+	// Name is what the page calls a case without a story.
+	Name string
 }
 
 // What came of a case.
@@ -123,9 +141,31 @@ type Lab struct {
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
+	// Texts are the texts a test learns from that are not the user's news,
+	// fetched once, and Learned what its learners learned from them so far.
+	Texts   spaces.Library
+	Learned spaces.Shelf
+	// Watch hears how a case is doing while it runs, a point of a line at a
+	// time, from several goroutines at once. Nil hears nothing.
+	Watch func(Point)
 }
 
-// Asked is the story of a case.
+// Point is how one line of a test is doing while a case runs: Y once X of Of
+// are done, as the test's Curve says.
+type Point struct {
+	Test string
+	Line string
+	X    int
+	Of   int
+	Y    float64
+	// Done of Whole steps of the line's work are done, judging with the
+	// pouring, for how long the rest takes. A point with a Done and the X of
+	// the last point before says how far that work has come, and adds nothing
+	// to the line. With no Whole the work is X of Of.
+	Done, Whole int
+}
+
+// Asked is the story of a case, none for a case with a Name.
 type Asked struct {
 	Case Case
 	// Day is when the collection of its brief ended.
@@ -174,7 +214,9 @@ func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept))
 
 // one tries the case c of t. Its error is that of a run that was stopped.
 func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
-	if l.Turn != nil {
+	// A case without a story asks no language model, so it takes no turn
+	// from research.
+	if l.Turn != nil && c.Name == "" {
 		give, err := l.Turn(ctx)
 		if err != nil {
 			return Outcome{}, err
@@ -183,7 +225,10 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	}
 	ctx, step := trace.Start(ctx, "try a case", trace.Word("test", t.Key), trace.Int("case", c.No))
 	began := l.Store.Now()
-	s, err := l.find(c)
+	s, err := Asked{Case: c}, error(nil)
+	if c.Name == "" {
+		s, err = l.find(c)
+	}
 	o := Outcome{Came: Gone}
 	if err == nil {
 		if o, err = t.Try(ctx, l, s); err != nil {
@@ -197,7 +242,7 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	if err != nil {
 		o.Why = err.Error()
 	}
-	o.No, o.Headline, o.Ms = c.No, s.Story.Headline, l.Store.Now().Sub(began).Milliseconds()
+	o.No, o.Headline, o.Ms = c.No, cmp.Or(c.Name, s.Story.Headline), l.Store.Now().Sub(began).Milliseconds()
 	return o, nil
 }
 

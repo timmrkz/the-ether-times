@@ -139,3 +139,84 @@ func TestTheLaboratoryIsPressedFromEverywhere(t *testing.T) {
 		t.Errorf("after all of it the page says %+v", st)
 	}
 }
+
+// A point goes on the line it belongs to, and a point further back, of a case
+// that goes on from the one before, starts its line anew.
+func TestALineTakesItsPoints(t *testing.T) {
+	t.Parallel()
+	var l Laboratory
+	for _, p := range []lab.Point{
+		{Test: "spaces", Line: "a", X: 500, Of: 2000, Y: .4},
+		{Test: "spaces", Line: "b", X: 500, Of: 2000, Y: .3},
+		{Test: "spaces", Line: "a", X: 1000, Of: 2000, Y: .5},
+	} {
+		l = l.drew(p, time.Time{})
+	}
+	if len(l.Lines) != 2 || fmt.Sprint(l.Lines[0].X, l.Lines[0].Y) != "[500 1000] [0.4 0.5]" || l.Lines[1].Of != 2000 {
+		t.Errorf("lines %+v", l.Lines)
+	}
+	before := l
+	l = l.drew(lab.Point{Test: "spaces", Line: "a", X: 500, Of: 2000, Y: .6}, time.Time{})
+	if fmt.Sprint(l.Lines[0].X) != "[500]" || fmt.Sprint(before.Lines[0].X) != "[500 1000]" {
+		t.Errorf("a point further back gave %+v, and the state before became %+v", l.Lines[0], before.Lines[0])
+	}
+}
+
+// How long the rest takes comes from how fast the lines came over the last
+// minutes, not from the seconds a case was guessed to take, so it counts down
+// as the texts are poured.
+func TestTheTimeLeftComesFromHowFastTheLinesCome(t *testing.T) {
+	t.Parallel()
+	test := lab.Test{Key: "spaces", Lines: 2, Seconds: 180}
+	start := time.Date(2027, 1, 2, 18, 0, 0, 0, time.UTC)
+	var l Laboratory
+	if _, ok := l.left(test); ok {
+		t.Fatal("a time left before any line came")
+	}
+	// Both lines pour 500 texts every 10 s for 3 minutes, then half as fast.
+	at, x := start, 0
+	for range 18 {
+		at, x = at.Add(10*time.Second), x+500
+		l = l.drew(lab.Point{Test: "spaces", Line: "a", X: x, Of: 20000, Y: .4}, at)
+		l = l.drew(lab.Point{Test: "spaces", Line: "b", X: x, Of: 20000, Y: .4}, at)
+	}
+	left, ok := l.left(test)
+	// 2 × 20,000 texts to pour, 2 × 9,000 poured, 100 texts a second.
+	if !ok || left != 220 {
+		t.Errorf("left %d, %v, want 220", left, ok)
+	}
+	for range 18 {
+		at, x = at.Add(20*time.Second), x+500
+		l = l.drew(lab.Point{Test: "spaces", Line: "a", X: x, Of: 20000, Y: .4}, at)
+		l = l.drew(lab.Point{Test: "spaces", Line: "b", X: x, Of: 20000, Y: .4}, at)
+	}
+	// Only the last minutes count: 50 texts a second, 4,000 texts left.
+	if left, ok = l.left(test); !ok || left != 80 {
+		t.Errorf("left %d, %v after it slowed, want 80", left, ok)
+	}
+}
+
+// The judging after the pouring counts in how long the rest takes, so the time
+// left is not 0 while a memory is still judged, and it draws nothing.
+func TestTheJudgingCountsInTheTimeLeft(t *testing.T) {
+	t.Parallel()
+	test := lab.Test{Key: "spaces", Lines: 1, Seconds: 180}
+	at := time.Date(2027, 1, 2, 18, 0, 0, 0, time.UTC)
+	var l Laboratory
+	// 1,000 texts poured of 1,000, then 1,000 words to judge, 10 steps a second.
+	for done := 100; done <= 1000; done += 100 {
+		at = at.Add(10 * time.Second)
+		l = l.drew(lab.Point{Test: "spaces", Line: "a", X: done, Of: 1000, Y: .4, Done: done, Whole: 2000}, at)
+	}
+	if left, ok := l.left(test); !ok || left != 100 {
+		t.Errorf("poured full, left %d, %v, want 100", left, ok)
+	}
+	at = at.Add(10 * time.Second)
+	l = l.drew(lab.Point{Test: "spaces", Line: "a", X: 1000, Of: 1000, Done: 1100, Whole: 2000}, at)
+	if left, ok := l.left(test); !ok || left != 90 {
+		t.Errorf("judging, left %d, %v, want 90", left, ok)
+	}
+	if got := fmt.Sprint(l.Lines[0].X); got != "[100 200 300 400 500 600 700 800 900 1000]" {
+		t.Errorf("judging drew %s", got)
+	}
+}

@@ -138,6 +138,9 @@ func (s *EtherTimes) closeDown() bool {
 	// stop takes to write, before the models go.
 	s.collecting.written()
 	s.finding.ended()
+	// A test of the Laboratory keeps what its learners learned as it
+	// stops, so a quit loses none of it.
+	s.laboratory.runs.Wait()
 	// Research a Relaunch ends starts again as the app comes back, as
 	// Tim asked on 21 December 2026. A quit by hand ends it for good.
 	if s.updates.relaunchingNow() {
