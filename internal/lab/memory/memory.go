@@ -1,0 +1,446 @@
+package memory
+
+import (
+	"cmp"
+	"math/rand/v2"
+	"slices"
+
+	"ethertimes/internal/lab/space"
+)
+
+// The steps light can take, the nodes of the behavior space. Asking causation
+// what kind is missing is no step of its own: it is zooming out, following
+// causation's connections and zooming in, and behavior learns that order.
+const (
+	// Start is where light sets out from, the words that can be seen.
+	Start space.Node = iota
+	// Follow goes along the connections that lead to the covered place.
+	Follow
+	// Out zooms out, from a node to the bubbles it is in.
+	Out
+	// In zooms in, from a bubble to the nodes it holds.
+	In
+	// Stop ends the way, and the light then on words at the covered place is
+	// its answer.
+	Stop
+	steps
+)
+
+// StepName is what each step is called on the page.
+var StepName = [steps]string{"start", "follow", "zoom out", "zoom in", "stop"}
+
+// Limits that only bound the cost, not what is learned.
+const (
+	// reach is how many places either side a node is connected to.
+	reach = 2
+	// bubbleMost is how many nodes a bubble holds at most.
+	bubbleMost = 32
+	// kindsAPlace is how many of the bubbles a word is in stand for it when a
+	// text is poured into causation.
+	kindsAPlace = 4
+	// lit is how many spots light keeps after each step, the brightest.
+	lit = 256
+	// deepest is how many steps a way takes at most.
+	deepest = 6
+	// causeLevels is how many levels of kinds causation holds. How many help
+	// is to be learned.
+	causeLevels = 3
+	// wayCount is how many ways light takes to each covered place.
+	wayCount = 8
+)
+
+// Memory is the three spaces.
+type Memory struct {
+	Info, Behavior, Cause *space.Space
+	// kind is the node of causation for each bubble of information, and
+	// bubble the bubble of information for each node of causation, -1 for a
+	// bubble of causation's own.
+	kind   map[space.Node]space.Node
+	bubble []space.Node
+	// asked is what the last question left for its correction.
+	asked asked
+}
+
+// NewMemory is a memory of as many words as the corpus has, each space shaped
+// by its own learner.
+func NewMemory(words int, info, behavior, cause space.Rule) *Memory {
+	m := &Memory{Info: space.New(info, reach, bubbleMost), Behavior: space.New(behavior, reach, bubbleMost),
+		Cause: space.New(cause, reach, bubbleMost), kind: map[space.Node]space.Node{}}
+	// Causation's nodes are information's bubbles, the first level of kinds,
+	// and it holds the kinds of those above them.
+	m.Cause.Levels = causeLevels
+	for range words {
+		m.Info.Add()
+	}
+	for range steps {
+		m.Behavior.Add()
+	}
+	// At first every step goes on to every other as strongly.
+	for _, from := range []space.Node{Start, Follow, Out, In} {
+		for _, to := range []space.Node{Follow, Out, In, Stop} {
+			if from != Start || to != Stop {
+				m.Behavior.Connect(from, to, 1, 1)
+			}
+		}
+	}
+	return m
+}
+
+// kindNode is the node of causation for the bubble b of information, made the
+// first time it is asked for.
+func (m *Memory) kindNode(b space.Node) space.Node {
+	if k, ok := m.kind[b]; ok {
+		return k
+	}
+	for m.Cause.Nodes() > len(m.bubble) {
+		m.bubble = append(m.bubble, -1)
+	}
+	k := m.Cause.Add()
+	m.kind[b] = k
+	m.bubble = append(m.bubble, b)
+	return k
+}
+
+// bubbleOf is the bubble of information a node of causation stands for.
+func (m *Memory) bubbleOf(k space.Node) (space.Node, bool) {
+	if int(k) < len(m.bubble) && m.bubble[k] >= 0 {
+		return m.bubble[k], true
+	}
+	return -1, false
+}
+
+func nodes(text []int32) []space.Node {
+	out := make([]space.Node, len(text))
+	for i, w := range text {
+		out[i] = space.Node(w)
+	}
+	return out
+}
+
+// Pour takes a text into information as it stands, and into causation as the
+// kinds its words are in.
+func (m *Memory) Pour(text []int32) {
+	words := nodes(text)
+	m.Info.Pour(space.Words(words))
+	line := make([][]space.Weighed, len(words))
+	for i, w := range words {
+		line[i] = m.kinds(w)
+	}
+	m.Cause.Pour(line)
+}
+
+// kinds are the nodes of causation of the bubbles w is in, the surest, each
+// weighed by how sure.
+func (m *Memory) kinds(w space.Node) []space.Weighed {
+	ks := m.Info.Kinds(w, kindsAPlace)
+	out := make([]space.Weighed, 0, len(ks))
+	sum := float32(0)
+	for _, b := range ks {
+		sum += m.Info.Sure(w, b)
+	}
+	for _, b := range ks {
+		out = append(out, space.Weighed{N: m.kindNode(b), W: m.Info.Sure(w, b) / sum})
+	}
+	return out
+}
+
+// spot is a node with light on it: in which space, causation or not, and how
+// many places from the covered place it stands, 0 at the place.
+type spot struct {
+	cause bool
+	n     space.Node
+	away  space.Label
+}
+
+// light is the light on the spots.
+type light map[spot]float32
+
+// step takes the light one step on.
+func (m *Memory) step(s space.Node, l light) light {
+	next := light{}
+	for _, sp := range l.order() {
+		v := l[sp]
+		on := m.Info
+		if sp.cause {
+			on = m.Cause
+		}
+		switch s {
+		case Follow:
+			if sp.away != 0 {
+				on.Each(sp.n, sp.away, func(to space.Node, share float32) { next[spot{sp.cause, to, 0}] += v * share })
+			}
+		case Out:
+			on.Of(sp.n, func(b space.Node, share float32) {
+				if !sp.cause {
+					// Asking changes nothing: a bubble causation was never
+					// poured with is not lit there.
+					k, ok := m.kind[b]
+					if !ok {
+						return
+					}
+					b = k
+				}
+				next[spot{true, b, sp.away}] += v * share
+			})
+		case In:
+			if !sp.cause {
+				continue
+			}
+			if b, ok := m.bubbleOf(sp.n); ok {
+				m.Info.Members(b, func(n space.Node, share float32) {
+					next[spot{false, n, sp.away}] += v * share
+					if sp.away == 0 {
+						m.asked.delivered[pair{b, n}] += v * share
+					}
+				})
+			} else if _, ok := m.Cause.Center(sp.n); ok {
+				m.Cause.Members(sp.n, func(n space.Node, share float32) {
+					next[spot{true, n, sp.away}] += v * share
+					if sp.away == 0 {
+						m.asked.kindsDelivered[pair{sp.n, n}] += v * share
+					}
+				})
+			}
+		}
+	}
+	return next.brightest()
+}
+
+// order is the spots in one order, so that what is added up comes out the
+// same every time.
+func (l light) order() []spot {
+	all := make([]spot, 0, len(l))
+	for sp := range l {
+		all = append(all, sp)
+	}
+	slices.SortFunc(all, func(a, b spot) int {
+		return cmp.Or(cmp.Compare(l[b], l[a]), cmp.Compare(a.n, b.n), cmp.Compare(a.away, b.away), boolCompare(a.cause, b.cause))
+	})
+	return all
+}
+
+func boolCompare(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
+}
+
+// brightest keeps the brightest spots.
+func (l light) brightest() light {
+	if len(l) <= lit {
+		return l
+	}
+	for _, sp := range l.order()[lit:] {
+		delete(l, sp)
+	}
+	return l
+}
+
+// Way is one way light took to the covered place: its steps, and the light it
+// gave the words there.
+type Way struct {
+	Steps []space.Node
+	gave  map[space.Node]float32
+	sum   float32
+}
+
+// asked is what the memory keeps of the last question until it is told the
+// truth.
+type asked struct {
+	ways []Way
+	// seen are the words that could be seen within reach, and how far from
+	// the place each stood.
+	seen []placed
+	// delivered is the light each member of a bubble of information brought
+	// to the covered place as the light zoomed in, and kindsDelivered the
+	// same of the bubbles of causation.
+	delivered, kindsDelivered map[pair]float32
+}
+
+// pair is a node in a bubble.
+type pair struct{ bubble, n space.Node }
+
+type placed struct {
+	n    space.Node
+	away space.Label
+}
+
+// next is the step behavior takes after the steps so far: each of the last
+// steps within reach lights the steps that followed it as far after, and one
+// is drawn by how bright it stands.
+func (m *Memory) next(so []space.Node, r *rand.Rand) space.Node {
+	var bright [steps]float32
+	for k := 1; k <= min(reach, len(so)); k++ {
+		m.Behavior.Each(so[len(so)-k], space.Label(k), func(to space.Node, share float32) {
+			if to != Start {
+				bright[to] += share
+			}
+		})
+	}
+	sum := float32(0)
+	for _, v := range bright {
+		sum += v
+	}
+	if sum == 0 {
+		return Stop
+	}
+	x := r.Float32() * sum
+	for s, v := range bright {
+		if x < v {
+			return space.Node(s)
+		}
+		x -= v
+	}
+	return Stop
+}
+
+// Ask sends light from the seen words of text around the covered place at,
+// along wayCount ways behavior draws, and adds to scores the light that
+// reaches each word guessed, by guess, the index of a word among those guessed.
+func (m *Memory) Ask(text []int32, seen func(int) bool, at int, r *rand.Rand, guess []int32, scores []float32) {
+	start := light{}
+	m.asked = asked{delivered: map[pair]float32{}, kindsDelivered: map[pair]float32{}}
+	a := &m.asked
+	for i := max(0, at-reach); i <= min(len(text)-1, at+reach); i++ {
+		if i != at && seen(i) {
+			p := placed{space.Node(text[i]), space.Label(at - i)}
+			a.seen = append(a.seen, p)
+			start[spot{false, p.n, p.away}] += 1
+		}
+	}
+	memo := map[string]light{"": start}
+	for range wayCount {
+		so := []space.Node{Start}
+		key := ""
+		l := start
+		for {
+			s := Stop
+			if len(so) <= deepest {
+				s = m.next(so, r)
+			}
+			so = append(so, s)
+			if s == Stop {
+				break
+			}
+			key += string(rune('0' + s))
+			if had, ok := memo[key]; ok {
+				l = had
+			} else {
+				l = m.step(s, l)
+				memo[key] = l
+			}
+		}
+		w := Way{Steps: so, gave: map[space.Node]float32{}}
+		for sp, v := range l {
+			if !sp.cause && sp.away == 0 {
+				w.gave[sp.n] += v
+				w.sum += v
+			}
+		}
+		a.ways = append(a.ways, w)
+		for n, v := range w.gave {
+			if i := guess[n]; i >= 0 {
+				scores[i] += v / w.sum / wayCount
+			}
+		}
+	}
+}
+
+// Told tells the memory the truth at the place it was last asked, and the
+// word it guessed there. Behavior is poured with each way, weighed by how much
+// of its light was on the truth, and its learner told which of its steps did
+// better than the ways did on the whole. Information's and causation's
+// learners are told which connections should have grown and which nodes can
+// stand in for the truth. Nothing is poured into information or causation:
+// the text they are asked about is poured in after, as any other.
+func (m *Memory) Told(truth, guess space.Node) {
+	a := m.asked
+	right := make([]float32, len(a.ways))
+	mean := float32(0)
+	for i, w := range a.ways {
+		if w.sum > 0 {
+			right[i] = w.gave[truth] / w.sum
+		}
+		mean += right[i] / float32(len(a.ways))
+	}
+	for i, w := range a.ways {
+		for k := 1; k < len(w.Steps); k++ {
+			m.Behavior.Rule.Correct(m.Behavior.Joining(w.Steps[k-1], w.Steps[k], 1), right[i] > mean)
+		}
+		if right[i] > 0 {
+			line := make([][]space.Weighed, len(w.Steps))
+			for k, s := range w.Steps {
+				line[k] = []space.Weighed{{N: s, W: sqrt(right[i])}}
+			}
+			m.Behavior.Pour(line)
+		}
+	}
+	teach(m.Info, a.seen, truth, guess)
+	// A member that brought light to the place made the guess better where it
+	// is the truth, and worse where it is the wrong word guessed.
+	for _, p := range order(a.delivered) {
+		switch p.n {
+		case truth:
+			m.Info.Rule.Correct(m.Info.Belonging(p.n, p.bubble), true)
+		case guess:
+			m.Info.Rule.Correct(m.Info.Belonging(p.n, p.bubble), false)
+		}
+	}
+	if tk, gk := m.kinds(truth), m.kinds(guess); len(tk) > 0 && len(gk) > 0 {
+		var seen []placed
+		for _, p := range a.seen {
+			if ks := m.kinds(p.n); len(ks) > 0 {
+				seen = append(seen, placed{ks[0].N, p.away})
+			}
+		}
+		teach(m.Cause, seen, tk[0].N, gk[0].N)
+	}
+	// So with the bubbles of causation: a kind that brought light to the
+	// place helped where the truth is of that kind, and not where only the
+	// wrong word guessed is.
+	for _, p := range order(a.kindsDelivered) {
+		b, ok := m.bubbleOf(p.n)
+		if !ok {
+			continue
+		}
+		if has := m.Info.In(truth, b); has || m.Info.In(guess, b) {
+			m.Cause.Rule.Correct(m.Cause.Belonging(p.n, p.bubble), has)
+		}
+	}
+}
+
+// teach tells the learner of s which connections should have grown: those
+// from what was seen to the truth, and not those to a wrong guess.
+func teach(s *space.Space, seen []placed, truth, guess space.Node) {
+	for _, p := range seen {
+		s.Rule.Correct(s.Joining(p.n, truth, p.away), true)
+		if guess != truth && s.Strength(p.n, guess, p.away) > 0 {
+			s.Rule.Correct(s.Joining(p.n, guess, p.away), false)
+		}
+	}
+}
+
+// order is the members that brought light in one order.
+func order(delivered map[pair]float32) []pair {
+	all := make([]pair, 0, len(delivered))
+	for p := range delivered {
+		all = append(all, p)
+	}
+	slices.SortFunc(all, func(x, y pair) int { return cmp.Or(cmp.Compare(x.bubble, y.bubble), cmp.Compare(x.n, y.n)) })
+	return all
+}
+
+func sqrt(v float32) float32 {
+	x := v
+	for range 20 {
+		if x == 0 {
+			return 0
+		}
+		x = (x + v/x) / 2
+	}
+	return x
+}
