@@ -137,3 +137,35 @@ func TestAPoolKeepsItsLimits(t *testing.T) {
 		}
 	}
 }
+
+// A pool taken up again from what it kept answers as it did.
+func TestAPoolIsTakenUpAsItWas(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(8, 8))
+	m := poolOf(5, 50, r)
+	for range 2000 {
+		var on []uint32
+		for f := range uint32(50) {
+			if r.IntN(4) == 0 {
+				on = append(on, f)
+			}
+		}
+		truth := r.IntN(5)
+		m.Learn([][]uint32{on}, truth, Other(r, 5, truth))
+	}
+	again := &Coalesced{T: m.T, Pools: []*Pool{Restore(m.Pools[0].State(), r)}}
+	for range 200 {
+		var on []uint32
+		for f := range uint32(50) {
+			if r.IntN(4) == 0 {
+				on = append(on, f)
+			}
+		}
+		a, b := make([]float32, 5), make([]float32, 5)
+		m.Scores([][]uint32{on}, a)
+		again.Scores([][]uint32{on}, b)
+		if !slices.Equal(a, b) {
+			t.Fatalf("taken up again it votes %v, not %v", b, a)
+		}
+	}
+}

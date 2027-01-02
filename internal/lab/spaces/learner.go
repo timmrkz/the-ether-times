@@ -16,6 +16,9 @@ type Learner interface {
 	Correct(b Bits, truth int32, against []int32) float64
 	// Size is how big it grew: rules, or the units of a network.
 	Size() int
+	// keep is all it learned, and take learns it again from that.
+	keep() ([]byte, error)
+	take([]byte) error
 }
 
 // softmax turns z over the words of a correction into how likely each is,
@@ -161,6 +164,7 @@ type Network struct {
 	// common is how common each word is, as the rules have it too.
 	common []float32
 	r      *rand.Rand
+	src    *rand.PCG
 	tell   [views]bool
 	h, dh  []float32
 }
@@ -174,7 +178,8 @@ const (
 
 // NewNetwork is a network that reads the views asked.
 func NewNetwork(sizes Sizes, tell [views]bool, seed uint64) *Network {
-	n := &Network{in: map[uint32][]float32{}, r: rand.New(rand.NewPCG(seed, 3)), tell: tell}
+	src := rand.NewPCG(seed, 3)
+	n := &Network{in: map[uint32][]float32{}, r: rand.New(src), src: src, tell: tell}
 	n.out, n.common = make([][]float32, sizes.Guessed), make([]float32, sizes.Guessed)
 	n.widen(firstUnits)
 	return n

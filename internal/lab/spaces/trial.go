@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -60,49 +61,85 @@ var Trials = []Trial{
 }
 
 // Standard is how much each learner of a trial learns and how much is judged.
-var Standard = Plan{Sizes: Sizes{Known: 5000, Guessed: 1000}, Steps: 200_000, More: 100_000, Judged: 2000, Tuned: 500}
+var Standard = Plan{Sizes: Sizes{Known: 5000, Guessed: 1000}, Steps: 200_000, More: 100_000, Most: 4_000_000, Judged: 2000, Tuned: 500}
 
 // Run teaches every learner of t with both orders of chance, at most beside of
-// them at once, and says what came of it in words and numbers.
-func (t Trial) Run(ctx context.Context, teach, held []byte, plan Plan, beside int) (string, error) {
+// them at once, and says what came of it in words and numbers. Each goes on
+// from what shelf kept of it, and is kept there as it learns.
+func (t Trial) Run(ctx context.Context, teach, held []byte, plan Plan, beside int, shelf Shelf) (string, error) {
 	j := NewJudge(Read(teach, held), plan)
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	got := make([][len(seeds)]Trained, len(t.Variants))
-	room := make(chan struct{}, max(1, beside))
-	var all sync.WaitGroup
-	var once sync.Once
-	var failed error
-	for i, v := range t.Variants {
-		for s, seed := range seeds {
-			// No recover: safely has one around all that can go wrong here.
-			all.Go(func() {
-				room <- struct{}{}
-				defer func() { <-room }()
-				out, err := j.safely(ctx, v, plan, seed)
-				if err != nil {
-					once.Do(func() { failed = err; stop() })
-				}
-				got[i][s] = out
-			})
+	var runs []*training
+	for _, v := range t.Variants {
+		for _, seed := range seeds {
+			r := j.start(v, plan, seed)
+			if _, err := shelf.take(r, plan, seed); err != nil {
+				// What cannot be read is learned anew.
+				r = j.start(v, plan, seed)
+			}
+			r.keep = func() error { return shelf.put(r, plan, seed) }
+			runs = append(runs, r)
 		}
 	}
-	all.Wait()
-	if failed != nil {
-		return "", failed
+	// Each learns until it has grown, then all as long as the longest, then
+	// each is judged.
+	if err := forAll(ctx, runs, beside, func(r *training) error { return j.teach(ctx, r, plan, plan.most(), true) }); err != nil {
+		return "", err
+	}
+	longest := 0
+	for _, r := range runs {
+		longest = max(longest, r.lessons)
+	}
+	if err := forAll(ctx, runs, beside, func(r *training) error { return j.teach(ctx, r, plan, longest, false) }); err != nil {
+		return "", err
+	}
+	got := make([][len(seeds)]Trained, len(t.Variants))
+	if err := forAll(ctx, runs, beside, func(r *training) error {
+		i := slices.IndexFunc(runs, func(o *training) bool { return o == r })
+		got[i/len(seeds)][i%len(seeds)] = j.finish(r, plan)
+		return nil
+	}); err != nil {
+		return "", err
 	}
 	return j.say(t, got), nil
 }
 
-// safely is Train behind a recover, since it runs on a goroutine of its own,
+// each does work for every run, at most beside at once, and stops them all at
+// the first that fails.
+func forAll(ctx context.Context, runs []*training, beside int, work func(*training) error) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	room := make(chan struct{}, max(1, beside))
+	var all sync.WaitGroup
+	var once sync.Once
+	var failed error
+	for _, r := range runs {
+		// No recover: safely has one around all that can go wrong here.
+		all.Go(func() {
+			room <- struct{}{}
+			defer func() { <-room }()
+			if err := safely(r.v.Name, func() error { return work(r) }); err != nil {
+				once.Do(func() { failed = err; stop() })
+			}
+		})
+	}
+	all.Wait()
+	if failed == nil {
+		failed = ctx.Err()
+	}
+	return failed
+}
+
+// safely is work behind a recover, since it runs on a goroutine of its own,
 // where a panic would end the app and not the case.
-func (j *Judge) safely(ctx context.Context, v Variant, plan Plan, seed uint64) (out Trained, err error) {
+func safely(name string, work func() error) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("%s stopped unexpectedly: %v", v.Name, r)
+			err = fmt.Errorf("%s stopped unexpectedly: %v", name, r)
 		}
 	}()
-	return j.Train(ctx, v, plan, seed)
+	return work()
 }
 
 // say is what came of a trial: first whether more was found, then the numbers
@@ -145,7 +182,7 @@ func (j *Judge) numbers(o Trained) string {
 			}
 		}
 	}
-	parts = append(parts, "but for the ten commonest words "+share(n, all), fmt.Sprintf("size %d", o.Learner.Size()), fmt.Sprintf("on the way %.3f", o.Tuned))
+	parts = append(parts, "but for the ten commonest words "+share(n, all), fmt.Sprintf("size %d", o.Learner.Size()), fmt.Sprintf("lessons %d", o.Lessons), fmt.Sprintf("on the way %.3f", o.Tuned))
 	// Only a learner that grows is looked at on the way.
 	if len(o.Losses) > 0 {
 		parts = append(parts, fmt.Sprintf("words ranked over the truth on the way %.3f", o.Losses))

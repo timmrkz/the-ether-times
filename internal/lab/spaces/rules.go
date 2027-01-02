@@ -28,6 +28,7 @@ type Rules struct {
 	// levels are the bubbles of the levels learned so far, the space.
 	levels []*Level
 	r      *rand.Rand
+	src    *rand.PCG
 }
 
 // Level is the bubbles one level of learning drew. Bubble b is the words that
@@ -63,7 +64,8 @@ const (
 
 // NewRules is the machine with a pool for each set of views.
 func NewRules(sizes Sizes, words []int32, pools [][views]bool, seed uint64) *Rules {
-	l := &Rules{sizes: sizes, words: words, reads: pools, r: rand.New(rand.NewPCG(seed, 5))}
+	src := rand.NewPCG(seed, 5)
+	l := &Rules{sizes: sizes, words: words, reads: pools, r: rand.New(src), src: src}
 	l.machine = &tsetlin.Coalesced{}
 	for range pools {
 		set := Setting

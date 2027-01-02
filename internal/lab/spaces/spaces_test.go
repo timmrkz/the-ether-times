@@ -117,11 +117,11 @@ func TestTheGymKeepsWhatItCovers(t *testing.T) {
 func TestATrialSaysWhatCameOfIt(t *testing.T) {
 	t.Parallel()
 	trial := Trial{Variants: []Variant{placed, network, rules, without(Causation)}}
-	said, err := trial.Run(t.Context(), teach, held, tiny, 8)
+	said, err := trial.Run(t.Context(), teach, held, tiny, 8, Shelf{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := trial.Run(t.Context(), teach, held, tiny, 1)
+	again, err := trial.Run(t.Context(), teach, held, tiny, 1, Shelf{})
 	if err != nil || again != said {
 		t.Errorf("a second time it says, with %v:\n%s\nand not\n%s", err, again, said)
 	}
@@ -137,7 +137,7 @@ func TestATrialSaysWhatCameOfIt(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	if _, err := trial.Run(ctx, teach, held, tiny, 8); !errors.Is(err, context.Canceled) {
+	if _, err := trial.Run(ctx, teach, held, tiny, 8, Shelf{}); !errors.Is(err, context.Canceled) {
 		t.Errorf("stopped, it gave %v", err)
 	}
 }

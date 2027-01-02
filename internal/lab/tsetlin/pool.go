@@ -332,3 +332,47 @@ func (p *Pool) Weights(j int) []int32 {
 
 // Clauses is how many clauses the pool has.
 func (p *Pool) Clauses() int { return len(p.clauses) }
+
+// PoolState is all a pool learned, to be kept and taken up again.
+type PoolState struct {
+	Set      PoolSettings
+	Features [][]uint32
+	States   [][]int16
+	Weight   [][]int32
+	Active   [][]uint32
+}
+
+// State is what p learned.
+func (p *Pool) State() PoolState {
+	st := PoolState{Set: p.set, Weight: p.weight, Active: p.active}
+	for _, c := range p.clauses {
+		states := make([]int16, len(c.states))
+		for i, s := range c.states {
+			states[i] = int16(s)
+		}
+		st.Features, st.States = append(st.Features, c.features), append(st.States, states)
+	}
+	return st
+}
+
+// Restore is the pool that learned st, drawing its chance from r.
+func Restore(st PoolState, r *rand.Rand) *Pool {
+	set := st.Set
+	n := set.Clauses
+	set.Clauses = 0
+	p := NewPool(set, r)
+	p.set.Clauses = n
+	p.weight, p.active = st.Weight, st.Active
+	p.clauses, p.fired = make([]sparse, n), make([]bool, n)
+	for j := range p.clauses {
+		states := make([]automaton, len(st.States[j]))
+		for i, s := range st.States[j] {
+			states[i] = automaton(s)
+		}
+		p.clauses[j] = sparse{features: st.Features[j], states: states}
+	}
+	if len(p.active) < set.Answers {
+		p.active = append(p.active, make([][]uint32, set.Answers-len(p.active))...)
+	}
+	return p
+}

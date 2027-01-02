@@ -188,10 +188,14 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	if caches := cachesDir(); caches != "" {
 		texts.Dir = filepath.Join(caches, "The Ether Times", "texts")
 	}
+	learned := spaces.Shelf{Files: afero.NewOsFs()}
+	if caches := cachesDir(); caches != "" {
+		learned.Dir = filepath.Join(caches, "The Ether Times", "learned")
+	}
 	embed, stop := e.Asking()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
-		Embed: embed, Close: stop, Texts: texts,
+		Embed: embed, Close: stop, Texts: texts, Learned: learned,
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},

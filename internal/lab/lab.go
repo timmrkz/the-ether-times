@@ -129,8 +129,9 @@ type Lab struct {
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
 	// Texts are the texts a test learns from that are not the user's news,
-	// fetched once.
-	Texts spaces.Library
+	// fetched once, and Learned what its learners learned from them so far.
+	Texts   spaces.Library
+	Learned spaces.Shelf
 }
 
 // Asked is the story of a case, none for a case with a Name.

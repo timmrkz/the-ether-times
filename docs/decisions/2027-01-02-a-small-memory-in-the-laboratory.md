@@ -140,6 +140,11 @@ guesses on the kept gaps better, three at most, since each needs room in the
 bits. The rules of the machine hold noisy XOR and
 a planted rare feature as the paper's machine does, which tests hold.
 
+Every learner learns until its size stops growing, up to 4 million lessons, and
+then all of a trial as long as the longest, as the user chose. What each learned
+is kept as it learns and when it is stopped, as the user asked, so the
+Laboratory can be stopped at any moment and goes on from there.
+
 ## What follows
 
 - It costs the user a few minutes of their processor when they press, and the
