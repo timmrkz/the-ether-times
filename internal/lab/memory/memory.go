@@ -56,6 +56,9 @@ type Memory struct {
 	bubble []space.Node
 	// asked is what the last question left for its correction.
 	asked asked
+	// Fixed has light always take one way, follow a tie and stop, and learn
+	// no other. It is the control's: the best way there is without bubbles.
+	Fixed bool
 }
 
 // NewMemory is a memory of as many words as the corpus has, each space shaped
@@ -321,8 +324,14 @@ type placed struct {
 // by what ways added, so a step it is unsure of is still drawn now and then,
 // and a way that was never taken is not lost for good.
 func (m *Memory) next(so []space.Node, r *rand.Rand) space.Node {
-	var bright [steps]float32
 	last := so[len(so)-1]
+	if m.Fixed {
+		if last == Start {
+			return Follow
+		}
+		return Stop
+	}
+	var bright [steps]float32
 	for to := Follow; to <= Stop; to++ {
 		if last == Start && to == Stop {
 			continue

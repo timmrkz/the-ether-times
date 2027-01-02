@@ -17,10 +17,13 @@ import (
 type Shaper struct {
 	Key, Name string
 	New       func(seed uint64) space.Rule
+	// Fixed has light always follow a tie and stop, see Memory.Fixed.
+	Fixed bool
 }
 
 // never lets every connection grow and lets no node join a bubble but the one
-// around itself, so light goes along connections alone. It is the control.
+// around itself, so light goes along connections alone. With light always
+// following a tie and stopping, it is the control.
 type never struct{}
 
 func (never) Holds(f space.Shown) float64 {
@@ -33,7 +36,7 @@ func (never) Correct(space.Shown, bool) {}
 
 // Shapers are the memories tried, the first held against the others.
 var Shapers = []Shaper{
-	{Key: "none", Name: "No learner, no bubbles", New: func(uint64) space.Rule { return never{} }},
+	{Key: "none", Name: "No learner, no bubbles", New: func(uint64) space.Rule { return never{} }, Fixed: true},
 	{Key: "counting", Name: "Counting", New: func(uint64) space.Rule { return rules.NewCounting() }},
 	{Key: "tsetlin", Name: "Tsetlin Machine", New: func(s uint64) space.Rule { return rules.NewTsetlin(s) }},
 	{Key: "network", Name: "Small network", New: func(s uint64) space.Rule { return rules.NewNetwork(s) }},
@@ -180,6 +183,7 @@ func Run(ctx context.Context, teach, held []byte, shapers []Shaper, plan Plan, b
 // chance, then judges the memory.
 func (r *run) learn(ctx context.Context, c *Corpus, gym *Gym, judged [sizes][]Gap, checked []Gap, plan Plan, texts int, tell func(*run, func(*Curve))) error {
 	r.memory = NewMemory(len(c.Word), r.shaper.New(r.seed), r.shaper.New(r.seed+100), r.shaper.New(r.seed+200))
+	r.memory.Fixed = r.shaper.Fixed
 	order := rand.New(rand.NewPCG(r.seed, 29)).Perm(len(c.Train))[:texts]
 	chance := rand.New(rand.NewPCG(r.seed, 31))
 	scores := make([]float32, len(gym.target))
