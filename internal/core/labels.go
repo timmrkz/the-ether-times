@@ -25,7 +25,8 @@ const (
 	thingHead // any other thing, its place named by the small word before it
 	thingPart
 	rest
-	link    // "to", "and", "as"
+	link    // "to", "as"
+	also    // "and", "or": what follows is one more of what stood before
 	the     // "the", "his"
 	helper  // "has", "will"
 	mark    // "," and the like
@@ -97,7 +98,9 @@ func taught(words []grammar.Hung) []label {
 			return the, true
 		case a == "aux" || a == "cop" || a == "expl":
 			return helper, true
-		case a == "case" || a == "mark" || a == "cc" || words[i].Kind == "PART" && a != "advmod":
+		case a == "cc":
+			return also, true
+		case a == "case" || a == "mark" || words[i].Kind == "PART" && a != "advmod":
 			return link, true
 		}
 		return 0, false
@@ -161,6 +164,52 @@ func taught(words []grammar.Hung) []label {
 	}
 	if happens && !slices.Contains(out, whoHead) && !slices.Contains(out, whatHead) {
 		return nil
+	}
+	return out
+}
+
+// backs is how many other things stand between each thing that is one more of another and that one.
+func backs(words []grammar.Hung, labels []label) (out []int) {
+	for i, w := range words {
+		if labels[i] != thingHead && labels[i] != thingPart || !strings.HasPrefix(w.As, "conj") {
+			continue
+		}
+		n := 0
+		for k := w.On + 1; k < i && n >= 0; k++ {
+			switch {
+			case isAct(labels[k]):
+				n = -1
+			case labels[k] == kind(labels[k]) && labels[k] < rest:
+				n++
+			}
+		}
+		if labels[w.On] != kind(labels[w.On]) {
+			n-- // a name that goes on
+		}
+		if n >= 0 {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// leading is a small word right behind a thing. What it leads to is that thing's, "the price of gold", or the act's.
+type leading struct {
+	word   string
+	acted  bool // an act stands before it
+	things bool
+}
+
+// leadings is how the small words of a line lead on.
+func leadings(words []grammar.Hung, labels []label) (out []leading) {
+	acted := false
+	for i, w := range words {
+		acted = acted || isAct(labels[i])
+		if i == 0 || w.On < i || labels[i] != link || kind(labels[i-1]) >= rest || isAct(labels[i-1]) {
+			continue
+		}
+		to := words[w.On]
+		out = append(out, leading{strings.ToLower(w.Text), acted, strings.HasPrefix(to.As, "nmod") && to.On < i})
 	}
 	return out
 }

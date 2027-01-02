@@ -17,16 +17,20 @@ import (
 // stand in for it, as its Memory has them, and headlines taught it how they are built with nobody saying who does what in them.
 type Reader struct {
 	*Memory
-	// leads is how often a small word leads on from a thing where no act was told yet, of 1.
-	leads map[string]float64
+	// leads is how often what a small word behind a thing leads to is that thing's, of 1, before the act and after one.
+	leads map[bool]map[string]float64
+	// back is how likely what is one more of something stands so many things behind it, as a logarithm.
+	back [6]float64
 	// said is how much more often each label is said with each word than by chance, by label and word.
 	said [nLabels][]float64
 	// plain is how one state follows another in sentences, and heads in headlines.
 	plain, heads steps
 }
 
-// owns says what a small word leads to belongs to the thing before it: "the price of gold".
-func (r *Reader) owns(word string) bool { return r.leads[strings.ToLower(word)] >= own }
+// owns says what a small word leads to belongs to the thing before it, "the price of gold", with an act told before or not.
+func (r *Reader) owns(word string, acted bool) bool {
+	return r.leads[acted][strings.ToLower(word)] >= own
+}
 
 // steps is how the states of a line follow each other.
 type steps struct {
@@ -90,11 +94,13 @@ func Learn(ctx context.Context, texts []Text) *Reader {
 	for _, t := range texts {
 		lines += len(t)
 	}
-	r := &Reader{Memory: Practise(ctx, texts, max(practice, filled/lines)), leads: map[string]float64{}}
+	r := &Reader{Memory: Practise(ctx, texts, max(practice, filled/lines)), leads: map[bool]map[string]float64{}}
 	type line struct {
 		words  []string
 		at     []int
 		taught []label
+		backs  []int
+		leads  []leading
 	}
 	var all []line
 	var heads [][]int
@@ -122,7 +128,7 @@ func Learn(ctx context.Context, texts []Text) *Reader {
 		if all[i].taught == nil || ctx.Err() != nil {
 			return
 		}
-		all[i].taught = lesson(all[i].words)
+		all[i].taught, all[i].backs, all[i].leads = lesson(all[i].words)
 	})
 	words := len(r.at) + 1 // the last is any word never met
 	base := newCounts(words)
@@ -144,24 +150,33 @@ func Learn(ctx context.Context, texts []Text) *Reader {
 		}
 		base.last[was]++
 	}
-	stands, leads := map[string]float64{}, map[string]float64{}
+	backs, far := [len(r.back)]float64{}, 1.0
 	for _, l := range all {
-		for k, x := range l.taught {
-			if x == act || x == actDone || x == act2 {
-				break
-			}
-			if x == link && k > 0 {
-				leads[strings.ToLower(l.words[k])]++
-			}
-		}
-		for k, x := range l.taught {
-			if x == link && k > 0 {
-				stands[strings.ToLower(l.words[k])]++
-			}
+		for _, n := range l.backs {
+			backs[min(n, len(backs)-1)]++
+			far++
 		}
 	}
-	for word, x := range leads {
-		r.leads[word] = x / stands[word]
+	for n, x := range backs {
+		r.back[n] = math.Log((x + 1/float64(len(backs))) / far)
+	}
+	for _, acted := range []bool{false, true} {
+		stands := map[string]float64{}
+		r.leads[acted] = map[string]float64{}
+		for _, l := range all {
+			for _, x := range l.leads {
+				if x.acted != acted {
+					continue
+				}
+				stands[x.word]++
+				if x.things {
+					r.leads[acted][x.word]++
+				}
+			}
+		}
+		for word := range r.leads[acted] {
+			r.leads[acted][word] /= stands[word] + 1 // once says nothing
+		}
 	}
 	may := r.may(base, words)
 	r.settle(base, may)
@@ -179,8 +194,9 @@ func Learn(ctx context.Context, texts []Text) *Reader {
 	return r
 }
 
-// lesson is what the teacher says of a line, if its words are the reader's.
-func lesson(words []string) []label {
+// lesson is what the teacher says of a line, if its words are the reader's, how far back what stands twice does, and how
+// its small words lead on.
+func lesson(words []string) ([]label, []int, []leading) {
 	var said string
 	for i, word := range words {
 		if i > 0 {
@@ -190,14 +206,17 @@ func lesson(words []string) []label {
 	}
 	hung := hang(said)
 	if len(hung) != len(words) {
-		return nil
+		return nil, nil, nil
 	}
 	out := taught(hung)
 	// What happens is taught by whole sentences, and that nothing does by any line.
 	if last := words[len(words)-1]; last != "." && last != "!" && last != "?" && (slices.Contains(out, act) || slices.Contains(out, actDone)) {
-		return nil
+		return nil, nil, nil
 	}
-	return out
+	if out == nil {
+		return nil, nil, nil
+	}
+	return out, backs(hung, out), leadings(hung, out)
 }
 
 // hang asks the teacher. One line it falls over teaches nothing.

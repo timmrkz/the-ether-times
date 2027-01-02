@@ -63,6 +63,17 @@ Two things came up on the way, and hold for whatever is learned this way:
 - To begin with, each place around a gap turns what stands there its own way. Without that the order of words counts
   only late, and too late for a few texts.
 
+- "70 % to rewards and 30 % to burns" was told as 70 % to burns, since "and" was taken for a place like "to". The teacher
+  says "and" apart from "to" now, and what it leads to goes beside what it is most like of the things since the last
+  act. Right behind that one the two are one thing. Further back, the act is told once more with the second of them. Being
+  alike is not enough by itself: of 1,918 such words it chose what the grammar does less often than taking the
+  nearest. So how far back such a word mostly stands counts too, and that is learned from the grammar.
+- Where two things stand before an act at the place of who does it, the nearest is it, "a news site: the president signs".
+  What a small word leads to never is, so "the market cap of a token was" isn't told of the token.
+- Whether such a word's thing belongs to the thing before it or to the act is what the teacher hangs it on, counted apart
+  before the act and after it. "Of" belongs to the thing 93 % of the time before the act and 86 % after it, "on" 84 % and
+  64 %. From 70 % on the two are one thing.
+
 Eight practise beside each other on lines of their own and put together what they learned after every 64. They are
 eight on every machine, so the same texts teach the same everywhere.
 

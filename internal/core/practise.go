@@ -25,6 +25,8 @@ type Memory struct {
 	// at is where each word stands, and ready how readily it comes whatever is around the gap.
 	at    []place
 	ready []float32
+	// mid is the middle of them all.
+	mid place
 	// turns is how a word so many steps from a gap points, which differs before and behind it.
 	turns [2*near + 2]place
 	// beside is how often a word stood right before another, and holds how much such a tie counts, the word before the gap
@@ -127,6 +129,10 @@ func Practise(ctx context.Context, texts []Text, rounds int) *Memory {
 		}
 	}
 	m.practise(ctx, lines, rounds, r)
+	for _, x := range m.at {
+		x.stretch(1)
+		m.mid.toward(&x, 1/float32(len(m.at)))
+	}
 	return m
 }
 
@@ -378,16 +384,39 @@ func (m *Memory) Alike(word string, n int) []Guess {
 // faces is the way each word lies, seen from the middle of them all and one step long, so that two hold against each
 // other.
 func (m *Memory) faces() []place {
-	out, mid := slices.Clone(m.at), place{}
+	out := make([]place, len(m.at))
 	for i := range out {
-		out[i].stretch(1)
-		mid.toward(&out[i], -1/float32(len(out)))
-	}
-	for i := range out {
-		out[i].toward(&mid, 1)
-		out[i].stretch(1)
+		out[i] = m.face(i)
 	}
 	return out
+}
+
+func (m *Memory) face(i int) place {
+	out := m.at[i]
+	out.stretch(1)
+	out.toward(&m.mid, -1)
+	out.stretch(1)
+	return out
+}
+
+// like is how well thing a could stand in for b, by what each of its words is nearest to there.
+func (m *Memory) like(a, b []Word) float32 {
+	all, n := float32(0), 0
+	for _, u := range a {
+		if int(u) >= len(m.at) {
+			continue
+		}
+		x, best := m.face(int(u)), float32(-1)
+		for _, v := range b {
+			if int(v) < len(m.at) {
+				y := m.face(int(v))
+				best = max(best, x.along(&y))
+			}
+		}
+		all += best
+		n++
+	}
+	return all / float32(max(n, 1))
 }
 
 func surestOf(all []Guess, n int) []Guess {

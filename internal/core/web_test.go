@@ -119,3 +119,46 @@ func TestAStopWithinANameDoesNotEndIt(t *testing.T) {
 		t.Error("the stop behind C ends the name of John C. Stennis")
 	}
 }
+
+// One more of what a line named is told of the same act, and with what was said of it alone.
+func TestWhatStandsBehindAnAndIsOneMoreOfWhatItIsLike(t *testing.T) {
+	for line, want := range map[string][]string{
+		"Genieve Blackwell has become the third woman Anglican bishop in Australia and the 31st in the world.": {
+			"become who:genieve blackwell beside:third woman anglican bishop in:australia", "become who:genieve blackwell beside:31st in:world",
+		},
+		"Rooms have been structured as a gym, an auditorium, and science laboratories.": {
+			"structured who:rooms as:gym , an auditorium and science laboratories",
+		},
+		// What "of" leads to is the thing's before it, and nobody who does something by itself.
+		"Organisers of the protest said about 100,000 people turned up in German cities such as Berlin, Cologne, Hamburg, and Hanover.": {
+			"said who:organisers of the protest", "turned who:100,000 people what:up in:cities such as:berlin , cologne , hamburg and hanover",
+		},
+		// The one who stands nearest to what happens does it.
+		"London, England— Yesterday, following a three–nil loss to the United States, Wikinews interviewed Tyan Taylor of Australia's national goalball team.": {
+			"interviewed who:wikinews what:tyan taylor of australia 's national goalball team following:three – nil loss to:united states",
+		},
+	} {
+		w := only(Text{line})
+		var got []string
+		for _, h := range w.Haps {
+			u, _ := surest(h.Act, earlier)
+			told := w.Words[u]
+			for _, p := range slices.Sorted(maps.Keys(h.At)) {
+				x, _ := surest(h.At[p], earlier)
+				told += " " + w.Places[p] + ":"
+				for i, u := range w.Things[x] {
+					if i > 0 {
+						told += " "
+					}
+					told += w.Words[u]
+				}
+			}
+			got = append(got, strings.ToLower(told))
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s\n is told as %q\n want %q", line, got, want)
+		}
+	}
+}

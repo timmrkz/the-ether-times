@@ -13,9 +13,12 @@ const (
 	settles = 14
 	// says is how rare a word is that one happening is found by.
 	says = 8
-	// own is how often a small word leads on from a thing with no act told yet, for it to belong to the thing: "the price
-	// of gold". What follows others belongs to the act, "sold to".
-	own = .3
+	// own is how often what a small word leads to is the thing's before it, for the two to be one thing: "the price of
+	// gold". What follows others belongs to the act, "sold to".
+	own = .7
+	// asLike is how much more like a thing further back has to be. With less of it the nearest is missed where the teacher
+	// takes that one, and with more the second of two sums goes to the wrong one.
+	asLike = .2
 	// onward is how sure two happenings belong to one story that were told one after the other once.
 	onward = .5
 )
@@ -96,7 +99,10 @@ type part struct {
 	sure  float32
 	link  Word // the small word that leads to it
 	linked,
-	marked bool // a mark stands before it
+	marked bool // a mark stands before it, mark
+	mark   Word
+	again  bool // the small word says one more of what stood before, and beside is which part that is, or -1
+	beside int
 	led    []Word // "the"
 	before []Word // what an act is told with
 }
@@ -112,8 +118,8 @@ func (w *Web) parts(at []Word, labels []label, sure []float64) []part {
 			p.words, p.what, p.sure = []Word{at[k]}, l, float32(sure[k])
 			out = append(out, p)
 			clear()
-		case link:
-			p.link, p.linked, p.led = at[k], true, nil
+		case link, also:
+			p.link, p.linked, p.again, p.led = at[k], true, l == also, nil
 		case the:
 			p.led = append(p.led, at[k])
 		case helper, rest:
@@ -121,7 +127,7 @@ func (w *Web) parts(at []Word, labels []label, sure []float64) []part {
 		case mark:
 			marked := !w.fused(at[k])
 			clear()
-			p.marked = marked
+			p.marked, p.mark = marked, at[k]
 		default:
 			from := k
 			for k++; k < len(at) && w.runsOn(at, labels, k); k++ {
@@ -131,7 +137,21 @@ func (w *Web) parts(at []Word, labels []label, sure []float64) []part {
 				p.sure = max(p.sure, float32(sure[x]))
 			}
 			k--
-			if n := len(out) - 1; n >= 0 && p.linked && !isAct(out[n].what) && (w.fused(p.link) || w.reader.owns(w.Words[p.link])) {
+			p.beside = -1
+			if p.again {
+				p.beside = w.beside(out, p.words)
+				if p.beside >= 0 && out[p.beside].what != who2Head && leadsOn(labels[k+1:]) {
+					p.beside = -1
+				}
+				p.linked = p.beside < 0 // it goes with what comes
+			}
+			if n := len(out) - 1; n >= 0 && p.beside == n {
+				out[n].words = append(append(append(out[n].words, p.link), p.led...), p.words...) // "gold and silver"
+				for ; n > 0 && out[n].marked && !out[n].linked && out[n].what == thingHead && !isAct(out[n-1].what); n-- {
+					out[n-1].words = append(append(append(out[n-1].words, out[n].mark), out[n].led...), out[n].words...) // "tin, gold and silver"
+					out = out[:n]
+				}
+			} else if n >= 0 && p.linked && !isAct(out[n].what) && (w.fused(p.link) || w.reader.owns(w.Words[p.link], slices.ContainsFunc(out, func(p part) bool { return isAct(p.what) }))) {
 				// "The price of gold" is one thing, and so is "Ada's mill".
 				out[n].words = append(append(append(out[n].words, p.link), p.led...), p.words...)
 			} else {
@@ -146,7 +166,7 @@ func (w *Web) parts(at []Word, labels []label, sure []float64) []part {
 // runsOn says the word at k still belongs to the thing the one before it is of: a word of the same thing that is not done
 // yet, and what is written onto it.
 func (w *Web) runsOn(at []Word, labels []label, k int) bool {
-	if labels[k] == mark && k < len(at)-1 && w.shortens(at[k]) || labels[k-1] == mark && w.shortens(at[k-1]) && labels[k] != link && !isAct(labels[k]) {
+	if labels[k] == mark && k < len(at)-1 && w.shortens(at[k]) || labels[k-1] == mark && w.shortens(at[k-1]) && labels[k] != link && labels[k] != also && !isAct(labels[k]) {
 		return labels[k] == mark || kind(labels[k]) != rest
 	}
 	if labels[k] == mark && !w.fused(at[k]) {
@@ -155,10 +175,32 @@ func (w *Web) runsOn(at []Word, labels []label, k int) bool {
 	if w.onto(at[k-1], at[k]) || w.fused(at[k-1]) {
 		return true
 	}
-	if labels[k] == mark || isAct(labels[k]) || labels[k] == link || labels[k] == helper || labels[k] == the {
+	if labels[k] == mark || isAct(labels[k]) || labels[k] == link || labels[k] == also || labels[k] == helper || labels[k] == the {
 		return false
 	}
 	return kind(labels[k]) == kind(labels[k-1]) && (labels[k-1] != kind(labels[k-1]) || labels[k] != kind(labels[k]))
+}
+
+// leadsOn says what stands before labels does another act of the line: "silver mined in Spain".
+func leadsOn(labels []label) bool {
+	i := slices.IndexFunc(labels, func(l label) bool { return l != helper && l != rest })
+	return i >= 0 && labels[i] == act2
+}
+
+// beside is which of parts the thing of words is one more of, or -1: of the things since the last act, by how far back such
+// a one mostly stands and by how like it is.
+func (w *Web) beside(parts []part, words []Word) int {
+	at, best := -1, 0.0
+	for i, p := range slices.Backward(parts) {
+		if isAct(p.what) {
+			break
+		}
+		x := float64(w.reader.like(words, p.words))/asLike + w.reader.back[min(len(parts)-1-i, len(w.reader.back)-1)]
+		if at < 0 || x > best {
+			at, best = i, x
+		}
+	}
+	return at
 }
 
 func isAct(l label) bool { return l == act || l == actDone || l == act2 }
@@ -229,18 +271,54 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 		place Place
 	}
 	order := make([][]stands, len(acts))
+	// telling is which telling of each act what comes now belongs to. An act is told once more for one more of what stood
+	// before: "sends gold to Rome and silver to Troy".
+	telling := make([]int, len(acts))
+	for n := range telling {
+		telling[n] = n
+	}
 	put := func(n, i int, place Place, much float32) {
 		p := parts[i]
+		n, its := telling[n], acts[n]
 		t := w.bubble(p.words)
 		o := &out[n]
+		if (place == Who || place == What) && o.At[place] != nil {
+			if i > its || p.linked {
+				return // what stands nearest to the act is it, but nothing a small word leads to
+			}
+			o.At[place] = nil
+			order[n] = slices.DeleteFunc(order[n], func(s stands) bool { return s.place == place })
+		}
 		if o.At[place] == nil {
 			o.At[place] = map[Thing]float32{}
-		} else if place == Who || place == What {
-			return // the first is it
 		}
 		o.At[place][t] = max(o.At[place][t], p.sure*much)
 		o.led[t] = p.led
 		order[n] = append(order[n], stands{i, place})
+	}
+	oncemore := func(i int) {
+		p := parts[i]
+		for n, now := range telling {
+			k := slices.IndexFunc(order[now], func(s stands) bool { return s.part == p.beside })
+			if k < 0 {
+				continue
+			}
+			place := order[now][k].place
+			once := out[n]
+			once.At, once.led, once.tied, once.by, once.main = map[Place]map[Thing]float32{}, map[Thing][]Word{}, n, p.link, n == main
+			var before []stands
+			for _, s := range order[now] {
+				if s.place == Who && place != Who || s.part < p.beside {
+					before = append(before, s)
+					once.At[s.place] = maps.Clone(out[now].At[s.place])
+					maps.Copy(once.led, out[now].led)
+				}
+			}
+			out, order = append(out, once), append(order, before)
+			telling[n] = len(out) - 1
+			put(n, i, place, 1)
+			return
+		}
 	}
 	// What leads on to an act and is nobody's yet does that act: "as the streak grows".
 	for i := 1; i < len(parts); i++ {
@@ -250,6 +328,10 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 		}
 	}
 	for i, p := range parts {
+		if p.beside >= 0 && !isAct(p.what) {
+			oncemore(i)
+			continue
+		}
 		switch p.what {
 		case whoHead, whatHead:
 			if main < 0 {
@@ -294,6 +376,12 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 		for _, s := range order[n] {
 			out[n].order = append(out[n].order, s.place)
 		}
+		// What an act before this one is done to, right before this one, does this: "diluted value rose".
+		if k := i - 1; k >= 0 && !p.linked && !p.marked && !out[n].done && out[n].At[Who] == nil && (parts[k].what == what2Head || parts[k].what == whatHead) {
+			t := w.bubble(parts[k].words)
+			out[n].At[Who], out[n].led[t] = map[Thing]float32{t: parts[k].sure}, parts[k].led
+			out[n].order = slices.Insert(out[n].order, 0, Who)
+		}
 		if n == main {
 			continue
 		}
@@ -320,6 +408,20 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 				out[n].At[Who] = map[Thing]float32{t: x * .5}
 				out[n].led[t] = out[to].led[t]
 			}
+		}
+	}
+	for n := len(acts); n < len(out); n++ {
+		o, first := &out[n], &out[out[n].tied]
+		if _, ok := o.At[Who]; !ok && first.At[Who] != nil {
+			o.At[Who] = maps.Clone(first.At[Who])
+			maps.Copy(o.led, first.led)
+		}
+		at := slices.IndexFunc(order[n], func(s stands) bool { return s.part > acts[o.tied] })
+		if at < 0 {
+			at = len(order[n])
+		}
+		for _, s := range slices.Insert(order[n], at, stands{acts[o.tied], itself}) {
+			o.order = append(o.order, s.place)
 		}
 	}
 	return out
