@@ -64,6 +64,8 @@ type Trained struct {
 	// Levels is how many levels of bubbles the rules learned with, and
 	// Lessons how many corrections it had.
 	Levels, Lessons int
+	// Renewed is how many times a rule that never fired started again.
+	Renewed int
 }
 
 // Judge is the one place that knows what a number or a month is.
@@ -185,6 +187,9 @@ func (j *Judge) teach(ctx context.Context, t *training, plan Plan, until int, re
 		}
 		t.l.Correct(plan.Sizes.seen(gap), gap.Truth, against)
 		// Only a learner that grows is looked at on the way.
+		if (i+1)%window == 0 && t.rules != nil {
+			t.out.Renewed += t.rules.Renew()
+		}
 		if (i+1)%window == 0 && t.grows != nil && !t.law.stopped {
 			ranks := j.ranks(t.l, plan)
 			t.out.Losses = append(t.out.Losses, mean(ranks))

@@ -141,7 +141,8 @@ as the rule counts for it. The report names the strongest.
 Each space has a pool of its own, the same code three times, and the pools vote
 together as one machine. It starts with 96 clauses and grows by the law the
 network grows by, half as many again when its mistakes stop falling, and stops
-when growing no longer helps. Every machine a trial compares starts as big. One pool for all three spaces is the test beside it.
+when growing no longer helps. Every machine a trial compares starts as big. After every window a rule that held something and never fired
+starts again, so it is used for something else. One pool for all three spaces is the test beside it.
 The words a clause counts for most are its bubble. Causation reads which
 bubbles the other spaces expect at the gap and at the two places on either side,
 each looked at as if it were the gap: a bubble is expected where the rule it was

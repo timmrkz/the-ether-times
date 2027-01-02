@@ -27,6 +27,9 @@ type Pool struct {
 	// active[a] are the active literals of answer a.
 	active [][]uint32
 	fired  []bool
+	// heard says of each clause whether it fired while learning since the
+	// last Renew.
+	heard []bool
 	// firing are the clauses that fired, and sum is room to add their votes.
 	firing []int32
 	sum    []float32
@@ -73,18 +76,42 @@ func NewPool(set PoolSettings, r *rand.Rand) *Pool {
 func (p *Pool) Grow(n int) {
 	for range n {
 		w := make([]float32, p.set.Answers)
-		for a := range w {
-			if p.set.Uniform {
-				w[a] = float32(2*p.r.Float64() - 1)
-			} else {
-				w[a] = float32(1 - 2*p.r.IntN(2))
-			}
-		}
+		p.start(w)
 		p.weight = append(p.weight, w)
 		p.clauses = append(p.clauses, sparse{})
 		p.fired = append(p.fired, false)
+		p.heard = append(p.heard, false)
 	}
 	p.set.Clauses = len(p.clauses)
+}
+
+// start gives the weights of a new clause: one, for or against each answer at
+// random, or anywhere from -1 to 1 with Uniform.
+func (p *Pool) start(w []float32) {
+	for a := range w {
+		if p.set.Uniform {
+			w[a] = float32(2*p.r.Float64() - 1)
+		} else {
+			w[a] = float32(1 - 2*p.r.IntN(2))
+		}
+	}
+}
+
+// Renew lets every clause that holds a literal and did not fire once while
+// learning since the last Renew start again: it holds nothing, and its weights
+// start as a new clause's do, so it is used again for something else. It says
+// how many started again.
+func (p *Pool) Renew() int {
+	n := 0
+	for j := range p.clauses {
+		if !p.heard[j] && len(p.clauses[j].features) > 0 {
+			p.clauses[j] = sparse{}
+			p.start(p.weight[j])
+			n++
+		}
+		p.heard[j] = false
+	}
+	return n
 }
 
 // See takes the features that are on and tells which clauses fire on them.
@@ -105,6 +132,9 @@ func (p *Pool) See(on []uint32, learning bool) {
 		p.fired[j] = p.fires(&p.clauses[j], learning)
 		if p.fired[j] {
 			p.firing = append(p.firing, int32(j))
+			if learning {
+				p.heard[j] = true
+			}
 		}
 	}
 }
@@ -350,11 +380,12 @@ type PoolState struct {
 	States   [][]int16
 	Weight   [][]float32
 	Active   [][]uint32
+	Heard    []bool
 }
 
 // State is what p learned.
 func (p *Pool) State() PoolState {
-	st := PoolState{Set: p.set, Weight: p.weight, Active: p.active}
+	st := PoolState{Set: p.set, Weight: p.weight, Active: p.active, Heard: p.heard}
 	for _, c := range p.clauses {
 		states := make([]int16, len(c.states))
 		for i, s := range c.states {
@@ -373,7 +404,10 @@ func Restore(st PoolState, r *rand.Rand) *Pool {
 	p := NewPool(set, r)
 	p.set.Clauses = n
 	p.weight, p.active = st.Weight, st.Active
-	p.clauses, p.fired = make([]sparse, n), make([]bool, n)
+	p.clauses, p.fired, p.heard = make([]sparse, n), make([]bool, n), make([]bool, n)
+	if len(st.Heard) == n {
+		copy(p.heard, st.Heard)
+	}
 	for j := range p.clauses {
 		states := make([]automaton, len(st.States[j]))
 		for i, s := range st.States[j] {

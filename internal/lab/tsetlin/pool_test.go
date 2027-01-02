@@ -207,3 +207,17 @@ func TestTheLossTeachesNoisyXOR(t *testing.T) {
 		t.Errorf("taught by the loss, noisy XOR was answered right %.1f %% of the time", 100*share)
 	}
 }
+
+// A clause that holds a literal and never fires is used again: it holds
+// nothing, and one that fired keeps what it holds.
+func TestAClauseThatNeverFiresIsUsedAgain(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(9, 9))
+	p := NewPool(PoolSettings{Clauses: 2, Answers: 2, Features: 4, S: 3.9, States: 100, Drop: 1, MostLiterals: 4, Active: 4}, r)
+	p.clauses[0] = sparse{features: []uint32{0}, states: []automaton{150}}
+	p.clauses[1] = sparse{features: []uint32{1}, states: []automaton{150}}
+	p.See([]uint32{0, 2}, true)
+	if n := p.Renew(); n != 1 || len(p.clauses[1].features) != 0 || len(p.clauses[0].features) != 1 {
+		t.Errorf("%d started again, and the clauses hold %v and %v", n, p.clauses[0].features, p.clauses[1].features)
+	}
+}

@@ -79,6 +79,16 @@ func NewRules(sizes Sizes, words []int32, pools [][views]bool, seed uint64) *Rul
 	return l
 }
 
+// Renew lets the clauses of every pool that did not fire once since the last
+// time start again, so they are used for something else, and says how many.
+func (l *Rules) Renew() int {
+	n := 0
+	for _, p := range l.machine.Pools {
+		n += p.Renew()
+	}
+	return n
+}
+
 // Grow adds half as many clauses again to every pool, up to mostClauses.
 func (l *Rules) Grow() {
 	for _, p := range l.machine.Pools {
