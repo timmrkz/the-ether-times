@@ -28,7 +28,7 @@ type Shelf struct {
 
 // shelfFormat changes whenever the way a learner learns changes, so that what
 // an older build learned is not taken for what this one would.
-const shelfFormat = 7
+const shelfFormat = 8
 
 // keepEvery is how many windows go by between two times a learner is kept.
 const keepEvery = 16

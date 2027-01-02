@@ -212,7 +212,10 @@ func (p *Pool) recognise(j int, fired bool) {
 	for i, f := range c.features {
 		switch {
 		case fired && p.on(f):
-			if p.r.Float64() < 1-low {
+			// A literal on the edge comes in only while the clause has
+			// room, as the papers' largest number of included literals.
+			held := c.states[i].holds(p.set.States)
+			if p.r.Float64() < 1-low && (held || p.held(c) < p.set.MostLiterals) {
 				c.states[i].up(p.set.States)
 			}
 		case p.r.Float64() < low:

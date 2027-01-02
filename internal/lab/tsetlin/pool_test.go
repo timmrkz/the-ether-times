@@ -109,11 +109,17 @@ func TestThePoolFindsWhatARareFeatureSays(t *testing.T) {
 }
 
 // A literal taken up is held no further than its automaton says, and a clause
-// holds no more literals than it may.
+// holds no more literals than it may, taught by the margin or by the loss.
 func TestAPoolKeepsItsLimits(t *testing.T) {
 	t.Parallel()
+	for _, byLoss := range []bool{false, true} {
+		keepsItsLimits(t, byLoss)
+	}
+}
+
+func keepsItsLimits(t *testing.T, byLoss bool) {
 	r := rand.New(rand.NewPCG(6, 6))
-	m := poolOf(5, 50, r)
+	m := &Coalesced{T: 1500, Pools: []*Pool{NewPool(PoolSettings{Clauses: 100, Answers: 5, Features: 50, S: 3.9, States: 100, Drop: 1, MostLiterals: 4, Active: 24, Uniform: byLoss}, r)}}
 	p := m.Pools[0]
 	for range 2000 {
 		var on []uint32
@@ -123,7 +129,11 @@ func TestAPoolKeepsItsLimits(t *testing.T) {
 			}
 		}
 		truth := r.IntN(5)
-		m.Learn([][]uint32{on}, truth, Other(r, 5, truth))
+		if byLoss {
+			m.LearnLoss([][]uint32{on}, truth, []int{Other(r, 5, truth)}, Learned)
+		} else {
+			m.Learn([][]uint32{on}, truth, Other(r, 5, truth))
+		}
 		for j := range p.clauses {
 			c := p.clauses[j]
 			if p.held(&c) > p.set.MostLiterals || len(c.features) > 2*p.set.MostLiterals || len(c.features) != len(c.states) {
