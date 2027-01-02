@@ -249,11 +249,12 @@ func Reward(behavior *Graph, ways []Way, truth Node) {
 	}
 }
 
-// Taught corrects rule where the light went astray at the place at: the truth
-// belongs in the bubbles around the nodes seen within reach, and the guess the
-// bubbles held in its place does not, where it was not the truth. So with the
-// connections: those from the nodes seen to the truth should grow, and those
-// to a wrong guess should not.
+// Taught corrects rule where the light went astray at the place at. The
+// connections from the nodes seen to the truth should grow, and those to a
+// wrong guess should not. And a member of the bubble of a node seen, one that
+// stands in for it, belongs there where it leads to the truth from where that
+// node stood, and does not where it leads only to the wrong guess: so the
+// bubbles keep the stand-ins that help.
 func (g *Graph) Taught(line []Node, seen func(int) bool, at, reach int, truth, guess Node, rule Rule) {
 	for i := max(0, at-reach); i <= min(len(line)-1, at+reach); i++ {
 		if i == at || !seen(i) {
@@ -268,9 +269,14 @@ func (g *Graph) Taught(line []Node, seen func(int) bool, at, reach int, truth, g
 		if b < 0 {
 			continue
 		}
-		rule.Correct(g.Belonging(truth, b), true)
-		if guess != truth && g.In(guess, b) {
-			rule.Correct(g.Belonging(guess, b), false)
+		for _, m := range slices.Clone(g.members[b]) {
+			switch {
+			case m.n == w:
+			case g.Strength(m.n, truth, l) > 0:
+				rule.Correct(g.Belonging(m.n, b), true)
+			case guess != truth && g.Strength(m.n, guess, l) > 0:
+				rule.Correct(g.Belonging(m.n, b), false)
+			}
 		}
 	}
 }

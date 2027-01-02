@@ -60,26 +60,58 @@ func TestPouringConnectsWhatStandsTogether(t *testing.T) {
 	}
 }
 
-// The bubble around a node holds what the rule says belongs there, and always
-// the node itself, and bubbles overlap.
-func TestBubblesHoldWhatTheRuleSays(t *testing.T) {
+// The bubble of a node holds what stood where it stands, between the same
+// neighbours, as the rule says, not what stood near it, and always the node
+// itself.
+func TestBubblesHoldWhatStandsInForTheirNode(t *testing.T) {
 	t.Parallel()
 	g := New()
-	l := line(g, 4)
-	g.Pour(l, 1, always(true))
+	line(g, 5)
+	for _, l := range [][]Node{{0, 1, 2}, {0, 3, 2}, {0, 1, 2}} {
+		g.Pour(l, 1, always(true))
+	}
 	around1 := g.Around(1)
-	if got := g.Members(around1); !slices.Equal(got, []Node{1, 0, 2}) {
-		t.Errorf("the bubble around 1 holds %v", got)
+	if got := g.Members(around1); !slices.Equal(got, []Node{1, 3}) {
+		t.Errorf("the bubble of 1 holds %v, not 1 and 3, which stood between 0 and 2 too", got)
 	}
-	if !g.In(2, g.Around(1)) || !g.In(2, g.Around(3)) {
-		t.Errorf("2 is not in the bubbles around both its neighbours")
+	if !g.In(1, g.Around(3)) || g.In(0, around1) || g.In(2, around1) {
+		t.Errorf("3 holds %v, and 1 holds %v", g.Members(g.Around(3)), g.Members(around1))
 	}
-	g.Pour(l, 1, always(false))
+	if a := g.Alike(1, 3); a != 1 {
+		t.Errorf("1 and 3 stand alike %v, not 1", a)
+	}
+	g.Pour([]Node{0, 1, 2}, 1, always(false))
 	if got := g.Members(around1); !slices.Equal(got, []Node{1}) {
-		t.Errorf("told nothing belongs, the bubble around 1 holds %v", got)
+		t.Errorf("told nothing belongs, the bubble of 1 holds %v", got)
 	}
 	if c, ok := g.Center(around1); !ok || c != 1 {
-		t.Errorf("the bubble around 1 says it is around %d", c)
+		t.Errorf("the bubble of 1 says it is around %d", c)
+	}
+}
+
+// A node keeps its strongest connections of each label at hand, in order, and
+// a space taken up again keeps them the same.
+func TestTheStrongestStayInOrder(t *testing.T) {
+	t.Parallel()
+	g := New()
+	line(g, 12)
+	for to := Node(1); to < 12; to++ {
+		for range int(to) {
+			g.Connect(0, to, 1, 1)
+		}
+	}
+	g.Connect(0, 2, 1, 20)
+	want := []Node{2, 11, 10, 9, 8, 7, 6, 5}
+	if got := g.Strongest(0, 1); !slices.Equal(got, want) {
+		t.Errorf("the strongest are %v, not %v", got, want)
+	}
+	b, err := g.GobEncode()
+	again := New()
+	if err == nil {
+		err = again.GobDecode(b)
+	}
+	if got := again.Strongest(0, 1); err != nil || !slices.Equal(got, want) {
+		t.Errorf("taken up again, with %v, the strongest are %v", err, got)
 	}
 }
 
@@ -121,10 +153,26 @@ func TestLightReachesWhatStoodThere(t *testing.T) {
 	if a := Answer(ways); a[2] == 0 {
 		t.Errorf("the covered node is not lit")
 	}
+}
+
+// Teaching tells the rule that the connections to the truth should grow, and
+// that a stand-in belongs in its bubble where it leads to the truth, and does
+// not where it leads only to the wrong guess.
+func TestTheStandInsThatHelpAreKept(t *testing.T) {
+	t.Parallel()
+	g := New()
+	line(g, 8)
+	for _, l := range [][]Node{{0, 1, 2}, {0, 4, 2}, {0, 6, 7}, {0, 1, 2}} {
+		g.Pour(l, 2, always(true))
+	}
+	if got := g.Members(g.Around(1)); !slices.Equal(got, []Node{1, 4, 6}) {
+		t.Fatalf("the bubble of 1 holds %v", got)
+	}
 	told := &tally{}
-	g.Taught(l, seen, 2, 2, 2, 0, told)
-	if told.yes != 6 || told.no != 2 {
-		t.Errorf("the rule is told yes %d and no %d times, not 6 and 2", told.yes, told.no)
+	g.Taught([]Node{0, 1, 2}, func(i int) bool { return i != 2 }, 2, 2, 2, 7, told)
+	// No for 0 to 7, two places on, and for 6 in the bubble of 1.
+	if told.yes != 3 || told.no != 2 {
+		t.Errorf("the rule is told yes %d and no %d times, not 3 and 2", told.yes, told.no)
 	}
 }
 

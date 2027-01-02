@@ -10,10 +10,12 @@ type Belongs struct {
 	// label that lead to the other node, and Overlap how much the bubbles
 	// around the two overlap.
 	Connection bool
-	// Tie is how strongly n is tied to the node b is around, and Back how
-	// strongly that node is tied to n, as Graph.Tie has it.
+	// Tie is how alike the places n and the node b is around stand in are, as
+	// Graph.Alike has it, and Back how common n is beside that node, the
+	// smaller of the two over the larger, so that a word as common as the one
+	// it stands in for tells apart from a rare one.
 	Tie, Back float32
-	// Members is the share of b's members n is tied to either way.
+	// Members is the share of b's members n stands alike with.
 	Members float32
 	// Overlap is the share of the bubble around n that is in b as well.
 	Overlap float32
@@ -47,15 +49,18 @@ type Rule interface {
 // Belonging is what the graph says of n and the bubble b.
 func (g *Graph) Belonging(n, b Node) Belongs {
 	c := g.center[b]
-	f := Belongs{Tie: g.Tie(n, c), Back: g.Tie(c, n), In: g.In(n, b)}
+	f := Belongs{Tie: g.Alike(n, c), In: g.In(n, b)}
+	if x, y := g.nodes[n].total, g.nodes[c].total; max(x, y) > 0 {
+		f.Back = min(x, y) / max(x, y)
+	}
 	if m := g.members[b]; len(m) > 0 {
-		tied := 0
+		alike := 0
 		for _, o := range m {
-			if o.n != n && (g.Tie(n, o.n) > 0 || g.Tie(o.n, n) > 0) {
-				tied++
+			if o.n != n && g.Alike(n, o.n) > 0 {
+				alike++
 			}
 		}
-		f.Members = float32(tied) / float32(len(m))
+		f.Members = float32(alike) / float32(len(m))
 	}
 	if a := g.around[n]; a >= 0 && len(g.members[a]) > 0 {
 		both := 0

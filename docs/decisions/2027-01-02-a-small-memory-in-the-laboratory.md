@@ -126,8 +126,12 @@ memory is the spaces, and the learners only shape them.
 
 **One space, three times.** `internal/lab/graph/` is a space: nodes,
 connections between them with a label and a strength, and bubbles. A bubble is
-a node too, the surroundings of one node, and holds the nodes that belong
-there, so bubbles overlap and can hold bubbles. Information, behavior and
+a node too, the kind of one node, and holds the nodes that stand where it
+stands, beside the same neighbours, so they can stand in for it. Bubbles
+overlap and can hold bubbles. The first build filled a bubble with the words
+that stood near its node, which pulled the light toward common words, and the
+user's run of 2 January 2027 showed it: every learner found fewer words than
+the memory with no bubbles. Information, behavior and
 causation are that code three times. What differs is what their nodes are and
 who asks them.
 
@@ -146,19 +150,24 @@ at a covered place and tells the truth after. Information asks behavior which
 ways the light takes, and causation where a way says so. Neither sees a word.
 
 **When what changes.** Pouring a text in reshapes information: each connection
-between words within two places grows where the learner says so, and the bubble
-around each word takes in or lets go of the words beside it as the learner
-says. Nothing is corrected then. Asking a covered word tests the spaces, and the
+between words within two places grows where the learner says so, and the
+bubble of each word is offered the words that stood most often beside the same
+neighbours at the same distance, which it takes in or lets go of as the
+learner says. Nothing is corrected then. Asking a covered word tests the spaces, and the
 truth corrects them: behavior's ways grow by how much of their light was on the
 truth, causation is told which bubble the truth was around, and the learner is
-told that the connections to the truth and its place in the bubbles around the
-words seen should have been, and those of a wrong guess should not.
+told that the connections to the truth should have grown and those to a wrong
+guess should not. A stand-in in the bubble of a word seen belongs there where
+it leads to the truth from where that word stood, and does not where it leads
+only to the wrong guess.
 
 **The learners.** One learner per space answers every question of its shape, of
 a connection or of a bubble, told by the question which it is. It is shown only
-what the graph says: how strongly the two are tied either way, how much of the
-bubble or of the label the node takes up, and how much the bubbles around the
-two overlap, each a share. The Tsetlin Machine is the loss-guided coalesced
+what the graph says, each a share: of a connection how strongly the two are
+tied either way and how much of the label it takes up, of a bubble how alike
+the places the node and the bubble's own node stand in are, how common each is
+beside the other and how many members it stands alike with, and of both how
+much the two bubbles overlap. The Tsetlin Machine is the loss-guided coalesced
 machine as `internal/lab/tsetlin/` ports it, reading each share as steps that
 are reached and steps that are not. The network has one hidden layer of eight.
 Counting counts the answers of each set of steps, and the control lets every

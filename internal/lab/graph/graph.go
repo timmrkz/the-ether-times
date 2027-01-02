@@ -1,8 +1,9 @@
 // Package graph is one space of the small memory of the Laboratory, the same
 // code for each of the three: information, behavior and causation. A space is
 // nodes, connections between them that carry a strength, and bubbles. A bubble
-// is a node too, the surroundings of one node, and it holds the nodes that
-// belong there, so bubbles overlap, and a bubble can hold bubbles. Pouring
+// is a node too, the kind of one node: it holds the nodes that stand where
+// that node stands, beside the same neighbours, which can stand in for it, so
+// bubbles overlap, and a bubble can hold bubbles. Pouring
 // strengthens connections, and the bubbles of what was poured are reshaped:
 // whether a node belongs in a bubble is a rule, which a learner decides from
 // what the graph says of the two, and asking teaches that learner. The graph
@@ -24,13 +25,19 @@ type Label int16
 
 // node is what a space keeps of one node: its connections by label, how
 // strong all of them to each other node are together, and how strong all that
-// leave it are.
+// leave it are. top are the strongest connections of each label, the
+// strongest first, at most topMost of them.
 type node struct {
 	by    map[Label]map[Node]float32
 	sums  map[Label]float32
 	to    map[Node]float32
 	total float32
+	top   map[Label][]Node
 }
+
+// topMost is how many of the strongest connections of each label a node
+// keeps at hand, for which nodes stand where it stands.
+const topMost = 8
 
 // member is a node in a bubble, with how sure the rule was that it belongs.
 type member struct {
@@ -59,7 +66,7 @@ func New() *Graph { return &Graph{members: map[Node][]member{}} }
 // Add adds a node and gives its number.
 func (g *Graph) Add() Node {
 	n := Node(len(g.nodes))
-	g.nodes = append(g.nodes, node{by: map[Label]map[Node]float32{}, sums: map[Label]float32{}, to: map[Node]float32{}})
+	g.nodes = append(g.nodes, node{by: map[Label]map[Node]float32{}, sums: map[Label]float32{}, to: map[Node]float32{}, top: map[Label][]Node{}})
 	g.around = append(g.around, -1)
 	g.of = append(g.of, nil)
 	g.center = append(g.center, -1)
@@ -81,6 +88,57 @@ func (g *Graph) Connect(a, b Node, label Label, by float32) {
 	n.sums[label] += by
 	n.to[b] += by
 	n.total += by
+	n.top[label] = placed(n.top[label], b, m)
+}
+
+// placed is top with b where its strength in m puts it, since a strength
+// only grows: the strongest first, the lower node first among equals, at
+// most topMost.
+func placed(top []Node, b Node, m map[Node]float32) []Node {
+	before := func(x, y Node) bool { return m[x] > m[y] || m[x] == m[y] && x < y }
+	i := slices.Index(top, b)
+	if i < 0 {
+		if len(top) >= topMost && !before(b, top[len(top)-1]) {
+			return top
+		}
+		if len(top) >= topMost {
+			top = top[:len(top)-1]
+		}
+		top, i = append(top, b), len(top)
+	}
+	for ; i > 0 && before(top[i], top[i-1]); i-- {
+		top[i], top[i-1] = top[i-1], top[i]
+	}
+	return top
+}
+
+// Strongest are the strongest connections of label from n, the strongest
+// first, at most a few, not to be changed.
+func (g *Graph) Strongest(n Node, label Label) []Node { return g.nodes[n].top[label] }
+
+// Alike is how alike the places a and b stand in are, from 0 to 1: the share
+// of the strongest connections of each label they have in common.
+func (g *Graph) Alike(a, b Node) float32 {
+	x, y := &g.nodes[a], &g.nodes[b]
+	both, all := 0, 0
+	for l, top := range x.top {
+		other := y.top[l]
+		all += max(len(top), len(other))
+		for _, n := range top {
+			if slices.Contains(other, n) {
+				both++
+			}
+		}
+	}
+	for l, other := range y.top {
+		if _, ok := x.top[l]; !ok {
+			all += len(other)
+		}
+	}
+	if all == 0 {
+		return 0
+	}
+	return float32(both) / float32(all)
 }
 
 // Strength is how strong the connection from a to b of label is.

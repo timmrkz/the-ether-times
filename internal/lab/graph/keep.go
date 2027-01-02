@@ -2,7 +2,9 @@ package graph
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/gob"
+	"slices"
 )
 
 // kept is a space as a file holds it, all of it, so that what is added up
@@ -58,6 +60,17 @@ func (g *Graph) GobDecode(b []byte) error {
 		}
 		if n.to == nil {
 			n.to = map[Node]float32{}
+		}
+		// The strongest of each label are what the strengths say, the
+		// lower node first among equals, as placed keeps them.
+		n.top = map[Label][]Node{}
+		for l, m := range n.by {
+			top := make([]Node, 0, len(m))
+			for to := range m {
+				top = append(top, to)
+			}
+			slices.SortFunc(top, func(x, y Node) int { return cmp.Or(cmp.Compare(m[y], m[x]), cmp.Compare(x, y)) })
+			n.top[l] = top[:min(len(top), topMost)]
 		}
 		g.nodes = append(g.nodes, n)
 	}
