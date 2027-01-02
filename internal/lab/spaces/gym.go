@@ -32,10 +32,13 @@ type Gap struct {
 	// Truth is the word at At, among the words guessed.
 	Truth int32
 	Size  int
+	// beside says the word at At is covered too, as a place beside the gap
+	// is, when it is looked at as if it were the gap.
+	beside bool
 }
 
 // covered says whether the word at i cannot be seen.
-func (g Gap) covered(i int) bool { return i >= g.Lo && i <= g.Hi }
+func (g Gap) covered(i int) bool { return i >= g.Lo && i <= g.Hi || g.beside && i == g.At }
 
 // Gym hands out gaps from texts, each covering a word that is among the words
 // guessed.
@@ -125,6 +128,31 @@ const (
 // Bits is what a learner is shown of a gap, the bits of each view that are
 // on, each a number of its own.
 type Bits [views][]uint32
+
+// Seen is what a learner is shown of a gap: its bits, and the bits of each of
+// the places beside it as if that place were the gap, covered too, two before
+// and two after, none where the text ends. What the other spaces expect at a
+// place beside the gap is read from those.
+type Seen struct {
+	Bits
+	Beside [places - 1]Bits
+}
+
+// seen is all a learner is shown of gap.
+func (s Sizes) seen(gap Gap) Seen {
+	out := Seen{Bits: s.words(gap)}
+	for place, d := range besides {
+		if at := gap.At + d; at >= 0 && at < len(gap.Text) {
+			g := gap
+			g.At, g.beside = at, true
+			out.Beside[place] = s.words(g)
+		}
+	}
+	return out
+}
+
+// besides are the places beside the gap, in the order of their numbers.
+var besides = [places - 1]int{-2, -1, 1, 2}
 
 // The numbers of the bits, a range for each view: a word of information, a
 // word at a place of behavior, with two more for a covered place and the

@@ -12,8 +12,8 @@ import (
 // truth and the words it is held against, changes what it knows, and says how
 // far off it was.
 type Learner interface {
-	Expect(b Bits, scores []float32)
-	Correct(b Bits, truth int32, against []int32) float64
+	Expect(s Seen, scores []float32)
+	Correct(s Seen, truth int32, against []int32) float64
 	// Size is how big it grew: rules, or the units of a network.
 	Size() int
 	// keep is all it learned, and take learns it again from that.
@@ -109,7 +109,8 @@ func NewCounting(sizes Sizes, tell [views]bool) *Counting {
 func (c *Counting) Size() int { return len(c.of) }
 
 // Correct counts the bits of b with the truth.
-func (c *Counting) Correct(b Bits, truth int32, _ []int32) float64 {
+func (c *Counting) Correct(s Seen, truth int32, _ []int32) float64 {
+	b := s.Bits
 	c.words[truth]++
 	c.total++
 	for v, bits := range b {
@@ -133,7 +134,8 @@ func (c *Counting) Correct(b Bits, truth int32, _ []int32) float64 {
 const smooth = 0.1
 
 // Expect scores each word by how likely its counts make the bits of b.
-func (c *Counting) Expect(b Bits, scores []float32) {
+func (c *Counting) Expect(s Seen, scores []float32) {
+	b := s.Bits
 	n := 0
 	for v, bits := range b {
 		if !c.tell[v] {
@@ -245,7 +247,8 @@ func (n *Network) hidden(b Bits, learning bool) [][]float32 {
 }
 
 // Expect reads the hidden layer out into every word.
-func (n *Network) Expect(b Bits, scores []float32) {
+func (n *Network) Expect(s Seen, scores []float32) {
+	b := s.Bits
 	n.hidden(b, false)
 	for w, row := range n.out {
 		s := float32(0)
@@ -258,7 +261,8 @@ func (n *Network) Expect(b Bits, scores []float32) {
 
 // Correct takes one step down the loss over the truth and the words against
 // it.
-func (n *Network) Correct(b Bits, truth int32, against []int32) float64 {
+func (n *Network) Correct(s Seen, truth int32, against []int32) float64 {
+	b := s.Bits
 	rows := n.hidden(b, true)
 	ws := append([]int32{truth}, against...)
 	z := make([]float64, len(ws))

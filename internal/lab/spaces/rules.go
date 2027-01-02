@@ -27,8 +27,11 @@ type Rules struct {
 	reads [][views]bool
 	// levels are the bubbles of the levels learned so far, the space.
 	levels []*Level
-	r      *rand.Rand
-	src    *rand.PCG
+	// stamp and now say which bits are on at the place mark reads.
+	stamp []uint32
+	now   uint32
+	r     *rand.Rand
+	src   *rand.PCG
 }
 
 // Level is the bubbles one level of learning drew. Bubble b is the words that
@@ -58,8 +61,6 @@ const (
 	// bubbles a word is at most.
 	members = 16
 	within  = 8
-	// kinds is how many words expected at the gap light up their bubbles.
-	kinds = 3
 )
 
 // NewRules is the machine with a pool for each set of views.
@@ -73,6 +74,7 @@ func NewRules(sizes Sizes, words []int32, pools [][views]bool, seed uint64) *Rul
 		set.Answers, set.Features = sizes.Guessed, int(sizes.causation())+levelsMost*places*bubbleRoom
 		l.machine.Pools = append(l.machine.Pools, tsetlin.NewPool(set, l.r))
 	}
+	l.stamp = make([]uint32, int(sizes.causation())+levelsMost*places*bubbleRoom)
 	l.margin()
 	return l
 }
@@ -124,90 +126,85 @@ func (l *Rules) inputs(b Bits) [][]uint32 {
 }
 
 // Expect adds the vote of the machine for each word.
-func (l *Rules) Expect(b Bits, scores []float32) {
-	l.mark(&b)
+func (l *Rules) Expect(s Seen, scores []float32) {
+	b := l.mark(s)
 	l.machine.Scores(l.inputs(b), scores)
 }
 
 // Correct teaches the machine the truth, held against one of the words it
 // is held against, as the papers' machine for several answers draws one. It
 // has no loss to give.
-func (l *Rules) Correct(b Bits, truth int32, against []int32) float64 {
-	l.mark(&b)
+func (l *Rules) Correct(s Seen, truth int32, against []int32) float64 {
+	b := l.mark(s)
 	l.machine.Learn(l.inputs(b), int(truth), int(against[l.r.IntN(len(against))]))
 	return 0
 }
 
-// mark adds to b the bits of causation: the bubbles of the words beside the
-// gap and of those expected at it.
-func (l *Rules) mark(b *Bits) {
+// mark is the bits of s with those of causation: the bubbles that the other
+// spaces expect at the gap and at each place beside it. A bubble is expected
+// where the rule it was drawn from holds, so it says what kind of thing the
+// rules hold belongs there, and the machine then says which word. Level by
+// level, the bubbles of one level are read at a place with those of the
+// levels before that were expected at that same place. Of a place beside the
+// gap nothing more is known, so a rule that asks for its places beside does
+// not hold there.
+func (l *Rules) mark(s Seen) Bits {
+	b := s.Bits
 	b[Causation] = nil
 	if len(l.levels) == 0 {
-		return
+		return b
 	}
-	for _, lv := range l.levels {
-		for slot := range 2 * far {
-			d := slot - far
-			if d >= 0 {
-				d++
-			}
-			if d < -2 || d > 2 {
-				continue
-			}
-			place := d + 2
-			if d > 0 {
-				place--
-			}
-			l.light(b, lv, place, l.wordAt(*b, slot))
+	at := func(place int) Bits {
+		if place == places-1 {
+			return s.Bits
 		}
+		return s.Beside[place]
 	}
-	for _, w := range l.first(*b) {
-		for _, lv := range l.levels {
-			l.light(b, lv, places-1, l.words[w])
+	var here [places][]uint32
+	for _, lv := range l.levels {
+		for place := range places {
+			on := at(place)
+			l.now++
+			if l.now == 0 {
+				clear(l.stamp)
+				l.now = 1
+			}
+			for _, bits := range on[:Causation] {
+				for _, f := range bits {
+					l.stamp[f] = l.now
+				}
+			}
+			// The bubbles of the levels before, expected at this place,
+			// as a rule drawn at the gap reads them.
+			for _, f := range here[place] {
+				l.stamp[f] = l.now
+			}
+			if place == places-1 {
+				for _, f := range b[Causation] {
+					l.stamp[f] = l.now
+				}
+			}
+			for bb, held := range lv.clauses {
+				if l.holds(held) {
+					f := lv.base + uint32(place)*bubbleRoom + uint32(bb)
+					b[Causation] = append(b[Causation], f)
+					here[place] = append(here[place], lv.base+uint32(places-1)*bubbleRoom+uint32(bb))
+				}
+			}
 		}
 	}
 	slices.Sort(b[Causation])
-	b[Causation] = slices.Compact(b[Causation])
+	return b
 }
 
-// light adds the bubbles of the word w at a place.
-func (l *Rules) light(b *Bits, lv *Level, place int, w int32) {
-	for _, bb := range lv.Of[w] {
-		b[Causation] = append(b[Causation], lv.base+uint32(place)*bubbleRoom+uint32(bb))
-	}
-}
-
-// first are the words the machine expects most at the gap from what it sees
-// without causation, so their bubbles say what kind of thing belongs there.
-func (l *Rules) first(b Bits) []int32 {
-	scores := make([]float32, l.sizes.Guessed)
-	b[Causation] = nil
-	l.machine.Scores(l.inputs(b), scores)
-	out := make([]int32, 0, kinds+1)
-	for w := range scores {
-		i := len(out)
-		for i > 0 && scores[w] > scores[out[i-1]] {
-			i--
-		}
-		if i < kinds {
-			out = slices.Insert(out, i, int32(w))
-			out = out[:min(len(out), kinds)]
+// holds says whether every feature of a rule is on, by the stamps of mark.
+func (l *Rules) holds(features []uint32) bool {
+	for _, f := range features {
+		if int(f) >= len(l.stamp) || l.stamp[f] != l.now {
+			return false
 		}
 	}
-	return out
-}
-
-// wordAt is the word at the slot of behavior b holds, 0 for none.
-func (l *Rules) wordAt(b Bits, slot int) int32 {
-	k := uint32(l.sizes.Known + 2)
-	for _, f := range b[Behavior] {
-		if (f-l.sizes.behavior())/k == uint32(slot) {
-			if w := (f - l.sizes.behavior()) % k; int(w) < l.sizes.Known {
-				return int32(w)
-			}
-		}
-	}
-	return 0
+	return true
 }
 
 // Draw ends a level: the bubbles of the clauses that hold a literal are kept in

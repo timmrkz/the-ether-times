@@ -134,8 +134,11 @@ Each space has a pool of its own, the same code three times, and the pools vote
 together as one machine. It starts with 96 clauses and grows by the law the
 network grows by, half as many again when its mistakes stop falling, and stops
 when growing no longer helps. Every machine a trial compares starts as big. One pool for all three spaces is the test beside it.
-The words a clause counts for most are its bubble, and the bubbles of one level
-are bits of causation on the next. A level is added for as long as the last one made the
+The words a clause counts for most are its bubble. Causation reads which
+bubbles the other spaces expect at the gap and at the two places on either side,
+each looked at as if it were the gap: a bubble is expected where the rule it was
+drawn from holds, so it says what kind of thing belongs there, and the machine
+then says which word. A level is added for as long as the last one made the
 guesses on the kept gaps better, three at most, since each needs room in the
 bits. The rules of the machine hold noisy XOR and
 a planted rare feature as the paper's machine does, which tests hold.

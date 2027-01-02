@@ -182,12 +182,14 @@ func (j *Judge) teach(ctx context.Context, t *training, plan Plan, until int, re
 				against = append(against, w)
 			}
 		}
-		t.l.Correct(plan.Sizes.words(gap), gap.Truth, against)
+		t.l.Correct(plan.Sizes.seen(gap), gap.Truth, against)
 		// Only a learner that grows is looked at on the way.
 		if (i+1)%window == 0 && t.grows != nil && !t.law.stopped {
 			ranks := j.ranks(t.l, plan)
 			t.out.Losses = append(t.out.Losses, mean(ranks))
-			if t.law.tick(ranks) {
+			// The rules are whole only once causation has its first
+			// bubbles, so until then their size is not judged.
+			if (t.rules == nil || len(t.rules.levels) > 0) && t.law.tick(ranks) {
 				t.grows.Grow()
 			}
 		}
@@ -236,7 +238,7 @@ func (j *Judge) ranks(l Learner, plan Plan) []float64 {
 	for _, gaps := range j.tuned {
 		for _, gap := range gaps {
 			clear(scores)
-			l.Expect(plan.Sizes.words(gap), scores)
+			l.Expect(plan.Sizes.seen(gap), scores)
 			above := 0.0
 			for w, s := range scores {
 				switch {
@@ -272,7 +274,7 @@ func (j *Judge) right(l Learner, gaps []Gap, plan Plan) []bool {
 	scores := make([]float32, plan.Sizes.Guessed)
 	for i, gap := range gaps {
 		clear(scores)
-		l.Expect(plan.Sizes.words(gap), scores)
+		l.Expect(plan.Sizes.seen(gap), scores)
 		t := scores[gap.Truth]
 		above := 0
 		for w, s := range scores {
