@@ -4,16 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
+	"github.com/spf13/afero"
 
 	"ethertimes/engine"
 	"ethertimes/engine/trace"
+	"ethertimes/internal/core"
 	"ethertimes/internal/lab"
 	"ethertimes/internal/memory"
+	"ethertimes/internal/sources"
 )
 
 // Laboratory is the page of the same name: the tests of this build, what came
@@ -210,8 +214,12 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 		return nil, errors.New("The tests need the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.
 	}
 	embed, stop := e.Asking()
+	books := lab.Library{Files: afero.NewOsFs(), Dir: filepath.Join(cachesDir(), "The Ether Times", "texts"), Client: sources.PublicClient(5 * time.Minute)}
 	return &lab.Lab{
-		Lenses: &memory.Lenses{}, Anew: &memory.Anew{},
+		Lenses: &memory.Lenses{}, Anew: &memory.Anew{More: func(ctx context.Context) ([]core.Text, error) {
+			body, err := books.Read(ctx, lab.SimpleWikipedia)
+			return memory.Articles(body), err
+		}},
 		Store: s.store.data, Build: runningVersion(), Model: e.Model, Writer: s.writerNow(),
 		Embed: embed, Close: stop,
 		Turn: func(ctx context.Context) (func(), error) {

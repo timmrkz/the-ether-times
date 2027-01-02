@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"ethertimes/engine/trace"
@@ -16,6 +17,10 @@ import (
 // and a story is told from that web with no sentence opened. Its zero value is ready. It reads what the app keeps and
 // writes nothing.
 type Anew struct {
+	// More is what is poured in beside what the app keeps, all of it, like the articles of a standard set of texts. It may
+	// be nil.
+	More func(context.Context) ([]core.Text, error)
+
 	of  string
 	web *core.Web
 	law core.Law
@@ -63,13 +68,26 @@ func (x *Anew) train(ctx context.Context, st Kept) (err error) {
 	if err != nil {
 		return err
 	}
-	*x = Anew{in: map[string][]int{}}
+	more := x.More
+	*x = Anew{More: more, in: map[string][]int{}}
 	var texts []core.Text
 	for _, of := range slices.Sorted(maps.Keys(kept)) {
 		texts = append(texts, kept[of])
 		for _, line := range kept[of] {
 			x.keep(of, line)
 		}
+	}
+	if more != nil {
+		others, err := more(ctx)
+		if err != nil {
+			return err
+		}
+		for i, t := range others {
+			for _, line := range t {
+				x.keep("more "+strconv.Itoa(i), line)
+			}
+		}
+		texts = append(texts, others...)
 	}
 	x.web, x.law = core.Train(ctx, texts)
 	step.Know(trace.Int("texts", len(texts)), trace.Int("words", len(x.web.Words)), trace.Int("happenings", len(x.web.Haps)))
@@ -141,6 +159,22 @@ func saying(line string) map[string]bool {
 	for w := range strings.FieldsFuncSeq(strings.ToLower(line), func(r rune) bool { return strings.ContainsRune(" ,.:;!?()\"“”'’", r) }) {
 		if len(w) > 3 || strings.ContainsAny(w, "0123456789") {
 			out[w] = true
+		}
+	}
+	return out
+}
+
+// Articles is each article of a text of articles, a title on a line of its own, its lines under it, and a blank line
+// before the next, as Simple English Wikipedia is kept.
+func Articles(body []byte) []core.Text {
+	var out []core.Text
+	for _, block := range strings.Split(strings.ReplaceAll(string(body), "\r\n", "\n"), "\n\n") {
+		title, text, _ := strings.Cut(strings.TrimSpace(block), "\n")
+		if text == "" || strings.Contains(title, ". ") {
+			title, text = "", strings.TrimSpace(block) // no title, as the first is cut off
+		}
+		if t := written(keptText{title: title, text: text}); len(t) > 0 {
+			out = append(out, t)
 		}
 	}
 	return out

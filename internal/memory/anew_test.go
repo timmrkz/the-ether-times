@@ -1,12 +1,15 @@
 package memory
 
 import (
+	"context"
+	_ "embed"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"ethertimes/internal/core"
 	"ethertimes/internal/store"
 )
 
@@ -93,3 +96,45 @@ func TestMemoryLearnsFromTheWholeText(t *testing.T) {
 		t.Errorf("it learns from a change to code, %q", text)
 	}
 }
+
+// Each article is a text of its own, its title first, and the first one, whose title the set cut off, is its lines alone.
+func TestEachArticleIsAText(t *testing.T) {
+	t.Parallel()
+	body := articles
+	got := Articles(body)
+	if len(got) != 3 {
+		t.Fatalf("%d texts of 3 articles", len(got))
+	}
+	for i, first := range []string{"Kate Mara (born February 27, 1983) is an American actress.", "Hop", "Battle of Wilson's Creek"} {
+		if got[i][0] != first {
+			t.Errorf("article %d begins %q, want %q", i+1, got[i][0], first)
+		}
+	}
+	if n := len(got[2]); n < 4 {
+		t.Errorf("the battle has %d lines", n)
+	}
+}
+
+// What is poured in beside what the app keeps is learned from too, and counted as a sentence a line may stand in.
+func TestMoreIsPouredIn(t *testing.T) {
+	t.Parallel()
+	body := articles
+	x := &Anew{More: func(context.Context) ([]core.Text, error) { return Articles(body), nil }}
+	if err := x.train(t.Context(), newWorld(t).Store); err != nil {
+		t.Fatal(err)
+	}
+	if x.More == nil {
+		t.Error("training forgot what to pour in beside")
+	}
+	if _, ok := x.web.Find("Chappaquiddick"); !ok {
+		t.Error("a word of the articles is no node")
+	}
+	if lit := x.held("Mara was born in Bedford, New York."); lit.Near != lit.Says {
+		t.Errorf("%d of %d words stand in the one sentence", lit.Near, lit.Says)
+	}
+}
+
+// articles are the first of Simple English Wikipedia, see testdata/README.md.
+//
+//go:embed testdata/articles.txt
+var articles []byte
