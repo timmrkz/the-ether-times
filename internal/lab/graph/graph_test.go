@@ -52,10 +52,10 @@ func TestPouringConnectsWhatStandsTogether(t *testing.T) {
 	if s := g.Strength(2, 0, -2); s != 2 {
 		t.Errorf("2 back to 0 is %v strong, not 2", s)
 	}
-	if s := g.Strength(0, 3, 3); s != 0 {
-		t.Errorf("0 and 3 stand out of reach and are %v strong", s)
+	if s, story := g.Strength(0, 3, 3), g.Strength(0, 3, Story); s != 0 || story != 2 {
+		t.Errorf("0 and 3 stand out of reach and are %v strong, and %v as of one story, not 2", s, story)
 	}
-	if tie := g.Tie(0, 1) + g.Tie(0, 2); tie != 1 {
+	if tie := g.Tie(0, 1) + g.Tie(0, 2) + g.Tie(0, 3) + g.Tie(0, 4); tie != 1 {
 		t.Errorf("all that leaves 0 adds up to %v, not 1", tie)
 	}
 }
@@ -142,8 +142,8 @@ func TestLightReachesWhatStoodThere(t *testing.T) {
 	g.Pour(l, 2, always(true))
 	seen := func(i int) bool { return i != 2 }
 	ways := Walk(g, Behavior(), New(), l, seen, 2, 2)
-	if len(ways) != 39 {
-		t.Errorf("light went %d ways, not the 39 of three steps at most", len(ways))
+	if len(ways) != 84 {
+		t.Errorf("light went %d ways, not the 84 of three steps at most", len(ways))
 	}
 	for _, w := range ways {
 		if w.Steps[0] == Follow && w.Steps[1] == Stop && w.Gave[2] != 3 {
@@ -152,6 +152,24 @@ func TestLightReachesWhatStoodThere(t *testing.T) {
 	}
 	if a := Answer(ways); a[2] == 0 {
 		t.Errorf("the covered node is not lit")
+	}
+}
+
+// The lens keeps the light at the place asked on the words of the story: the
+// words of the text asked and those that stood in a text with them before.
+func TestTheLensKeepsTheLightInItsStory(t *testing.T) {
+	t.Parallel()
+	g := New()
+	line(g, 20)
+	// 9 stood in a story with 0, 10 apart and never within reach.
+	g.Pour([]Node{0, 1, 2, 3, 9}, 1, always(true))
+	lens := Lit(g, []Node{0, 5, 6}, func(i int) bool { return i != 1 })
+	if lens[0] != .5 || lens[6] != .5 || lens[9] != .5 || lens[5] != 0 || lens[7] != 0 {
+		t.Errorf("the lens lights %v", lens)
+	}
+	l := g.step(Lens, Light{{9, 0}: 1, {7, 0}: 1, {6, 2}: 1}, New(), lens)
+	if l[spot{9, 0}] != .5 || l[spot{6, 2}] != 1 || len(l) != 2 {
+		t.Errorf("through the lens, the light is %v", l)
 	}
 }
 

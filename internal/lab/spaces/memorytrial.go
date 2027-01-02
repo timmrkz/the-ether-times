@@ -298,4 +298,4 @@ func brightest(b *graph.Graph) string {
 }
 
 // stepName is what each step of the behavior space is called.
-var stepName = map[graph.Node]string{graph.Start: "start", graph.Follow: "follow", graph.Into: "into a bubble", graph.Ask: "ask causation", graph.Stop: "stop"}
+var stepName = map[graph.Node]string{graph.Start: "start", graph.Follow: "follow", graph.Into: "into a bubble", graph.Ask: "ask causation", graph.Lens: "through the lens", graph.Stop: "stop"}

@@ -20,6 +20,11 @@ const (
 	// asked, from the bubble around a lit node and how far it stands: it
 	// answers with bubbles, and the light goes to all they hold, at the place.
 	Ask
+	// Lens keeps the light in its story: of the light at the place asked,
+	// only what stands on the words of the text asked, or on the words that
+	// stood in a text with them before, stays, by how much of the text
+	// lights each.
+	Lens
 	// Stop ends the way, and the light that stands at the place asked then
 	// is the answer.
 	Stop
@@ -33,8 +38,8 @@ func Behavior() *Graph {
 	for range Steps {
 		b.Add()
 	}
-	for _, from := range []Node{Start, Follow, Into, Ask} {
-		for _, to := range []Node{Follow, Into, Ask, Stop} {
+	for _, from := range []Node{Start, Follow, Into, Ask, Lens} {
+		for _, to := range []Node{Follow, Into, Ask, Lens, Stop} {
 			if from != Start || to != Stop {
 				b.Connect(from, to, 0, 1)
 			}
@@ -83,6 +88,7 @@ func Walk(g, behavior, causation *Graph, line []Node, seen func(int) bool, at, r
 			start[spot{line[i], Label(at - i)}] += 1
 		}
 	}
+	lens := Lit(g, line, seen)
 	var ways []Way
 	var walk func(from Node, l Light, share float32, steps []Node)
 	walk = func(from Node, l Light, share float32, steps []Node) {
@@ -102,7 +108,7 @@ func Walk(g, behavior, causation *Graph, line []Node, seen func(int) bool, at, r
 				ways = append(ways, Way{Steps: way, Share: s, Gave: gave})
 				continue
 			}
-			walk(c.To, g.step(c.To, l, causation), s, way)
+			walk(c.To, g.step(c.To, l, causation, lens), s, way)
 		}
 	}
 	walk(Start, start, 1, nil)
@@ -112,11 +118,17 @@ func Walk(g, behavior, causation *Graph, line []Node, seen func(int) bool, at, r
 // step takes the light one step on.
 // The spots are taken in their order, so that what is added up comes out the
 // same every time.
-func (g *Graph) step(s Node, l Light, causation *Graph) Light {
+func (g *Graph) step(s Node, l Light, causation *Graph, lens map[Node]float32) Light {
 	next := Light{}
 	for _, sp := range l.spots() {
 		v := l[sp]
 		switch s {
+		case Lens:
+			if sp.away != 0 {
+				next[sp] += v
+			} else if w := lens[sp.n]; w > 0 {
+				next[sp] += v * w
+			}
 		case Follow:
 			if sp.away == 0 {
 				continue
@@ -144,6 +156,30 @@ func (g *Graph) step(s Node, l Light, causation *Graph) Light {
 		}
 	}
 	return brightest(next)
+}
+
+// Lit is the lens of line, the story it tells, over the nodes: each word seen
+// lights itself and the words that stood most often in a text with it, beyond
+// the reach of its connections, and each word is lit by the share of the
+// words seen that light it.
+func Lit(g *Graph, line []Node, seen func(int) bool) map[Node]float32 {
+	lens, n := map[Node]float32{}, float32(0)
+	for i, w := range line {
+		if !seen(i) {
+			continue
+		}
+		n++
+		lens[w]++
+		for _, o := range g.Strongest(w, Story) {
+			if o != w {
+				lens[o]++
+			}
+		}
+	}
+	for w := range lens {
+		lens[w] /= n
+	}
+	return lens
 }
 
 // spread gives light v to the members of the bubble b, by how sure the rule

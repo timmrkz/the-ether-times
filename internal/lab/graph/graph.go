@@ -117,11 +117,16 @@ func placed(top []Node, b Node, m map[Node]float32) []Node {
 func (g *Graph) Strongest(n Node, label Label) []Node { return g.nodes[n].top[label] }
 
 // Alike is how alike the places a and b stand in are, from 0 to 1: the share
-// of the strongest connections of each label they have in common.
+// of the strongest connections of each label they have in common, but for
+// the story they stood in, which says what they are about, not where they
+// stand.
 func (g *Graph) Alike(a, b Node) float32 {
 	x, y := &g.nodes[a], &g.nodes[b]
 	both, all := 0, 0
 	for l, top := range x.top {
+		if l == Story {
+			continue
+		}
 		other := y.top[l]
 		all += max(len(top), len(other))
 		for _, n := range top {
@@ -131,7 +136,7 @@ func (g *Graph) Alike(a, b Node) float32 {
 		}
 	}
 	for l, other := range y.top {
-		if _, ok := x.top[l]; !ok {
+		if _, ok := x.top[l]; !ok && l != Story {
 			all += len(other)
 		}
 	}

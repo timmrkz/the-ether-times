@@ -136,10 +136,16 @@ causation are that code three times. What differs is what their nodes are and
 who asks them.
 
 - **Information** has a node for every word. Its connections are labelled by
-  how many places apart two words stood.
+  how many places apart two words stood, and those up to eight places apart
+  beyond that as of one story.
 - **Behavior** has a node for every step the light can take: follow the
   connections that lead to the place asked, go into the bubble around a lit
-  node, ask causation, and stop. Its connections say which step goes on from
+  node, ask causation, look through the lens, and stop. The lens is the story
+  of the text asked: of the light at the covered place it keeps what stands on
+  the words of that text or on words that stood in one story with them, so the
+  light stays in its story. The first build looked at two words either side of
+  the covered place and nothing else, so it could not tell one story from
+  another. Its connections say which step goes on from
   which.
 - **Causation** has a node for every bubble of information. Its connections
   say, from the bubble around a word seen and how far it stood, which bubbles
