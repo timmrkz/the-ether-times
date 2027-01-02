@@ -97,22 +97,37 @@ func TestLightReachesWhatStoodThere(t *testing.T) {
 	g := New()
 	l := line(g, 4)
 	g.Pour(l, 2, always(true))
-	var lamps [Steps]*Lamp
-	for i := range lamps {
-		lamps[i] = NewLamp(g)
-	}
 	seen := func(i int) bool { return i != 2 }
-	g.Shine(l, seen, 2, 2, lamps)
-	if lamps[Follow].On[2] != 3 {
-		t.Errorf("following the connections gives the covered node %v, not 3", lamps[Follow].On[2])
+	ways := Walk(g, Behavior(), l, seen, 2, 2)
+	if len(ways) != 14 {
+		t.Errorf("light went %d ways, not the 14 of three steps at most", len(ways))
 	}
-	if lamps[Into].On[2] == 0 {
-		t.Errorf("the bubbles of what is seen give the covered node no light")
+	for _, w := range ways {
+		if w.Steps[0] == Follow && w.Steps[1] == Stop && w.Gave[2] != 3 {
+			t.Errorf("following the connections gives the covered node %v, not 3", w.Gave[2])
+		}
+	}
+	if a := Answer(ways); a[2] == 0 {
+		t.Errorf("the covered node is not lit")
 	}
 	told := &tally{}
 	g.Taught(l, seen, 2, 2, 2, 0, told)
 	if told.yes != 3 || told.no != 2 {
 		t.Errorf("the rule is told yes %d and no %d times, not 3 and 2", told.yes, told.no)
+	}
+}
+
+// Behavior takes more often the ways that led to the truth.
+func TestBehaviorLearnsTheWaysThatLeadRight(t *testing.T) {
+	t.Parallel()
+	b := Behavior()
+	right := Way{Steps: []Node{Follow, Stop}, Gave: map[Node]float32{1: 1}}
+	wrong := Way{Steps: []Node{Into, Stop}, Gave: map[Node]float32{2: 1}}
+	for range 10 {
+		Reward(b, []Way{right, wrong}, 1)
+	}
+	if b.Tie(Start, Follow) <= b.Tie(Start, Into) {
+		t.Errorf("following is taken %.2f of the time and going into bubbles %.2f", b.Tie(Start, Follow), b.Tie(Start, Into))
 	}
 }
 

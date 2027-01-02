@@ -1,89 +1,199 @@
 package graph
 
-// Lamp holds the light on the nodes of a space while one place is asked.
-type Lamp struct {
-	On    []float32
-	lit   []Node
-	space *Graph
-}
+import (
+	"cmp"
+	"slices"
+)
 
-// NewLamp is a lamp for g.
-func NewLamp(g *Graph) *Lamp { return &Lamp{space: g} }
-
-// Give adds light to n.
-func (l *Lamp) Give(n Node, by float32) {
-	if int(n) >= len(l.On) {
-		l.On = append(l.On, make([]float32, l.space.Nodes()-len(l.On))...)
-	}
-	if l.On[n] == 0 {
-		l.lit = append(l.lit, n)
-	}
-	l.On[n] += by
-}
-
-// Lit are the nodes with light on them, not to be changed.
-func (l *Lamp) Lit() []Node { return l.lit }
-
-// Dark takes all light away.
-func (l *Lamp) Dark() {
-	for _, n := range l.lit {
-		l.On[n] = 0
-	}
-	l.lit = l.lit[:0]
-}
-
-// Step is one way light goes on from a lit node.
-type Step int
-
+// The nodes of the behavior space: the steps light can take. The behavior
+// space is a Graph like the others, and its connections say which step goes
+// on from which, as strongly as that led light to the truth before.
 const (
-	// Follow goes along the connections of the label that lead to the place
-	// asked.
-	Follow Step = iota
-	// Into goes into the bubble around the node, to all it holds.
+	// Start is where light sets out from, the words that can be seen.
+	Start Node = iota
+	// Follow goes along the connections that lead to the place asked.
+	Follow
+	// Into goes into the bubble around a lit node, to all it holds, and the
+	// light stays as far from the place asked as it was.
 	Into
+	// Stop ends the way, and the light that stands at the place asked then
+	// is the answer.
+	Stop
 	Steps
 )
 
-// Shine lights what a line says of the place at: each node that can be seen
-// within reach gives its light on, by the step asked, as a share of all it has.
-// Follow shares it out over its connections of the label that leads to at, and
-// Into over the members of the bubble around it, by how sure the rule was of
-// each. Light given by each step is kept apart in the lamps, one for each.
-func (g *Graph) Shine(line []Node, seen func(int) bool, at, reach int, lamps [Steps]*Lamp) {
+// Behavior is a behavior space at its start: every step goes on to every
+// other as strongly, and it learns which ways to keep.
+func Behavior() *Graph {
+	b := New()
+	for range Steps {
+		b.Add()
+	}
+	for _, from := range []Node{Start, Follow, Into} {
+		for _, to := range []Node{Follow, Into, Stop} {
+			if from != Start || to != Stop {
+				b.Connect(from, to, 0, 1)
+			}
+		}
+	}
+	return b
+}
+
+// spot is a node with light on it, and how many places from the place asked
+// it stands, 0 at the place itself.
+type spot struct {
+	n    Node
+	away Label
+}
+
+// Light is the light on the nodes of a space.
+type Light map[spot]float32
+
+// most is how many spots light keeps after each step, the brightest, so that a
+// way costs what it reaches and not what the space holds.
+const most = 256
+
+// deepest is how many steps a way takes at most before it stops.
+const deepest = 3
+
+// Way is how one way through the behavior space went: the steps it took, the
+// light it gave the place asked, and how much of that was on the truth, once
+// it is known.
+type Way struct {
+	Steps []Node
+	Share float32
+	Gave  map[Node]float32
+}
+
+// Walk sends light from the nodes of a line that can be seen within reach of
+// the place at through the space g, along the ways of behavior, and says how
+// each way went. Each way carries the share of the light behavior gives it,
+// the ties along it multiplied.
+func Walk(g, behavior *Graph, line []Node, seen func(int) bool, at, reach int) []Way {
+	start := Light{}
 	for i := max(0, at-reach); i <= min(len(line)-1, at+reach); i++ {
-		if i == at || !seen(i) {
+		if i != at && seen(i) {
+			start[spot{line[i], Label(at - i)}] += 1
+		}
+	}
+	var ways []Way
+	var walk func(from Node, l Light, share float32, steps []Node)
+	walk = func(from Node, l Light, share float32, steps []Node) {
+		for _, c := range behavior.Out(from) {
+			s := share * behavior.Tie(from, c.To)
+			way := append(slices.Clip(steps), c.To)
+			if c.To == Stop || len(way) == deepest {
+				gave := map[Node]float32{}
+				for sp, v := range l {
+					if sp.away == 0 {
+						gave[sp.n] += v
+					}
+				}
+				if c.To != Stop {
+					way = append(way, Stop)
+				}
+				ways = append(ways, Way{Steps: way, Share: s, Gave: gave})
+				continue
+			}
+			walk(c.To, g.step(c.To, l), s, way)
+		}
+	}
+	walk(Start, start, 1, nil)
+	return ways
+}
+
+// step takes the light one step on.
+func (g *Graph) step(s Node, l Light) Light {
+	next := Light{}
+	for sp, v := range l {
+		switch s {
+		case Follow:
+			if sp.away == 0 {
+				continue
+			}
+			m := g.nodes[sp.n].by[sp.away]
+			sum := float32(0)
+			for _, w := range m {
+				sum += w
+			}
+			for to, w := range m {
+				next[spot{to, 0}] += v * w / sum
+			}
+		case Into:
+			b := g.around[sp.n]
+			if b < 0 {
+				continue
+			}
+			sum := float32(0)
+			for _, m := range g.members[b] {
+				sum += m.sure
+			}
+			for _, m := range g.members[b] {
+				next[spot{m.n, sp.away}] += v * m.sure / sum
+			}
+		}
+	}
+	return brightest(next)
+}
+
+// brightest keeps the most spots with the most light.
+func brightest(l Light) Light {
+	if len(l) <= most {
+		return l
+	}
+	all := make([]spot, 0, len(l))
+	for sp := range l {
+		all = append(all, sp)
+	}
+	slices.SortFunc(all, func(a, b spot) int {
+		return cmp.Or(cmp.Compare(l[b], l[a]), cmp.Compare(a.n, b.n), cmp.Compare(a.away, b.away))
+	})
+	for _, sp := range all[most:] {
+		delete(l, sp)
+	}
+	return l
+}
+
+// Answer is the light every way gave the place asked, each way by its share
+// and the light it gave as a share of all it gave.
+func Answer(ways []Way) map[Node]float32 {
+	out := map[Node]float32{}
+	for _, w := range ways {
+		sum := float32(0)
+		for _, v := range w.Gave {
+			sum += v
+		}
+		for n, v := range w.Gave {
+			out[n] += w.Share * v / sum
+		}
+	}
+	return out
+}
+
+// Reward strengthens the connections of the behavior space along every way
+// by how much of the light it gave the place asked was on the truth, so the
+// ways that lead to it are taken more.
+func Reward(behavior *Graph, ways []Way, truth Node) {
+	for _, w := range ways {
+		sum := float32(0)
+		for _, v := range w.Gave {
+			sum += v
+		}
+		if sum == 0 {
 			continue
 		}
-		w := line[i]
-		if m := g.nodes[w].by[Label(at-i)]; len(m) > 0 {
-			sum := float32(0)
-			for _, s := range m {
-				sum += s
-			}
-			for to, s := range m {
-				lamps[Follow].Give(to, s/sum)
-			}
-		}
-		if b := g.around[w]; b >= 0 {
-			sum := float32(0)
-			for _, m := range g.members[b] {
-				if m.n != w {
-					sum += m.sure
-				}
-			}
-			for _, m := range g.members[b] {
-				if m.n != w && sum > 0 {
-					lamps[Into].Give(m.n, m.sure/sum)
-				}
-			}
+		right := w.Gave[truth] / sum
+		from := Start
+		for _, s := range w.Steps {
+			behavior.Connect(from, s, 0, right)
+			from = s
 		}
 	}
 }
 
-// Taught corrects rule where the light of Into went astray at the place at:
-// the truth belongs in the bubbles around the nodes seen within reach, and the
-// guess the bubbles gave light to in its place does not, where it was not the
-// truth.
+// Taught corrects rule where the light went astray at the place at: the truth
+// belongs in the bubbles around the nodes seen within reach, and the guess the
+// bubbles held in its place does not, where it was not the truth.
 func (g *Graph) Taught(line []Node, seen func(int) bool, at, reach int, truth, guess Node, rule Rule) {
 	for i := max(0, at-reach); i <= min(len(line)-1, at+reach); i++ {
 		if i == at || !seen(i) {
