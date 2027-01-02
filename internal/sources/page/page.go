@@ -136,7 +136,9 @@ func (r Reader) read(ctx context.Context, link string, as use) (store.Linked, Da
 		var desc string
 		l, raw, desc = parse(ans.Body)
 		if as != asCites {
-			lines := laid(ans.Body, desc)
+			inTime, done := context.WithTimeout(ctx, laidMost)
+			lines := laid(inTime, ans.Body, desc)
+			done()
 			l.Uncut = cmp.Or(fitting(lines, sources.MaxUncut), l.Whole)
 			if as == asResearch {
 				l.Laid = fitting(lines, MaxText)
@@ -227,6 +229,11 @@ var skipped = map[atom.Atom]bool{
 	atom.Nav: true, atom.Header: true, atom.Footer: true, atom.Aside: true,
 	atom.Button: true, atom.Select: true, atom.Iframe: true, atom.Title: true,
 }
+
+// laidMost is how long a page may take to be laid out. Most take a few
+// milliseconds, so one that takes longer was made to, and what was read until
+// then is given.
+const laidMost = 5 * time.Second
 
 // enough is how many runes the text of an article or a main must have
 // to be the page's text rather than the whole body's.

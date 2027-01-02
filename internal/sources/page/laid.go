@@ -2,6 +2,7 @@ package page
 
 import (
 	"bytes"
+	"context"
 	"regexp"
 	"slices"
 	"strconv"
@@ -35,7 +36,8 @@ const (
 // built, never from what stands next to what: a row whose cells do not match
 // the heads has a mark that says so. desc is the page's description, which comes
 // first, as in Linked.Text.
-func laid(doc []byte, desc string) []string {
+// It ends early, with what it has, once ctx is over.
+func laid(ctx context.Context, doc []byte, desc string) []string {
 	root, err := xhtml.Parse(bytes.NewReader(doc))
 	if err != nil {
 		return nil
@@ -54,7 +56,7 @@ func laid(doc []byte, desc string) []string {
 		}
 	}
 	read := func(parts []*xhtml.Node) []string {
-		w := layout{said: map[*xhtml.Node]*saying{}, highest: map[*xhtml.Node]highest{}}
+		w := layout{ended: func() bool { return ctx.Err() != nil }, said: map[*xhtml.Node]*saying{}, highest: map[*xhtml.Node]highest{}}
 		for _, n := range parts {
 			w.element(n)
 			w.end()
@@ -121,6 +123,8 @@ type layout struct {
 	at    strings.Builder
 	// edge says an inline element began or ended since the last text.
 	edge bool
+	// ended says the time for the page is over.
+	ended func() bool
 	// over are the headings that stand over what is read now, the closest
 	// last, and shown those the lines say stand over them.
 	over  []head
@@ -156,7 +160,7 @@ const (
 	levelGroup = 8
 )
 
-func (w *layout) full() bool { return w.runes > sources.MaxUncut }
+func (w *layout) full() bool { return w.runes > sources.MaxUncut || w.ended() }
 
 // end ends the line being gathered. What the page itself starts with a mark
 // loses it, so only what the reader laid out has one.
@@ -452,7 +456,7 @@ func (w *layout) element(n *xhtml.Node) {
 			w.cut(from)
 			w.entry(store.EntryMark, s)
 		}
-	case len(made) > 2 && !strings.ContainsFunc(first, unicode.IsDigit) && utf8.RuneCountInString(first) <= nameMost && !slices.ContainsFunc(made[1:], func(l string) bool {
+	case len(made) > 2 && len(first) <= nameMost*utf8.UTFMax && !strings.ContainsFunc(first, unicode.IsDigit) && utf8.RuneCountInString(first) <= nameMost && !slices.ContainsFunc(made[1:], func(l string) bool {
 		return !strings.HasPrefix(l, store.EntryMark) && !strings.HasPrefix(l, store.NumberMark)
 	}):
 		// A line with nothing but entries under it is their heading, whatever
@@ -501,7 +505,7 @@ func labelOf(n *xhtml.Node) string {
 	if name, _ := pairOf(p); name != "" {
 		return name
 	}
-	s := sources.Plain(wordsOf(p), nameMost+1)
+	s := sources.Plain(wordsOf(p, nameMost+1), nameMost+1)
 	if !word.MatchString(s) || utf8.RuneCountInString(s) > nameMost || strings.ContainsAny(s[len(s)-1:], ".!?:") {
 		return ""
 	}
@@ -677,23 +681,39 @@ func piecesOf(n *xhtml.Node) ([]string, bool) {
 			return false
 		}
 		// Words around others, "#7 of 1,875 chains", are one piece.
-		pieces = append(pieces[:from], sources.Plain(wordsOf(e), nameMost+1))
+		pieces = append(pieces[:from], sources.Plain(wordsOf(e, nameMost+1), nameMost+1))
 		return true
 	}
 	return pieces, walk(n) && len(pieces) <= pairPieces
 }
 
-// wordsOf is all the text in n.
-func wordsOf(n *xhtml.Node) string {
+// wordsOf is the text in n, as far as most letters of it, the spaces not counted.
+func wordsOf(n *xhtml.Node, most int) string {
 	var b strings.Builder
-	for c := range n.ChildNodes() {
-		switch {
-		case c.Type == xhtml.TextNode:
-			b.WriteString(c.Data)
-		case c.Type == xhtml.ElementNode && !hidden(c):
-			b.WriteString(wordsOf(c))
+	letters := 0
+	var read func(*xhtml.Node)
+	read = func(n *xhtml.Node) {
+		for c := range n.ChildNodes() {
+			switch {
+			case letters > most:
+				return
+			case c.Type == xhtml.TextNode:
+				end := strings.IndexFunc(c.Data, func(r rune) bool {
+					if !unicode.IsSpace(r) {
+						letters++
+					}
+					return letters > most
+				})
+				if end < 0 {
+					end = len(c.Data)
+				}
+				b.WriteString(c.Data[:end])
+			case c.Type == xhtml.ElementNode && !hidden(c):
+				read(c)
+			}
 		}
 	}
+	read(n)
 	return b.String()
 }
 

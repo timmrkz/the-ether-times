@@ -20,7 +20,7 @@ import (
 // ResearchPage. They are kept so a way of asking can be tried again on
 // the pages Tim's research really read, as Tim chose on 20 December
 // 2026, see docs/decisions/2026-12-20-research-keeps-the-pages-it-read.md.
-// Those of a story any brief that went out ran stay as long as the brief, and
+// Those of a story in any brief, sent or not, stay as long as the brief, and
 // Forget takes the others away with the words of the brief's items, once they
 // are among its texts, see TextsFile.
 const PagesDir = "pages"
@@ -183,9 +183,9 @@ func (s *Store) PagesBytes(brief string) (map[string][]byte, error) {
 	return out, nil
 }
 
-// unsentPages is the files of pages of brief whose story is none of ran, with
+// otherPages is the files of pages of brief whose story is none of briefed, with
 // the briefs lock held.
-func (s *Store) unsentPages(brief string, ran map[string]bool) []string {
+func (s *Store) otherPages(brief string, briefed map[string]bool) []string {
 	dir, err := s.pagesDir(brief)
 	if err != nil {
 		return nil
@@ -196,7 +196,7 @@ func (s *Store) unsentPages(brief string, ran map[string]bool) []string {
 	}
 	var out []string
 	for _, info := range names {
-		if ran[strings.TrimSuffix(info.Name(), ".json")] {
+		if briefed[strings.TrimSuffix(info.Name(), ".json")] {
 			continue
 		}
 		if path, err := fileio.SafeChildIn(s.files, dir, info.Name()); err == nil {

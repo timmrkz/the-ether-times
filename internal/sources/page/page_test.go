@@ -144,7 +144,7 @@ func TestEveryLineOfAPageIsKept(t *testing.T) {
 // through once. Gone through once for each heading it took minutes.
 func TestAPageOfHeadingsIsReadToItsEnd(t *testing.T) {
 	t.Parallel()
-	lines := laid([]byte(strings.Repeat("<div></div>", 100_000)+strings.Repeat("<section><h2>One</h2><p>Two</p></section><h3>Three</h3>", 30_000)), "")
+	lines := laid(t.Context(), []byte(strings.Repeat("<div></div>", 100_000)+strings.Repeat("<section><h2>One</h2><p>Two</p></section><h3>Three</h3>", 30_000)), "")
 	if len(lines) < 30_000 || lines[len(lines)-2] != "Two" && lines[len(lines)-1] != "Two" {
 		t.Errorf("%d lines, the last %q", len(lines), lines[max(0, len(lines)-3):])
 	}
@@ -425,5 +425,23 @@ func TestALinkKeepsWhatThePageSaysAroundIt(t *testing.T) {
 	}
 	if want := "Sponsored: [Buy now]"; !strings.HasSuffix(cites[1].Said, want) {
 		t.Errorf("said %q, want it to end %q", cites[1].Said, want)
+	}
+}
+
+// A page made to take long is laid out to its end all the same: a list asks what
+// stands over it, and no more of that is read than a name has. And one that takes
+// too long anyhow gives what it had.
+func TestAPageOfListsInListsIsLaidOut(t *testing.T) {
+	t.Parallel()
+	const deep = 480
+	doc := "<!DOCTYPE html><body>" + strings.Repeat("<div>", deep) + strings.Repeat("words of the page ", 200_000) + strings.Repeat("</div><ul><li>An entry</li></ul>", deep)
+	lines := laid(t.Context(), []byte(doc), "")
+	if last := lines[len(lines)-1]; len(lines) < deep || last != "An entry" {
+		t.Errorf("%d lines, the last %q", len(lines), last)
+	}
+	over, end := context.WithCancel(t.Context())
+	end()
+	if lines := laid(over, []byte(doc), "What it is about"); len(lines) != 1 {
+		t.Errorf("with its time over it still gave %d lines", len(lines))
 	}
 }

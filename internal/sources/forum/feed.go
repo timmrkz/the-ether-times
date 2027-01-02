@@ -145,6 +145,7 @@ func topicOf(p feed.Post, base *url.URL) (store.Item, bool) {
 		Title:  it.Title,
 		Text:   under.ReplaceAllString(it.Text, ""),
 		Uncut:  under.ReplaceAllString(it.Uncut, ""),
+		Raw:    it.Raw,
 		Kind:   "topic",
 	}, true
 }

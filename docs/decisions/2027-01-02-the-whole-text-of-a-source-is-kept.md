@@ -69,8 +69,12 @@ cuts it. So the cut moves out of reading: a reader gives `Uncut` beside the
 their brief, which is where a day is looked for. Three keep them out of the files
 Today and Write read.
 
-From design 4 comes that the lines and the marks of a page are kept,
-`Linked.Laid`, not only its words. Its HTML is not kept.
+From design 4 comes that what a source sent is kept too where it is the text
+itself and no whole web page, `Text.Raw`: the HTML of an article in a feed and of a
+forum's post, the Markdown of GitHub. Its words alone lose which number of a table
+stands in which column. It makes such a text 1.6 times as large once packed, 253 KB
+for 48 real articles in place of 154 KB. Of a web page the lines, the headings and
+the columns are kept, `Linked.Laid`, and its HTML is not.
 
 ## The decision
 
@@ -94,15 +98,16 @@ internal/store       briefs/<id>/texts.jsonl.zst, Text, AddTexts, Texts
   each time its design changes, and a page that is gone cannot be fetched
   again. An end is one function in `forget.go` if the user wants one.
 - **Forget still keeps `brief.json` small.** After 60 days it takes the words
-  of what no brief ran out of it, once the texts have them. It removes no
-  brief, nothing a brief ran, no page of a story that was sent, and it leaves a
-  damaged brief alone, which
+  of the items no story in the brief has out of it, once the texts have them, with
+  the headlines and the research of the stories left out, which can be made again.
+  It removes no brief, no story in one, sent or not, and none of the pages read for
+  it, and it leaves a damaged brief alone, which
   [a damaged file is set aside](2026-12-24-a-damaged-file-is-set-aside.md)
   had it empty.
 
 ## What follows
 
-- About 1.4 MB a day on the disk, about 0.5 GB a year. It is an estimate: the
+- About 1.8 MB a day on the disk, about 0.7 GB a year. It is an estimate: the
   number of texts is the report's, their length and how small they pack come
   from 72 real articles and pages a cloud session could reach.
 - A Collect reads each feed's articles to their end rather than to letter
@@ -110,5 +115,7 @@ internal/store       briefs/<id>/texts.jsonl.zst, Text, AddTexts, Texts
 - What the app never had is not there: a feed that gives a summary, the
   replies under a forum's topic, the text in a picture, what is behind a
   paywall, and what was cut before this was built.
+- A reader added later can forget to give the whole text. The test
+  `TestEveryReaderGivesTheWholeText` names each one.
 - It would be wrong if a day came to more than 10 MB, or if Collect got slower
   by more than a person notices. The folder's size is what to look at then.

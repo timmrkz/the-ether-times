@@ -425,7 +425,7 @@ func (f *follower) read1(ctx context.Context, link string, kind Kind, e *followe
 	}
 	got.URL, got.Followed = link, true
 	page := got
-	got.Uncut = ""
+	got.Uncut, got.Raw = "", ""
 	e.got, e.ok = got, true
 	f.mu.Lock()
 	defer f.mu.Unlock()

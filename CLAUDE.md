@@ -38,8 +38,8 @@ What the product has to be:
 - **Careful with people.** Posts are public, but their authors are
   people. What the sources gave is kept whole, on the Mac, as the user asked
   on 1 January 2027, and with no end, as the session that built it chose. A
-  brief is never removed, nor what it ran. After 60 days it holds the words of
-  those items alone, and the rest stand in its `texts.jsonl.zst`.
+  brief is never removed, sent or not, nor are its stories. After 60 days it holds
+  the words of their items alone, and the rest stand in its `texts.jsonl.zst`.
   The app's log never holds the text of an item, a note or a draft.
   Report a Problem holds every brief, whole, so a report can
   show what Write was given and wrote, as the user chose on 14 December

@@ -248,6 +248,7 @@ func (p Post) Item() (store.Item, bool) {
 		Title:  title,
 		Text:   sources.Cut(text, sources.MaxText),
 		Uncut:  text,
+		Raw:    sources.Raw(p.entry.text, text),
 		Links:  sources.LinksOut(p.entry.text, page, MaxLinks),
 		Kind:   "article",
 	}, true

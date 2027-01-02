@@ -58,6 +58,8 @@ type Listing struct {
 	// Handle is its account on X, "" for none.
 	Handle string
 	Text   string
+	// Whole is all of Text, which is its start.
+	Whole string
 }
 
 // The most protocols a list can hold, and the most chains one names.
@@ -106,7 +108,7 @@ func ParseListings(doc []byte) ([]Listing, error) {
 			at = time.Unix(*r.ListedAt, 0).UTC()
 		}
 		l := Listing{Name: name, Slug: slug, Category: plain(r.Category, 60), At: at,
-			Locked: map[string]float64{}, Site: site(plain(r.URL, 200)), Text: plain(r.Description, sources.MaxText-400)}
+			Locked: map[string]float64{}, Site: site(plain(r.URL, 200)), Text: plain(r.Description, sources.MaxText-400), Whole: plain(r.Description, sources.MaxUncut)}
 		if h := plain(r.Twitter, 40); handle.MatchString(h) {
 			l.Handle = h
 		}
@@ -196,6 +198,7 @@ func (l Listing) Item(chains []string) store.Item {
 	if l.Site != "" {
 		says = append(says, "Its site: "+l.Site)
 	}
+	all := strings.Join(append(slices.Clone(says), l.Whole), " ")
 	if l.Text != "" {
 		says = append(says, l.Text)
 	}
@@ -205,6 +208,7 @@ func (l Listing) Item(chains []string) store.Item {
 		URL:   "https://defillama.com/protocol/" + url.PathEscape(l.Slug),
 		Title: sources.Plain(title, sources.MaxTitle),
 		Text:  sources.Plain(strings.Join(says, " "), sources.MaxText),
+		Uncut: sources.Plain(all, sources.MaxUncut),
 		Kind:  "event",
 	}
 	it.Given = given(it, l.Name, append([][2]string{

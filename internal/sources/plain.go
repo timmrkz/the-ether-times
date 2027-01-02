@@ -60,6 +60,16 @@ func Lines(s string, most int) string {
 	return w.text()
 }
 
+// Raw is raw, the HTML or the Markdown text was made of, or nothing where it is
+// those words already.
+func Raw(raw, text string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == text {
+		return ""
+	}
+	return raw
+}
+
 // PlainHTML is the text of a piece of HTML, an article or a forum post,
 // as Plain gives it. Tags, comments and what is inside a script or a
 // style are left out, and a tag that starts a block, a paragraph or a

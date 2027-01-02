@@ -245,6 +245,7 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 		out.Title = sources.Plain(t.owner+"/"+t.name+" "+out.Title, sources.MaxTitle)
 	}
 	out.Whole, out.Uncut = sources.PlainMarkdown(said, sources.MaxWhole), sources.LinesMarkdown(said, sources.MaxUncut)
+	out.Raw = sources.Raw(said, out.Uncut)
 	out.Text = sources.Plain(out.Whole, sources.MaxLinked)
 	if out.Title == "" && out.Text == "" {
 		return store.Linked{}, ErrNotFollowable

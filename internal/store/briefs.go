@@ -42,7 +42,10 @@ type Item struct {
 	Text string `json:"text,omitempty"`
 	// Uncut is all it says, where Text is its start, never written here: it is kept
 	// with the brief's texts, see TextsFile, and nothing else reads it.
-	Uncut string   `json:"-"`
+	Uncut string `json:"-"`
+	// Raw is the HTML or the Markdown Uncut was made of, empty where the source
+	// gave plain words, never written here either.
+	Raw   string   `json:"-"`
 	Links []string `json:"links,omitempty"`
 	// Linked is what some of Links lead to, as far as the collection
 	// read it: what the source sent beside a link, or what the kind that
@@ -268,6 +271,9 @@ type Linked struct {
 	// that, never written here: it is kept with the brief's texts, see TextsFile, and
 	// nothing else reads it.
 	Uncut string `json:"-"`
+	// Raw is the HTML or the Markdown Uncut was made of, where it was no whole web
+	// page, never written here either.
+	Raw string `json:"-"`
 	// Followed says the kind that knows the link's site read it, rather
 	// than the item's source saying it beside the link, so a later item
 	// with the same link takes it and the link is not read again.

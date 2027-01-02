@@ -20,7 +20,7 @@
 //     brief whole.
 //   - briefs/<id>/pages/<story>.json holds the pages research gave the
 //     model for a story, see pages.go, written as each turn of research
-//     ends. Forget removes those of a story no brief ran.
+//     ends. Forget removes those of a story in no brief.
 //   - briefs/<id>/texts.jsonl.zst holds every text the app was given for a
 //     brief, whole, see texts.go. Nothing that works while the user waits
 //     reads it, and nothing removes it.

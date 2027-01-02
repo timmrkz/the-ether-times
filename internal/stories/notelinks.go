@@ -71,6 +71,16 @@ func pageTexts(pages []store.Linked, at time.Time) []store.Text {
 	return out
 }
 
+// notePages is readNote with the whole text of each page kept with brief. One that
+// cannot be kept holds nothing up, since the page can be read again.
+func (e *Editor) notePages(ctx context.Context, brief, note string, r *Result) ([]store.Linked, []Unread) {
+	pages, unread := readNote(ctx, e.Pages, note)
+	if err := e.Store.AddTexts(brief, pageTexts(pages, e.Store.Now())); err != nil {
+		r.Unkept = len(pages)
+	}
+	return pages, unread
+}
+
 // readNote reads the pages the first noteLinks links of note lead to,
 // all at once, each behind a recover, and gives what was read and what
 // was not, each in the note's order.

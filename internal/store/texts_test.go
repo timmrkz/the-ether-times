@@ -188,6 +188,47 @@ func TestForgetLosesNoWords(t *testing.T) {
 	}
 }
 
+// A page is not lost for the card of its link or for the start of it a Collect kept,
+// nor for what another story read of it, and a file of pages that cannot be read
+// stays where it is.
+func TestForgetLosesNoPage(t *testing.T) {
+	t.Parallel()
+	s, files, c := open(t)
+	day := c.now()
+	old := oldBrief(t, s, day, day.Add(time.Hour), true)
+	_ = oldBrief(t, s, day.Add(61*24*time.Hour), day.Add(61*24*time.Hour), false)
+	const link = "https://example.com"
+	for story, text := range map[string]string{"s2": "All the page says, to its end", "s3": "Read more with an account", "s4": "All the page says"} {
+		if err := s.AddPages(old, story, []ResearchPage{{Link: link, Text: text, At: day}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	damaged := "/app/briefs/" + old + "/" + PagesDir + "/s5.json"
+	if err := afero.WriteFile(files, damaged, []byte(`[{"link":"https://b.example","text":"Cut sh`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Forget(day.Add(24 * time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var said []string
+	for _, x := range texts(t, s, old) {
+		if x.Kind == TextPage && x.Of == link {
+			said = append(said, x.Text)
+		}
+	}
+	for _, want := range []string{"All the page says, to its end", "Read more with an account"} {
+		if !slices.Contains(said, want) {
+			t.Errorf("of the page the texts say %q, and not %q", said, want)
+		}
+	}
+	if left, _ := afero.Exists(files, damaged); !left {
+		t.Error("a file of pages that could not be read is gone")
+	}
+	if left := s.Pages(old, "s2"); len(left) != 0 {
+		t.Errorf("the pages stay in their file too: %+v", left)
+	}
+}
+
 // BenchmarkAddTexts keeps what a round of a Collect reads: 100 articles of
 // 9,000 letters.
 func BenchmarkAddTexts(b *testing.B) {

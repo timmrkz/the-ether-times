@@ -742,6 +742,7 @@ type Checked struct {
 // research finds the same.
 type WordsCheck struct {
 	Key   string
+	brief string
 	story store.Story
 	mine  []sentence
 	in    reading
@@ -766,7 +767,7 @@ func (e *Editor) Words(id, story string) (WordsCheck, bool, error) {
 		return WordsCheck{}, false, nil
 	}
 	items := Items(&b)
-	w := WordsCheck{}
+	w := WordsCheck{brief: id}
 	w.story, items = whole(b.Stories[at], items, e.Store.PagesOf(story), nil)
 	if w.mine = typedSentences(w.story); len(w.mine) == 0 {
 		return WordsCheck{}, false, nil
@@ -800,7 +801,7 @@ func (e *Editor) CheckWords(ctx context.Context, w WordsCheck) ([]Checked, Resul
 	var r Result
 	var pages []store.Linked
 	if w.story.Found() == nil {
-		pages, _ = readNote(ctx, e.Pages, w.story.Note)
+		pages, _ = e.notePages(ctx, w.brief, w.story.Note, &r)
 	}
 	c := w.check(pages)
 	rulings, ok := e.look(ctx, &r, c)

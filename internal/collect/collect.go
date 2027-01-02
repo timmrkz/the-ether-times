@@ -1189,7 +1189,11 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 // brief has it.
 func (w *writer) keepText(it store.Item) store.Item {
 	w.texts = append(w.texts, store.TextsOf(it, w.at)...)
-	it.Uncut = ""
+	it.Uncut, it.Raw = "", ""
+	it.Linked = slices.Clone(it.Linked)
+	for i := range it.Linked {
+		it.Linked[i].Uncut = ""
+	}
 	return it
 }
 

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
@@ -53,11 +54,17 @@ type Text struct {
 	// Text is in the lines its source has. Those of a web page have the marks of
 	// Linked.Laid.
 	Text string `json:"text,omitempty"`
+	// Raw is what its source sent, where Text was made of it and it is no whole web
+	// page: the HTML of an article in a feed or of a forum's post, the Markdown of
+	// GitHub. Text has no columns of its tables and not where its links stand.
+	Raw string `json:"raw,omitempty"`
+	// Series is the numbers a finding was found in.
+	Series *Series `json:"series,omitempty"`
 	// Links are the links in an item, each of which may be a text too.
 	Links []string `json:"links,omitempty"`
-	// At is when the app read it, and Day when it came out, zero where nothing
-	// says.
-	At  time.Time `json:"at"`
+	// At is when the app read it, zero for an item of before 2 January 2027, and Day
+	// when it came out, zero where nothing says.
+	At  time.Time `json:"at,omitzero"`
 	Day time.Time `json:"day,omitzero"`
 }
 
@@ -78,10 +85,10 @@ var frameStart = []byte{0x28, 0xb5, 0x2f, 0xfd}
 // source gave beside its links. Pages the collection read are not among them,
 // see TextOfPage.
 func TextsOf(it Item, at time.Time) []Text {
-	out := []Text{{Of: it.ID, Kind: it.Kind, Link: it.URL, Title: it.Title, By: it.Author, Text: cmp.Or(it.Uncut, it.Text), Links: it.Links, At: at, Day: it.At}}
+	out := []Text{{Of: it.ID, Kind: it.Kind, Link: it.URL, Title: it.Title, By: it.Author, Text: cmp.Or(it.Uncut, it.Text), Raw: it.Raw, Series: it.Series, Links: it.Links, At: at, Day: it.At}}
 	for _, l := range it.Linked {
 		if !l.Followed && (l.Title != "" || l.Text != "") {
-			out = append(out, Text{Of: l.URL, Kind: TextCard, Link: l.URL, Title: l.Title, Text: l.Text, At: at})
+			out = append(out, Text{Of: l.URL, Kind: TextCard, Link: l.URL, Title: l.Title, Text: cmp.Or(l.Uncut, l.Text), At: at})
 		}
 	}
 	return out
@@ -89,7 +96,7 @@ func TextsOf(it Item, at time.Time) []Text {
 
 // TextOfPage is a page that was read, at the time it was.
 func TextOfPage(l Linked, at time.Time) Text {
-	return Text{Of: l.URL, Kind: TextPage, Link: l.URL, Title: l.Title, Text: cmp.Or(l.Uncut, l.Whole, l.Text), At: at, Day: l.Published}
+	return Text{Of: l.URL, Kind: TextPage, Link: l.URL, Title: l.Title, Text: cmp.Or(l.Uncut, l.Whole, l.Text), Raw: l.Raw, At: at, Day: l.Published}
 }
 
 // TextsOfPages is the pages research read, but for those the app had already, as
@@ -118,20 +125,33 @@ func (s *Store) textsPath(brief string) (string, error) {
 func (s *Store) AddTexts(brief string, texts []Text) error {
 	s.texts.Lock()
 	defer s.texts.Unlock()
-	return s.addTexts(brief, texts, false)
+	return s.addTexts(brief, texts)
 }
 
-// addMissingTexts is AddTexts but for a text of what has one already, whatever
-// that says: what is given is no more than its start.
+// addMissingTexts is AddTexts but for a text that is part of one kept of the same
+// thing already, as the start of an article is of all of it.
 func (s *Store) addMissingTexts(brief string, texts []Text) error {
+	path, err := s.textsPath(brief)
+	if err != nil {
+		return err
+	}
 	s.texts.Lock()
 	defer s.texts.Unlock()
-	return s.addTexts(brief, texts, true)
+	kept, err := s.readTexts(path)
+	if err != nil {
+		return err
+	}
+	of := map[string][]Text{}
+	for _, t := range kept {
+		of[t.Of] = append(of[t.Of], t)
+	}
+	return s.addTexts(brief, slices.DeleteFunc(texts, func(t Text) bool {
+		return slices.ContainsFunc(of[t.Of], func(k Text) bool { return strings.Contains(k.Text, strings.TrimSuffix(t.Text, "…")) })
+	}))
 }
 
-// addTexts is AddTexts with its lock held. missing leaves out a text of
-// what has one already, whatever that says.
-func (s *Store) addTexts(brief string, texts []Text, missing bool) error {
+// addTexts is AddTexts with its lock held.
+func (s *Store) addTexts(brief string, texts []Text) error {
 	if len(texts) == 0 {
 		return nil
 	}
@@ -149,7 +169,7 @@ func (s *Store) addTexts(brief string, texts []Text, missing bool) error {
 	fresh := map[string][]uint64{}
 	for _, t := range texts {
 		sum := sumOf(t)
-		if missing && len(had[t.Of]) > 0 || slices.Contains(had[t.Of], sum) || slices.Contains(fresh[t.Of], sum) {
+		if slices.Contains(had[t.Of], sum) || slices.Contains(fresh[t.Of], sum) {
 			continue
 		}
 		if err := w.Encode(t); err != nil {

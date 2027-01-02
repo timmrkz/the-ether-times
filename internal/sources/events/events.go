@@ -251,6 +251,8 @@ type Hack struct {
 	Target string
 	Bridge bool
 	Text   string
+	// Whole is all of Text, which is its start.
+	Whole string
 	// page is DefiLlama's page of what was hacked, see page.
 	page string
 }
@@ -304,7 +306,7 @@ func ParseHacks(doc []byte) ([]Hack, error) {
 		at := time.Unix(*r.Date, 0).UTC()
 		h := Hack{Name: name, At: time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC),
 			Lost: dollars(r.Amount), Returned: dollars(r.ReturnedFunds), Bridge: r.BridgeHack,
-			Target: plain(r.TargetType, 60), Text: plain(r.Description, sources.MaxText-200)}
+			Target: plain(r.TargetType, 60), Text: plain(r.Description, sources.MaxText-200), Whole: plain(r.Description, sources.MaxUncut)}
 		for _, c := range r.Chain {
 			if c := sources.Plain(c, 60); c != "" && !slices.Contains(h.Chains, c) && len(h.Chains) < maxChains {
 				h.Chains = append(h.Chains, c)
@@ -395,6 +397,7 @@ func (h Hack) Item() store.Item {
 	if h.Returned != nil && *h.Returned > 0 {
 		says = append(says, Money(*h.Returned)+" came back.")
 	}
+	all := strings.Join(append(slices.Clone(says), h.Whole), " ")
 	if h.Text != "" {
 		says = append(says, h.Text)
 	}
@@ -405,6 +408,7 @@ func (h Hack) Item() store.Item {
 		URL:   link,
 		Title: sources.Plain(title, sources.MaxTitle),
 		Text:  sources.Plain(strings.Join(says, " "), sources.MaxText),
+		Uncut: sources.Plain(all, sources.MaxUncut),
 		Kind:  "event",
 	}
 	is := slices.Concat([][2]string{{"what was hit", h.Target}}, each("hacked on", h.Chains), each("what failed", h.How))
