@@ -45,9 +45,13 @@ type Nodes struct {
 	// close is how often each word was written onto the one before it, "%", and onto the one behind it, "$", and how often
 	// that was seen.
 	close [][3]float32
-	word  map[string]Word
-	thing map[string]Thing
-	place map[string]Place
+	// joined is how much oftener two words were written onto one another than with a space between, where either is ever
+	// written onto another, and ends how often a word was the last of a sentence.
+	joined map[[2]Word]int32
+	ends   map[Word]float32
+	word   map[string]Word
+	thing  map[string]Thing
+	place  map[string]Place
 }
 
 // Web is the memory.
@@ -106,7 +110,7 @@ func short(line string) bool {
 
 // New is an empty web that reads what is poured into it with r.
 func New(r *Reader) *Web {
-	n := &Nodes{asAct: map[Word]bool{}, word: map[string]Word{}, thing: map[string]Thing{}, place: map[string]Place{}}
+	n := &Nodes{asAct: map[Word]bool{}, joined: map[[2]Word]int32{}, ends: map[Word]float32{}, word: map[string]Word{}, thing: map[string]Thing{}, place: map[string]Place{}}
 	n.Place("who")
 	n.Place("what")
 	n.Place("beside")

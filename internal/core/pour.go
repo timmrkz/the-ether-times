@@ -83,8 +83,14 @@ func (w *Web) settle(line string, words []string, head bool) []Word {
 		if next == 0 && k > 0 {
 			w.close[at[k]][0]++
 			w.close[at[k-1]][1]++
+			w.joined[[2]Word{at[k-1], at[k]}]++
+		} else if k > 0 && (w.close[at[k-1]][1] > 0 || w.close[at[k]][0] > 0) {
+			w.joined[[2]Word{at[k-1], at[k]}]--
 		}
 		from += next + len(word)
+	}
+	if n := len(at); n > 0 && !head {
+		w.ends[at[n-1]]++
 	}
 	return at
 }
@@ -158,6 +164,9 @@ func (w *Web) parts(at []Word, labels []label, sure []float64) []part {
 // yet, what is written onto it, and the numbers behind a name, "Dec. 18", with what they count.
 func (w *Web) runsOn(at []Word, labels []label, k int) bool {
 	counts := node(w.Words[at[k]]) == "#"
+	if labels[k] == mark && k < len(at)-1 && w.shortens(at[k]) || labels[k-1] == mark && w.shortens(at[k-1]) && labels[k] != link && !isAct(labels[k]) {
+		return labels[k] == mark || counts || kind(labels[k]) != rest
+	}
 	if labels[k] == mark && !counts && !w.fused(at[k]) {
 		return false
 	}
@@ -173,10 +182,16 @@ func (w *Web) runsOn(at []Word, labels []label, k int) bool {
 	return kind(labels[k]) == kind(labels[k-1]) && (labels[k-1] != kind(labels[k-1]) || labels[k] != kind(labels[k]))
 }
 
-// onto says b is written onto a, with no space between them.
+// onto says b is written onto a, with no space between them: as the two mostly were, or as each is beside others.
 func (w *Web) onto(a, b Word) bool {
+	if n := w.joined[[2]Word{a, b}]; n != 0 {
+		return n > 0
+	}
 	return w.close[a][1]/max(w.close[a][2], 1)+w.close[b][0]/max(w.close[b][2], 1) >= .95
 }
+
+// shortens says the mark u, which mostly ends a sentence, stands within one: it makes the word before it short, "Dec. 18".
+func (w *Web) shortens(u Word) bool { return w.ends[u] > w.Heard[u]/2 }
 
 // fused says a word joins the one before it and the one behind it to one thing, as "'s" and a dash do.
 func (w *Web) fused(u Word) bool {

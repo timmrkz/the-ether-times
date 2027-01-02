@@ -1,6 +1,10 @@
 package core
 
-import "testing"
+import (
+	"testing"
+
+	"ethertimes/internal/grammar"
+)
 
 // poured is a web of made-up news.
 func poured(t *testing.T, more ...Text) *Web {
@@ -61,5 +65,33 @@ func TestWhatSomebodyPlansIsSaidWithIt(t *testing.T) {
 	w.tie(Tie{From: 0, To: 1, By: w.At("to"), Sure: 1})
 	if got, want := w.Say(0, []Place{Who}), "Herons plan to sell mill."; got != want {
 		t.Errorf("said %q, want %q", got, want)
+	}
+}
+
+func TestTwoWordsAreWrittenTogetherAsTheyMostlyWere(t *testing.T) {
+	w := poured(t)
+	for _, line := range []string{"A cold-water mill opened.", "A cold-water well opened.", "It was cold - then it rained."} {
+		w.settle(line, grammar.Words(line), false)
+	}
+	var words []Word
+	for _, word := range []string{"cold", "-", "water", "-", "then"} {
+		words = append(words, w.At(word))
+	}
+	if got, want := w.write(words), "Cold-water - then."; got != want {
+		t.Errorf("written %q, want %q", got, want)
+	}
+}
+
+func TestAStopWithinASentenceShortensItsWord(t *testing.T) {
+	w := poured(t)
+	for _, line := range []string{"It rained on Aug. 3 in the hills.", "It snowed."} {
+		w.settle(line, grammar.Words(line), false)
+	}
+	at := []Word{w.At("Aug"), w.At("."), w.At("3"), w.At("in")}
+	labels := []label{thingHead, mark, thingHead, link}
+	for k, want := range map[int]bool{1: true, 2: true, 3: false} {
+		if got := w.runsOn(at, labels, k); got != want {
+			t.Errorf("%q goes on with %q: %v, want %v", w.Words[at[k-1]], w.Words[at[k]], got, want)
+		}
 	}
 }
