@@ -22,7 +22,7 @@ func spaceOf(rule Rule, n int) *Space {
 }
 
 // Pouring connects the nodes within reach, both ways, labelled by how far apart
-// they stood, and a rule that says no lets nothing grow.
+// they stood, and how much each grows is the rule's to say.
 func TestPouringConnectsWhatStandsWithinReach(t *testing.T) {
 	t.Parallel()
 	s := spaceOf(yes{}, 4)
@@ -35,8 +35,8 @@ func TestPouringConnectsWhatStandsWithinReach(t *testing.T) {
 	}
 	n := spaceOf(no{}, 4)
 	n.Pour(Words([]Node{0, 1, 2, 3}))
-	if _, _, c, _ := n.Counts(); c != 0 {
-		t.Errorf("%d connections grew where the rule said no", c)
+	if n.Strength(0, 1, 1) != 0 || n.Strength(0, 2, 2) != 0 {
+		t.Error("connections grew where the rule said they grow by nothing")
 	}
 }
 
