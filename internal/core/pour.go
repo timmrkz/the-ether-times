@@ -237,6 +237,13 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 		o.led[t] = p.led
 		order[n] = append(order[n], stands{i, place})
 	}
+	// What leads on to an act and is nobody's yet does that act: "as the streak grows".
+	for i := 1; i < len(parts); i++ {
+		p := &parts[i-1]
+		if parts[i].what == act2 && !parts[i].linked && !parts[i].marked && p.linked && p.what == thingHead && i >= 2 {
+			p.what, parts[i].link, parts[i].linked = who2Head, p.link, true
+		}
+	}
 	for i, p := range parts {
 		switch p.what {
 		case whoHead, whatHead:
@@ -289,6 +296,9 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 		if to < 0 || to == n {
 			continue
 		}
+		if k := i - 1; !p.linked && k >= 0 && parts[k].what == who2Head && parts[k].linked {
+			p.link, p.linked = parts[k].link, true
+		}
 		if p.linked {
 			out[n].tied, out[n].by = to, p.link
 		}
@@ -330,12 +340,14 @@ func (w *Web) join(all []told) {
 
 // tie makes two happenings hang together, more surely each time it is told.
 func (w *Web) tie(t Tie) {
-	i := slices.IndexFunc(w.Ties, func(had Tie) bool { return had.From == t.From && had.To == t.To && had.By == t.By })
-	if i < 0 {
-		w.Ties = append(w.Ties, t)
-		return
+	for _, i := range w.leads[t.From] {
+		if had := &w.Ties[i]; had.To == t.To && had.By == t.By {
+			had.Sure = either(had.Sure, t.Sure)
+			return
+		}
 	}
-	w.Ties[i].Sure = either(w.Ties[i].Sure, t.Sure)
+	w.leads[t.From] = append(w.leads[t.From], len(w.Ties))
+	w.Ties = append(w.Ties, t)
 }
 
 // either is how sure something is that two tell, each as surely.
@@ -456,6 +468,9 @@ func (w *Web) learn(o told) {
 	var acts []Word
 	for u := range o.Act {
 		acts = append(acts, u)
+	}
+	for _, u := range acts {
+		w.asAct[u] = true
 	}
 	for _, u := range append(acts, allActs) {
 		w.acts[u]++

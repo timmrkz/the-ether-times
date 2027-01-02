@@ -40,6 +40,8 @@ type Nodes struct {
 	Places []string
 
 	spelled []map[string]int
+	// asAct says a word was told as what happened: where no sentence wrote it, it is no name.
+	asAct map[Word]bool
 	// close is how often each word was written onto the one before it, "%", and onto the one behind it, "$", and how often
 	// that was seen.
 	close [][3]float32
@@ -64,6 +66,8 @@ type Web struct {
 	order map[Word]map[[2]Place]float32
 	// by finds what happened by a word of it that says something.
 	by map[Word][]Hap
+	// leads is the ties that lead on from each.
+	leads map[Hap][]int
 }
 
 // Happening is one thing that happened, and everything the memory knows to be a part of it.
@@ -102,7 +106,7 @@ func short(line string) bool {
 
 // New is an empty web that reads what is poured into it with r.
 func New(r *Reader) *Web {
-	n := &Nodes{word: map[string]Word{}, thing: map[string]Thing{}, place: map[string]Place{}}
+	n := &Nodes{asAct: map[Word]bool{}, word: map[string]Word{}, thing: map[string]Thing{}, place: map[string]Place{}}
 	n.Place("who")
 	n.Place("what")
 	n.Place("beside")
@@ -113,7 +117,7 @@ func New(r *Reader) *Web {
 func (w *Web) Empty() *Web {
 	return &Web{
 		Nodes: w.Nodes, reader: w.reader, Usual: map[Word]map[Place]float32{}, acts: map[Word]float32{},
-		had: map[Word]map[Place]float32{}, order: map[Word]map[[2]Place]float32{}, by: map[Word][]Hap{},
+		had: map[Word]map[Place]float32{}, order: map[Word]map[[2]Place]float32{}, by: map[Word][]Hap{}, leads: map[Hap][]int{},
 	}
 }
 

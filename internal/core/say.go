@@ -2,6 +2,7 @@ package core
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -10,7 +11,10 @@ import (
 
 // Say says what happened in the places asked for, in the order such an act is mostly told in. It reads the web and
 // nothing else.
-func (w *Web) Say(h Hap, places []Place) string {
+func (w *Web) Say(h Hap, places []Place) string { return w.write(w.said(h, places, 0)) }
+
+// said is the words of what happened. What an act leads on to with "to" is a part of it, "plans to sell the mill".
+func (w *Web) said(h Hap, places []Place, deep int) []Word {
 	o := &w.Haps[h]
 	act, _ := surest(o.Act, func(a, b Word) bool { return a < b })
 	places = slices.DeleteFunc(slices.Clone(places), func(p Place) bool { return len(o.At[p]) == 0 })
@@ -55,7 +59,15 @@ func (w *Web) Say(h Hap, places []Place) string {
 		}
 		words = append(append(words, o.led[t]...), w.Things[t]...)
 	}
-	return w.write(words)
+	to, _ := w.Find("to")
+	for _, i := range w.leads[h] {
+		if t := w.Ties[i]; t.By == to && deep < 2 {
+			all := slices.DeleteFunc(slices.Collect(maps.Keys(w.Haps[t.To].At)), func(p Place) bool { return p == Who })
+			words = append(append(words, to), w.said(t.To, all, deep+1)...)
+			break
+		}
+	}
+	return words
 }
 
 // surest is the key of m with the highest number, and of two alike the one that comes first.
@@ -74,6 +86,9 @@ func (w *Web) write(words []Word) string {
 	var b strings.Builder
 	for i, u := range words {
 		word := w.Words[u]
+		if len(w.spelled[u]) == 0 && w.asAct[u] {
+			word = strings.ToLower(word)
+		}
 		if i > 0 {
 			if !w.onto(words[i-1], u) {
 				b.WriteByte(' ')
