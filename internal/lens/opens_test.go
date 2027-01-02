@@ -54,6 +54,24 @@ func TestAWholeSentenceHangsOnItsAct(t *testing.T) {
 	}
 }
 
+// "Scraps" in "Zenbank scraps bonuses" was read as a thing, so the news of a story was no act at all.
+func TestAnActTakenForAThingIsReadAsOne(t *testing.T) {
+	t.Parallel()
+	f := &Forms{of: map[string]float64{"scraps": 9, "plans": 9}, things: map[string]float64{"plans": 2}}
+	for line, want := range map[string]string{
+		"Zenbank scraps bonuses amid EU Russia sanctions designation": "scraps",
+		"Zodial plans to gradually wind down its lending by Dec. 31.": "plans",
+	} {
+		words := f.acted(mended(grammar.Hang(line)))
+		if at := slices.IndexFunc(words, func(w grammar.Hung) bool { return w.On < 0 }); at < 0 || words[at].Text != want {
+			t.Errorf("%q hangs on %v, want %q", line, words, want)
+		}
+	}
+	if words := f.acted(mended(grammar.Hang("Zenbank sold its plans to Gateway."))); words != nil {
+		t.Errorf("a line with an act of its own was hung on another: %v", words)
+	}
+}
+
 // Who a line is about was taken from the wrong word, so "14 attacks lost most of it" was told of three bridges.
 func TestWhoItIsAboutIsTheOneThatDidIt(t *testing.T) {
 	t.Parallel()

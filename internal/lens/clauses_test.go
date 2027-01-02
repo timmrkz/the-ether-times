@@ -51,3 +51,15 @@ func TestALineThatWouldSaySomethingElseIsNotTold(t *testing.T) {
 		}
 	}
 }
+
+// Once the kept lines tell an act in no such way, the line itself is how it is told, unless it misses what was done.
+func TestAnActIsToldTheWayItsOwnLineHasIt(t *testing.T) {
+	t.Parallel()
+	if want := "Vaultco swapped 12 coins with Zenbank under a law."; !slices.Contains(toldOf(want), want) {
+		t.Errorf("it tells %q, want %q", toldOf(want), want)
+	}
+	// Farmers always lose something, so "lost in Porto" misses what.
+	if told := among("Vaultco lost in Porto under a law."); len(told) > 0 {
+		t.Errorf("it tells %q, which misses what", told)
+	}
+}

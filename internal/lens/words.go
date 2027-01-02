@@ -172,6 +172,8 @@ func (w *Web) speaker(lens Lens, by Weights, f *Forms, written func(bubbles.Tell
 		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(max(t.light[l], t.names[l])), words: mended(grammar.Hang(f.read(written(w.lines[l].Telling))))}
 		if as := f.recast(h.words); w.title(l) && as != "" {
 			h.words = mended(grammar.Hang(as))
+		} else if on := f.acted(h.words); on != nil {
+			h.words = on
 		}
 		h.kids = kidsOf(h.words)
 		if w.by != nil {

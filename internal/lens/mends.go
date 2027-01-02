@@ -29,8 +29,17 @@ func mended(words []grammar.Hung) []grammar.Hung {
 			w.As = "nsubj"
 		}
 		// "Coins were due to expire" and "were set to" say what is still to come, so the "were" is not of the act.
-		if (w.As == "aux:pass" || w.As == "cop") && w.On > k && slices.ContainsFunc(kids[w.On], func(x int) bool { return x > k && words[x].As == "mark" && strings.EqualFold(words[x].Text, "to") }) {
+		if (w.As == "aux:pass" || w.As == "cop") && w.On > k && slices.ContainsFunc(kids[w.On], func(x int) bool {
+			return x > k && words[x].As == "mark" && (strings.EqualFold(words[x].Text, "to") || strings.EqualFold(words[x].Text, "due"))
+		}) {
 			w.As = "dep"
+		}
+		// The "up" of "woke up" is of the act, and "scraps a fund after a deal" scraps no deal.
+		if w.As == "compound" && w.Kind == "ADP" && w.On == k-1 && words[k-1].Kind == "VERB" {
+			w.As = "compound:prt"
+		}
+		if w.As == "obj" && w.On >= 0 && w.On < k && words[w.On].Kind == "VERB" && slices.ContainsFunc(kids[k], func(x int) bool { return x < k && words[x].As == "case" && words[x].Kind == "ADP" }) {
+			w.As = "obl"
 		}
 		// "Bitcoin worth $30 billion moved" is about Bitcoin, and not about a worth.
 		if strings.EqualFold(w.Text, "worth") && strings.HasPrefix(w.As, "nsubj") && k > 0 && words[k-1].On == k && strings.Contains(" NOUN PROPN ", " "+words[k-1].Kind+" ") {

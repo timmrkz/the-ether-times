@@ -193,3 +193,66 @@ func (f *Forms) recast(words []grammar.Hung) string {
 	}
 	return lined(out)
 }
+
+// acted is a line hung on the act in it that the grammar took for a thing, "Zenbank scraps bonuses" and "Zenbank plans to
+// move", and nil where it has none. Which words are acts is what the kept lines say. It is hung the way it would be with an
+// act nobody mistakes in its place.
+func (f *Forms) acted(words []grammar.Hung) []grammar.Hung {
+	kids := kidsOf(words)
+	if slices.ContainsFunc(words, func(w grammar.Hung) bool { return w.On < 0 && w.Kind == "VERB" }) && !slices.ContainsFunc(words, func(w grammar.Hung) bool {
+		return w.Kind != "VERB" && strings.HasPrefix(w.As, "nsubj") && f.does(w.Text)
+	}) {
+		return nil
+	}
+	for k := 1; k+1 < len(words); k++ {
+		if words[k].Kind == "VERB" && len(kids[k]) > 0 || !f.does(words[k].Text) || strings.Contains(" NUM SYM PUNCT DET ADP ", " "+words[k-1].Kind+" ") {
+			continue
+		}
+		clear := "sees"
+		if strings.EqualFold(words[k+1].Text, "to") && words[k+1].As == "mark" {
+			clear = "wants"
+		}
+		var text []string
+		for i, w := range words {
+			if i == k {
+				w.Text = clear
+			}
+			text = append(text, w.Text)
+		}
+		line := strings.TrimSuffix(lined(slices.DeleteFunc(text, func(w string) bool { return w == "." })), ".")
+		if words[len(words)-1].Text == "." {
+			line += "."
+		}
+		out := mended(grammar.Hang(line))
+		if len(out) != len(words) || out[k].On >= 0 || out[k].Text != clear {
+			continue
+		}
+		who, what := false, false
+		for _, w := range out {
+			who = who || w.On == k && strings.HasPrefix(w.As, "nsubj")
+			what = what || w.On == k && (w.As == "obj" || w.As == "xcomp")
+		}
+		if who && what {
+			for i := range out {
+				out[i].Text = words[i].Text
+			}
+			return out
+		}
+	}
+	return nil
+}
+
+// does says the word is one that somebody does in most of the kept lines that have it, in any of its endings: who scraps
+// something has mostly "scrapped" it.
+func (f *Forms) does(word string) bool {
+	key := strings.ToLower(word)
+	stem, ok := strings.CutSuffix(key, "s")
+	if !ok || len(stem) < 3 {
+		return false
+	}
+	of := f.of[key] + f.of[stem]
+	for _, done := range []string{"ed", "d", stem[len(stem)-1:] + "ed"} {
+		of += f.of[stem+done]
+	}
+	return of >= 3 && of > f.things[key]
+}

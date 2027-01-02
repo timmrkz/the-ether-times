@@ -207,6 +207,9 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   that lack a licence", a line without it says something else, so it is told or the line is not. Blind readers had found
   that 39 % of the lines lacked something. What somebody turned down, "rejected the claim that they lost coins", is told
   as no fact.
+- **An act taken for a thing is read as one.** "Scraps" in "scraps bonuses" and "plans" in "plans to move" looked like
+  things to the grammar, so the news of a story was no act at all. Whether a word is mostly done is what the kept lines
+  say, `acted` in `internal/lens/case.go`, and an act no other line tells that way is told the way its own line has it.
 - **Somebody is introduced once,** `internal/lens/names.go`, "Vaultco, a bank for robots, paid", by what most of all kept pages
   say behind the name in commas, on whatever day. A number is never what a name is.
 - **The page says how much one sentence has of each line,** in any order. On four earlier days, 155 lines, 134 had all

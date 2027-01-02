@@ -242,7 +242,7 @@ func (s *speaker) answer(q question) *word {
 		sub := s.happened(q.at)
 		a, f, x := s.shape(sub, q.slot == "xcomp")
 		if x == 0 && q.slot == "xcomp" {
-			a, f, x = s.asItStands(q.at[0])
+			a, f, x = s.asItStands(q.at[0], true)
 		}
 		if x > 0 {
 			out.key, out.h, out.form = a, &sub, f

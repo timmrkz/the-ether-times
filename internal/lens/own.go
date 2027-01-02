@@ -297,23 +297,33 @@ func (s *speaker) shape(h happening, led bool) (act, form string, score float64)
 	return act, form, score
 }
 
-// asItStands is the act at at in the form its own line has it in, for one led by another, "plans to move from Porto to
-// Turin", that no other line tells that way. It is none where part of it stands before it or it is done to somebody.
-func (s *speaker) asItStands(at standing) (act, form string, score float64) {
+// asItStands is the act at at in the form its own line has it in, for one that no other line tells that way, like the act
+// led by another in "plans to move from Porto to Turin". It is none where part of it but who stands before it, or where it
+// is done to somebody.
+func (s *speaker) asItStands(at standing, led bool) (act, form string, score float64) {
 	l := &s.lines[at.line]
 	form = "*"
 	for _, k := range l.kids[at.at] {
 		switch as := l.does(k); {
+		case !led && strings.HasPrefix(as, "nsubj") && k < at.at && form == "*" && !l.stands(k):
+			form = "nsubj|*"
 		case l.words[k].As == "aux:pass" || l.words[k].As == "cop" || part(l.words[k].As) && (k < at.at || l.stands(k)):
 			return "", "", 0
 		case part(l.words[k].As):
 			form += "|" + as
 		}
 	}
-	if form == "*" || l.words[at.at].Kind != "VERB" {
+	if form == "*" || form == "nsubj|*" || led == strings.HasPrefix(form, "nsubj") || l.words[at.at].Kind != "VERB" {
 		return "", "", 0
 	}
-	return l.keys[at.at], form, l.light
+	act = l.keys[at.at]
+	if slots := strings.Split(form, "|"); !led && !slices.ContainsFunc(slots, core) && s.forms.takes(act) > .3 && !slices.ContainsFunc(slots, func(slot string) bool {
+		// But "warned about the keys" and "fell to 3 %" are told so now and then, whenever that was.
+		return strings.HasPrefix(slot, "obl ") && !strings.Contains(" in on at of during among ", " "+slot[4:]+" ") && s.forms.acts[act]["nsubj|*|"+slot] >= .04*s.forms.of[act]
+	}) {
+		return "", "", 0 // "the provider released in November" misses what
+	}
+	return act, form, l.light
 }
 
 // frame is what fills each slot of a form told by act, all of it from one line, the one the most voices agree with: who,
@@ -743,6 +753,9 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 	var all []own
 	for _, h := range s.happenings() {
 		act, form, x := s.shape(h, false)
+		for i := 0; x == 0 && i < len(h.in); i++ {
+			act, form, x = s.asItStands(h.in[i], false)
+		}
 		if x == 0 {
 			continue
 		}

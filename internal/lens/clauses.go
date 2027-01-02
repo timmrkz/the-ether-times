@@ -106,7 +106,7 @@ func (s *speaker) told(q question) *word {
 	led := who == "" || relative[who]
 	act, form, x := s.shape(sub, led)
 	if x == 0 && who == "" {
-		act, form, x = s.asItStands(q.at[0])
+		act, form, x = s.asItStands(q.at[0], true)
 	}
 	if x == 0 {
 		return nil
