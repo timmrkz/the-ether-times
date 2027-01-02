@@ -27,9 +27,10 @@ import "math"
 // and the paper's λ 1 for text does not, 61 %, so Lambda is 2.
 type Guide struct{ Lambda, Eta float64 }
 
-// Learned is the setting the test of noisy XOR chose, as the paper chose its
-// own in first trials.
-var Learned = Guide{Lambda: 2, Eta: 0.1}
+// Learned is λ as the test of noisy XOR chose it, as the paper chose its own
+// in first trials, and η as the paper has it for text, AG News. An η of 0.1
+// made the memory's ranks swing by 0.03 from one window to the next.
+var Learned = Guide{Lambda: 2, Eta: 0.01}
 
 // LearnLoss teaches that the answer for the inputs, one for each pool, is
 // truth and none of against, by the loss. It gives that loss before it learned.
