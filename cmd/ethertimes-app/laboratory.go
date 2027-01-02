@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +38,39 @@ type Laboratory struct {
 	Ended *time.Time `json:"ended"`
 	// Error is why the last run did not go on.
 	Error string `json:"error"`
+	// Lines are how the cases of the run are doing as they run, kept until
+	// the next run starts.
+	Lines []LabLine `json:"lines"`
+}
+
+// LabLine is one line a test draws while it runs: its points, Y once X of Of
+// were done.
+type LabLine struct {
+	Test string    `json:"test"`
+	Line string    `json:"line"`
+	Of   int       `json:"of"`
+	X    []int     `json:"x"`
+	Y    []float64 `json:"y"`
+}
+
+// drew adds p to the line it belongs to.
+func (l Laboratory) drew(p lab.Point) Laboratory {
+	lines := slices.Clone(l.Lines)
+	i := slices.IndexFunc(lines, func(o LabLine) bool { return o.Test == p.Test && o.Line == p.Line })
+	if i < 0 {
+		lines = append(lines, LabLine{Test: p.Test, Line: p.Line})
+		i = len(lines) - 1
+	}
+	line := lines[i]
+	// A case goes on from the one before, so a point further back starts the
+	// line anew.
+	if n := len(line.X); n > 0 && p.X <= line.X[n-1] {
+		line.X, line.Y = nil, nil
+	}
+	line.Of, line.X, line.Y = p.Of, append(slices.Clone(line.X), p.X), append(slices.Clone(line.Y), p.Y)
+	lines[i] = line
+	l.Lines = lines
+	return l
 }
 
 // LabTest is a test, how many cases it has and what came of those tried.
@@ -58,6 +92,9 @@ func (l Laboratory) stopping() Laboratory {
 func (l Laboratory) filled() Laboratory {
 	if l.Tests == nil {
 		l.Tests = []LabTest{}
+	}
+	if l.Lines == nil {
+		l.Lines = []LabLine{}
 	}
 	return l
 }
@@ -138,12 +175,17 @@ func (l *laboratory) run(ctx context.Context, cancel context.CancelFunc, on *lab
 		timing.End(failedWith(why))
 		cancel()
 		l.mu.Lock()
-		l.state = l.view(Laboratory{Error: why}, l.kept)
+		l.state = l.view(Laboratory{Error: why, Lines: l.state.Lines}, l.kept)
 		l.cancel = nil
 		l.unlockTell()
 	}()
 	if on.Close != nil {
 		defer on.Close()
+	}
+	on.Watch = func(p lab.Point) {
+		l.mu.Lock()
+		l.state = l.state.drew(p)
+		l.unlockTell()
 	}
 	turn := on.Turn
 	on.Turn = func(ctx context.Context) (func(), error) {

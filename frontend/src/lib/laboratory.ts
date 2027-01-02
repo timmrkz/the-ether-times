@@ -2,7 +2,7 @@
 // long a run takes and what it costs, and what came of each test, from the
 // one state the Go side tells, see cmd/ethertimes-app/laboratory.go.
 
-import type { LabOutcome, Laboratory, LabTest } from "./api";
+import type { LabLine, LabOutcome, Laboratory, LabTest } from "./api";
 import { clock } from "./collecting";
 import { asked, says, type Values } from "./narrow";
 import type { Column } from "./table";
@@ -85,3 +85,42 @@ export const columns = (t: LabTest): Column<LabOutcome>[] => [
   { key: "said", label: t.head, share: 36, least: 12, words: (o) => o.why || o.said || "" },
   { key: "ms", label: "Seconds", share: 8, fit: true, n: true, amount: (o) => o.ms },
 ];
+
+// A line of a test as the chart draws it: its path in a box w wide and h
+// high, the learner and order of chance it is of, and where it stands now.
+export type Drawn = { line: string; learner: string; order: number; d: string; last: number };
+
+export type Chart = { lines: Drawn[]; lo: number; hi: number; of: number };
+
+// The lines of test drawn in a box w wide and h high: across from none to all
+// done, up from the lowest tenth any line reached to the highest, so a curve
+// that climbs a little still shows.
+export function chart(lines: LabLine[], test: string, w: number, h: number): Chart | null {
+  const mine = lines.filter((l) => l.test === test && l.x.length);
+  if (!mine.length) return null;
+  const all = mine.flatMap((l) => l.y);
+  let lo = Math.floor(Math.min(...all) * 10) / 10;
+  let hi = Math.ceil(Math.max(...all) * 10) / 10;
+  if (hi - lo < 0.1) hi = Math.min(1, lo + 0.1);
+  if (hi - lo < 0.1) lo = hi - 0.1;
+  const of = Math.max(...mine.map((l) => l.of), 1);
+  const at = (x: number, y: number) => `${Math.round((x / of) * w * 10) / 10},${Math.round((1 - (y - lo) / (hi - lo)) * h * 10) / 10}`;
+  return {
+    lo,
+    hi,
+    of,
+    lines: mine.map((l) => {
+      const order = /, order (\d+)$/.exec(l.line);
+      return {
+        line: l.line,
+        learner: order ? l.line.slice(0, order.index) : l.line,
+        order: order ? Number(order[1]) : 1,
+        d: l.x.map((x, i) => `${i ? "L" : "M"}${at(x, l.y[i])}`).join(" "),
+        last: l.y[l.y.length - 1],
+      };
+    }),
+  };
+}
+
+// A share as the chart says it: 62 %.
+export const percent = (share: number): string => `${Math.round(share * 100)} %`;

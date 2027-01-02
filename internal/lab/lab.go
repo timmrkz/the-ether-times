@@ -46,8 +46,17 @@ type Test struct {
 	Says  Words  `json:"says"`
 	Head  string `json:"head"`
 	Means string `json:"means"`
+	// Curve names the axes of the lines a test draws while it runs, none
+	// for a test that draws none.
+	Curve Curve `json:"curve"`
 	// Try tries one case with what l has. It writes to no story.
 	Try func(ctx context.Context, l *Lab, a Asked) (Outcome, error) `json:"-"`
+}
+
+// Curve is what the lines of a test say: X across, Y up, a share from 0 to 1.
+type Curve struct {
+	X string `json:"x,omitempty"`
+	Y string `json:"y,omitempty"`
 }
 
 // Words are a test's words for what came of a case, "" for what it never comes
@@ -132,6 +141,19 @@ type Lab struct {
 	// fetched once, and Learned what its learners learned from them so far.
 	Texts   spaces.Library
 	Learned spaces.Shelf
+	// Watch hears how a case is doing while it runs, a point of a line at a
+	// time, from several goroutines at once. Nil hears nothing.
+	Watch func(Point)
+}
+
+// Point is how one line of a test is doing while a case runs: Y once X of Of
+// are done, as the test's Curve says.
+type Point struct {
+	Test string
+	Line string
+	X    int
+	Of   int
+	Y    float64
 }
 
 // Asked is the story of a case, none for a case with a Name.

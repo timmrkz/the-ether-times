@@ -12,7 +12,7 @@
   import Table from "../components/Table.svelte";
   import Tabs from "../components/Tabs.svelte";
   import ValuePill from "../components/ValuePill.svelte";
-  import { cameSaid, columns, shownCases, summary } from "../lib/laboratory";
+  import { cameSaid, chart, columns, percent, shownCases, summary } from "../lib/laboratory";
   import { laboratory } from "../lib/laboratory.svelte";
   import { widened } from "../lib/narrow";
   import { pageKey } from "../lib/pagekey";
@@ -32,6 +32,11 @@
   const test = $derived(now?.tests.find((t) => t.key === laboratory.tab) ?? now?.tests[0]);
   const sorting = new Sorting("laboratory", { key: "came", down: true });
   $effect(() => shows("laboratory tab", test?.key ?? "none"));
+  // The lines the test draws while it runs, in a box of 1000 by 100 that the
+  // stylesheet stretches to the card.
+  const drawn = $derived(now && test ? chart(now.lines ?? [], test.key, 1000, 100) : null);
+  const learners = $derived(drawn ? [...new Set(drawn.lines.map((l) => l.learner))] : []);
+  $effect(() => shows("laboratory lines", String(drawn?.lines.length ?? 0)));
 </script>
 
 <svelte:window onkeydown={(e) => (typed = pageKey(e, { here, field: search, typed }))} />
@@ -54,6 +59,32 @@
         <h2>{test.name}</h2>
         <p class="muted">{test.does}</p>
         <p class="num">{summary(test)}</p>
+        {#if drawn}
+          <figure class="chart" aria-label={`${test.curve.y ?? ""}, by ${test.curve.x ?? ""}`}>
+            <div class="plot">
+              <span class="up num muted">{percent(drawn.hi)}</span>
+              <span class="down num muted">{percent(drawn.lo)}</span>
+              <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                {#each drawn.lines as l (l.line)}
+                  <path d={l.d} class={[`learner-${learners.indexOf(l.learner)}`, { second: l.order > 1 }]} />
+                {/each}
+              </svg>
+            </div>
+            <ul class="legend">
+              {#each learners as name, i (name)}
+                <li>
+                  <svg class="swatch" viewBox="0 0 24 8" aria-hidden="true"><path d="M0,4 L24,4" class="learner-{i}" /></svg>
+                  <span>{name}</span>
+                  <span class="num">{drawn.lines
+                      .filter((l) => l.learner === name)
+                      .map((l) => percent(l.last))
+                      .join(" and ")}</span>
+                </li>
+              {/each}
+            </ul>
+            <figcaption class="muted">Up: {test.curve.y}. Across: {test.curve.x}, {drawn.of.toLocaleString("en-GB")} in all.</figcaption>
+          </figure>
+        {/if}
         {#if now.error}<p class="bad" role="alert">{now.error}</p>{/if}
       </div>
       {#if test.came.length}
@@ -63,7 +94,7 @@
           {#snippet cells(o)}
             <td class="name"><span class="lines words" data-private>{o.headline}</span></td>
             <td class={{ good: o.came === "told", bad: o.came === "failed", muted: o.came === "whole" || o.came === "gone" }}><ValuePill of="came" value={cameSaid(test, o.came)} bind:typed /></td>
-            <td class="muted"><span class="lines" data-private>{o.why || o.said || "—"}</span></td>
+            <td class="muted"><span class={(o.said ?? "").includes("\n") ? "each" : "lines"} data-private>{o.why || o.said || "—"}</span></td>
             <td class="n num">{Math.round(o.ms / 1000)}</td>
           {/snippet}
         </Table>
@@ -105,6 +136,99 @@
 
   .words {
     font-weight: 600;
+  }
+
+  /* A report of a line for each memory says every line whole. */
+  .each {
+    white-space: pre-line;
+  }
+
+  .chart {
+    display: grid;
+    gap: 6px;
+    margin: 8px 0 0;
+  }
+
+  .plot {
+    position: relative;
+    height: 180px;
+    padding-left: 44px;
+  }
+
+  .plot svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    border-left: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .up,
+  .down {
+    position: absolute;
+    left: 0;
+    font-size: var(--size-s);
+  }
+
+  .up {
+    top: 0;
+  }
+
+  .down {
+    bottom: 0;
+  }
+
+  path {
+    fill: none;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    stroke: var(--text);
+  }
+
+  /* One ink, told apart by how the line is drawn: the memory with no
+     learner faint and dashed, each learner after it in its own stroke. The
+     second order of chance is the same line, fainter. */
+  .learner-0 {
+    stroke: var(--muted);
+    stroke-dasharray: 6 4;
+  }
+
+  .learner-1 {
+    stroke: var(--muted);
+  }
+
+  .learner-3 {
+    stroke-dasharray: 1 3;
+    stroke-linecap: round;
+  }
+
+  .second {
+    opacity: 0.45;
+  }
+
+  figcaption {
+    font-size: var(--size-s);
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px var(--gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--size-s);
+  }
+
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .swatch {
+    width: 24px;
+    height: 8px;
   }
 
   .bad {

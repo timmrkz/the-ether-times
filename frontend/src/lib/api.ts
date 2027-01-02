@@ -1156,6 +1156,23 @@ export interface Laboratory {
   seconds: number;
   ended: string | null;
   error: string;
+  // How the cases of the run are doing as they run, kept until the next run.
+  lines: LabLine[];
+}
+
+// One line a test draws while it runs: y, a share, once x of of were done.
+export interface LabLine {
+  test: string;
+  line: string;
+  of: number;
+  x: number[];
+  y: number[];
+}
+
+// What the lines of a test say across and up, none for a test that draws none.
+export interface LabCurve {
+  x?: string;
+  y?: string;
 }
 
 // What came of a case in a test's words.
@@ -1180,6 +1197,7 @@ export interface LabTest {
   seconds: number;
   cases: number;
   came: LabOutcome[];
+  curve: LabCurve;
 }
 
 export interface LabOutcome {

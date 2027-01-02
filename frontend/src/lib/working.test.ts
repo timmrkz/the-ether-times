@@ -120,7 +120,7 @@ describe("how long the work of a page still takes", () => {
   ]);
   const line = [waiting("b", 1)];
   const waits = { ...finding, running: false, waiting: true };
-  const lab = { tests: [], running: true, stopping: false, waiting: false, done: 1, total: 4, seconds: 500, ended: null, error: "" };
+  const lab = { tests: [], running: true, stopping: false, waiting: false, done: 1, total: 4, seconds: 500, ended: null, error: "", lines: [] };
   const left = (h: Partial<InHand>) => leftOf(hand({ usual, ready, ...h }));
 
   it("is known for a Collect, a Find, a Write, a Polish, a tryout, a model and a build", () => {

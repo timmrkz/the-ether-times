@@ -1,12 +1,12 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 
 import type { Laboratory, LabOutcome, LabTest } from "./api";
-import { columns, labView, pressed, shownCases, summary } from "./laboratory";
+import { chart, columns, labView, pressed, percent, shownCases, summary } from "./laboratory";
 
 const now = new Date(2026, 11, 27, 15, 0);
 const outcome = (no: number, came: LabOutcome["came"], more: Partial<LabOutcome> = {}): LabOutcome => ({ no, came, headline: "A story", said: "28 of 29 facts", ms: 30_000, ...more });
-const one: LabTest = { key: "own", tab: "Own facts only", name: "Better?", does: "Drafts twice.", costs: "Costs nothing.", seconds: 30, cases: 12, came: [], says: { told: "Drafted twice", whole: "Nothing to leave out" }, means: "", head: "Left out" };
-const idle: Laboratory = { tests: [one, { ...one, key: "other", cases: 15, seconds: 55 }], running: false, stopping: false, waiting: false, done: 0, total: 27, seconds: 1185, ended: null, error: "" };
+const one: LabTest = { key: "own", tab: "Own facts only", name: "Better?", does: "Drafts twice.", costs: "Costs nothing.", seconds: 30, cases: 12, came: [], says: { told: "Drafted twice", whole: "Nothing to leave out" }, means: "", head: "Left out", curve: {} };
+const idle: Laboratory = { tests: [one, { ...one, key: "other", cases: 15, seconds: 55 }], running: false, stopping: false, waiting: false, done: 0, total: 27, seconds: 1185, ended: null, error: "", lines: [] };
 
 describe("the Laboratory", () => {
   test("says how long a run takes and what it costs before the first press", () => {
@@ -48,5 +48,25 @@ describe("the Laboratory", () => {
     const said = columns(one).find((c) => c.key === "said")?.words;
     expect(said?.(outcome(1, "told"))).toBe("28 of 29 facts");
     expect(said?.(outcome(1, "failed", { why: "the server is gone" }))).toBe("the server is gone");
+  });
+});
+
+describe("the chart of a test's lines", () => {
+  const line = (name: string, y: number[]) => ({ test: "spaces", line: name, of: 1000, x: y.map((_, i) => (i + 1) * 250), y });
+
+  it("draws every line of the test, from none done to all, between the tenths the lines reach", () => {
+    const c = chart([line("Counting, order 1", [0.42, 0.55, 0.61]), line("Counting, order 2", [0.4, 0.58]), { ...line("other", [0.1]), test: "other" }], "spaces", 1000, 100);
+    expect(c?.lines.map((l) => [l.learner, l.order, percent(l.last)])).toEqual([
+      ["Counting", 1, "61 %"],
+      ["Counting", 2, "58 %"],
+    ]);
+    expect([c?.lo, c?.hi, c?.of]).toEqual([0.4, 0.7, 1000]);
+    expect(c?.lines[0].d).toBe("M250,93.3 L500,50 L750,30");
+  });
+
+  it("draws nothing before a line has a point, and keeps a tenth between low and high", () => {
+    expect(chart([], "spaces", 10, 10)).toBeNull();
+    const c = chart([line("a", [0.5, 0.5])], "spaces", 10, 10);
+    expect([c?.lo, c?.hi]).toEqual([0.5, 0.6]);
   });
 });

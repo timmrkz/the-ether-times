@@ -20,9 +20,10 @@ func smallMemory(shapers []spaces.Shaper, teach, held spaces.Text, plan spaces.M
 		Name:    "Does a memory of spaces learn from text, with its learners shaping it?",
 		Does:    "Pours all of Simple English Wikipedia into the memory's spaces, a word a node, and on the way covers words and lets the memory guess them, which teaches behavior its ways, causation what kind was missing, and the learner which connections of the graph grow and which nodes join a bubble. Then it judges each memory on texts it never saw. The text, 18 MB, is fetched once and kept.",
 		Costs:   "Costs nothing.",
-		Seconds: 900,
+		Seconds: 180,
 		Says:    Words{Told: "Judged"}, Head: "Found among its first ten guesses",
 		Means: "Each case is the memories poured as far as it says, with each learner, twice, each time in another order of chance, and judged on the same covered words. The next case goes on pouring from there.",
+		Curve: Curve{X: "texts poured in", Y: "of the words covered last, found among ten guesses"},
 		Cases: []Case{{No: 1, Name: "After an eighth of the text"}, {No: 2, Name: "After half of the text"}, {No: 3, Name: "After all of the text"}},
 		Try: func(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 			taught, err := l.Texts.Read(ctx, teach)
@@ -33,7 +34,11 @@ func smallMemory(shapers []spaces.Shaper, teach, held spaces.Text, plan spaces.M
 			if err != nil {
 				return Outcome{}, err
 			}
-			said, err := spaces.RunMemory(ctx, taught, judged, shapers, plan, parts[a.Case.No-1], spare(), l.Learned)
+			said, err := spaces.RunMemory(ctx, taught, judged, shapers, plan, parts[a.Case.No-1], spare(), l.Learned, func(p spaces.Point) {
+				if l.Watch != nil {
+					l.Watch(Point{Test: "spaces", Line: p.Line, X: p.Texts, Of: p.Of, Y: p.Found})
+				}
+			})
 			return Outcome{Came: Told, Said: said}, err
 		},
 	}

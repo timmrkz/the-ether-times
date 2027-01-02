@@ -38,6 +38,22 @@ var Shapers = []Shaper{
 	{Key: "network", Name: "Graph and bubbles shaped by a small network", New: func(s uint64) graph.Rule { return learn.NewNetwork(s) }},
 }
 
+// Point is how a memory is doing as it is poured full: of the gaps it was
+// asked last, the share it found among its first ten guesses, once Texts of
+// the Of texts are poured in.
+type Point struct {
+	Line      string
+	Texts, Of int
+	Found     float64
+}
+
+// watchEvery is how many texts are poured between two points, and asked how
+// many of the gaps asked last a point counts.
+const (
+	watchEvery = 500
+	asked      = 250
+)
+
 // MemoryPlan is how a memory is taught and judged: among how many words it
 // guesses, how many texts are poured in for each gap it is asked, and how many
 // gaps of each size it is judged on.
@@ -63,7 +79,10 @@ type taught struct {
 // says what came of it. Each goes on from what shelf kept of it, and is kept
 // there as it is poured and when it is stopped, so a part after another pours
 // only what the one before did not.
-func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan MemoryPlan, part float64, beside int, shelf Shelf) (string, error) {
+//
+// watch, when it is not nil, hears how each memory is doing as it is poured,
+// from several goroutines at once.
+func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan MemoryPlan, part float64, beside int, shelf Shelf, watch func(Point)) (string, error) {
 	var c *Corpus
 	var gym *Gym
 	var judged [exercises][]Gap
@@ -92,7 +111,7 @@ func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan M
 		all.Go(func() {
 			room <- struct{}{}
 			defer func() { <-room }()
-			err := safely(r.shaper.Name, func() error { return r.learn(ctx, c, gym, judged, plan, int(part*float64(len(c.Train))), shelf) })
+			err := safely(r.shaper.Name, func() error { return r.learn(ctx, c, gym, judged, plan, int(part*float64(len(c.Train))), shelf, watch) })
 			if err != nil {
 				once.Do(func() { failed = err; stop() })
 			}
@@ -109,7 +128,7 @@ func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan M
 // of them, and asks a gap after every plan.PourEvery, then judges the memory.
 // It goes on from where shelf kept it, and keeps it there on the way, once it
 // holds until and when it is stopped.
-func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercises][]Gap, plan MemoryPlan, until int, shelf Shelf) error {
+func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercises][]Gap, plan MemoryPlan, until int, shelf Shelf, watch func(Point)) error {
 	from, err := shelf.takeMemory(r, plan)
 	if err != nil || from == 0 {
 		// What cannot be read is poured anew.
@@ -120,6 +139,7 @@ func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercis
 	order := rand.New(rand.NewPCG(r.seed, 29)).Perm(len(c.Train))
 	chance := rand.New(r.chance)
 	scores := make([]float32, plan.Guessed)
+	var last []bool
 	until = min(until, len(order))
 	for i := from; i < until; i++ {
 		if i%256 == 0 && ctx.Err() != nil {
@@ -138,7 +158,14 @@ func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercis
 			gap := gym.Gap(chance, chance.IntN(exercises))
 			clear(scores)
 			r.memory.Expect(gym, gap, scores)
+			last = append(last, above(scores, int(gap.Truth)) < found)
+			if len(last) > asked {
+				last = last[1:]
+			}
 			r.memory.Correct(gym, gap, best(scores))
+		}
+		if watch != nil && (i+1)%watchEvery == 0 && len(last) > 0 {
+			watch(Point{Line: r.name(), Texts: i + 1, Of: len(order), Found: float64(count(last)) / float64(len(last))})
 		}
 	}
 	if from < until {
@@ -155,6 +182,16 @@ func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercis
 		}
 	}
 	return nil
+}
+
+// name is what the memory is called on a line of the report.
+func (r *taught) name() string {
+	for s, seed := range seeds {
+		if seed == r.seed {
+			return fmt.Sprintf("%s, order %d", r.shaper.Name, s+1)
+		}
+	}
+	return r.shaper.Name
 }
 
 // found is how many words a memory may guess before the truth and still have
@@ -186,8 +223,8 @@ func above(scores []float32, truth int) int {
 	return over + tie/2
 }
 
-// sayMemory is what came of the runs: first whether each learner found more
-// than the space with no bubbles, then the numbers of each.
+// sayMemory is what came of the runs, a line each: first whether each learner
+// found more than the memory with no learner, then the numbers of each memory.
 func sayMemory(judged [exercises][]Gap, runs []*taught, shapers int) string {
 	var verdicts, numbers []string
 	for i := 0; i < shapers; i++ {
@@ -195,7 +232,7 @@ func sayMemory(judged [exercises][]Gap, runs []*taught, shapers int) string {
 		if i > 0 {
 			verdicts = append(verdicts, a.shaper.Name+" "+against(rights{a.right, b.right}, rights{runs[0].right, runs[1].right}, runs[0].shaper.Name))
 		}
-		for s, r := range []*taught{a, b} {
+		for _, r := range []*taught{a, b} {
 			var parts []string
 			for size, right := range r.right {
 				parts = append(parts, ExerciseName[size]+" "+share(count(right), len(right)))
@@ -211,8 +248,8 @@ func sayMemory(judged [exercises][]Gap, runs []*taught, shapers int) string {
 					}
 				}
 			}
-			parts = append(parts, "but for the ten commonest words "+share(n, all), "ways of the light "+ways(r.memory.Behavior))
-			numbers = append(numbers, fmt.Sprintf("%s, order %d: %s", r.shaper.Name, s+1, strings.Join(parts, ", ")))
+			parts = append(parts, "other than the ten commonest words "+share(n, all))
+			numbers = append(numbers, r.name()+": "+strings.Join(parts, ", ")+". Ways of the light: "+ways(r.memory.Behavior))
 		}
 	}
 	return strings.Join(append(verdicts, numbers...), ".\n") + "."

@@ -139,3 +139,25 @@ func TestTheLaboratoryIsPressedFromEverywhere(t *testing.T) {
 		t.Errorf("after all of it the page says %+v", st)
 	}
 }
+
+// A point goes on the line it belongs to, and a point further back, of a case
+// that goes on from the one before, starts its line anew.
+func TestALineTakesItsPoints(t *testing.T) {
+	t.Parallel()
+	var l Laboratory
+	for _, p := range []lab.Point{
+		{Test: "spaces", Line: "a", X: 500, Of: 2000, Y: .4},
+		{Test: "spaces", Line: "b", X: 500, Of: 2000, Y: .3},
+		{Test: "spaces", Line: "a", X: 1000, Of: 2000, Y: .5},
+	} {
+		l = l.drew(p)
+	}
+	if len(l.Lines) != 2 || fmt.Sprint(l.Lines[0].X, l.Lines[0].Y) != "[500 1000] [0.4 0.5]" || l.Lines[1].Of != 2000 {
+		t.Errorf("lines %+v", l.Lines)
+	}
+	before := l
+	l = l.drew(lab.Point{Test: "spaces", Line: "a", X: 500, Of: 2000, Y: .6})
+	if fmt.Sprint(l.Lines[0].X) != "[500]" || fmt.Sprint(before.Lines[0].X) != "[500 1000]" {
+		t.Errorf("a point further back gave %+v, and the state before became %+v", l.Lines[0], before.Lines[0])
+	}
+}
