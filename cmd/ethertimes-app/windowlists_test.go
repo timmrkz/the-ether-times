@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/lab"
 	"ethertimes/internal/memory"
 	"ethertimes/internal/quality"
 	"ethertimes/internal/review"
@@ -84,6 +85,8 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	s.StartLaboratory()
 	s.laboratory.runs.Wait()
 	sent = append(sent, s.Laboratory())
+	// A run that drew a point.
+	sent = append(sent, Laboratory{}.drew(lab.Point{Test: "spaces", Line: "a", X: 500, Of: 2000, Y: .5}, time.Time{}).filled())
 	sent = append(sent, licences, page, searches, tags, deck, dealt, learnt, pasted, performance, counted)
 	// A dashboard's row, with its map before the first walk.
 	s.kinds = collect.Readers(http.DefaultClient)
