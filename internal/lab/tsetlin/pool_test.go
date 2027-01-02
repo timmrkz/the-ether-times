@@ -1,0 +1,157 @@
+package tsetlin
+
+import (
+	"math/rand/v2"
+	"slices"
+	"testing"
+)
+
+// both gives each bit of x two features, one for on and one for off, since a
+// sparse clause holds no negation.
+func both(x Bits, n int) []uint32 {
+	var on []uint32
+	for i := range n {
+		if x.Has(i) {
+			on = append(on, uint32(2*i))
+		} else {
+			on = append(on, uint32(2*i+1))
+		}
+	}
+	return on
+}
+
+func poolOf(answers, features int, r *rand.Rand) *Coalesced {
+	return &Coalesced{T: 1500, Pools: []*Pool{NewPool(PoolSettings{Clauses: 100, Answers: answers, Features: features, S: 3.9, States: 100, Drop: 1, MostLiterals: 24, Active: 24}, r)}}
+}
+
+func best(m *Coalesced, on []uint32, answers int) int {
+	scores := make([]float32, answers)
+	m.Scores([][]uint32{on}, scores)
+	return slices.Index(scores, slices.Max(scores))
+}
+
+// The coalesced machine in its sparse form learns noisy XOR too, as two answers
+// that share their clauses.
+func TestThePoolLearnsNoisyXOR(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(5, 1))
+	train, answers := noisyXOR(r, 5000, true)
+	test, truths := noisyXOR(r, 5000, false)
+	m := poolOf(2, 24, r)
+	for range 10 {
+		for _, i := range r.Perm(len(train)) {
+			a := 0
+			if answers[i] {
+				a = 1
+			}
+			m.Learn([][]uint32{both(train[i], 12)}, a, 1-a)
+		}
+	}
+	ok := 0
+	for i, x := range test {
+		if (best(m, both(x, 12), 2) == 1) == truths[i] {
+			ok++
+		}
+	}
+	if share := float64(ok) / float64(len(test)); share < 0.9 {
+		t.Errorf("noisy XOR was answered right %.1f %% of the time", 100*share)
+	}
+}
+
+// Among many features that say nothing, a rare one alone says which of many
+// answers is right. It is hard for a Tsetlin Machine with this little practice:
+// the paper's machine for several answers finds about a quarter. The pool has
+// to find as many, and with the answers mixed up no more than chance.
+func TestThePoolFindsWhatARareFeatureSays(t *testing.T) {
+	t.Parallel()
+	const answers, telling, noise = 40, 80, 400
+	task := func(seed uint64) (*rand.Rand, func() ([]uint32, int)) {
+		r := rand.New(rand.NewPCG(seed, 3))
+		means := make([]int, telling)
+		for i := range means {
+			means[i] = r.IntN(answers)
+		}
+		return r, func() ([]uint32, int) {
+			w := r.IntN(telling)
+			on := []uint32{uint32(w)}
+			for range 8 {
+				on = append(on, uint32(telling+r.IntN(noise)))
+			}
+			slices.Sort(on)
+			return slices.Compact(on), means[w]
+		}
+	}
+	r, ask := task(3)
+	c := NewClasses(answers, Settings{Clauses: 20, T: 15, S: 4, States: 50, Features: telling + noise}, r)
+	for range 60000 {
+		on, truth := ask()
+		x := NewBits(telling + noise)
+		for _, f := range on {
+			x.Set(int(f))
+		}
+		c.Learn(x, truth)
+	}
+	paper := 0
+	for range 1000 {
+		on, truth := ask()
+		x := NewBits(telling + noise)
+		for _, f := range on {
+			x.Set(int(f))
+		}
+		v := c.Votes(x)
+		if slices.Index(v, slices.Max(v)) == truth {
+			paper++
+		}
+	}
+	for _, mixed := range []bool{false, true} {
+		r, ask := task(3)
+		m := &Coalesced{T: 300, Pools: []*Pool{NewPool(PoolSettings{Clauses: 400, Answers: answers, Features: telling + noise, S: 10, States: 50, Drop: 1, MostLiterals: 1, Active: 32}, r)}}
+		for range 60000 {
+			on, truth := ask()
+			if mixed {
+				truth = r.IntN(answers)
+			}
+			m.Learn([][]uint32{on}, truth, Other(r, answers, truth))
+		}
+		found := 0
+		for range 1000 {
+			on, truth := ask()
+			if best(m, on, answers) == truth {
+				found++
+			}
+		}
+		if !mixed && found < paper*8/10 || mixed && found > 60 {
+			t.Errorf("with the answers mixed up %v the pool found %d of 1000, the paper's machine %d", mixed, found, paper)
+		}
+	}
+}
+
+// A literal taken up is held no further than its automaton says, and a clause
+// holds no more literals than it may.
+func TestAPoolKeepsItsLimits(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(6, 6))
+	m := poolOf(5, 50, r)
+	p := m.Pools[0]
+	for range 2000 {
+		var on []uint32
+		for f := range uint32(50) {
+			if r.IntN(4) == 0 {
+				on = append(on, f)
+			}
+		}
+		truth := r.IntN(5)
+		m.Learn([][]uint32{on}, truth, Other(r, 5, truth))
+		for j := range p.clauses {
+			c := p.clauses[j]
+			if p.held(&c) > p.set.MostLiterals || len(c.features) > 2*p.set.MostLiterals || len(c.features) != len(c.states) {
+				t.Fatalf("clause %d holds %d literals", j, len(c.features))
+			}
+			for _, s := range c.states {
+				if int(s) < p.set.Drop || int(s) > 2*p.set.States {
+					t.Fatalf("a literal of clause %d is at state %d", j, s)
+				}
+			}
+		}
+	}
+}

@@ -1,7 +1,5 @@
 package tsetlin
 
-import "math/bits"
-
 // Bits is an input, one bit for each feature, packed 64 to a word.
 type Bits []uint64
 
@@ -13,12 +11,3 @@ func (b Bits) Set(i int) { b[i/64] |= 1 << (i % 64) }
 
 // Has says whether the feature i is on.
 func (b Bits) Has(i int) bool { return b[i/64]>>(i%64)&1 == 1 }
-
-// count is how many features are on.
-func (b Bits) count() int {
-	n := 0
-	for _, w := range b {
-		n += bits.OnesCount64(w)
-	}
-	return n
-}
