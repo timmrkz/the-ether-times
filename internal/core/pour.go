@@ -451,10 +451,11 @@ func (w *Web) same(o *Happening) (Hap, bool) {
 		if had.done != o.done && len(o.At[Who]) > 0 {
 			continue
 		}
-		x, acts := float32(0), false
+		x, did, acts := float32(0), float32(0), false // did is what is shared beside who it was
 		for u := range o.Act {
 			if had.Act[u] > 0 {
 				x += w.rare(u)
+				did += w.rare(u)
 				acts = true
 			}
 		}
@@ -462,9 +463,19 @@ func (w *Web) same(o *Happening) (Hap, bool) {
 		for p := range o.At {
 			y, all := w.meet(o.At[p], had.At[p])
 			x += y
-			if (p == Who || p == What) && len(had.At[p]) > 0 && y < all*.4 {
-				good = false
+			if p != Who {
+				did += y
 			}
+			switch {
+			case y >= all*.4 || len(had.At[p]) == 0:
+			case p == Who || p == What:
+				good = false
+			default:
+				x -= all / 2 // another day, another sum
+			}
+		}
+		if did < settles/2 {
+			good = false // whoever said this said much else
 		}
 		if !acts && (len(had.At[What]) == 0 || len(o.At[What]) == 0) {
 			good = false // another act of the same one

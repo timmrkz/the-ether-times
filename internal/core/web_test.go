@@ -95,3 +95,16 @@ func TestAStopWithinASentenceShortensItsWord(t *testing.T) {
 		}
 	}
 }
+
+func TestWhoeverSaidThisSaidMuchElse(t *testing.T) {
+	w := poured(t, Text{"The Herons said on Monday that the lighthouse closed.", "The Herons said on Friday that the quarry opened."})
+	said := 0
+	for _, h := range w.Haps {
+		if h.Act[w.At("said")] > 0 {
+			said++
+		}
+	}
+	if said != 2 {
+		t.Errorf("what the Herons said on two days became %d happenings, want 2", said)
+	}
+}
