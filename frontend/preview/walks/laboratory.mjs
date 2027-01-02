@@ -1,8 +1,9 @@
 // The walk of the Laboratory against the real Go side, through the bridge in
-// cmd/ethertimes-app/bridge_test.go, which gives this walk alone a test of two
+// cmd/ethertimes-app/bridge_test.go, which gives this walk alone two tests of two
 // stories: how long it takes and what it costs is said before the first
 // press, a run stopped goes on where it was, and what came of each story is
-// in its row, after the page is opened again too. What a case is worth is
+// in its row, after the page is opened again too, or side by side where a test
+// tells its stories by both memories. What a case is worth is
 // tested in internal/lab. See The walks in docs/TESTING.md.
 //
 //   node preview/walks/laboratory.mjs http://127.0.0.1:PORT
@@ -55,7 +56,7 @@ try {
   await model("hold-all");
   await button("Run the tests").click();
   await button("Running").waitFor();
-  await here.getByText("0 of 2, about 2 min left").waitFor();
+  await here.getByText("0 of 4, about 2 min left").waitFor();
   await button("Running").click();
   await button("Run the tests").waitFor();
 
@@ -82,6 +83,26 @@ try {
   await page.evaluate(() => window.__listening);
   await goTo("Laboratory");
   await here.getByText("2 of 2 tried").waitFor();
+
+  say("Every version of a story stands side by side with the memory and the writer it came from, and nothing scrolls, as the user asked on 2 January 2027");
+  await here.getByRole("button", { name: "New and old 2" }).click();
+  const card = (name) => here.locator("section.card", { has: page.getByRole("heading", { name }) });
+  await card("New memory + the writer").getByText("The new paragraph: A fork is tested.").waitFor();
+  await card("Old memory + the writer").getByText("The old paragraph: A fork is tested.").waitFor();
+  await card("New memory alone").getByText("75 % of a line stands in one sentence").waitFor();
+  await card("What you sent").getByText("As sent: A fork is tested.").waitFor();
+  const boxes = await here.locator("section.card").evaluateAll((all) => all.map((c) => ({ ...c.getBoundingClientRect().toJSON(), whole: c.scrollHeight <= c.clientHeight })));
+  expect(boxes.length === 5 && boxes.every((b) => b.whole && b.bottom <= 800), `the versions stand at ${JSON.stringify(boxes)}`);
+  expect(boxes[0].top === boxes[1].top && boxes[0].right < boxes[1].left && boxes[1].right < boxes[4].left, "the versions do not stand side by side");
+
+  say("J goes to the next story and K back, and another one is picked from the list");
+  await page.keyboard.press("j");
+  await card("New memory + the writer").getByText("The new paragraph: A client has a new name.").waitFor();
+  await page.keyboard.press("k");
+  await card("New memory + the writer").getByText("The new paragraph: A fork is tested.").waitFor();
+  await here.getByRole("button", { name: "Story", exact: true }).or(here.getByRole("combobox", { name: "Story" })).click();
+  await page.getByRole("option", { name: "2. A client has a new name" }).click();
+  await card("What you sent").getByText("As sent: A client has a new name.").waitFor();
 
   expect(errors.length === 0, `the page threw: ${errors.join(" | ")}`);
 } catch (e) {

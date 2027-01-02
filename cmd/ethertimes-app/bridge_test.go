@@ -741,10 +741,11 @@ func TestWalks(t *testing.T) {
 			}
 			g := &gate{}
 			s.askModel = g.model(walkModel)
-			// A test of two cases, which no other walk has, so no other
-			// shows the page.
+			// Two tests of two cases each, which no other walk has, so no
+			// other shows the page.
 			if name == "laboratory" {
 				aLaboratory(t, s, g.model(answersAnything))
+				aComparison(s)
 			}
 			// What the app chose of a story of an earlier day and one of this
 			// one, for Memory to have cards of.

@@ -2,7 +2,7 @@
 // long a run takes and what it costs, and what came of each test, from the
 // one state the Go side tells, see cmd/ethertimes-app/laboratory.go.
 
-import type { LabOutcome, Laboratory, LabTest } from "./api";
+import type { LabOutcome, Laboratory, LabTest, LightLine } from "./api";
 import { clock } from "./collecting";
 import { asked, says, type Values } from "./narrow";
 import type { Column } from "./table";
@@ -71,17 +71,19 @@ export function summary(t: LabTest): string {
   return `${t.came.length} of ${t.cases} tried: ${parts.join(", ")}`;
 }
 
-export type Paragraph = { head: string; text: string };
+// What a writer made of what each memory told of a case.
+export type Version = { writer: string; anew: string; old: string };
 
-// What each writer made of the two first blurbs of a case, the last run's
-// first: of the words, and of the articles' own sentences.
-export function paragraphs(t: LabTest, o: LabOutcome): { words: Paragraph[]; sentences: Paragraph[] } {
-  const head = (writer?: string) => (writer ? `${writer} wrote` : "The writer's paragraph of it");
-  const all = [{ writer: t.writer, written: o.light?.written, sentencesWritten: o.light?.sentencesWritten }, ...(t.others ?? []).filter((p) => p.no === o.no)];
-  return {
-    words: all.map((p) => ({ head: head(p.writer), text: p.written || "Not written" })),
-    sentences: all.map((p) => ({ head: head(p.writer), text: p.sentencesWritten || "Not written" })),
-  };
+// The versions of a case, the last run's writer first.
+export function versions(t: LabTest, o: LabOutcome): Version[] {
+  return [{ writer: t.writer, written: o.light?.written, anewWritten: o.light?.anewWritten }, ...(t.others ?? []).filter((p) => p.no === o.no)].map((p) => ({ writer: p.writer || "the writer", anew: p.anewWritten ?? "", old: p.written ?? "" }));
+}
+
+// How much of a line stands in one sentence, over all of lines, in percent:
+// what is copied is told well for free.
+export function together(lines: LightLine[]): number {
+  const all = (of: (l: LightLine) => number | undefined) => lines.reduce((n, l) => n + (of(l) ?? 0), 0);
+  return Math.round((100 * all((l) => l.near)) / Math.max(1, all((l) => l.says)));
 }
 
 // The cases of t whose story and what was said of it hold the words typed,

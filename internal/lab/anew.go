@@ -2,8 +2,6 @@ package lab
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"strings"
 
 	"ethertimes/internal/stories"
@@ -15,7 +13,7 @@ var anew = Test{
 	Key:     "core",
 	Tab:     "New and old",
 	Name:    "Does a web of words alone tell a story?",
-	Does:    "Pours every post and page the app kept into a web of words and of what happened, which learns by hiding texts and telling them again. Then each story is told from that web with no sentence opened until memory finds it over, and beside it by the memory before. Your language model only makes the paragraphs of the memory before.",
+	Does:    "Pours every post and page the app kept into a web of words and of what happened, which learns by hiding texts and telling them again. Then each story is told from that web with no sentence opened until memory finds it over, and beside it by the memory before. Your language model then makes a paragraph of each, with the same words to go by and nothing else.",
 	Costs:   "No cost, it writes to no story",
 	Seconds: 20,
 	Says:    Words{Told: "Told"},
@@ -47,10 +45,10 @@ func shine(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 	if told.Written, err = paragraph(ctx, l.Model, told.Blurb); err != nil {
 		return Outcome{}, err
 	}
-	if told.SentencesWritten, err = paragraph(ctx, l.Model, told.Sentences); err != nil {
+	if told.Anew, err = l.Anew.Tell(ctx, l.Store, l.Store.Home(a.Case.Brief, a.Case.Story), a.Case.Story); err != nil {
 		return Outcome{}, err
 	}
-	if told.Anew, err = l.Anew.Tell(ctx, l.Store, l.Store.Home(a.Case.Brief, a.Case.Story), a.Case.Story); err != nil {
+	if told.AnewWritten, err = paragraph(ctx, l.Model, told.AnewBlurb()); err != nil {
 		return Outcome{}, err
 	}
 	return Outcome{Came: Told, Said: told.Blurb, Light: &told}, nil
@@ -66,20 +64,11 @@ func paragraph(ctx context.Context, model stories.Model, blurb string) (string, 
 		Name:   "the paragraph of a first blurb",
 		System: "Rewrite this so that it's a nice little paragraph. That's all, nothing else.",
 		User:   blurb,
-		Schema: `{"type":"object","additionalProperties":false,"required":["paragraph"],"properties":{"paragraph":{"type":"string","minLength":1,"maxLength":900}}}`,
+		// It answers in plain words. Held to JSON, a quotation mark it wrote ended the paragraph there, half a sentence.
 		// A paragraph is no longer than what it is made of, and then some.
-		MaxTokens: 400,
+		MaxTokens: 700,
 		// Always its likeliest words, so two paragraphs differ by their writers and not by chance.
 		Temperature: new(0.0),
 	})
-	if err != nil {
-		return "", err
-	}
-	var out struct {
-		Paragraph string `json:"paragraph"`
-	}
-	if err := json.Unmarshal([]byte(said), &out); err != nil {
-		return "", fmt.Errorf("the writer's paragraph could not be read: %w", err)
-	}
-	return out.Paragraph, nil
+	return strings.TrimSpace(said), err
 }

@@ -524,15 +524,15 @@ function stubLight(headline: string, seed: number): LightTold {
     ways: [[], ...beats.map((b) => (b.slot ? [{ a: at(b.of ?? ""), b: at(b.answer), light: b.light, held: true }] : []))],
   };
   const moves = { kinds: ["go deeper", "come back", "jump to a new line", "go out", "take a beaten path", "step to the next of its kind"], follows: [[25, 4, 7, 45, 8, 11], [30, 14, 7, 28, 14, 6], [39, 12, 0, 41, 4, 3], [31, 5, 7, 32, 16, 9], [27, 5, 17, 14, 29, 8], [18, 6, 16, 31, 12, 17]] };
-  const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, from: ["https://example.org/a", "https://example.net/b"], pages: 7, parts: line.startsWith("The") ? [{ text: "The client cuts", words: 3, from: "https://example.org/a" }, { text: "its archive to a third", words: 5, from: "https://example.net/b" }] : [{ text: line.slice(0, -1), words: 8, from: "https://example.org/a" }] }));
-  return { headline, steps, anew: steps.map((s) => ({ ...s, says: 6, near: 5 })), blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", sentences: steps[0].line, sentencesWritten: steps[0].line, sent: "A client cuts its archive to a third.", beats, information, moves };
+  const steps = ["The client cuts its archive to a third.", "Nodes sync in a day after the release."].map((line) => ({ line, says: 6, near: 5, from: ["https://example.org/a", "https://example.net/b"], pages: 7, parts: line.startsWith("The") ? [{ text: "The client cuts", words: 3, from: "https://example.org/a" }, { text: "its archive to a third", words: 5, from: "https://example.net/b" }] : [{ text: line.slice(0, -1), words: 8, from: "https://example.org/a" }] }));
+  return { headline, steps, anew: steps.map((s) => ({ ...s, says: 6, near: 4 })), blurb: steps.map((s) => s.line).join(" "), written: "The client now needs a third of the disk, and nodes sync in a day.", anewWritten: "A client cut its archive to a third, and its nodes sync in a day.", sentences: steps[0].line, sent: "A client cuts its archive to a third.", beats, information, moves };
 }
 if (location.search.includes("laboratory=light")) {
   labTests[0].cases.forEach((c, i) => {
     if (c.came === "told") Object.assign(c, { light: stubLight(c.headline, i) });
   });
   const other = "The client cuts its archive to a third, so a node needs less disk and syncs in a day.";
-  Object.assign(labTests[0], { writer: "Gemma 4 12B", others: labCases.map((c) => ({ no: c.no, writer: "Gemma 4 26B A4B", written: other, sentencesWritten: other })) });
+  Object.assign(labTests[0], { writer: "Gemma 4 12B", others: labCases.map((c) => ({ no: c.no, writer: "Gemma 4 26B A4B", written: other, anewWritten: other })) });
 }
 // Words hidden in real text, with ?laboratory=hidden in the test. The
 // sentences are from English Wikinews, what was expected there is not.

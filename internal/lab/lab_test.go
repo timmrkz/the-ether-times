@@ -108,13 +108,13 @@ func TestARunGoesOnWhereItWasStopped(t *testing.T) {
 func TestNoRunHoldsTheAnswersOfTwoWriters(t *testing.T) {
 	t.Parallel()
 	st, brief := opened(t)
-	blurb, stop := "Fork live.", func() {}
+	blurb, anew, stop := "Fork live.", "A fork.", func() {}
 	tests := []Test{{Key: "a", Cases: []Case{{No: 1, Brief: brief, Story: "s"}, {No: 2, Brief: brief, Story: "s"}},
 		Try: func(ctx context.Context, l *Lab, a Asked) (Outcome, error) {
 			if a.Case.No == 2 {
 				stop()
 			}
-			return Outcome{Came: Told, Light: &memory.Shone{Blurb: blurb, Written: l.Writer + " wrote it"}}, ctx.Err()
+			return Outcome{Came: Told, Light: &memory.Shone{Blurb: blurb, Written: l.Writer + " wrote it", Anew: []memory.Lit{{Line: anew}}, AnewWritten: l.Writer + " wrote this"}}, ctx.Err()
 		}}}
 	run := func(writer string) Kept {
 		ctx, cancel := context.WithCancel(t.Context())
@@ -138,11 +138,15 @@ func TestNoRunHoldsTheAnswersOfTwoWriters(t *testing.T) {
 	if k.Writer != "Small" || len(k.Came["a"]) != 2 || k.Came["a"][0].Light.Written != "Small wrote it" {
 		t.Errorf("with another writer the run holds %+v", k.Came["a"])
 	}
-	if got := k.Others("a"); len(got) != 1 || got[0] != (Paragraphs{No: 1, Writer: "Large", Written: "Large wrote it"}) {
+	if got := k.Others("a"); len(got) != 1 || got[0] != (Paragraphs{No: 1, Writer: "Large", Written: "Large wrote it", AnewWritten: "Large wrote this"}) {
 		t.Errorf("beside it stands %+v", got)
 	}
 	blurb = "Fork is live."
 	if got := run("Large").Others("a"); len(got) != 0 {
 		t.Errorf("beside a blurb told otherwise stands %+v", got)
+	}
+	anew = "A fork is live."
+	if got := run("Small").Others("a"); len(got) != 0 {
+		t.Errorf("beside lines the new memory told otherwise stands %+v", got)
 	}
 }

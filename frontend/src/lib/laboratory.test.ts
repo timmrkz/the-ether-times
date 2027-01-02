@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Laboratory, LabOutcome, LabTest } from "./api";
-import { columns, labView, paragraphs, pressed, shownCases, summary } from "./laboratory";
+import { columns, labView, together, versions, pressed, shownCases, summary } from "./laboratory";
 
 const now = new Date(2026, 11, 27, 15, 0);
 const outcome = (no: number, came: LabOutcome["came"], more: Partial<LabOutcome> = {}): LabOutcome => ({ no, came, headline: "A story", said: "28 of 29 facts", ms: 30_000, ...more });
@@ -36,14 +36,20 @@ describe("the Laboratory", () => {
     expect(labView(run, now).button).toBe("Running");
   });
 
-  test("shows which model wrote a paragraph, beside what another made of the same", () => {
-    const told = outcome(2, "told", { light: { written: "A third.", sentencesWritten: "" } as LabOutcome["light"] });
-    const t = { ...one, came: [told], writer: "Small", others: [{ no: 1, writer: "Large", written: "Else.", sentencesWritten: "Else." }, { no: 2, writer: "Large", written: "One third.", sentencesWritten: "Cut." }] };
-    expect(paragraphs(t, told)).toEqual({
-      words: [{ head: "Small wrote", text: "A third." }, { head: "Large wrote", text: "One third." }],
-      sentences: [{ head: "Small wrote", text: "Not written" }, { head: "Large wrote", text: "Cut." }],
-    });
-    expect(paragraphs(one, told).words).toEqual([{ head: "The writer's paragraph of it", text: "A third." }]);
+  test("names which model wrote from which memory, beside what another made of the same", () => {
+    const told = outcome(2, "told", { light: { written: "A third.", anewWritten: "" } as LabOutcome["light"] });
+    const t = { ...one, came: [told], writer: "Small", others: [{ no: 1, writer: "Large", written: "Else.", anewWritten: "Else." }, { no: 2, writer: "Large", written: "One third.", anewWritten: "New." }] };
+    expect(versions(t, told)).toEqual([
+      { writer: "Small", anew: "", old: "A third." },
+      { writer: "Large", anew: "New.", old: "One third." },
+    ]);
+    expect(versions(one, told)).toEqual([{ writer: "the writer", anew: "", old: "A third." }]);
+  });
+
+  test("says how much of a line stands in one sentence, over all lines by their words", () => {
+    const line = (says?: number, near?: number) => ({ line: "", from: [], pages: 0, parts: [], says, near });
+    expect(together([line(8, 4), line(2, 2), line()])).toBe(60);
+    expect(together([])).toBe(0);
   });
 
   test("says why it did not run", () => {

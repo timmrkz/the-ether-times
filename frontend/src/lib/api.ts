@@ -1198,7 +1198,7 @@ export interface LabParagraphs {
   no: number;
   writer: string;
   written: string;
-  sentencesWritten: string;
+  anewWritten: string;
 }
 
 export interface LabOutcome {
@@ -1243,7 +1243,7 @@ export interface LabHidden {
 // A story told by its light, see internal/memory/shine.go: every line with the
 // pages its connections came from and the parts of it that stand like that in
 // one text, the first blurb and the writer's paragraph
-// of it, the same out of the articles' own sentences, what the user sent, the
+// of it, the first blurb out of the articles' own sentences, what the user sent, the
 // beats of the light, the information it went through, and the kinds of steps it
 // can take with how often each follows each, in percent.
 export interface LightLine {
@@ -1259,12 +1259,13 @@ export interface LightLine {
 export interface LightTold {
   headline: string;
   steps: LightLine[];
-  // The same story told from the web of words alone, in the Laboratory.
+  // The same story told from the web of words alone, in the Laboratory, and
+  // the writer's paragraph of it.
   anew?: LightLine[];
+  anewWritten?: string;
   blurb: string;
   written?: string;
   sentences: string;
-  sentencesWritten?: string;
   sent?: string;
   beats: LightBeat[];
   information: LightPicture;

@@ -52,15 +52,21 @@
       </span>
     </div>
     <div class="body">
-      <div class="about">
-        <h2>{test.name}</h2>
-        <p class="muted">{test.does}</p>
-        <p class="num">{summary(test)}</p>
-        {#if now.error}<p class="bad" role="alert">{now.error}</p>{/if}
-      </div>
+      {const told = $derived(test.came.some((o) => o.light))}
+      <!-- Stories side by side need the whole window, so what the test does is behind a mark there. -->
+      {#if !told || now.error}
+        <div class="about">
+          {#if !told}
+            <h2>{test.name}</h2>
+            <p class="muted">{test.does}</p>
+            <p class="num">{summary(test)}</p>
+          {/if}
+          {#if now.error}<p class="bad" role="alert">{now.error}</p>{/if}
+        </div>
+      {/if}
       {#if test.came[0]?.hidden}
         <Hidden hidden={test.came[0].hidden} />
-      {:else if test.came.some((o) => o.light)}
+      {:else if told}
         <Lights {test} cases={shownCases(test, typed)} />
       {:else if test.came.length}
         <Table columns={columns(test)} rows={shownCases(test, typed)} keyOf={(o) => o.no} of={(o) => `case ${o.no}`} {sorting} {typed} left={() => undefined} says={`${test.means} Failed is work that went wrong.`} tall>

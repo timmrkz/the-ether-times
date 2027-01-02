@@ -222,8 +222,9 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   joining is rare still.
 - **What is one thing stays whole:** the name a thing mostly has, a number with what it counts, and a list, which one line
   tells alone. A "no" is told with its act or the act is left out. What "it" is stays in its own line.
-- **The first blurb** is those lines, with no language model. The writer gets it alone, to make a paragraph. Beside it
-  stands the blurb in the articles' own sentences with pieces left out, to see what telling from the words is worth.
+- **The first blurb** is those lines, with no language model. The writer gets it alone, to make a paragraph. The
+  blurb in the articles' own sentences stood beside it until 2 January 2027. The Laboratory now shows the new memory and
+  this one side by side, each alone and as the writer's paragraph, and what the user sent.
 - **Two writers are compared on the same first blurb.** The Laboratory says which language model wrote a paragraph and
   shows what another made of the same blurb in a run before, each with its likeliest words, so chance is no difference.
   A run stopped is begun anew once another model is picked.

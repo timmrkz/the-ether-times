@@ -124,10 +124,10 @@ func (k Kept) Next(tests []Test, build, writer string) Kept {
 
 // Paragraphs are what another writer made of the same first blurbs of a case.
 type Paragraphs struct {
-	No               int    `json:"no"`
-	Writer           string `json:"writer"`
-	Written          string `json:"written"`
-	SentencesWritten string `json:"sentencesWritten"`
+	No          int    `json:"no"`
+	Writer      string `json:"writer"`
+	Written     string `json:"written"`
+	AnewWritten string `json:"anewWritten"`
 }
 
 // Others is what other writers made, in the runs before k, of the stories told
@@ -139,14 +139,14 @@ func (k Kept) Others(key string) []Paragraphs {
 		had := map[string]bool{"": true, k.Writer: true}
 		for _, run := range k.Before {
 			i := slices.IndexFunc(run.Came[key], func(x Outcome) bool {
-				return x.No == o.No && x.Light != nil && o.Light != nil && x.Light.Blurb == o.Light.Blurb && x.Light.Sentences == o.Light.Sentences
+				return x.No == o.No && x.Light != nil && o.Light != nil && x.Light.Blurb == o.Light.Blurb && x.Light.AnewBlurb() == o.Light.AnewBlurb()
 			})
 			if i < 0 || had[run.Writer] {
 				continue
 			}
 			had[run.Writer] = true
 			was := run.Came[key][i].Light
-			out = append(out, Paragraphs{No: o.No, Writer: run.Writer, Written: was.Written, SentencesWritten: was.SentencesWritten})
+			out = append(out, Paragraphs{No: o.No, Writer: run.Writer, Written: was.Written, AnewWritten: was.AnewWritten})
 		}
 	}
 	return out

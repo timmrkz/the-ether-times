@@ -27,11 +27,12 @@ type Shone struct {
 	// Blurb is the first blurb, no language model asked, and Written the writer's paragraph of it.
 	Blurb   string `json:"blurb"`
 	Written string `json:"written,omitempty"`
-	// Sentences is the first blurb out of whole sentences, with pieces left out, and its paragraph.
-	Sentences        string `json:"sentences"`
-	SentencesWritten string `json:"sentencesWritten,omitempty"`
-	// Anew is the same story told by the core alone, a line for each step, see Anew. The Laboratory has it told.
-	Anew []Lit `json:"anew,omitempty"`
+	// Sentences is the first blurb out of whole sentences, with pieces left out.
+	Sentences string `json:"sentences"`
+	// Anew is the same story told by the core alone, a line for each step, see Anew, and AnewWritten the writer's
+	// paragraph of it. The Laboratory has both made.
+	Anew        []Lit  `json:"anew,omitempty"`
+	AnewWritten string `json:"anewWritten,omitempty"`
 	// Sent is the user's own blurb of the story.
 	Sent string `json:"sent,omitempty"`
 	// Beats are the steps the light took, each a question asked and answered. They are the causation layer, the
@@ -79,6 +80,15 @@ func (s *Shone) UnmarshalJSON(b []byte) error {
 }
 
 var behavior = Moves{lens.Kinds, lens.Follows}
+
+// AnewBlurb is what the core alone told, its lines in a row.
+func (s *Shone) AnewBlurb() string {
+	lines := make([]string, len(s.Anew))
+	for i, l := range s.Anew {
+		lines[i] = l.Line
+	}
+	return strings.Join(lines, " ")
+}
 
 // Lit is one line the light told, the pages its connections came from, the one that gave most first, and
 // how many they are.

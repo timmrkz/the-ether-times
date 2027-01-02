@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ethertimes/internal/lab"
+	"ethertimes/internal/memory"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -49,6 +50,27 @@ func aLaboratory(t *testing.T, s *EtherTimes, answer stories.Model) {
 		}}, nil
 	}
 	s.laboratory.atStart(lab.Last(st))
+}
+
+// aComparison adds a test of the same two stories to s, each told by both
+// memories, for the page to show its versions side by side.
+func aComparison(s *EtherTimes) {
+	l := &s.laboratory
+	line := func(said string, near int) memory.Lit {
+		return memory.Lit{Line: said, From: []string{}, Parts: []memory.Part{}, Says: 4, Near: near}
+	}
+	l.tests = append(l.tests, lab.Test{
+		Key: "both", Tab: "New and old", Name: "Which tells better?", Does: "Tells each story twice.", Costs: "Costs nothing.", Seconds: 1,
+		Says: lab.Words{Told: "Told"}, Cases: l.tests[0].Cases,
+		Try: func(_ context.Context, _ *lab.Lab, a lab.Asked) (lab.Outcome, error) {
+			of := a.Story.Headline
+			return lab.Outcome{Came: lab.Told, Light: &memory.Shone{
+				Headline: of, Steps: []memory.Lit{line(of+", as of old.", 4)}, Written: "The old paragraph: " + of + ".",
+				Anew: []memory.Lit{line(of+", anew.", 2), line("And more.", 4)}, AnewWritten: "The new paragraph: " + of + ".", Sent: "As sent: " + of + ".",
+			}}, nil
+		},
+	})
+	l.atStart(lab.Last(s.store.data))
 }
 
 // answersAnything is a model that answers whatever it is asked.
