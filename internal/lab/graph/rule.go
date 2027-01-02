@@ -14,6 +14,15 @@ type Belongs struct {
 	In bool
 }
 
+// Shares are what the graph says, each a share from 0 to 1, In as 1 or 0.
+func (f Belongs) Shares() [5]float32 {
+	in := float32(0)
+	if f.In {
+		in = 1
+	}
+	return [5]float32{f.Tie, f.Back, f.Members, f.Overlap, in}
+}
+
 // Rule is a learner of one rule of a space: it is shown what the graph says,
 // and says yes or no, and asking corrects it. The Tsetlin Machine, a small
 // network and counting are each one.

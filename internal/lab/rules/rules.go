@@ -15,15 +15,6 @@ const levels = 8
 // level is the step a share falls in, from 0 to levels-1.
 func level(v float32) int { return min(levels-1, max(0, int(v*levels))) }
 
-// shares are what the graph says, each a share from 0 to 1.
-func shares(f graph.Belongs) [5]float32 {
-	in := float32(0)
-	if f.In {
-		in = 1
-	}
-	return [5]float32{f.Tie, f.Back, f.Members, f.Overlap, in}
-}
-
 // Counting counts, for what the graph says cut into steps, how often the answer
 // was yes. It is the floor the others have to rise above.
 type Counting struct {
@@ -37,7 +28,7 @@ func NewCounting() *Counting {
 
 func key(f graph.Belongs) [5]int {
 	var k [5]int
-	for i, v := range shares(f) {
+	for i, v := range f.Shares() {
 		k[i] = level(v)
 	}
 	return k
