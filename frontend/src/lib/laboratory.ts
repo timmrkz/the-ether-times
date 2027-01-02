@@ -37,7 +37,7 @@ export function labView(l: Laboratory, now: Date = new Date()): LabView {
   const info = l.error || sending;
   if (l.error) return { ...idle, button: l.done && l.done < l.total && !l.anew ? "Continue" : "Run the tests", status: "Did not run", info };
   if (l.done === 0) return { ...idle, button: "Run the tests", status: `${upper(about(l.seconds))}, ${costs}`, info };
-  if (l.anew) return { ...idle, button: "Run again", status: `${l.done} of ${l.total} tried with another model, again takes ${about(l.seconds)}`, info };
+  if (l.anew) return { ...idle, button: "Run again", status: `${l.done} of ${l.total} tried on another build or model, again takes ${about(l.seconds)}`, info };
   if (l.done < l.total) return { ...idle, button: "Continue", status: `${l.done} of ${l.total} tried, ${about(l.seconds)} left, ${costs}`, info };
   const at = l.ended ? new Date(l.ended) : now;
   const when = at.toDateString() === now.toDateString() ? `at ${clock(at)}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;

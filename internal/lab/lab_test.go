@@ -103,7 +103,7 @@ func TestARunGoesOnWhereItWasStopped(t *testing.T) {
 	}
 }
 
-// A run stopped goes on only with the writer it began with, and beside what came of it stands what another writer made
+// A run stopped goes on only on the build and with the writer it began with, and beside what came of it stands what another writer made
 // of the same blurb, never of one told otherwise.
 func TestNoRunHoldsTheAnswersOfTwoWriters(t *testing.T) {
 	t.Parallel()
@@ -127,10 +127,14 @@ func TestNoRunHoldsTheAnswersOfTwoWriters(t *testing.T) {
 		}
 		return Last(st)
 	}
-	if k := run("stopped"); k.Writer != "Large" || k.Left(tests) != 1 {
+	k := run("stopped")
+	if k.Writer != "Large" || k.Left(tests) != 1 {
 		t.Fatalf("the run stopped is %+v", k)
 	}
-	k := run("Small")
+	if next := k.Next(tests, "a newer build", "Large"); next.Left(tests) != 2 || len(next.Before) != 1 {
+		t.Errorf("on a newer build the next run begins with %+v", next)
+	}
+	k = run("Small")
 	if k.Writer != "Small" || len(k.Came["a"]) != 2 || k.Came["a"][0].Light.Written != "Small wrote it" {
 		t.Errorf("with another writer the run holds %+v", k.Came["a"])
 	}

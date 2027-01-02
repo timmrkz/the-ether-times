@@ -28,9 +28,9 @@ describe("the Laboratory", () => {
     expect(pressed(ended, "start")).toMatchObject({ done: 0, running: true, tests: [{ came: [] }] });
   });
 
-  test("runs anew after a stop once another model is picked, so no run holds two", () => {
+  test("runs anew after a stop once the build or the model is another, so no run holds two", () => {
     const other = { ...idle, done: 9, anew: true, tests: [{ ...one, came: [outcome(1, "told")] }] };
-    expect(labView(other, now)).toMatchObject({ button: "Run again", status: "9 of 27 tried with another model, again takes about 20 min" });
+    expect(labView(other, now)).toMatchObject({ button: "Run again", status: "9 of 27 tried on another build or model, again takes about 20 min" });
     const run = pressed(other, "start");
     expect(run).toMatchObject({ done: 0, tests: [{ came: [] }] });
     expect(labView(run, now).button).toBe("Running");

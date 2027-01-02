@@ -31,7 +31,7 @@ type Laboratory struct {
 	Total   int `json:"total"`
 	Seconds int `json:"seconds"`
 	// Anew is a run that was stopped and that the next press does not go on with,
-	// since another language model was picked since.
+	// since the app was updated or another language model was picked since.
 	Anew bool `json:"anew"`
 	// Ended is when the last run ended, null before it did.
 	Ended *time.Time `json:"ended"`
@@ -73,8 +73,9 @@ type laboratory struct {
 	tests []lab.Test
 	// make is the Lab of a run, or why there can be none yet.
 	make func() (*lab.Lab, error)
-	// writer is what the language model picked is called. Nil is none.
-	writer func() string
+	// by is the build that runs and what the language model picked is called.
+	// Nil is none.
+	by func() (build, writer string)
 	// kept is the last run, under mu.
 	kept lab.Kept
 }
@@ -94,7 +95,7 @@ func (l *laboratory) view(st Laboratory, kept lab.Kept) Laboratory {
 	if !kept.Ended.IsZero() {
 		st.Ended = &kept.Ended
 	}
-	st.Anew = !st.Running && st.Done > 0 && st.Done < st.Total && l.writer != nil && l.writer() != kept.Writer
+	st.Anew = !st.Running && st.Done > 0 && st.Done < st.Total && l.by != nil && !kept.By(l.by())
 	// With every case tried, the next press runs them all anew.
 	if (st.Seconds == 0 || st.Anew) && !st.Running {
 		st.Seconds = all
@@ -138,7 +139,7 @@ func (l *laboratory) start() Laboratory {
 		l.unlockTell()
 		return st
 	}
-	from := l.kept.Next(l.tests, on.Writer)
+	from := l.kept.Next(l.tests, on.Build, on.Writer)
 	return l.launch(l.view(Laboratory{Running: true}, from), func(ctx context.Context, cancel context.CancelFunc) {
 		l.run(ctx, cancel, on, from)
 	})

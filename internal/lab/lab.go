@@ -106,11 +106,14 @@ type Kept struct {
 // keptBefore is how many runs before the last are kept.
 const keptBefore = 4
 
+// By says whether k ran on this build and with this writer.
+func (k Kept) By(build, writer string) bool { return k.Build == build && k.Writer == writer }
+
 // Next is the run a press starts after k: k itself where it has cases of tests
-// left and ran with the same writer, and otherwise a new one with k before it,
-// so no run holds the answers of two models.
-func (k Kept) Next(tests []Test, writer string) Kept {
-	if len(k.Came) == 0 || k.Left(tests) > 0 && k.Writer == writer {
+// left and ran on the same build with the same writer, and otherwise a new one
+// with k before it, so no run holds what two builds or two models came to.
+func (k Kept) Next(tests []Test, build, writer string) Kept {
+	if len(k.Came) == 0 || k.Left(tests) > 0 && k.By(build, writer) {
 		return k
 	}
 	last := k
@@ -182,11 +185,11 @@ type Asked struct {
 
 // Run runs the cases of tests that kept has nothing of, in their order, or all
 // of them anew where it has something of each. It keeps what came of each as it
-// ends, so a run stopped goes on from there, and tests a newer build brings are
-// run without those before them. told hears it too. A case that goes wrong
+// ends, so a run stopped goes on from there, and another build tries every case
+// anew. told hears it too. A case that goes wrong
 // costs no other.
 func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept)) error {
-	kept = kept.Next(tests, l.Writer)
+	kept = kept.Next(tests, l.Build, l.Writer)
 	kept.Writer = l.Writer
 	kept.Build, kept.Began, kept.Ended = l.Build, l.Store.Now(), time.Time{}
 	came := map[string][]Outcome{}

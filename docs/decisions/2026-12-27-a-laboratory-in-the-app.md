@@ -103,7 +103,9 @@ What it holds to:
 
 - **It starts only when pressed**, waits behind the user's own research before
   every case, as Find sources after a Collect does, and a press stops it. What
-  was tried is kept, and the next press goes on from there.
+  was tried is kept, and the next press goes on from there. After an update or
+  with another language model it tries every case anew, since a new build may
+  come to something else.
 - **It says before a run how long it takes and what it costs.** The times are
   worked out from the timings of the user's Mac, and a test that costs money says
   so.
