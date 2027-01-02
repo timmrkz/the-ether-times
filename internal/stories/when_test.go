@@ -61,6 +61,16 @@ func TestTimesIn(t *testing.T) {
 		{"It lost funds from December 7 to December 10, 2025.", "", grammar.Done, "2025-12-07 2025-12-10"},
 		{"It lost users from November to January 2025.", "", grammar.Done, "2024-11-01 2025-01-31"},
 		{"It grew from last year to March 2026.", "", grammar.Done, "2025-01-01 2026-03-31"},
+		{"It lost users from December 2024 to March 2026.", "", grammar.Done, "2024-12-01 2026-03-31"},
+		{"Tokens unlock from January to 2030.", "", grammar.Done, "2026-01-01 2030-12-31"},
+		// A "since" has no end, a time of day and money are no day, and a second day
+		// before the first is none.
+		{"It has been live since December 7-10.", "", grammar.Done, "2026-12-07 -"},
+		{"The pool was open between Dec. 16 and 09:30 UTC.", "", grammar.Done, "2026-12-16 -"},
+		{"The pool was open between December 7 and 10:30 UTC.", "", grammar.Done, "2026-12-07 -"},
+		{"The pool was open from December 7 to 10 a.m. daily.", "", grammar.Done, "2026-12-07 -"},
+		{"Fees rose from $2.3 to 14 December.", "", grammar.Done, "2026-12-14 2026-12-14"},
+		{"It paused between December 16 and 9 pools.", "", grammar.Done, "2026-12-16 -"},
 		{"It paused on December 7 and 10 pools closed.", "", grammar.Done, "2026-12-07 2026-12-07"},
 		{"Issue 12 – 14 December 2026", "", grammar.Done, "2026-12-14 2026-12-14"},
 		{"Fees fell from 90 to 14 December lows.", "", grammar.Done, "2026-12-14 2026-12-14"},

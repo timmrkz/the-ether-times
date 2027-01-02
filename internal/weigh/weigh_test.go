@@ -57,6 +57,19 @@ func TestUsualStaysNearItsStartWhereItIsHeld(t *testing.T) {
 	}
 }
 
+// Far from where it began, Usual comes to rest where the cases and the hold pull on it
+// alike: for 9 right of 10, from -8 and held by 0.1, at 1.9471, worked out without this code.
+func TestUsualComesToRestBetweenItsStartAndTheCases(t *testing.T) {
+	cases := []Case{{Hints: []float64{0}}}
+	for range 9 {
+		cases = append(cases, Case{Hints: []float64{0}, Right: true})
+	}
+	held := Start{Weights: Weights{Of: []float64{0}, Usual: -8}, Spread: []float64{0.5}, Pull: 0.1, HoldUsual: true}
+	if got := held.Learn(cases).Usual; math.Abs(got-1.9471) > 1e-3 {
+		t.Errorf("held Usual came to rest at %.4f, want 1.9471", got)
+	}
+}
+
 func TestCasesThatTeachNothingLeaveTheStart(t *testing.T) {
 	for name, cases := range map[string][]Case{
 		"none":         nil,

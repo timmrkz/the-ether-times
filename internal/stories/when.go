@@ -68,7 +68,7 @@ var timesSaid = []timeSaid{
 	// "7 to 10 December", and "December 28 to 3 January". Two days with an "and" are
 	// joined only by a "between", and a dash with a space may part an issue's number
 	// from its day.
-	{regexp.MustCompile(`(?i)\b(?:between\s+(?:` + monthName + `\b\.?\s+)?(?:the\s+)?(\d{1,2})` + daySuffix + `\s+and\s+|(?:` + monthName + `\b\.?\s+)?(\d{1,2})` + daySuffix + `(?:\s+(?:to|through)\s+|[-–]))(?:the\s+)?(\d{1,2})` + daySuffix + `(?:\s+of)?\s+` + monthName + `\b\.?` + yearAfter), func(m []string, told time.Time, is grammar.Time) Span {
+	{regexp.MustCompile(`(?i)\b(?:between\s+(?:` + monthName + `\b\.?\s+)?(?:the\s+)?([12]?\d|3[01])` + daySuffix + `\s+and\s+|(?:` + monthName + `\b\.?\s+)?([12]?\d|3[01])` + daySuffix + `(?:\s+(?:to|through)\s+|[-–]))(?:the\s+)?(\d{1,2})` + daySuffix + `(?:\s+of)?\s+` + monthName + `\b\.?` + yearAfter), func(m []string, told time.Time, is grammar.Time) Span {
 		month := monthOf(m[6])
 		end := dayOfYear(month, atoi(m[5]), 0, atoi(m[7]), told, is)
 		if first := cmp.Or(m[1], m[3]); first != "" {
@@ -127,13 +127,15 @@ var timesSaid = []timeSaid{
 }
 
 var (
-	fromThen = regexp.MustCompile(`(?i)\b(?:since|from|after|starting|beginning|between)\s+(?:on\s+|in\s+|the\s+|early\s+|late\s+)*$`)
+	fromThen = regexp.MustCompile(`(?i)\b(?:since|(from|between)|after|starting|beginning)\s+(?:on\s+|in\s+|the\s+|early\s+|late\s+)*$`)
 	// upTo joins the end of a time to where it began, "from Oct. 30 to Nov. 30". Alone it
 	// ends none: a launch moved to March is of March.
 	upTo   = regexp.MustCompile(`(?i)^\s*(?:to|through|until|till|and|[-–])\s+$`)
 	toThen = regexp.MustCompile(`(?i)\b(?:by|until|till|before|through|ahead\s+of)\s+(?:the\s+)?(?:end\s+of\s+)?$`)
-	// twoDays is a time of two joined days, which has its end after a "from" too.
-	twoDays   = regexp.MustCompile(`(?i)\d` + daySuffix + `(?:\s+(?:to|through|and)\s+|\s*[-–]\s*)(?:the\s+)?\d`)
+	// twoDays is a time of two joined days, which a "from" or a "between" leaves its end.
+	twoDays = regexp.MustCompile(`(?i)\d` + daySuffix + `(?:\s+(?:to|through|and)\s+|\s*[-–]\s*)(?:the\s+)?\d`)
+	// clockOr is a number that is no day of a month: a time of day, or money.
+	clockOr   = regexp.MustCompile(`(?i)\b\d{1,2}:\d\d|(?:\b(?:and|to|through)\s+|[-–]\s*)\d{1,2}\s*[ap]\.?m\b|[$€£]\d[\d.,]*`)
 	yearSaid  = regexp.MustCompile(`\b20\d\d\b`)
 	monthSaid = regexp.MustCompile(`(?i)\b` + monthName + `\b`)
 )
@@ -156,6 +158,16 @@ func TimesIn(text string, told time.Time, is grammar.Time) []Time {
 	}
 	var said []Time
 	months := monthSaid.MatchString(text)
+	if months {
+		text = clockOr.ReplaceAllStringFunc(text, func(no string) string {
+			return strings.Map(func(r rune) rune {
+				if r >= '0' && r <= '9' {
+					return 'x'
+				}
+				return r
+			}, no)
+		})
+	}
 	for rank, t := range timesSaid {
 		if !months && t.ofMonth() {
 			continue
@@ -170,6 +182,10 @@ func TimesIn(text string, told time.Time, is grammar.Time) []Time {
 					m[i] = strings.ToLower(text[at[2*i]:at[2*i+1]])
 				}
 			}
+			// The word before two days says how they are read, as any word before a time.
+			if strings.HasPrefix(strings.ToLower(text[at[0]:at[1]]), "between") {
+				at[0] += len("between ")
+			}
 			said = append(said, Time{t.of(m, told, is), at[0], at[1], rank})
 		}
 	}
@@ -182,7 +198,7 @@ func TimesIn(text string, told time.Time, is grammar.Time) []Time {
 		before := text[:s.At]
 		if n := len(out); n > 0 && upTo.MatchString(text[out[n-1].End:s.At]) && out[n-1].To.IsZero() {
 			from, began := out[n-1].From, text[out[n-1].At:out[n-1].End]
-			if monthSaid.MatchString(began) && !yearSaid.MatchString(began) && yearSaid.MatchString(text[s.At:s.End]) {
+			if monthSaid.MatchString(began) && !yearSaid.MatchString(began) && monthSaid.MatchString(text[s.At:s.End]) && yearSaid.MatchString(text[s.At:s.End]) {
 				from = s.since(from.Month(), from.Day()).From
 			}
 			if !s.To.Before(from) {
@@ -190,9 +206,10 @@ func TimesIn(text string, told time.Time, is grammar.Time) []Time {
 				continue
 			}
 		}
+		then := fromThen.FindStringSubmatch(before)
 		switch {
-		// A day written in numbers, "2026-12-07", has the same dashes.
-		case fromThen.MatchString(before) && (s.rank == 0 || !twoDays.MatchString(text[s.At:s.End])):
+		case then != nil && then[1] != "" && !s.From.Equal(s.To) && twoDays.MatchString(text[s.At:s.End]):
+		case then != nil:
 			s.To = time.Time{}
 		case toThen.MatchString(before):
 			s.From = time.Time{}

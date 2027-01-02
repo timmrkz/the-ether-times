@@ -201,5 +201,6 @@ macOS, which then gives it less of the Mac, unless the app says that it does
 work the user asked for. Runs took up to six times as long out of sight, and
 that is the likeliest cause, not proven: `app_fast_cpu_ms` in the log tells. So
 macOS hears from the same list as the window: from the first run that begins
-to the end of the last, `fullSpeed`. Work that is in no run is napped, as it
-is unseen, so there is one thing to forget and not two.
+to the end of the last, `fullSpeed`. Two kinds of work are in no run and have a
+dot of their own, the download of a model and a build made on the Mac. macOS
+is not told of those, and may still slow them.
