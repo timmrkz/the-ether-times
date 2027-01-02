@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { LabCurve, Laboratory, LabOutcome, LabTest } from "./api";
-import { chart, columns, labView, liveOf, percent, poured, pressed, shownCases, summary } from "./laboratory";
+import { chart, columns, labView, liveOf, percent, poured, pressed, shownCases, summary, valuesAt } from "./laboratory";
 
 const now = new Date(2026, 11, 27, 15, 0);
 const outcome = (no: number, came: LabOutcome["came"], more: Partial<LabOutcome> = {}): LabOutcome => ({ no, came, headline: "A story", said: "28 of 29 facts", ms: 30_000, ...more });
@@ -91,5 +91,14 @@ describe("the curves of the memories", () => {
     const kept = { ...one, came: [outcome(1, "told", { live: { curves: [] } })] };
     expect(liveOf(running, kept)).toBe(live);
     expect(liveOf(idle, kept)).toEqual({ curves: [] });
+  });
+
+  test("read what each memory stood at where the pointer is, and nothing where it had not come so far", () => {
+    const live = { curves: [curve("counting", 1, [42, 55, 61], [50]), curve("counting", 2, [40])] };
+    expect(valuesAt(live, 600)).toEqual([
+      { key: "counting", name: "counting", order: 1, asked: 55, held: 50 },
+      { key: "counting", name: "counting", order: 2, asked: 40, held: undefined },
+    ]);
+    expect(valuesAt(live, 100)[0]).toMatchObject({ asked: undefined, held: undefined });
   });
 });

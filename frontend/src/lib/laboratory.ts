@@ -157,3 +157,20 @@ export const percent = (share: number | undefined): string => (share === undefin
 // The curves a test shows: the run's while it runs, else those its last case
 // kept.
 export const liveOf = (l: Laboratory, t: LabTest): LabLive | null | undefined => (l.running && l.live ? l.live : [...t.came].reverse().find((o) => o.live)?.live);
+
+// What each memory of live stood at once texts were poured, as the pointer
+// on the chart reads it: the last point of each of its curves up to there,
+// none where it had not come so far.
+export type At = { key: string; name: string; order: number; asked?: number; held?: number };
+
+export function valuesAt(live: LabLive | null | undefined, texts: number): At[] {
+  const upTo = (ps: LabPoint[] | null) => {
+    let found: number | undefined;
+    for (const p of ps ?? []) {
+      if (p.texts > texts) break;
+      found = p.found;
+    }
+    return found;
+  };
+  return (live?.curves ?? []).map((c) => ({ key: c.key, name: c.name, order: c.order, asked: upTo(c.asked), held: upTo(c.held) }));
+}
