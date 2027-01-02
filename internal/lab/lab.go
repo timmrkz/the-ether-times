@@ -13,6 +13,7 @@
 package lab
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -56,7 +57,7 @@ type Words struct {
 	Whole string `json:"whole,omitempty"`
 }
 
-// Case is a story a test is tried on.
+// Case is a story a test is tried on, or with no Story all the app kept.
 type Case struct {
 	No           int
 	Brief, Story string
@@ -84,7 +85,9 @@ type Outcome struct {
 	Why  string `json:"why,omitempty"`
 	// Light is how the new memory told the story, for the page to play.
 	Light *memory.Shone `json:"light,omitempty"`
-	Ms    int64         `json:"ms"`
+	// Hidden is what came of hiding words, for the page to show.
+	Hidden *Hidden `json:"hidden,omitempty"`
+	Ms     int64   `json:"ms"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
@@ -240,13 +243,16 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	if err != nil {
 		o.Why = err.Error()
 	}
-	o.No, o.Headline, o.Ms = c.No, s.Story.Headline, l.Store.Now().Sub(began).Milliseconds()
+	o.No, o.Headline, o.Ms = c.No, cmp.Or(o.Headline, s.Story.Headline), l.Store.Now().Sub(began).Milliseconds()
 	return o, nil
 }
 
 // find is the story of c in the user's briefs. A story carried on since is
 // looked for where it went.
 func (l *Lab) find(c Case) (Asked, error) {
+	if c.Story == "" {
+		return Asked{Case: c}, nil
+	}
 	home := l.Store.Home(c.Brief, c.Story)
 	b, err := l.Store.Brief(home)
 	if err != nil {

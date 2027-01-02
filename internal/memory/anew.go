@@ -59,30 +59,40 @@ func (x *Anew) Tell(ctx context.Context, st Kept, brief, story string) ([]Lit, e
 func (x *Anew) train(ctx context.Context, st Kept) (err error) {
 	ctx, step := trace.Start(ctx, "learn the web of words anew")
 	defer step.EndWith(&err)
-	ids, err := st.Briefs()
+	kept, err := Texts(st)
 	if err != nil {
 		return err
 	}
 	*x = Anew{in: map[string][]int{}}
-	kept := map[string]keptText{}
-	for _, id := range ids {
-		b, err := st.Brief(id)
-		if err != nil {
-			continue // A damaged brief teaches nothing.
-		}
-		maps.Copy(kept, textsOf(st, b))
-	}
 	var texts []core.Text
 	for _, of := range slices.Sorted(maps.Keys(kept)) {
-		lines := written(kept[of])
-		texts = append(texts, lines)
-		for _, line := range lines {
+		texts = append(texts, kept[of])
+		for _, line := range kept[of] {
 			x.keep(of, line)
 		}
 	}
 	x.web, x.law = core.Train(ctx, texts)
 	step.Know(trace.Int("texts", len(texts)), trace.Int("words", len(x.web.Words)), trace.Int("happenings", len(x.web.Haps)))
 	return ctx.Err()
+}
+
+// Texts is every post and page st keeps, by what it is of.
+func Texts(st Kept) (map[string]core.Text, error) {
+	ids, err := st.Briefs()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]core.Text{}
+	for _, id := range ids {
+		b, err := st.Brief(id)
+		if err != nil {
+			continue // A damaged brief teaches nothing.
+		}
+		for of, text := range textsOf(st, b) {
+			out[of] = written(text)
+		}
+	}
+	return out, nil
 }
 
 // postsOf is what the items of s say, each a text.

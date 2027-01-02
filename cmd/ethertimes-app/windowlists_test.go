@@ -1,15 +1,20 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/core"
+	"ethertimes/internal/lab"
 	"ethertimes/internal/memory"
 	"ethertimes/internal/quality"
 	"ethertimes/internal/review"
@@ -85,6 +90,16 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	s.StartLaboratory()
 	s.laboratory.runs.Wait()
 	sent = append(sent, s.Laboratory())
+	// Words hidden in real news, of Wikinews, from a memory that knows none.
+	news, err := os.ReadFile("../../internal/core/testdata/wikinews.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	articles := map[string]core.Text{}
+	for i, article := range strings.Split(string(news), "\n\n") {
+		articles[strconv.Itoa(i)] = strings.Split(article, "\n")
+	}
+	sent = append(sent, lab.Hide(t.Context(), articles, func(context.Context, []core.Text, int) lab.Expects { return knowsNothing{} }))
 	sent = append(sent, licences, page, searches, tags, deck, dealt, learnt, pasted, performance, counted)
 	// A dashboard's row, with its map before the first walk.
 	s.kinds = collect.Readers(http.DefaultClient)
@@ -266,3 +281,9 @@ func fieldsIn(v reflect.Value, owner string, seen, null map[string]bool) {
 		listsIn(field, seen, null)
 	}
 }
+
+// knowsNothing is a memory that expects nothing anywhere.
+type knowsNothing struct{}
+
+func (knowsNothing) Expect([]string, int, int) []core.Guess { return nil }
+func (knowsNothing) Alike(string, int) []core.Guess         { return nil }

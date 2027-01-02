@@ -1208,7 +1208,34 @@ export interface LabOutcome {
   why?: string;
   // How the new memory told the story, for components/Lights.svelte to play.
   light?: LightTold;
+  // What memory expected where a word was hidden, for components/Hidden.svelte.
+  hidden?: LabHidden;
   ms: number;
+}
+
+// A word memory expects or finds near another, and how sure it is, 0 to 1.
+export interface LabGuess {
+  word: string;
+  sure: number;
+}
+
+// A sentence with the word at hidden, and what was expected there.
+export interface LabGap {
+  words: string[];
+  at: number;
+  before: LabGuess[];
+  after: LabGuess[];
+}
+
+// What came of hiding words, see internal/lab/hidden.go. A count below nought
+// is one nobody can say.
+export interface LabHidden {
+  verdict: "Held" | "Failed" | "Open";
+  practised: number;
+  apart: number;
+  measures: { what: string; of: number; before: number; neighbour: number; both: number; after: number }[];
+  gaps: LabGap[];
+  near: { word: string; before: LabGuess[]; after: LabGuess[] }[];
 }
 
 // A story told by its light, see internal/memory/shine.go: every line with the

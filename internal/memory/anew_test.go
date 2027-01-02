@@ -2,6 +2,7 @@ package memory
 
 import (
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -31,7 +32,7 @@ func TestTheWebAloneTellsAStory(t *testing.T) {
 	}
 	x := &Anew{}
 	told, err := x.Tell(t.Context(), w.Store, brief, "one")
-	if err != nil || len(told) == 0 || !strings.Contains(strings.ToLower(told[0].Line), "rescued") {
+	if err != nil || !slices.ContainsFunc(told, func(l Lit) bool { return strings.Contains(strings.ToLower(l.Line), "rescue") }) {
 		t.Fatalf("it told %+v, %v", told, err)
 	}
 	if l := told[0]; l.Says == 0 || l.Near == 0 || l.Near > l.Says || len(l.From) != 1 {

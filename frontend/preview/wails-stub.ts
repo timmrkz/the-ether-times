@@ -18,7 +18,7 @@
 import noticeList from "../../notices/notices.json";
 import timed from "./performance.json";
 import counted from "./briefs.json";
-import type { LightTold, MemorySide, Need, OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
+import type { LightTold, LabHidden, MemorySide, Need, OpenQuestions, SearchesPage, SearchRow, TagField, TagRow } from "../src/lib/api";
 
 const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
   query: "?raw",
@@ -533,6 +533,24 @@ if (location.search.includes("laboratory=light")) {
   });
   const other = "The client cuts its archive to a third, so a node needs less disk and syncs in a day.";
   Object.assign(labTests[0], { writer: "Gemma 4 12B", others: labCases.map((c) => ({ no: c.no, writer: "Gemma 4 26B A4B", written: other, sentencesWritten: other })) });
+}
+// Words hidden in real text, with ?laboratory=hidden in the test. The
+// sentences are from English Wikinews, what was expected there is not.
+if (location.search.includes("laboratory=hidden")) {
+  const guess = (...words: string[]) => words.map((word, i) => ({ word, sure: 0.4 / (i + 1) }));
+  const gap = (said: string, at: number, ...after: string[]) => ({ words: said.split(" "), at, before: guess("the", "reported", "ten", "Oklahoma"), after: guess(...after) });
+  const hidden: LabHidden = {
+    verdict: "Open",
+    practised: 3286,
+    apart: 358,
+    measures: [
+      { what: "The hidden word is among the ten expected first", of: 1000, before: 4, neighbour: 189, both: 298, after: 310 },
+      { what: "Of the five words nearest to a month or a weekday, months and weekdays", of: 90, before: 1, neighbour: -1, both: -1, after: 48 },
+    ],
+    gaps: [gap("The panel was founded in 1988 by the United Nations .", 5, "2010", "1988", "May", "London", "March"), gap("She was released in November 2010 .", 4, "March", "May", "November", "London"), gap("An additional 15 people were killed in the neighboring state of Tamil Nadu .", 5, "injured", "killed", "hospitalised", "rescued")],
+    near: [{ word: "november", before: guess("the", "storm"), after: guess("march", "may", "july", "august", "monday") }, { word: "killed", before: guess("of", "panel"), after: guess("injured", "rescued", "found") }],
+  };
+  labTests[0].cases = [{ ...labCases[0], ...{ headline: "Words hidden in texts memory never practised on", hidden } }];
 }
 let labDone = 0;
 let labRun = { running: false, stopping: false, ended: null as string | null };
