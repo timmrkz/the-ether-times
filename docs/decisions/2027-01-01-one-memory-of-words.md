@@ -201,6 +201,12 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   and memory could make only one more line of them, a broken one. So what is missing is saying more of the sentences it has.
 - **Light is thrown back:** a word the brightest lines of a story share gives light too, a fifth of it, though the story's
   own posts don't have it. Without it a story was over once its own words were told.
+- **An act that hangs on another is a question too,** `internal/lens/clauses.go`. What something was done for, when and
+  with what it came is asked of the act and answered by another act with questions of its own, "adds 14 oracles,
+  extending its reach to 12 chains". Where such an act says when alone something holds, or which ones are meant, "firms
+  that lack a licence", a line without it says something else, so it is told or the line is not. Blind readers had found
+  that 39 % of the lines lacked something. What somebody turned down, "rejected the claim that they lost coins", is told
+  as no fact.
 - **Somebody is introduced once,** `internal/lens/names.go`, "Vaultco, a bank for robots, paid", by what most of all kept pages
   say behind the name in commas, on whatever day. A number is never what a name is.
 - **The page says how much one sentence has of each line,** in any order. On four earlier days, 155 lines, 134 had all

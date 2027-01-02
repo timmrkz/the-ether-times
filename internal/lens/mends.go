@@ -28,6 +28,10 @@ func mended(words []grammar.Hung) []grammar.Hung {
 		if w.As == "nsubj:pass" && w.On >= 0 && !slices.ContainsFunc(kids[w.On], func(x int) bool { return words[x].As == "aux:pass" }) {
 			w.As = "nsubj"
 		}
+		// "Coins were due to expire" and "were set to" say what is still to come, so the "were" is not of the act.
+		if (w.As == "aux:pass" || w.As == "cop") && w.On > k && slices.ContainsFunc(kids[w.On], func(x int) bool { return x > k && words[x].As == "mark" && strings.EqualFold(words[x].Text, "to") }) {
+			w.As = "dep"
+		}
 		// "Bitcoin worth $30 billion moved" is about Bitcoin, and not about a worth.
 		if strings.EqualFold(w.Text, "worth") && strings.HasPrefix(w.As, "nsubj") && k > 0 && words[k-1].On == k && strings.Contains(" NOUN PROPN ", " "+words[k-1].Kind+" ") {
 			words[k-1].On, words[k-1].As = w.On, w.As
@@ -39,6 +43,20 @@ func mended(words []grammar.Hung) []grammar.Hung {
 			}
 		}
 	}
+	// In "supply falls as Vaultco adds 40 wallets" it falls while Vaultco adds them, and not "as Vaultco".
+	for k := 1; k+1 < len(words); k++ {
+		as, who, act := &words[k-1], &words[k], &words[k+1]
+		if strings.EqualFold(as.Text, "as") && as.As == "case" && as.On == k && (who.As == "nmod" || who.As == "obl") && who.On >= 0 && who.On < k-1 && act.Kind == "VERB" && act.On >= 0 && act.On < k-1 &&
+			!strings.HasSuffix(act.Text, "ing") && !slices.ContainsFunc(kids[k+1], func(x int) bool {
+			return words[x].As == "cc" || strings.HasPrefix(words[x].As, "nsubj") || words[x].As == "aux:pass"
+		}) &&
+			slices.ContainsFunc(kids[k+1], func(x int) bool { return words[x].As == "obj" }) {
+			as.On, as.As = k+1, "mark"
+			who.On, who.As = k+1, "nsubj"
+			act.As = "advcl"
+		}
+	}
+	kids = kidsOf(words)
 	// In "14 attacks, and three bridges lost $5 million" the bridges lost it.
 	for k := range words {
 		var who []int

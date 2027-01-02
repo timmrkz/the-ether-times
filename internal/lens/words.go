@@ -102,6 +102,8 @@ type speaker struct {
 	forms *Forms
 	// faint is the light under which a question is not asked any more.
 	faint float64
+	// bare says no act that hangs on another is asked for, but one that says when alone it holds, see clauses.
+	bare bool
 	// ties is what the lines asked about are connected to.
 	ties map[uint32][]uint32
 	// points is what the line being spelled only points to, see own.

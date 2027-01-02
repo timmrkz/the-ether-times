@@ -119,10 +119,18 @@ func (l *hung) lost(k int, on func(int) bool, said map[string]bool) bool {
 			return true
 		case !done && !said[l.keys[x]] && core(as):
 			return true // "should have", "says reserves", "could be delayed"
+		case as == "mark" && l.keys[x] == "to" && x < k && slices.ContainsFunc(l.kids[k], func(y int) bool {
+			return y < x && on(y) && strings.Contains(" aux aux:pass cop ", " "+l.words[y].As+" ")
+		}):
+			return true // "coins were due to expire" is not "coins were expire"
 		case as == "conj" && slices.ContainsFunc(l.kids[k], func(y int) bool { return l.keys[y] == "between" && on(y) }):
 			return true
 		case as == "advmod" && strings.Contains(" below above under over ", " "+l.keys[x]+" ") && x < k:
 			return true // "fell below $45" is not "fell $45"
+		case l.words[k].Kind == "VERB" && strings.HasSuffix(l.keys[k], "ing") && strings.HasPrefix(as, "obl") && !slices.ContainsFunc(l.kids[k], func(y int) bool { return completes(l.words[y].As) && on(y) }):
+			return true // "showed it trading"
+		case as == "amod" && said["than"], as == "advcl" && l.words[k].Kind == "NOUN":
+			return true // "a model than the old one", "exactly two days"
 		case as == "amod" && strings.Contains(" first second third last only next ", " "+l.keys[x]+" "):
 			return true
 		}

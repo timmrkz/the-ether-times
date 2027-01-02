@@ -57,6 +57,24 @@ func (l *hung) asked(k int) bool {
 			return true
 		}
 	}
+	if on := l.words[k].On; on >= 0 {
+		// "The framing that coins are safe" says so of a framing, and "selling while prices hold could help" of no price.
+		if strings.HasPrefix(l.words[k].As, "acl") && slices.ContainsFunc(l.kids[k], func(x int) bool { return l.keys[x] == "that" }) &&
+			slices.ContainsFunc(l.kids[k], func(x int) bool { return strings.HasPrefix(l.words[x].As, "nsubj") && l.keys[x] != "that" }) {
+			return true
+		}
+		if l.words[k].As == "ccomp" && slices.ContainsFunc(l.kids[k], func(x int) bool { return l.keys[x] == "that" && x > on && l.words[x-1].Kind == "NOUN" }) {
+			return true // "rejected the claim that they lost coins" says of no lost coins
+		}
+		if by, _ := l.leader(k); l.words[k].As == "advcl" && len(by) > 1 {
+			return true // "only when they sell" says of nobody that sold
+		}
+		for at, n := on, 0; l.words[k].As == "advcl" && at >= 0 && n < len(l.words); at, n = l.words[at].On, n+1 {
+			if slices.ContainsFunc(l.kids[at], func(x int) bool { return strings.Contains(" could would may might ", " "+l.keys[x]+" ") }) {
+				return true
+			}
+		}
+	}
 	return slices.ContainsFunc(l.kids[k], func(x int) bool {
 		// "If the key leaked, they lost all" says neither, and "bans them from trading" is no ban of them.
 		if l.words[x].As == "advcl" && slices.ContainsFunc(l.kids[x], func(y int) bool {
@@ -277,6 +295,25 @@ func (s *speaker) shape(h happening, led bool) (act, form string, score float64)
 		}
 	}
 	return act, form, score
+}
+
+// asItStands is the act at at in the form its own line has it in, for one led by another, "plans to move from Porto to
+// Turin", that no other line tells that way. It is none where part of it stands before it or it is done to somebody.
+func (s *speaker) asItStands(at standing) (act, form string, score float64) {
+	l := &s.lines[at.line]
+	form = "*"
+	for _, k := range l.kids[at.at] {
+		switch as := l.does(k); {
+		case l.words[k].As == "aux:pass" || l.words[k].As == "cop" || part(l.words[k].As) && (k < at.at || l.stands(k)):
+			return "", "", 0
+		case part(l.words[k].As):
+			form += "|" + as
+		}
+	}
+	if form == "*" || l.words[at.at].Kind != "VERB" {
+		return "", "", 0
+	}
+	return l.keys[at.at], form, l.light
 }
 
 // frame is what fills each slot of a form told by act, all of it from one line, the one the most voices agree with: who,
@@ -599,11 +636,18 @@ func (l *hung) broken(at []int) bool {
 			if on := next.On; strings.Contains(" NOUN PROPN ", " "+last.Kind+" ") && on > p && !strings.HasPrefix(l.words[on].As, "nsubj") && !strings.HasPrefix(l.words[on].As, "obl") {
 				return true // "gives firms" of "gives firms a route"
 			}
-		case "VERB":
-			if strings.Contains(" NUM SYM ", " "+last.Kind+" ") && strings.HasSuffix(l.keys[p+1], "ing") {
+		case "VERB", "AUX":
+			ing := strings.HasSuffix(l.keys[p+1], "ing")
+			if next.Kind == "VERB" && strings.Contains(" NUM SYM ", " "+last.Kind+" ") && ing {
 				return true // "shows $40 million" of "shows $40 million going in"
 			}
+			if strings.Contains(" NOUN PROPN ", " "+last.Kind+" ") && !ing && !strings.HasSuffix(l.keys[p+1], "ed") && !l.within[p+1] {
+				return true // "as Vaultco" of "as Vaultco adds 40 wallets"
+			}
 		case "ADP":
+			if last.Kind == "ADJ" && next.On > p && l.words[next.On].On == p {
+				return true // "a fee comparable" of "a fee comparable to others"
+			}
 			if last.Kind == "ADV" && next.As == "fixed" || last.Kind == "ADP" {
 				return true
 			}
@@ -702,11 +746,15 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		if x == 0 {
 			continue
 		}
-		// What breaks off with all that is bright enough may stand with less: only its brightest parts are asked for then.
+		// What breaks off with all that is bright enough may stand with less: without the acts that hang on it, and then with
+		// only its brightest parts.
+	tries:
 		for _, s.faint = range []float64{faint, 1.5 * faint, 2.2 * faint} {
-			if o, ok := s.ask(h, act, form); ok && !ours(o.words) && !s.breaksOff(o) && !s.holed(o) {
-				all = append(all, o)
-				break
+			for _, s.bare = range []bool{false, true} {
+				if o, ok := s.ask(h, act, form); ok && !ours(o.words) && !s.breaksOff(o) && !s.holed(o) {
+					all = append(all, o)
+					break tries
+				}
 			}
 		}
 		s.faint = faint

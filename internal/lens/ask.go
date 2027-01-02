@@ -234,10 +234,17 @@ func (w *word) does(slot string) *word {
 
 // answer is the word most voices answer q with, nil where it says nothing by itself.
 func (s *speaker) answer(q question) *word {
+	if q.slot == "advcl" || q.slot == "acl:relcl" {
+		return s.told(q)
+	}
 	out := &word{key: q.answer, slot: q.slot, at: q.at, off: q.off, who: q.of.who || q.of.h != nil && q.slot == "nsubj"}
 	if q.slot == "xcomp" || q.slot == "ccomp" {
 		sub := s.happened(q.at)
-		if a, f, x := s.shape(sub, q.slot == "xcomp"); x > 0 {
+		a, f, x := s.shape(sub, q.slot == "xcomp")
+		if x == 0 && q.slot == "xcomp" {
+			a, f, x = s.asItStands(q.at[0])
+		}
+		if x > 0 {
 			out.key, out.h, out.form = a, &sub, f
 			if by := s.marked(q.at); by != "" {
 				out.by = []string{by}
@@ -303,7 +310,7 @@ func (s *speaker) thing(w *word, part bool) *word {
 	w.at = s.amount(s.listed(w.at))
 	for _, a := range w.at {
 		l := &s.lines[a.line]
-		if l.stands(a.at) || part && l.words[a.at].Kind == "DET" || !said(l.keys[a.at]) {
+		if l.stands(a.at) || part && l.words[a.at].Kind == "DET" && l.keys[a.at] != "each" || !said(l.keys[a.at]) {
 			return nil
 		}
 	}
@@ -349,13 +356,20 @@ func (s *speaker) opens(w *word, light float64) ([]question, bool) {
 			if as == "case" && strings.Contains(" advmod amod nummod compound ", " "+l.words[a.at].As+" ") {
 				as = "fixed" // the "than" of "more than five"
 			}
-			if as == "acl" && l.sorts(k) || l.words[a.at].As == "acl" && completes(as) {
+			restricts := l.sortsOut(k)
+			if restricts {
+				as = "acl:relcl"
+			}
+			if restricts || as == "acl" && l.sorts(k) || l.words[a.at].As == "acl" && completes(as) {
 				// Which of several it is, "wallets sold by Vaultco".
 			} else if part(as) || strings.Contains(" punct case cc mark aux parataxis acl acl:relcl advcl dep ", " "+as+" ") || l.stands(k) || l.within[k] || !said(l.keys[k]) || as == "advmod" && l.denies(k) || as == "appos" && k > 0 && slices.ContainsFunc(l.words[:k], func(x grammar.Hung) bool { return x.Text == "(" }) || strings.Contains(l.keys[k], ";") || as == "conj" && !l.several(a.at) ||
 				(as == "compound" || as == "flat") && (!name[l.keys[k]] || l.parted(k, a.at)) {
 				continue
 			}
 			slot := l.slot(k)
+			if restricts {
+				slot = as
+			}
 			id := slot
 			if strings.Contains(" compound flat amod nummod conj ", " "+as+" ") {
 				id += "/" + l.keys[k]
@@ -394,6 +408,10 @@ func (s *speaker) opens(w *word, light float64) ([]question, bool) {
 		}
 		if as == "amod" && strings.Contains(" first second third last only next ", " "+q.answer+" ") && q.light > 0 {
 			q.light, q.must = max(s.faint, q.light), true // "the network" is not "the first network"
+		}
+		if q.slot == "acl:relcl" && share > .5 {
+			q.light, q.must = max(s.faint, q.light), true // "firms can't trade" is not "firms that lack a licence can't trade"
+			q.at = q.at[:1]
 		}
 		if q.slot == "nmod of" && share > .5 {
 			q.light, q.must = max(s.faint, q.light), true // nor does "a total" say of what
@@ -514,7 +532,7 @@ func (s *speaker) opensAct(w *word, light float64) []question {
 		}
 		out = append(out, q)
 	}
-	return out
+	return append(out, s.clauses(w, light)...)
 }
 
 // telling is the places the act of w stands at.
@@ -669,12 +687,12 @@ func (s *speaker) spellAct(w *word) ([]string, bool) {
 		}
 		return strings.Fields(heaviest(count))
 	}
-	if !is && !passive && strings.HasSuffix(w.key, "ing") && len(little("aux")) == 0 && !s.led(*w.h) {
+	if !is && !passive && strings.HasSuffix(w.key, "ing") && len(little("aux")) == 0 && !s.led(*w.h) && w.slot != "advcl" {
 		return nil, false // "the token reaching" is no line yet
 	}
 	// "The sum halved" is one, however often it has halved.
 	past := strings.HasSuffix(w.key, "ed") && s.forms.passive(w.key) < .3
-	if !is && !passive && !past && len(little("aux")) == 0 && s.forms.helped[w.key] > .7*s.forms.of[w.key] {
+	if !is && !passive && !past && w.slot != "advcl" && len(little("aux")) == 0 && s.forms.helped[w.key] > .7*s.forms.of[w.key] {
 		return nil, false // nor is "the coins taken"
 	}
 	for _, slot := range slots {
@@ -723,7 +741,7 @@ func (s *speaker) spellAct(w *word) ([]string, bool) {
 	// What the line has beside its form stands behind it, in the order it is said in.
 	var more []*word
 	for _, k := range w.kids {
-		if strings.HasPrefix(k.slot, "obl") && !slices.ContainsFunc(slots, func(slot string) bool { return w.does(slot) == k }) {
+		if (k.slot == "advcl" || strings.HasPrefix(k.slot, "obl")) && !slices.ContainsFunc(slots, func(slot string) bool { return w.does(slot) == k }) {
 			more = append(more, k)
 		}
 	}
