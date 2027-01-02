@@ -28,13 +28,32 @@ type Label int16
 // them. It only bounds the cost.
 const top = 8
 
-// node is what a space keeps of one node.
+// node is what a space keeps of one node: its connections of each label, and
+// how strong all of them to each node are together.
 type node struct {
-	by    map[Label]map[Node]float32
-	sums  map[Label]float32
-	best  map[Label][]Node
+	ways  []way
 	to    map[Node]float32
 	total float32
+}
+
+// way is the connections of one label that leave a node: to each node, their
+// sum, and the strongest in order. A node has a few labels, so they are found
+// by reading them, which is quicker than a map.
+type way struct {
+	label Label
+	by    map[Node]float32
+	sum   float32
+	best  []Node
+}
+
+// way is the connections of label that leave n, nil for none.
+func (n *node) way(label Label) *way {
+	for i := range n.ways {
+		if n.ways[i].label == label {
+			return &n.ways[i]
+		}
+	}
+	return nil
 }
 
 // pair is a node and a bubble it is in.
@@ -51,11 +70,11 @@ type Space struct {
 	nodes   []node
 	around  []Node
 	center  []Node
-	members map[Node][]member
+	members [][]member
 	of      [][]Node
-	// sureOf is how sure the rule was of each node in each bubble, to look it
-	// up at once.
-	sureOf map[pair]float32
+	// ofSure is how sure the rule was of n in each bubble of of[n], in the
+	// same order.
+	ofSure [][]float32
 	// Rule is the learner of this space's rules.
 	Rule Rule
 	// Reach is how many places either side a line's nodes are connected.
@@ -71,16 +90,18 @@ type Space struct {
 
 // New is an empty space shaped by rule.
 func New(rule Rule, reach, most int) *Space {
-	return &Space{members: map[Node][]member{}, sureOf: map[pair]float32{}, Rule: rule, Reach: reach, Most: most, Levels: 1}
+	return &Space{Rule: rule, Reach: reach, Most: most, Levels: 1}
 }
 
 // Add adds a node and gives its number.
 func (s *Space) Add() Node {
 	n := Node(len(s.nodes))
-	s.nodes = append(s.nodes, node{by: map[Label]map[Node]float32{}, sums: map[Label]float32{}, best: map[Label][]Node{}, to: map[Node]float32{}})
+	s.nodes = append(s.nodes, node{to: map[Node]float32{}})
 	s.around = append(s.around, -1)
 	s.center = append(s.center, -1)
 	s.of = append(s.of, nil)
+	s.ofSure = append(s.ofSure, nil)
+	s.members = append(s.members, nil)
 	return n
 }
 
@@ -90,17 +111,18 @@ func (s *Space) Nodes() int { return len(s.nodes) }
 // Connect makes the connection from a to b of label stronger by by.
 func (s *Space) Connect(a, b Node, label Label, by float32) {
 	n := &s.nodes[a]
-	m := n.by[label]
-	if m == nil {
-		m = map[Node]float32{}
-		n.by[label] = m
+	w := n.way(label)
+	if w == nil {
+		n.ways = append(n.ways, way{label: label, by: map[Node]float32{}})
+		w = &n.ways[len(n.ways)-1]
 	}
+	m := w.by
 	m[b] += by
-	n.sums[label] += by
+	w.sum += by
 	n.to[b] += by
 	n.total += by
 	// The strongest stay in order: b moves up past those weaker than it now.
-	best := n.best[label]
+	best := w.best
 	i := slices.Index(best, b)
 	switch {
 	case i >= 0:
@@ -114,17 +136,22 @@ func (s *Space) Connect(a, b Node, label Label, by float32) {
 	for ; i > 0 && (m[best[i-1]] < m[best[i]] || m[best[i-1]] == m[best[i]] && best[i-1] > best[i]); i-- {
 		best[i-1], best[i] = best[i], best[i-1]
 	}
-	n.best[label] = best
+	w.best = best
 }
 
 // Strength is how strong the connection from a to b of label is.
-func (s *Space) Strength(a, b Node, label Label) float32 { return s.nodes[a].by[label][b] }
+func (s *Space) Strength(a, b Node, label Label) float32 {
+	if w := s.nodes[a].way(label); w != nil {
+		return w.by[b]
+	}
+	return 0
+}
 
 // Share is the connection from a to b of label as a share of all of that label
 // that leave a.
 func (s *Space) Share(a, b Node, label Label) float32 {
-	if sum := s.nodes[a].sums[label]; sum > 0 {
-		return s.nodes[a].by[label][b] / sum
+	if w := s.nodes[a].way(label); w != nil && w.sum > 0 {
+		return w.by[b] / w.sum
 	}
 	return 0
 }
@@ -141,18 +168,23 @@ func (s *Space) Tie(a, b Node) float32 {
 // Each calls f for every connection leaving n of label, with its share of all
 // of that label.
 func (s *Space) Each(n Node, label Label, f func(to Node, share float32)) {
-	sum := s.nodes[n].sums[label]
-	if sum == 0 {
+	w := s.nodes[n].way(label)
+	if w == nil || w.sum == 0 {
 		return
 	}
-	for to, w := range s.nodes[n].by[label] {
-		f(to, w/sum)
+	for to, by := range w.by {
+		f(to, by/w.sum)
 	}
 }
 
 // Best are the strongest nodes a connection of label leads to from n, the
 // strongest first, not to be changed.
-func (s *Space) Best(n Node, label Label) []Node { return s.nodes[n].best[label] }
+func (s *Space) Best(n Node, label Label) []Node {
+	if w := s.nodes[n].way(label); w != nil {
+		return w.best
+	}
+	return nil
+}
 
 // Around is the bubble around n, made the first time it is asked for. It holds
 // n itself, for sure.
@@ -174,11 +206,11 @@ func (s *Space) Center(b Node) (Node, bool) { return s.center[b], s.center[b] >=
 
 func (s *Space) join(n, b Node, sure float32) {
 	ms := s.members[b]
-	if _, ok := s.sureOf[pair{n, b}]; ok {
-		i := slices.IndexFunc(ms, func(m member) bool { return m.n == n })
+	if i := s.at(n, b); i >= 0 {
 		ms[i].sure = sure
-		s.sureOf[pair{n, b}] = sure
-		s.sortOf(n, slices.Index(s.of[n], b))
+		k := slices.Index(s.of[n], b)
+		s.ofSure[n][k] = sure
+		s.sortOf(n, k)
 		return
 	}
 	if s.Most > 0 && len(ms) >= s.Most {
@@ -191,23 +223,32 @@ func (s *Space) join(n, b Node, sure float32) {
 	}
 	s.members[b] = append(ms, member{n, sure})
 	s.of[n] = append(s.of[n], b)
-	s.sureOf[pair{n, b}] = sure
+	s.ofSure[n] = append(s.ofSure[n], sure)
 	s.sortOf(n, len(s.of[n])-1)
+}
+
+// at is where n stands among the members of b, -1 where it is not in it. A
+// bubble holds few, so reading them is quicker than a map.
+func (s *Space) at(n, b Node) int {
+	for i, m := range s.members[b] {
+		if m.n == n {
+			return i
+		}
+	}
+	return -1
 }
 
 // sortOf moves the bubble at i of the bubbles n is in to its place, so they
 // stand the surest first.
 func (s *Space) sortOf(n Node, i int) {
-	of := s.of[n]
-	before := func(x, y Node) bool {
-		a, b := s.sure(n, x), s.sure(n, y)
-		return a > b || a == b && x < y
+	of, sure := s.of[n], s.ofSure[n]
+	before := func(x, y int) bool { return sure[x] > sure[y] || sure[x] == sure[y] && of[x] < of[y] }
+	swap := func(x, y int) { of[x], of[y], sure[x], sure[y] = of[y], of[x], sure[y], sure[x] }
+	for ; i > 0 && before(i, i-1); i-- {
+		swap(i, i-1)
 	}
-	for ; i > 0 && before(of[i], of[i-1]); i-- {
-		of[i-1], of[i] = of[i], of[i-1]
-	}
-	for ; i < len(of)-1 && before(of[i+1], of[i]); i++ {
-		of[i+1], of[i] = of[i], of[i+1]
+	for ; i < len(of)-1 && before(i+1, i); i++ {
+		swap(i, i+1)
 	}
 }
 
@@ -227,18 +268,19 @@ func (s *Space) leave(n, b Node) {
 	if s.center[b] == n {
 		return
 	}
-	if _, ok := s.sureOf[pair{n, b}]; !ok {
+	i := s.at(n, b)
+	if i < 0 {
 		return
 	}
-	delete(s.sureOf, pair{n, b})
-	s.members[b] = slices.DeleteFunc(s.members[b], func(m member) bool { return m.n == n })
-	s.of[n] = slices.DeleteFunc(s.of[n], func(m Node) bool { return m == b })
+	s.members[b] = slices.Delete(s.members[b], i, i+1)
+	k := slices.Index(s.of[n], b)
+	s.of[n] = slices.Delete(s.of[n], k, k+1)
+	s.ofSure[n] = slices.Delete(s.ofSure[n], k, k+1)
 }
 
 // In says whether n is in the bubble b.
 func (s *Space) In(n, b Node) bool {
-	_, ok := s.sureOf[pair{n, b}]
-	return ok
+	return s.at(n, b) >= 0
 }
 
 // Members calls f for each node in the bubble b, with how sure the rule was of
@@ -260,11 +302,11 @@ func (s *Space) Size(b Node) int { return len(s.members[b]) }
 // share of all of them, the bubble around n itself among them.
 func (s *Space) Of(n Node, f func(b Node, share float32)) {
 	sum := float32(0)
-	for _, b := range s.of[n] {
-		sum += s.sure(n, b)
+	for _, sure := range s.ofSure[n] {
+		sum += sure
 	}
-	for _, b := range s.of[n] {
-		f(b, s.sure(n, b)/sum)
+	for k, b := range s.of[n] {
+		f(b, s.ofSure[n][k]/sum)
 	}
 }
 
@@ -275,7 +317,12 @@ func (s *Space) Kinds(n Node, most int) []Node { return s.of[n][:min(most, len(s
 // Sure is how sure the rule was that n belongs in b, 0 where it is not in it.
 func (s *Space) Sure(n, b Node) float32 { return s.sure(n, b) }
 
-func (s *Space) sure(n, b Node) float32 { return s.sureOf[pair{n, b}] }
+func (s *Space) sure(n, b Node) float32 {
+	if i := s.at(n, b); i >= 0 {
+		return s.members[b][i].sure
+	}
+	return 0
+}
 
 // Counts are how many nodes, bubbles, connections and places in bubbles the
 // space holds, for the page.
@@ -284,8 +331,8 @@ func (s *Space) Counts() (nodes, bubbles, connections, placed int) {
 		if s.center[i] >= 0 {
 			bubbles++
 		}
-		for _, m := range s.nodes[i].by {
-			connections += len(m)
+		for _, w := range s.nodes[i].ways {
+			connections += len(w.by)
 		}
 	}
 	for _, ms := range s.members {

@@ -73,11 +73,11 @@ func (s *Space) Belonging(n, b Node) Shown {
 // how strong it is.
 func (s *Space) slot(n, c Node) float32 {
 	all, both := float32(0), float32(0)
-	for label, xs := range s.nodes[c].best {
-		for _, x := range xs {
-			w := s.nodes[c].by[label][x]
+	for _, way := range s.nodes[c].ways {
+		for _, x := range way.best {
+			w := way.by[x]
 			all += w
-			if s.Strength(x, n, -label) > 0 {
+			if s.Strength(x, n, -way.label) > 0 {
 				both += w
 			}
 		}

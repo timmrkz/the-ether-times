@@ -77,14 +77,23 @@ func (s *Space) pour(line [][]Weighed) {
 			}
 		}
 	}
+	// A node and a bubble are asked about once a line: a word that comes
+	// again in it would ask the same again.
+	asked := map[pair]bool{}
+	reshape := func(n, b Node) {
+		if !asked[pair{n, b}] {
+			asked[pair{n, b}] = true
+			s.Reshape(n, b)
+		}
+	}
 	for i, here := range line {
 		for _, a := range here {
 			b := s.Around(a.N)
 			for _, c := range s.Stood(line, i, a.N) {
-				s.Reshape(c, b)
+				reshape(c, b)
 			}
 			if least := s.least(b); least >= 0 {
-				s.Reshape(s.members[b][least].n, b)
+				reshape(s.members[b][least].n, b)
 			}
 		}
 	}
