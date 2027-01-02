@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"reflect"
-	"slices"
 	"sync"
 	"testing"
 )
@@ -136,7 +135,7 @@ func TestAStoryIsToldTheSameEveryTime(t *testing.T) {
 	}
 }
 
-// What a step adds makes the story better where it fits better than the whole does, and a story ends where none is left
+// What a step adds makes the story better where more of it is right than of the whole, and a story ends where none is left
 // that does.
 func TestAStoryEndsWhereNothingMakesItBetter(t *testing.T) {
 	t.Parallel()
@@ -146,14 +145,14 @@ func TestAStoryEndsWhereNothingMakesItBetter(t *testing.T) {
 		told := s.begin(x.Lens(x.texts[i]))
 		for range s.story(x.Lens(x.texts[i]), x.law) {
 			next := told.answers(x.law)[0]
-			if was := told.right / (told.used + x.law.energy); next.fits <= was {
-				t.Errorf("%q goes on with what fits %.2f well, and is told %.2f well", x.texts[i][0], next.fits, was)
+			if was := told.right / (told.used + x.law.energy*told.opens); next.right/next.says <= was {
+				t.Errorf("%q goes on with what is %.2f right, and is told %.2f well", x.texts[i][0], next.right/next.says, was)
 			}
 			told.tell(next, x.law)
 		}
 		for _, next := range told.answers(x.law) {
-			if was := told.right / (told.used + x.law.energy); next.says > 0 && next.fits > was+1e-9 && len(told.told) < mostSteps {
-				t.Errorf("%q ends, and something fits %.2f well where it is told %.2f well", x.texts[i][0], next.fits, was)
+			if was := told.right / (told.used + x.law.energy*told.opens); next.says > 0 && next.right/next.says > was+1e-9 && len(told.told) < mostSteps {
+				t.Errorf("%q ends, and something is %.2f right where it is told %.2f well", x.texts[i][0], next.right/next.says, was)
 			}
 		}
 	}
@@ -167,7 +166,7 @@ func (s *light) rebuilt(told []Step, truth *light) float64 {
 	for _, step := range told {
 		var has []stood
 		for _, x := range s.has[step.Hap] {
-			if x.at == itself || slices.Contains(step.Say, x.at) {
+			if s.w.says(step.Say, x) {
 				has = append(has, x)
 			}
 		}

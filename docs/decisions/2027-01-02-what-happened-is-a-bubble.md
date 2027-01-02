@@ -62,9 +62,16 @@ internal/grammar  words of a line, and the teacher of the reading
 - **Ties** lead from one happening to the next: by a small word, "after", "to", by what somebody says, or because it is
   told next. They are what keeps the light in a story, in the place of texts.
 - **Saying** reads the web. Each act has the order its places are mostly told in, learned from all tellings.
-- **What stands as a line** is learned too. Half sentences came out as lines, "which operates the Border Agency". The web
-  counts how often each way of telling an act, and each word that does it, was what its line was about, and which places
-  such an act is hardly ever told without. What mostly was a part of another is no line.
+- **Saying back** tells memory what it understood. Each telling it took in is said by itself once all is poured, and held
+  against the words it was heard in: how many neighbours are the same, of the longer of the two. The words heard are then
+  let go, and that one number stays. It says whether a line was read well, and whether it is a line or only a piece of
+  one, "which operates the Border Agency". How well a step fits is multiplied by it. There was a judge of its own beside
+  the light before, which guessed from the small word before an act what stands alone. It threw out "DeFi nearly halved
+  from $111B in January to $56B by mid-December", which the light had found first.
+- **A line follows one telling**, the best understood of those that say most of what the light falls on, and names each
+  part as the web names it most surely. So it joins nothing that no text told together.
+- **How long a story gets** goes by how much its own texts say where they open. How many times that a story tells is
+  learned from the texts told again. A story of one short post ends early.
 - **Done to somebody** is told in another order than done by somebody, so the order of an act is counted for each:
   "emergency personnel were notified".
 - **Learning** hides texts, tells them again from the rest, and makes what led there worth more or less.

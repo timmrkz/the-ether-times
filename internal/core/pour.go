@@ -65,9 +65,10 @@ func (w *Web) Pour(texts ...Text) {
 			at[k] = w.At(word)
 		}
 		said := w.told(at, l.labels, l.sure)
-		if strings.HasSuffix(strings.TrimSpace(l.said), "?") {
+		// What a line asks it doesn't tell, so nothing of it is said back.
+		if !strings.HasSuffix(strings.TrimSpace(l.said), "?") {
 			for i := range said {
-				said[i].asked = true
+				said[i].heard = at
 			}
 		}
 		if now := w.join(said); len(now) > 0 {
@@ -77,6 +78,7 @@ func (w *Web) Pour(texts ...Text) {
 			before = now
 		}
 	}
+	w.hearBack()
 }
 
 // told is a happening as one line tells it, and how it is tied to the one before.
@@ -87,8 +89,6 @@ type told struct {
 	by    Word
 	tied  int  // which of the line it is tied to, -1 for none
 	main  bool // the line is about it
-	on    bool // it goes on in another one
-	asked bool // the line asks, so it is about it and doesn't tell it
 	sure  float32
 }
 
@@ -245,14 +245,6 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 			Act: map[Word]float32{p.words[0]: p.sure}, At: map[Place]map[Thing]float32{}, N: 1, done: p.what == actDone,
 			with: map[Word][]Word{p.words[0]: p.before}, led: map[Thing][]Word{},
 		}, tied: -1, sure: p.sure}
-		switch {
-		case len(p.before) > 0:
-			out[n].behind = p.before[0]
-		case p.linked:
-			out[n].behind = p.link
-		default:
-			out[n].behind = bare
-		}
 	}
 	nearest := func(i int) int {
 		n := 0
@@ -398,9 +390,8 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 		switch {
 		case p.linked:
 			out[n].tied, out[n].by = to, p.link
-			out[to].on = out[to].on || w.Words[p.link] == "to"
 		case !p.marked && p.what == act2 && acts[to] < i && len(out[to].At[What]) == 0:
-			out[n].tied, out[n].by, out[to].on = to, that, true
+			out[n].tied, out[n].by = to, that
 		}
 		// Whoever did the one before does this too, where nobody else is named, but less surely.
 		if out[n].At[Who] == nil && !out[n].done && !out[to].done {
@@ -435,13 +426,9 @@ func (w *Web) join(all []told) []Hap {
 		h, ok := w.same(&o.Happening)
 		if !ok {
 			h = Hap(len(w.Haps))
-			w.Haps = append(w.Haps, Happening{Act: map[Word]float32{}, At: map[Place]map[Thing]float32{}, with: map[Word][]Word{}, led: map[Thing][]Word{}, done: o.done, behind: o.behind})
+			w.Haps = append(w.Haps, Happening{Act: map[Word]float32{}, At: map[Place]map[Thing]float32{}, with: map[Word][]Word{}, led: map[Thing][]Word{}, done: o.done})
 		}
 		w.grow(h, &o.Happening)
-		if o.main && !o.asked {
-			w.Haps[h].Alone++
-			w.Haps[h].behind = o.behind
-		}
 		at[i] = h
 	}
 	for i, o := range all {
@@ -474,6 +461,7 @@ func either(a, b float32) float32 { return 1 - (1-a)*(1-b) }
 func (w *Web) grow(h Hap, o *Happening) {
 	had := &w.Haps[h]
 	had.N++
+	had.tellings = append(had.tellings, o)
 	for u, x := range o.Act {
 		had.Act[u] = either(had.Act[u], x)
 		if _, ok := had.with[u]; !ok {
@@ -610,34 +598,14 @@ func (w *Web) learn(o told) {
 	for _, u := range acts {
 		w.asAct[u] = true
 	}
-	for _, key := range append(w.ways(&o.Happening), allWays) {
-		n := w.alone[key]
-		n[1]++
-		if o.main && !o.asked {
-			n[0]++
-		}
-		w.alone[key] = n
-	}
 	for _, u := range append(acts, allActs) {
 		u = o.told(u)
-		w.acts[u]++
-		if w.had[u] == nil {
-			w.had[u], w.order[u], w.Usual[u] = map[Place]float32{}, map[[2]Place]float32{}, map[Place]float32{}
+		if w.order[u] == nil {
+			w.order[u] = map[[2]Place]float32{}
 		}
 		for i, p := range o.order {
-			if !slices.Contains(o.order[:i], p) {
-				w.had[u][p]++
-			}
 			for _, q := range o.order[i+1:] {
 				w.order[u][[2]Place{p, q}]++
-			}
-		}
-		if o.on || slices.ContainsFunc(o.order, func(p Place) bool { return p != Who && p != itself }) {
-			w.had[u][more]++
-		}
-		for p, x := range w.had[u] {
-			if p < itself {
-				w.Usual[u][p] = x / w.acts[u]
 			}
 		}
 	}

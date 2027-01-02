@@ -36,10 +36,11 @@ func (w *Web) Train(ctx context.Context, texts []Hidden) Law {
 	law, s := unlearned(), w.shine()
 	truths := make([]*light, len(texts))
 	each(len(texts), func(i int) { truths[i] = texts[i].Told.shine() })
-	law.energy = 0
-	for _, truth := range truths {
-		law.energy += s.size(truth) / float64(len(texts))
+	opens, tells := 0.0, 0.0
+	for i, truth := range truths {
+		opens, tells = opens+s.begin(texts[i].Lens).opens, tells+s.size(truth)
 	}
+	law.energy = tells / max(opens, 1e-9)
 	for turn := range turns {
 		for from := 0; from < len(texts); from += atOnce {
 			if ctx.Err() != nil {
@@ -79,13 +80,6 @@ func (t *walk) retell(truth *light, law Law, led bool) {
 			if x := t.good(a.hap, truth); led && x > most {
 				goes, most = i, x
 			}
-		}
-		near, both := t.closest(next[goes].hap, truth)
-		for _, p := range t.parts(next[goes].hap) {
-			if both == 0 {
-				break // the text says nothing of it, so it teaches no place
-			}
-			teach(&t.moves, p.ways, t.said(next[goes].hap, p.at, near, truth)-law.fits(p.ways))
 		}
 		t.tell(next[goes], law)
 	}
@@ -140,21 +134,6 @@ func (t *walk) nearest(has []stood, truth *light) (Hap, float64) {
 		}
 	}
 	return best, most
-}
-
-// said is how much of what stands at p of h the happening near of truth says too.
-func (t *walk) said(h Hap, p Place, near Hap, truth *light) float64 {
-	both, all := 0.0, 1e-9
-	for _, x := range t.has[h] {
-		if x.at != p {
-			continue
-		}
-		all += t.rare[x.word]
-		if slices.ContainsFunc(truth.has[near], func(y stood) bool { return y.word == x.word }) {
-			both += t.rare[x.word]
-		}
-	}
-	return both / all
 }
 
 // size is how much a text says, each word once.

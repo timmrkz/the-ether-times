@@ -13,7 +13,7 @@ import (
 func found(t *testing.T, w *Web, says string) Hap {
 	t.Helper()
 	for i := range w.Haps {
-		if strings.Contains(w.Say(Hap(i), slices.Sorted(maps.Keys(w.Haps[i].At))), says) {
+		if strings.Contains(w.Say(Hap(i), w.Parts(Hap(i), nil)), says) {
 			return Hap(i)
 		}
 	}
@@ -43,10 +43,7 @@ func TestTwoTellingsAreOneHappeningAndSurer(t *testing.T) {
 func TestSayReadsTheWebAlone(t *testing.T) {
 	w := only(Text{"Vanuatu sends lone Paralympian to London"})
 	w.reader = nil
-	if got, want := w.Say(0, []Place{What, Who, w.Place("to")}), "Vanuatu sends lone Paralympian to London."; got != want {
-		t.Errorf("said %q, want %q", got, want)
-	}
-	if got, want := w.Say(0, []Place{Who, What}), "Vanuatu sends lone Paralympian."; got != want {
+	if got, want := w.Say(0, w.Parts(0, nil)), "Vanuatu sends lone Paralympian to London."; got != want {
 		t.Errorf("said %q, want %q", got, want)
 	}
 }
@@ -58,7 +55,7 @@ func TestWhoeverItWasDoneToOpensTheLine(t *testing.T) {
 	}
 }
 
-func TestMemoryLearnsWhatStandsAsALine(t *testing.T) {
+func TestAPieceOfALineComesBackLessThanALine(t *testing.T) {
 	w := poured()
 	for says, whole := range map[string]bool{
 		"The Panel was founded by the United Nations in 1988.": true,
@@ -66,8 +63,8 @@ func TestMemoryLearnsWhatStandsAsALine(t *testing.T) {
 		"Which operates the Border Agency.":                    false,
 		"Germany winning the opening tip-off.":                 false,
 	} {
-		if got := w.Whole(found(t, w, says)); got >= .5 != whole {
-			t.Errorf("%q stands as a line %.2f, want %v", says, got, whole)
+		if got := w.telling(found(t, w, says), nil).kept; got >= .5 != whole {
+			t.Errorf("%.2f of the line of %q came back, want half or more %v", got, says, whole)
 		}
 	}
 }
@@ -82,7 +79,7 @@ func TestWhatIsToldNextHangsTogether(t *testing.T) {
 func TestWhatSomebodyExpectsIsSaidWithIt(t *testing.T) {
 	said := "According to the UN, the convention intends to grant the workers several rights."
 	w := only(Text{said})
-	if got := w.Say(found(t, w, "intends"), []Place{Who}); !strings.Contains(got, "intends to grant") {
+	if got := w.Say(0, w.Parts(0, nil)); !strings.Contains(got, "intends to grant") {
 		t.Errorf("said %q of %q", got, said)
 	}
 }
@@ -102,9 +99,10 @@ func TestTwoWordsAreWrittenTogetherAsTheyMostlyWere(t *testing.T) {
 
 func TestAQuestionIsNotToldAsNews(t *testing.T) {
 	asked := `"Does anyone really believe that David Cameron came into politics to create more responsible capitalism?"`
-	for i, h := range only(Text{strings.Trim(asked, `"`)}).Haps {
-		if h.Alone > 0 {
-			t.Errorf("happening %d of a question counts as a line about it", i)
+	w := only(Text{strings.Trim(asked, `"`)})
+	for i := range w.Haps {
+		if w.telling(Hap(i), nil).kept > 0 {
+			t.Errorf("happening %d of a question can be told", i)
 		}
 	}
 }

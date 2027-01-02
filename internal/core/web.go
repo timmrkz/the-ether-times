@@ -31,9 +31,6 @@ const (
 // itself is the act, where its place among the others is counted.
 const itself = Place(1 << 31)
 
-// more is every place but who did it, where only is counted whether anything stood there.
-const more = itself + 1
-
 // Nodes is every word, thing and place once. Webs that are held against each other share them.
 type Nodes struct {
 	*Vocabulary
@@ -52,18 +49,10 @@ type Web struct {
 	*Nodes
 	Haps []Happening
 	Ties []Tie
-	// Usual is how often what each act does to a place was told with it, of 1. A place that is usual and empty is a question.
-	Usual map[Word]map[Place]float32
 
 	reader *Reader
-	// acts is how often each act was told, had how often with each place, and order how often one place was told before
-	// another, by act.
-	acts  map[Word]float32
-	had   map[Word]map[Place]float32
+	// order is how often one place was told before another, by act.
 	order map[Word]map[[2]Place]float32
-	// alone is how often a way of telling an act, and a word that did it, was what its line was about, and how often it was
-	// told at all.
-	alone map[[2]Word][2]float32
 	// by finds what happened by a word of it that says something.
 	by map[Word][]Hap
 	// leads is the ties that lead on from each.
@@ -78,14 +67,17 @@ type Happening struct {
 	At  map[Place]map[Thing]float32
 	// No is how sure it is that it did not happen, or not yet.
 	No float32
-	// N is how many tellings agree on it, and Alone how many of them were lines about it.
-	N, Alone float32
+	// N is how many tellings agree on it.
+	N float32
 
+	// tellings are the lines it is the sum of, each with what that one told together.
+	tellings []*Happening
+	// heard is the words of its line while it is taken in, and kept how much of it came back as it was heard, from 0 to 1.
+	heard []Word
+	kept  float64
 	// with is the small words the act was told with, "has been", and led those before a thing, "the".
 	with map[Word][]Word
 	led  map[Thing][]Word
-	// behind is the small word the act was told behind, or bare.
-	behind Word
 	// done says the act is told as done to somebody.
 	done bool
 }
@@ -118,8 +110,8 @@ func New(r *Reader) *Web {
 // Empty is a web with nothing in it that shares the words, things and places of w.
 func (w *Web) Empty() *Web {
 	return &Web{
-		Nodes: w.Nodes, reader: w.reader, Usual: map[Word]map[Place]float32{}, acts: map[Word]float32{},
-		had: map[Word]map[Place]float32{}, order: map[Word]map[[2]Place]float32{}, alone: map[[2]Word][2]float32{}, by: map[Word][]Hap{}, leads: map[Hap][]int{},
+		Nodes: w.Nodes, reader: w.reader,
+		order: map[Word]map[[2]Place]float32{}, by: map[Word][]Hap{}, leads: map[Hap][]int{},
 	}
 }
 
