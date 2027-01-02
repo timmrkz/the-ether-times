@@ -103,7 +103,8 @@ internal/store       the posts and the pages, as they are
 - **One page is poured once,** whichever stories and briefs it is in, as it was read last. A version not half as
   long as the one before is a teaser of it and does not count. Its day is the one any version has.
 - **Changes to code stay out,** and every page of an earlier brief, which a language model wrote.
-- **Forgotten means gone,** words told nowhere else too. Names of people are words.
+- **Forgotten means gone,** words told nowhere else too. Names of people are words. Light pours the memory of a day for itself,
+  looks again before each story for what came in or was forgotten, and lets all of it go once its tab is left.
 - **Bubbles of several words, roles and weights are not in this step.** What was tried on the day gives no
   clean yes or no on which words settle together, so each connection is to keep how strong it is, and whoever
   reads it decides. Nothing here is on disk, so the form can change with every step.
@@ -180,7 +181,7 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   December the lines about other news are nearly gone, by the builder's eye. A thin story gets shorter for it, mostly one line.
 - **A story is over when its light is used up.** How much light a line has to bring beside the opening, and how long a story gets, is learned
   from the briefs sent: what nine in ten of their steps bring, and as long as nine in ten of them are, 64 to 70 words then. Before,
-  a hundred words were the most, set by hand.
+  a hundred words were the most. They still are where no brief sent says how long a story gets.
 - **No page decides what belongs,** `ties` in `again.go`. A page is where a line was read, for its link and to check it. A
   line is connected to the lines that share its rarest words, wherever they stand, and to the two said right before and after it. How bright
   those are says how much it belongs to the story, whether the story goes on with it, which "team" is meant and when "the protocol"
@@ -246,8 +247,10 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   foretold the next line a little worse than one on each of four days, 95 steps in all. A blurb has two or three
   lines, which is too few to teach three. On whole articles, in a trial of its own, three did better than one.
 
-**What is still set by hand:** those, how many lines lend their connections, and that a story has a hundred words at the
-most, so the loop can't tell all day. When a story is told is to be learned too. Next come two
+**What is still set by hand:** those, and some forty numbers more, each beside the code of `internal/lens/` that uses it: how
+many lines are looked at and lend their connections, how alike two lines are to be one voice, how much a headline counts, what a
+line may not lack. They are to be learned in time. Of the steps that choose what is told, two have no test that fails without
+them: that a headline counts twice, and that light on a name's other side counts less, which is learned. Next come two
 drafts from it beside two of the old way, unmarked, and memory leading research to what it does not know.
 
 ## What follows
@@ -257,6 +260,11 @@ pages, 89,180 lines and 1.6 million words, 48,176 of them different. Pouring the
 after each start of the app, beside other work of the first Collect or research, and holds 29 MB, 66 MB at its
 highest meanwhile. It grows: the last six days, which have the pages of research, added 1.7 MB a day, so
 60 days come to about 100 MB, by multiplying and not measured.
+
+Light and the Laboratory hold a memory of their own while they tell, about 200 MB with what was learned from it. The first
+story of 28, 29 or 30 December takes 19 to 26 seconds on the same machine, one run each, 18 of 26 for learning how stories are
+told and 5 for how lines are built, and the next ones half a second. Earlier days took 8 to 10, since pages are kept whole only
+from the 28th on. Stop ends it within about half a second.
 
 A lens was tried outside the app on this form, with words and sentences alone. Light that starts on one page of a story and
 may go everywhere lands on the story's other pages with 4 of 100 parts of what leaves the page. Through a

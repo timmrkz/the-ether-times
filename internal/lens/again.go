@@ -2,6 +2,7 @@ package lens
 
 import (
 	"cmp"
+	"context"
 	"math"
 	"slices"
 	"time"
@@ -42,7 +43,7 @@ const tried = 4
 const lenses = 120
 
 // enough learns it, from the stories sent in from and the pages of w.
-func (w *Web) enough(from []Example) enough {
+func (w *Web) enough(ctx context.Context, from []Example) enough {
 	out := unlearned
 	var fresh, gives []float64
 	var long []int
@@ -69,7 +70,7 @@ func (w *Web) enough(from []Example) enough {
 	}
 	every := max(1, len(w.pages)/lenses)
 	own, other := make([]float64, len(w.pages)/every), make([]float64, len(w.pages)/every)
-	side(len(own), func(i int) { own[i], other[i] = w.opened(w.pages[i*every]) })
+	side(ctx, len(own), func(i int) { own[i], other[i] = w.opened(w.pages[i*every]) })
 	// A page with nothing after its opening says nothing of it.
 	own, other = slices.DeleteFunc(own, none), slices.DeleteFunc(other, none)
 	if len(own) >= leastSteps && len(other) >= leastSteps {

@@ -142,10 +142,8 @@ func (x *Lenses) Shine(ctx context.Context, st Kept, brief, story string) (Shone
 	if i < 0 {
 		return Shone{}, errors.New("the brief has no such story any more")
 	}
-	if x.of != brief || x.web == nil {
-		if err := x.learn(ctx, st, b); err != nil {
-			return Shone{}, err
-		}
+	if err := x.ready(ctx, st, b); err != nil {
+		return Shone{}, err
 	}
 	own := ownLines(b, b.Stories[i])
 	if len(own) == 0 {
@@ -226,6 +224,39 @@ func (u until) Briefs() ([]string, error) {
 	return slices.DeleteFunc(ids, func(id string) bool { return id > u.id }), err
 }
 
+// Drop lets go of the memory and of all that was learned, once whoever tells a story now is done.
+func (x *Lenses) Drop() {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.then, x.of, x.web, x.by, x.forms = nil, "", nil, lens.Weights{}, nil
+}
+
+// ready has x hold the memory as it stood when b was collected. A brief still being made takes in more posts and
+// pages, and words are forgotten, so what changed since the story before is poured in and the web made again. What
+// was learned stays: it comes from the briefs before b.
+func (x *Lenses) ready(ctx context.Context, st Kept, b store.Brief) error {
+	if x.of != b.ID {
+		return x.learn(ctx, st, b)
+	}
+	p, err := x.then.Pour(ctx, until{st, b.ID})
+	if p.In+p.Out > 0 {
+		x.web = nil
+	}
+	if err == nil && x.web == nil {
+		x.web = x.see(ctx, b)
+	}
+	return err
+}
+
+// see gathers the words of the memory into the web of b.
+func (x *Lenses) see(ctx context.Context, b store.Brief) *lens.Web {
+	_, step := trace.Start(ctx, "gather the words into bubbles")
+	web := lens.See(x.then.Space(), func(t bubbles.Telling) bool { return !t.Day.After(b.Window.To) })
+	step.Know(trace.Int("bubbles", web.Bubbles()))
+	step.End(nil)
+	return web
+}
+
 // learn makes the web as it stood when b was collected, and has the light learn from the briefs sent
 // before and the pages that had come in. Pouring, gathering and learning are a step each.
 func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) error {
@@ -238,16 +269,16 @@ func (x *Lenses) learn(ctx context.Context, st Kept, b store.Brief) error {
 	if _, err := x.then.Pour(ctx, then); err != nil {
 		return err
 	}
-	_, seeing := trace.Start(ctx, "gather the words into bubbles")
-	web := lens.See(x.then.Space(), func(t bubbles.Telling) bool { return !t.Day.After(b.Window.To) })
-	seeing.Know(trace.Int("bubbles", web.Bubbles()))
-	seeing.End(nil)
+	web := x.see(ctx, b)
 	if err := x.follow(ctx, st, b, ids, web); err != nil {
 		return err
 	}
 	_, building := trace.Start(ctx, "learn how lines are built")
-	x.forms = web.LearnForms(linesRead, x.reader(st))
-	building.End(nil)
+	x.forms = web.LearnForms(ctx, linesRead, x.reader(st))
+	building.End(ctx.Err())
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	x.of = b.ID
 	weighed(ctx, "told from", x)
 	return nil
@@ -283,7 +314,10 @@ func (x *Lenses) follow(ctx context.Context, st Kept, b store.Brief, ids []strin
 			}
 		}
 	}
-	by := web.Learn(from)
+	by := web.Learn(ctx, from)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	web.LearnCuts(&by, from[read:], x.reader(st))
 	x.web, x.by = web, by
 	step.Know(trace.Int("stories", len(from)-read), trace.Int("pages", read))

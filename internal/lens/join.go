@@ -6,7 +6,7 @@ import (
 )
 
 // Two things that happened are one line where they share somebody or something. What they share has to be the same
-// one: a name is the same wherever it stands, and "the protocol" only within one page.
+// one: a name is the same wherever it stands, and "the protocol" only where the two lines are connected.
 
 // How a line goes on to the other.
 const (

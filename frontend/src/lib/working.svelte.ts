@@ -10,6 +10,7 @@ import { laboratory } from "./laboratory.svelte";
 import { readyIn } from "./researchline";
 import { preview } from "./preview.svelte";
 import { nav } from "./state.svelte";
+import { storyLight } from "./storylight.svelte";
 import { groupOf, rowOf } from "./today";
 import { today } from "./today.svelte";
 import { standing, updates } from "./updates.svelte";
@@ -90,6 +91,7 @@ class WorkingState {
     if (w.stop === "collect") collecting.press();
     else if (w.stop === "find") finding.press();
     else if (w.stop === "laboratory") laboratory.press();
+    else if (w.stop === "light") storyLight.stop();
     else if (w.stop === "publish") preview.undo();
     else if (w.stop === "line") today.pressResearch(w.story);
     else if (w.stop) today.askStop(w.story, w.stop);

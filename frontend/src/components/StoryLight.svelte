@@ -24,7 +24,7 @@
   const hits = $derived(offered(storyLight.all ?? [], storyLight.typed));
   const picked = $derived(storyLight.picked);
 
-  onMount(() => void storyLight.load());
+  onMount(() => storyLight.open());
   $effect(() => shows("story told by light", picked ? `story ${picked.story} of ${picked.brief}` : "none"));
   $effect(() => {
     void storyLight.typed;
@@ -79,7 +79,11 @@
       {#key storyLight.told}<LightPlay light={storyLight.told} />{/key}
     {:else if storyLight.why}
       <Failed head="Could not follow its light" why={storyLight.why} again={storyLight.again} report="The light of a story could not be followed" />
-    {:else if picked}
+    {:else if storyLight.stopped}
+      <Empty head="Stopped"><button onclick={() => void storyLight.again()}>Continue</button></Empty>
+    {:else if !picked}
+      <Empty head="Pick a story" line="Its light then goes through the memory as it stood that day." />
+    {:else}
       <p class="waits muted" role="status"><Mark done={false} busy label="" bare /><span>Following its light through the memory of {dayOfBrief(picked.brief)}. The first story of a day takes longest, since the memory is filled the way it was that day.</span></p>
     {/if}
   {/if}

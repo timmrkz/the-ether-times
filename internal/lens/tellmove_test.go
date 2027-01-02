@@ -1,6 +1,7 @@
 package lens
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -27,7 +28,7 @@ func risen() (*kept, Moved) {
 
 func moving(k *kept, m Moved) []Said {
 	w := See(&k.space, till(day.Add(time.Hour)))
-	_, said := w.TellMove(m, day.Add(time.Hour), Weights{behavior: &Behavior{}}, w.LearnForms(1000, k.written), k.written)
+	_, said := w.TellMove(m, day.Add(time.Hour), Weights{behavior: &Behavior{}}, w.LearnForms(context.Background(), 1000, k.written), k.written)
 	return said
 }
 
@@ -77,7 +78,7 @@ func TestTellingAMoveLeavesTheWebAsItWas(t *testing.T) {
 	t.Parallel()
 	k, m := risen()
 	w := See(&k.space, till(day.Add(time.Hour)))
-	f := w.LearnForms(1000, k.written)
+	f := w.LearnForms(t.Context(), 1000, k.written)
 	by := Weights{behavior: &Behavior{}}
 	l := w.Grind([]string{"robbers broke Bigmart locks1", "police seek Bigmart robbers"})
 	before := lines(w.Tell(l, 30, by, f, k.written))

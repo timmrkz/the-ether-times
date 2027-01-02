@@ -18,17 +18,17 @@ func among(line string) []string {
 	return toldOf(text...)
 }
 
-// Blind readers found lines that lacked what for, when or which ones: "firms can no longer serve clients" was told of
-// firms that lack a licence, so it was false.
+// Blind readers found lines that lacked what for, when or which ones: "farms can no longer feed goats" was told of
+// farms that lack a stable, so it was false.
 func TestALineSaysWhatForWhenAndWhichOnes(t *testing.T) {
 	t.Parallel()
 	for line, want := range map[string]string{
-		"Coin supply falls 12% as Vaultco adds 40 wallets.":                      "Coin supply falls 12% as Vaultco adds 40 wallets.",
-		"Vaultco built a bridge so agents can pay farmers in gold.":              "Vaultco built a bridge so agents can pay farmers in gold.",
-		"Losses are counted only when Vaultco sells coins.":                      "Losses are counted only when Vaultco sells coins.",
-		"Providers that lack authorisation can no longer serve Vaultco clients.": "Providers that lack authorisation can no longer serve Vaultco clients.",
-		"Vaultco plans to move from Porto to Turin.":                             "Vaultco plans to move from Porto to Turin.",
-		"Vaultco sold 29 coins in November, cutting its debt by $3 million.":     "Vaultco sold 29 coins in November, cutting its debt by $3 million.",
+		"Coin supply falls 12% as Vaultco adds 40 wallets.":                  "Coin supply falls 12% as Vaultco adds 40 wallets.",
+		"Vaultco built a bridge so agents can pay farmers in gold.":          "Vaultco built a bridge so agents can pay farmers in gold.",
+		"Goats are counted only when Vaultco sells coins.":                   "Goats are counted only when Vaultco sells coins.",
+		"Farms that lack a stable can no longer feed Vaultco goats.":         "Farms that lack a stable can no longer feed Vaultco goats.",
+		"Vaultco plans to move from Porto to Turin.":                         "Vaultco plans to move from Porto to Turin.",
+		"Vaultco sold 29 coins in November, cutting its debt by $3 million.": "Vaultco sold 29 coins in November, cutting its debt by $3 million.",
 	} {
 		if told := among(line); !slices.Contains(told, want) {
 			t.Errorf("of %q it tells %q, want %q", line, told, want)
@@ -40,7 +40,7 @@ func TestALineSaysWhatForWhenAndWhichOnes(t *testing.T) {
 func TestALineThatWouldSaySomethingElseIsNotTold(t *testing.T) {
 	t.Parallel()
 	for line, never := range map[string]string{
-		"Losses are counted only when Vaultco sells coins.":         "Vaultco sells coins.",
+		"Goats are counted only when Vaultco sells coins.":          "Vaultco sells coins.",
 		"Gateway rejected the claim that Vaultco lost 29 coins.":    "Vaultco lost 29 coins.",
 		"Vaultco's notes were due to expire in Porto on Friday.":    "Vaultco's notes were expire in Porto on Friday.",
 		"Coin supply falls 12% as Vaultco adds 40 wallets.":         "Coin supply falls 12% as Vaultco.",

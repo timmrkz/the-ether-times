@@ -148,6 +148,7 @@ export const CALLS = {
   UnpressMemory: kept((_brief: string, press: Parameters<typeof pressed>[0]) => pressed(press)),
   OpenMemory: plain,
   LightStories: "asks",
+  StopLight: plain,
   StoryLight: (_brief: string, id: string) => story(id),
   Searches: "asks",
   Performance: "asks",

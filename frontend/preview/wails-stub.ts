@@ -1629,6 +1629,8 @@ const Answers = {
         return null;
       case "LightStories":
         return stubTold.toSorted((a, b) => b.brief.localeCompare(a.brief));
+      case "StopLight":
+        return null;
       case "StoryLight": {
         const at = stubTold.findIndex((t) => t.story === args[1]);
         return new Promise((done) => setTimeout(() => done(stubLight(stubTold[at].headline, at)), 600));

@@ -25,3 +25,14 @@ func TestPickingAnotherStoryEndsTheWorkOnTheOneBefore(t *testing.T) {
 		t.Error("the third was ended")
 	}
 }
+
+// Stop on the light ends the work on the story picked, and its memory goes with it.
+func TestStoppingTheLightEndsItsWork(t *testing.T) {
+	t.Parallel()
+	s := &EtherTimes{}
+	going, _ := s.shining.next()
+	s.StopLight()
+	if going.Err() == nil {
+		t.Error("the story is still worked on")
+	}
+}

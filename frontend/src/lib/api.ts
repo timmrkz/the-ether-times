@@ -465,6 +465,7 @@ export const api = {
   // The tab Light there, see shining.go: every story of every brief, the newest
   // first, and one of them told by its light.
   lightStories: () => call<Connectable[]>("LightStories"),
+  stopLight: () => call<null>("StopLight"),
   storyLight: (brief: string, story: string) => call<LightTold>("StoryLight", brief, story),
   openMemory: (brief: string, press: MemoryPress) => call<void>("OpenMemory", brief, press),
   // The Searches page, see searches.go: every search Find asks,

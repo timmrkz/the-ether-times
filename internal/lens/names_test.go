@@ -12,12 +12,12 @@ import (
 func TestWhatANameIsIsReadInCommas(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]string{
-		"Vaultco, a bank for robots, paid the crew on Monday.":              "a bank for robots",
-		"The crew thanked Vaultco, the largest bank of Lisbon.":             "the largest bank of Lisbon",
-		"Vaultco, the firm said, paid the crew on Monday.":                  "",
-		"Vaultco, a bank, and Zenbank paid the crew on Monday.":             "",
-		"On Monday the crew left Vaultco, a 64% loss in one day, and wept.": "",
-		"Vaultco, the other of the two, paid the crew on Monday.":           "",
+		"Vaultco, a bank for robots, paid the crew on Monday.":                "a bank for robots",
+		"The crew thanked Vaultco, the largest bank of Lisbon.":               "the largest bank of Lisbon",
+		"Vaultco, the firm said, paid the crew on Monday.":                    "",
+		"Vaultco, a bank, and Zenbank paid the crew on Monday.":               "",
+		"On Monday the crew left Vaultco, a 64% drop within hours, and wept.": "",
+		"Vaultco, the other of the two, paid the crew on Monday.":             "",
 	} {
 		if got := names([]string{text}, []bubbles.Telling{{}})["vaultco"].what; got != want {
 			t.Errorf("of %q Vaultco is %q, want %q", text, got, want)

@@ -1,6 +1,7 @@
 package lens
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -74,7 +75,7 @@ func learned(t *testing.T) (*kept, *Web, Weights) {
 	for i := range 30 {
 		from = append(from, sent(w, i))
 	}
-	by := w.Learn(from)
+	by := w.Learn(t.Context(), from)
 	w.LearnCuts(&by, from, k.written)
 	return k, w, by
 }
@@ -142,7 +143,7 @@ func tells(w *Web, l Lens, by Weights, k ...*kept) []Said {
 	if len(k) > 0 {
 		written = k[0].written
 	}
-	return w.Tell(l, 30, by, w.LearnForms(1000, written), written)
+	return w.Tell(l, 30, by, w.LearnForms(context.Background(), 1000, written), written)
 }
 
 // The picture has a brightness for each word at each beat and the lens before, all words lie in the frame, and the
@@ -363,7 +364,7 @@ func TestAHeadingIsNoPartOfTheSentenceUnderIt(t *testing.T) {
 	known := heads(texts)
 	for text, want := range map[string]string{
 		"Why it matters Vaultco hired the whole Gateway team.":        "Vaultco hired the whole Gateway team.",
-		"Terms Set the Boundaries The draft sets a limit of 40.":      "The draft sets a limit of 40.",
+		"Goats Need New Stables The farm wants a fence of 40.":        "The farm wants a fence of 40.",
 		"VAULTCO LOSES ALL ITS MONEY Zenbank moved 40 coins.":         "Zenbank moved 40 coins.",
 		"Vaultco deficit: A separate shortfall of 40 coins remains.":  "A separate shortfall of 40 coins remains.",
 		"Vaultco said: The court was wrong about it.":                 "Vaultco said: The court was wrong about it.",

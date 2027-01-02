@@ -1,6 +1,7 @@
 package lens
 
 import (
+	"context"
 	"maps"
 	"runtime"
 	"slices"
@@ -126,8 +127,8 @@ func start() weigh.Start {
 const folds = 4
 
 // Learn is the weights the stories told teach: first the texts that came in, and held to those, the briefs
-// the user sent.
-func (w *Web) Learn(from []Example) Weights {
+// the user sent. Once ctx ends it stops, and what it gives is of no use.
+func (w *Web) Learn(ctx context.Context, from []Example) Weights {
 	all := &Behavior{}
 	others := make([]*Behavior, folds)
 	for f := range others {
@@ -142,7 +143,7 @@ func (w *Web) Learn(from []Example) Weights {
 		}
 	}
 	made := make([][]weigh.Choice, len(from))
-	side(len(from), func(i int) { made[i] = w.cases(from[i], others[i%folds]) })
+	side(ctx, len(from), func(i int) { made[i] = w.cases(from[i], others[i%folds]) })
 	var read, sent []weigh.Choice
 	for i, e := range from {
 		if e.ended {
@@ -153,17 +154,17 @@ func (w *Web) Learn(from []Example) Weights {
 	}
 	st := start()
 	st.Weights = st.LearnChoices(read)
-	return Weights{Weights: st.LearnChoices(sent), behavior: all, enough: w.enough(from)}
+	return Weights{Weights: st.LearnChoices(sent), behavior: all, enough: w.enough(ctx, from)}
 }
 
-// side does work for 0 to n-1 on all cores. One that faults teaches nothing, and the others do.
-func side(n int, work func(i int)) {
+// side does work for 0 to n-1 on all cores, until ctx ends. One that faults teaches nothing, and the others do.
+func side(ctx context.Context, n int, work func(i int)) {
 	var wait sync.WaitGroup
 	var next atomic.Int64
 	for range min(n, runtime.GOMAXPROCS(0)) {
 		wait.Go(func() {
 			defer func() { _ = recover() }()
-			for i := next.Add(1) - 1; i < int64(n); i = next.Add(1) - 1 {
+			for i := next.Add(1) - 1; i < int64(n) && ctx.Err() == nil; i = next.Add(1) - 1 {
 				work(int(i))
 			}
 		})
@@ -225,7 +226,7 @@ func (w *Web) cases(e Example, b *Behavior) []weigh.Choice {
 			of = of[:len(of)-1]
 			// A page tells itself from its top down, which says nothing of a story made of many.
 			for _, h := range of {
-				h[opens], h[goes], h[context] = 0, 0, 0
+				h[opens], h[goes], h[company] = 0, 0, 0
 			}
 		}
 		// One the light never offers is no choice it can learn from.

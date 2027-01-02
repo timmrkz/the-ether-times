@@ -5,9 +5,10 @@
 // what stories do next, the Behavior. Light that was told is spent, so it fades by itself, and when
 // what is left no longer shines enough to go on, the story is over.
 //
-// No number here says how far light reaches, how long it lasts or when it is over. Each is a weight
-// learned from stories that were told, the pages that came in and the briefs the user sent, see
-// Learn. See docs/decisions/2027-01-01-one-memory-of-words.md.
+// How a line is weighed against another, how long a story is, when it is over and what is of the story
+// are learned from stories that were told, the pages that came in and the briefs the user sent, see
+// Learn. What a line has to hold to be told is still set by hand, in some forty numbers beside the code
+// that uses them, and is to be learned. See docs/decisions/2027-01-01-one-memory-of-words.md.
 package lens
 
 import (
@@ -25,8 +26,8 @@ const (
 	// lens throws back from the lines it lights.
 	seen = iota
 	around
-	// context is how bright its page is.
-	context
+	// company is how bright the lines said right before and after it are.
+	company
 	// fresh is how much of the line is not told yet, and again how much one told line says the same.
 	fresh
 	again
@@ -55,7 +56,7 @@ const (
 )
 
 // Hints are the names of the weights, in their order, for a log or a page.
-var Hints = [hints]string{"lens", "around", "page", "new", "again", "last step", "step before", "earlier", "opens", "goes on", "long", "longer", "place", "follows", "another side", "over", "told", "dark"}
+var Hints = [hints]string{"lens", "around", "company", "new", "again", "last step", "step before", "earlier", "opens", "goes on", "long", "longer", "place", "follows", "another side", "over", "told", "dark"}
 
 // Lens is a story's words, each with how much it is the story's.
 type Lens map[uint32]float32
@@ -220,7 +221,7 @@ func (t *telling) hints(l uint32) []float64 {
 	at := &w.lines[l]
 	// What was told is spent: a line shines by what it still has to say.
 	left := t.fresh(l)
-	out[seen], out[around], out[context] = lit(float64(t.light[l])*left), lit(float64(t.wide[l])*left), lit(t.along(l))
+	out[seen], out[around], out[company] = lit(float64(t.light[l])*left), lit(float64(t.wide[l])*left), lit(t.along(l))
 	out[fresh] = left
 	for i, was := range t.told {
 		x := w.shared(l, was)

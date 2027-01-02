@@ -162,6 +162,8 @@ try {
 
   say("Light shows how the light of a story goes through the three layers of the memory: every story is there to find, it plays, and goes a question back and on, as the user asked on 1 January 2027");
   await button("Light").click();
+  await here.getByText("Pick a story", { exact: true }).waitFor();
+  await here.locator(".hit").first().click();
   const told = here.getByLabel("Where the light is");
   await told.waitFor();
   await here.getByText("Information", { exact: true }).waitFor();

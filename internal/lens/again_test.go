@@ -45,13 +45,13 @@ func TestWhatIsOfTheStoryIsLearnedFromThePages(t *testing.T) {
 			a+" paid for the "+b+" vault in coins.", city+" likes "+a+" and the "+b+" vault.", "The "+b+" vault of "+a+" has a door in "+city+".")
 	}
 	w := See(&k.space, till(day.Add(time.Hour)))
-	light := w.enough(nil).light
+	light := w.enough(t.Context(), nil).light
 	for _, p := range w.pages[:4] {
 		if own, other := w.opened(p); own < light || other >= light || other == 0 {
 			t.Errorf("a page of the story has %.2f and the brightest of another day %.2f, and %.2f is enough", own, other, light)
 		}
 	}
-	if got := See(&bubbles.Space{}, till(day)).enough(nil); got != unlearned {
+	if got := See(&bubbles.Space{}, till(day)).enough(t.Context(), nil); got != unlearned {
 		t.Errorf("an empty memory learned %v", got)
 	}
 }

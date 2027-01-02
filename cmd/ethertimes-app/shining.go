@@ -42,6 +42,14 @@ func (x *shining) next() (context.Context, func()) {
 	}
 }
 
+// StopLight ends the work on the story picked and lets go of the memory of its
+// day, some 200 MB that only the tab Light uses.
+func (s *EtherTimes) StopLight() {
+	_, done := s.shining.next()
+	done()
+	s.shining.lenses.Drop()
+}
+
 // LightStories is the stories whose light can be followed on Memory, every one
 // a brief has or had, the newest first.
 func (s *EtherTimes) LightStories() ([]review.Connectable, error) { return s.review.Briefed() }

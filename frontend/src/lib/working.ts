@@ -20,6 +20,8 @@ export type WorkPage = "today" | "sources" | "memory" | "settings" | "laboratory
 
 export type RunSaid = {
   page: WorkPage;
+  // What its Stop in the panel ends, where nothing but the run knows of it.
+  stop?: Stops;
   // What it is doing, and why, for whoever wonders what the Mac works on.
   says: string;
   why: string;
@@ -33,7 +35,7 @@ export const runsSaid: Record<string, RunSaid> = {
   polish: { page: "today", says: "Polishing", why: "You pressed Polish." },
   "check the user's words": { page: "today", says: "Checking your words", why: "Looks for what the sources contradict." },
   "mark the answers": { page: "memory", says: "Marking the answers", why: "In cards from before the app had the reading model." },
-  "follow a story's light": { page: "memory", says: "Following a story's light", why: "You picked it on Light. The first of a day pours the memory as it stood then." },
+  "follow a story's light": { page: "memory", says: "Following a story's light", why: "You picked it on Light. The first of a day pours the memory as it stood then.", stop: "light" },
   "find sources": { page: "sources", says: "Finding sources", why: "Reads the sites your stories came from." },
   dictate: { page: "today", says: "Listening", why: "You pressed Dictate." },
   laboratory: { page: "laboratory", says: "Running the tests", why: "You started them." },
@@ -49,7 +51,7 @@ export const runSaid = (w: Pick<Working, "name">): RunSaid => runsSaid[w.name] ?
 
 // What Stop in the panel ends, none for work that ends by itself in
 // seconds or is stopped on its page.
-export type Stops = "collect" | "find" | "laboratory" | "research" | "draft" | "publish" | "line";
+export type Stops = "collect" | "find" | "laboratory" | "research" | "draft" | "publish" | "line" | "light";
 
 // A piece of work a page has in hand.
 export type Work = {

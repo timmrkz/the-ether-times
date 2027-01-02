@@ -1,6 +1,7 @@
 package lens
 
 import (
+	"context"
 	"runtime"
 	"slices"
 	"strings"
@@ -51,7 +52,8 @@ const usualForms = 150
 const here = "*"
 
 // LearnForms reads how every one of the lines is built, at most read of them, as far apart as they come.
-func (w *Web) LearnForms(read int, written func(bubbles.Telling) string) *Forms {
+// Once ctx ends it stops, and what it gives is of no use.
+func (w *Web) LearnForms(ctx context.Context, read int, written func(bubbles.Telling) string) *Forms {
 	f := &Forms{counts: map[string]float64{}, acts: map[string]map[string]float64{}, any: map[string]float64{}, things: map[string]float64{}, with: map[string]map[string]float64{}, of: map[string]float64{}, helped: map[string]float64{}, behind: map[string][2]float64{}, beside: map[[2]string]float64{}, ways: map[string]*way{}}
 	// How lines open, and who is a who, is read off all of them, and how they are built off some: that takes longer.
 	var texts, every []string
@@ -66,13 +68,13 @@ func (w *Web) LearnForms(read int, written func(bubbles.Telling) string) *Forms 
 		}
 	}
 	f.heads, f.whom, f.cases, f.names = heads(every), whom(every), learnCases(every), names(every, from)
-	for _, words := range f.hangAll(texts) {
+	for _, words := range f.hangAll(ctx, texts) {
 		f.learn(words, 1)
 	}
 	// Few lines say from what to what a number went, so all of them are read, each once.
 	moved := slices.DeleteFunc(every, func(line string) bool { return !fromTo(line) })
 	slices.Sort(moved)
-	for _, words := range f.hangAll(slices.Compact(moved)) {
+	for _, words := range f.hangAll(ctx, slices.Compact(moved)) {
 		f.learnWay(words)
 	}
 	f.usual = most(f.any, usualForms)
@@ -80,7 +82,7 @@ func (w *Web) LearnForms(read int, written func(bubbles.Telling) string) *Forms 
 }
 
 // hangAll is how the words of each of texts hang on each other, as many at once as the machine has cores.
-func (f *Forms) hangAll(texts []string) [][]grammar.Hung {
+func (f *Forms) hangAll(ctx context.Context, texts []string) [][]grammar.Hung {
 	hangs := make([][]grammar.Hung, len(texts))
 	var all sync.WaitGroup
 	at := make(chan int)
@@ -93,6 +95,9 @@ func (f *Forms) hangAll(texts []string) [][]grammar.Hung {
 		})
 	}
 	for i := range texts {
+		if ctx.Err() != nil {
+			break
+		}
 		at <- i
 	}
 	close(at)

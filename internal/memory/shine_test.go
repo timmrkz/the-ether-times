@@ -130,7 +130,7 @@ func TestABriefIsNotReadAgainForEachOfItsPages(t *testing.T) {
 }
 
 // Making the memory of an evening ready is five steps a page can hold beside each other, and a second story of
-// that evening needs none of them again. None says a word of what went in.
+// that evening only looks whether more came in. None says a word of what went in.
 func TestTellingSaysWhatItTook(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -156,7 +156,7 @@ func TestTellingSaysWhatItTook(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for name, times := range map[string]int{"pour the news into memory": 1, "weigh the memory": 2, "gather the words into bubbles": 1, "learn how stories are told": 1, "learn how lines are built": 1, "shine a light": 2} {
+	for name, times := range map[string]int{"pour the news into memory": 2, "weigh the memory": 2, "gather the words into bubbles": 1, "learn how stories are told": 1, "learn how lines are built": 1, "shine a light": 2} {
 		if len(heard[name]) != times {
 			t.Errorf("%q was timed %d times, want %d", name, len(heard[name]), times)
 		}
@@ -169,6 +169,37 @@ func TestTellingSaysWhatItTook(t *testing.T) {
 	kept, telling := heard["weigh the memory"][0], heard["weigh the memory"][1]
 	if kept["as"] != "kept" || telling["as"] != "told from" || kept["bytes"].(int64) < 4*int64(size.Places) || telling["bytes"].(int64) <= kept["bytes"].(int64) {
 		t.Errorf("it weighs %v as it is kept and %v as a story is told from it", kept, telling)
+	}
+}
+
+// A brief still being made takes in more posts, and each story added is told from them: kept by the day alone, the
+// memory of an earlier story had none of its words.
+func TestAStoryAddedToTheBriefIsToldToo(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	brief := w.posts("one", "Vaultone opened its Gateone bridge to everyone.")
+	x := &Lenses{}
+	if _, err := x.Shine(t.Context(), w.Store, brief, "one"); err != nil {
+		t.Fatal(err)
+	}
+	w.change(brief, func(b *store.Brief) {
+		b.Items = append(b.Items, store.Item{ID: "itwo", URL: pageOf("two"), Text: "Vaulttwo closed its Gatetwo bridge on Monday."})
+		b.Stories = append(b.Stories, store.Story{ID: "two", Headline: "two", Items: []string{"itwo"}})
+	})
+	told, err := x.Shine(t.Context(), w.Store, brief, "two")
+	if err != nil || !strings.Contains(told.Blurb, "Vaulttwo") {
+		t.Errorf("it told %q, %v", told.Blurb, err)
+	}
+	w.change(brief, func(b *store.Brief) { b.Items[0].Text = "" })
+	if _, err := x.Shine(t.Context(), w.Store, brief, "two"); err != nil {
+		t.Fatal(err)
+	}
+	if got := x.then.Space().Size().Texts; got != 1 {
+		t.Errorf("%d texts are left once the words of one of two were forgotten", got)
+	}
+	x.Drop()
+	if x.then != nil || x.web != nil {
+		t.Error("it is still held once let go of")
 	}
 }
 

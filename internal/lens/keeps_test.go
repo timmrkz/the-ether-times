@@ -113,7 +113,7 @@ func TestALineWithAHoleIsNotTold(t *testing.T) {
 		"Vaultco sold 40 trains to Gateway.":                                      "Vaultco sold 40 trains to Gateway.",
 		"Vaultco posted losses of 40 coins between January and May.":              "",
 		"Vaultco said the interest the vault earned fell.":                        "",
-		"Vaultco holds a lead though not a majority in trains.":                   "",
+		"Vaultco has a share though not a majority of trains.":                    "",
 		"Gateway reported that Vaultco had become the first bank to sell trains.": "",
 	} {
 		for i := range 12 {
