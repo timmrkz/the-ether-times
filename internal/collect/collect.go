@@ -26,7 +26,8 @@
 // link once a brief, see docs/decisions/2026-12-11-what-a-link-leads-to.md.
 // The links left over are read first by the next collection, and work
 // that can wait only fills the time the sources take, see
-// docs/decisions/2026-12-22-one-room-for-work-that-can-wait.md. How a
+// docs/decisions/2026-12-22-one-room-for-work-that-can-wait.md. So is what
+// was cut before 2 January 2027 read again, see reread.go. How a
 // collection ended is kept, and Collect says it again after a
 // restart. The maps of the sites the kind data walks are each read for
 // its reader and kept as it gave them back.
@@ -214,6 +215,9 @@ type Collector struct {
 	// see follower.lede, page.Reader on sources.PublicClient in the app.
 	// With none, such an item keeps what its feed said.
 	Page sources.Follower
+	// Look reads any link whole, Looker.Look in the app: what was cut before 2
+	// January 2027 is read again with it, see reread. With none it stays cut.
+	Look func(ctx context.Context, link string) (store.Linked, error)
 	// Parallel is how many sources are read at once, Parallel() when 0,
 	// and PerHost how many of them from one site, PerHost of it when 0.
 	Parallel, PerHost int
@@ -281,6 +285,9 @@ type Result struct {
 	// Followed is what became of the links of the new items, see
 	// follow.go.
 	Followed Following `json:"followed"`
+	// Reread is what became of the pages read again since they were cut, see
+	// reread.go.
+	Reread Rereading `json:"reread"`
 	// Stopped says the collection was stopped before it read every
 	// source. What it read is kept.
 	Stopped bool `json:"stopped"`
@@ -410,6 +417,10 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	// The links the collection before left over are read beside the
 	// sources, in the time the slowest of them usually has to take.
 	var late sync.WaitGroup
+	var longest time.Duration
+	for _, s := range due {
+		longest = max(longest, usualTook(s))
+	}
 	late.Go(func() {
 		// A fault here leaves the links where they wait, for the next
 		// collection, and costs this one nothing it read.
@@ -418,11 +429,13 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 				fl.faulted(raised)
 			}
 		}()
-		var longest time.Duration
-		for _, s := range due {
-			longest = max(longest, usualTook(s))
-		}
 		fl.followLate(ctx, brief.Items, sources.NewRoom(longest, c.Store.Now), perHost)
+	})
+	// So is some of what was cut before, which ends with the sources.
+	rest, sourcesRead := context.WithCancelCause(ctx)
+	defer sourcesRead(nil)
+	late.Go(func() {
+		w.result.Reread = c.reread(rest, sources.NewRoom(longest, c.Store.Now), perHost)
 	})
 	for try := 0; len(round) > 0 && ctx.Err() == nil; try++ {
 		if try > 0 && c.Wait != nil {
@@ -436,6 +449,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		round = c.readAll(ctx, p, round, try, parallel, perHost)
 		w.save(ctx)
 	}
+	sourcesRead(errSourcesRead)
 	late.Wait()
 	w.keepLate(fl.late)
 	w.save(ctx)
@@ -452,7 +466,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		w.result.ForgetFailed = err.Error()
 	}
 	w.result.Followed = fl.following()
-	w.result.Faults = append(w.result.Faults, fl.faults...)
+	w.result.Faults = slices.Concat(w.result.Faults, fl.faults, w.result.Reread.faults)
 	if w.err == nil {
 		end := &store.CollectionEnd{At: c.Store.Now(), Sources: w.result.Sources, Found: w.result.Found,
 			Failed: w.result.Failed, Stopped: w.result.Stopped, Queue: true}

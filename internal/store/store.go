@@ -41,8 +41,9 @@
 // Who writes what in ethertimes.json, one writer for each part:
 //
 //   - A source's cursor and health, how far it was read, ReadTo, the
-//     address of one that moved, and how the last collection ended: only
-//     the collection, internal/collect.
+//     address of one that moved, how the last collection ended, and how
+//     far what was cut is read again, Reread: only the collection,
+//     internal/collect.
 //   - How long the steps of a run took, Took, and whether the work on
 //     the stories after it was stopped and in which stage, Stopped and
 //     StoppedIn: the app's run, as it ends.
@@ -188,6 +189,9 @@ type Data struct {
 	// so the app knows after a restart when it last collected and says
 	// how that went, see collect.DueAtStart.
 	Collected *CollectionEnd `json:"collected,omitempty"`
+	// Reread is how far the collections came reading again what the app cut
+	// before 2 January 2027, see collect's reread.
+	Reread Reread `json:"reread,omitzero"`
 	// Found is how the last run of Find sources ended, nil before the
 	// first, so Suggested says it after a restart, see internal/discover.
 	Found *FindEnd `json:"found,omitempty"`
@@ -237,6 +241,16 @@ type Where struct {
 	App    string `json:"app"`
 	Folder string `json:"folder"`
 	Newer  Newer  `json:",embed"`
+}
+
+// Reread is a place among the texts that were cut: how often all briefs were gone
+// through, and in which brief the next collection goes on, after the link After. No
+// Brief is the newest, and no After its first.
+type Reread struct {
+	Times int    `json:"times,omitempty"`
+	Brief string `json:"brief,omitempty"`
+	After string `json:"after,omitempty"`
+	Newer Newer  `json:",embed"`
 }
 
 // CollectionEnd is how one collection of every source ended.

@@ -300,8 +300,9 @@ the window is told, see
 What the steps are, each inside the one before it:
 
 - **collect**: read the sources, with each source, each link followed and
-  each wait to ask again, forget old items, finish asking the embedding
-  model, move the sources on, look at the field, and work on the stories: group, take in the bookmarked, judge with
+  each wait to ask again, read again what was cut beside them, forget old
+  items, finish asking the embedding model, move the sources on, look at the
+  field, and work on the stories: group, take in the bookmarked, judge with
   each story, draft with each story, mark what can wait, queue and take in.
   Continue and what an act asks for again is a **work on the stories** by
   itself. A source's time holds the pauses its reader keeps between two
