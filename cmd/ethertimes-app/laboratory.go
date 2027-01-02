@@ -156,12 +156,18 @@ func (l *laboratory) run(ctx context.Context, cancel context.CancelFunc, on *lab
 	}
 	// The curves are told about once a second, since a memory tells each
 	// point it draws.
+	// The time left comes from how fast the memories pour, so it is right
+	// on this Mac and not a guess made in the cloud.
 	var told time.Time
+	began := time.Now()
 	on.Live = func(v memory.Live) {
 		if now := time.Now(); now.Sub(told) >= time.Second || allDone(v) {
 			told = now
 			l.mu.Lock()
 			l.state.Live = &v
+			if left, ok := leftOf(v, now.Sub(began)); ok {
+				l.state.Seconds = left
+			}
 			l.unlockTell()
 		}
 	}
@@ -177,6 +183,19 @@ func (l *laboratory) run(ctx context.Context, cancel context.CancelFunc, on *lab
 		why = "The tests failed. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "laboratory").Bool("stopped", ctx.Err() != nil).Msg("the tests ended")
+}
+
+// leftOf is how many seconds the memories of v still take, had they poured
+// for so long, once they poured enough to tell.
+func leftOf(v memory.Live, so time.Duration) (int, bool) {
+	texts, of := 0, 0
+	for _, c := range v.Curves {
+		texts, of = texts+c.Texts, of+c.Of
+	}
+	if of == 0 || texts*100 < of {
+		return 0, false
+	}
+	return int(so.Seconds() * float64(of-texts) / float64(texts)), true
 }
 
 // allDone says whether every memory of v is judged.
