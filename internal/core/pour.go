@@ -16,6 +16,15 @@ const (
 	// own is how often a small word leads on from a thing with no act told yet, for it to belong to the thing: "the price
 	// of gold". What follows others belongs to the act, "sold to".
 	own = .3
+	// onward is how sure two happenings belong to one story that were told one after the other once.
+	onward = .5
+)
+
+// No word leads from one happening to another where it is only told next, and where it is what somebody says, thinks or
+// does: "the mayor says the mill closes".
+const (
+	next Word = 1<<31 + iota
+	that
 )
 
 // Pour takes texts in. Their words settle as nodes, and each act they tell becomes a happening, or makes one surer that
@@ -23,14 +32,15 @@ const (
 func (w *Web) Pour(texts ...Text) {
 	type line struct {
 		said   string
+		opens  bool // a text
 		words  []string
 		labels []label
 		sure   []float64
 	}
 	var all []line
 	for _, t := range texts {
-		for _, said := range t {
-			all = append(all, line{said: said})
+		for i, said := range t {
+			all = append(all, line{said: said, opens: i == 0})
 		}
 	}
 	each(len(all), func(i int) {
@@ -39,9 +49,19 @@ func (w *Web) Pour(texts ...Text) {
 			l.labels, l.sure = w.reader.read(l.words, short(l.said))
 		}
 	})
+	var before []Hap
 	for _, l := range all {
-		if l.labels != nil {
-			w.join(w.told(w.settle(l.said, l.words, short(l.said)), l.labels, l.sure))
+		if l.opens {
+			before = nil
+		}
+		if l.labels == nil {
+			continue
+		}
+		if now := w.join(w.told(w.settle(l.said, l.words, short(l.said)), l.labels, l.sure)); len(now) > 0 {
+			if len(before) > 0 && before[0] != now[0] {
+				w.tie(Tie{before[0], now[0], next, onward})
+			}
+			before = now
 		}
 	}
 }
@@ -75,7 +95,8 @@ type told struct {
 	// order is its places as they were told, the act among them.
 	order []Place
 	by    Word
-	tied  int // which of the line it is tied to, -1 for none
+	tied  int  // which of the line it is tied to, -1 for none
+	main  bool // the line is about it
 	sure  float32
 }
 
@@ -279,6 +300,9 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 			}
 		}
 	}
+	if main >= 0 {
+		out[main].main = true
+	}
 	for n, i := range acts {
 		p := parts[i]
 		order[n] = append(order[n], stands{i, itself})
@@ -299,8 +323,11 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 		if k := i - 1; !p.linked && k >= 0 && parts[k].what == who2Head && parts[k].linked {
 			p.link, p.linked = parts[k].link, true
 		}
-		if p.linked {
+		switch {
+		case p.linked:
 			out[n].tied, out[n].by = to, p.link
+		case !p.marked && p.what == act2 && acts[to] < i && len(out[to].At[What]) == 0:
+			out[n].tied, out[n].by = to, that
 		}
 		// Whoever did the one before does this too, where nobody else is named, but less surely.
 		if out[n].At[Who] == nil && !out[n].done && !out[to].done {
@@ -318,8 +345,8 @@ func (w *Web) rare(u Word) float32 {
 	return float32(math.Log2(float64(w.reader.lines+1) / float64(w.reader.met(w.Words[u])+1)))
 }
 
-// join takes what a line told into the memory.
-func (w *Web) join(all []told) {
+// join takes what a line told into the memory, and says which happenings that is, what the line is about first.
+func (w *Web) join(all []told) []Hap {
 	at := make([]Hap, len(all))
 	for i, o := range all {
 		w.learn(o)
@@ -336,6 +363,10 @@ func (w *Web) join(all []told) {
 			w.tie(Tie{at[o.tied], at[i], o.by, o.sure})
 		}
 	}
+	if i := slices.IndexFunc(all, func(o told) bool { return o.main }); i > 0 {
+		at[0], at[i] = at[i], at[0]
+	}
+	return at
 }
 
 // tie makes two happenings hang together, more surely each time it is told.

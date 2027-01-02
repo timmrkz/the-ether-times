@@ -13,7 +13,8 @@ import (
 // nothing else.
 func (w *Web) Say(h Hap, places []Place) string { return w.write(w.said(h, places, 0)) }
 
-// said is the words of what happened. What an act leads on to with "to" is a part of it, "plans to sell the mill".
+// said is the words of what happened. What an act leads on to is a part of it,
+// "plans to sell the mill" and "says the mill closes".
 func (w *Web) said(h Hap, places []Place, deep int) []Word {
 	o := &w.Haps[h]
 	act, _ := surest(o.Act, func(a, b Word) bool { return a < b })
@@ -61,11 +62,17 @@ func (w *Web) said(h Hap, places []Place, deep int) []Word {
 	}
 	to, _ := w.Find("to")
 	for _, i := range w.leads[h] {
-		if t := w.Ties[i]; t.By == to && deep < 2 {
-			all := slices.DeleteFunc(slices.Collect(maps.Keys(w.Haps[t.To].At)), func(p Place) bool { return p == Who })
-			words = append(append(words, to), w.said(t.To, all, deep+1)...)
-			break
+		t := w.Ties[i]
+		if deep == 2 || t.By != to && t.By != that {
+			continue
 		}
+		all := slices.Collect(maps.Keys(w.Haps[t.To].At))
+		if t.By == to {
+			words = append(words, to)
+			all = slices.DeleteFunc(all, func(p Place) bool { return p == Who })
+		}
+		words = append(words, w.said(t.To, all, deep+1)...)
+		break
 	}
 	return words
 }

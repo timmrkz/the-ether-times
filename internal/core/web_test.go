@@ -40,3 +40,26 @@ func TestWhatOneDidIsNotSaidOfAnother(t *testing.T) {
 		t.Errorf("said %q, want %q", got, want)
 	}
 }
+
+func TestWhatIsToldNextHangsTogether(t *testing.T) {
+	w := poured(t, Text{"The Herons sold the lighthouse.", "The Otters sold the quarry."}, Text{"The Badgers sold the orchard."})
+	if want := (Tie{From: 0, To: 1, By: next, Sure: onward}); len(w.Ties) != 1 || w.Ties[0] != want {
+		t.Errorf("tied %v, want only %v, for the third is of another text", w.Ties, want)
+	}
+}
+
+func TestWhatSomebodyPlansIsSaidWithIt(t *testing.T) {
+	w := poured(t)
+	sold, plan, heron, mill := w.At("sell"), w.At("plan"), w.bubble([]Word{w.At("Herons")}), w.bubble([]Word{w.At("mill")})
+	for _, act := range []Word{plan, sold} {
+		o := Happening{Act: map[Word]float32{act: 1}, At: map[Place]map[Thing]float32{Who: {heron: 1}}}
+		if act == sold {
+			o.At[What] = map[Thing]float32{mill: 1}
+		}
+		w.join([]told{{Happening: o, tied: -1, order: []Place{Who, itself, What}}})
+	}
+	w.tie(Tie{From: 0, To: 1, By: w.At("to"), Sure: 1})
+	if got, want := w.Say(0, []Place{Who}), "Herons plan to sell mill."; got != want {
+		t.Errorf("said %q, want %q", got, want)
+	}
+}
