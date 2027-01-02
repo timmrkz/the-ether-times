@@ -89,3 +89,24 @@ func TestTheStrongestConnectionsStayInOrder(t *testing.T) {
 		t.Errorf("best %v", best)
 	}
 }
+
+// With two levels, the bubbles of what was poured are poured as a line too, so
+// bubbles are connected to bubbles and gather in bubbles of their own.
+func TestBubblesGatherInBubbles(t *testing.T) {
+	t.Parallel()
+	s := spaceOf(yes{}, 7)
+	s.Levels = 2
+	// 0 and 4 stand in one slot, 5 and 6 in another.
+	s.Pour(Words([]Node{1, 0, 2, 5, 3}))
+	s.Pour(Words([]Node{1, 4, 2, 6, 3}))
+	s.Pour(Words([]Node{1, 0, 2, 6, 3}))
+	a, _ := s.Bubble(0)
+	b, _ := s.Bubble(5)
+	if s.Strength(a, b, 2) == 0 {
+		t.Fatal("the bubbles of what was poured are not connected")
+	}
+	up, ok := s.Bubble(a)
+	if !ok || s.Size(up) < 2 {
+		t.Errorf("a bubble is in no bubble of bubbles")
+	}
+}

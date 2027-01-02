@@ -57,6 +57,9 @@ type Space struct {
 	Rule Rule
 	// Reach is how many places either side a line's nodes are connected.
 	Reach int
+	// Levels is how many levels of a line are poured: 1 for the line alone,
+	// 2 for the bubbles of its nodes as well, and so on.
+	Levels int
 	// Most is how many nodes a bubble holds at most, 0 for no end. It only
 	// bounds the cost: a node the rule is surer of takes the place of the one
 	// it is least sure of.
@@ -65,7 +68,7 @@ type Space struct {
 
 // New is an empty space shaped by rule.
 func New(rule Rule, reach, most int) *Space {
-	return &Space{members: map[Node][]member{}, Rule: rule, Reach: reach, Most: most}
+	return &Space{members: map[Node][]member{}, Rule: rule, Reach: reach, Most: most, Levels: 1}
 }
 
 // Add adds a node and gives its number.
