@@ -40,10 +40,12 @@ type Level struct {
 	base    uint32
 }
 
-// The settings of each pool. The papers choose them for each task, and so do
+// The settings of the pools. The papers choose them for each task, and so do
 // these: clauses and margin as the coalesced machine has them for text, the
-// rest as the tests of internal/lab/tsetlin have them.
-var Setting = tsetlin.PoolSettings{Clauses: 2000, T: 2000, S: 10, States: 50, Drop: 1, MostLiterals: 4, Active: 32}
+// rest as the tests of internal/lab/tsetlin have them. Clauses are those of
+// all pools together, shared out evenly, so one pool for all three spaces, or
+// two with a space taken out, have as many as three.
+var Setting = tsetlin.PoolSettings{Clauses: 6000, T: 2000, S: 10, States: 50, Drop: 1, MostLiterals: 4, Active: 32}
 
 const (
 	// members is how many words a bubble holds at most, and in how many
@@ -60,6 +62,7 @@ func NewRules(sizes Sizes, words []int32, pools [][views]bool, seed uint64) *Rul
 	l.machine = &tsetlin.Coalesced{T: Setting.T}
 	for range pools {
 		set := Setting
+		set.Clauses = Setting.Clauses / len(pools)
 		set.Answers, set.Features = sizes.Guessed, int(sizes.causation())+levelsMost*places*bubbleRoom
 		l.machine.Pools = append(l.machine.Pools, tsetlin.NewPool(set, l.r))
 	}

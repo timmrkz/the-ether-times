@@ -167,3 +167,24 @@ func TestMoreHoldsInBothOrders(t *testing.T) {
 		}
 	}
 }
+
+// Every Tsetlin Machine a trial holds against another has as many clauses, so
+// a space taken out or one pool for all three is not also a smaller machine.
+func TestEveryMachineHasAsManyClauses(t *testing.T) {
+	t.Parallel()
+	sizes := Sizes{Known: 50, Guessed: 10}
+	for _, trial := range Trials {
+		for _, v := range trial.Variants {
+			if v.Kind != KindRules {
+				continue
+			}
+			n := 0
+			for _, p := range NewRules(sizes, make([]int32, sizes.Guessed), v.Pools, 1).machine.Pools {
+				n += p.Clauses()
+			}
+			if n != Setting.Clauses {
+				t.Errorf("%s has %d clauses, not %d", v.Name, n, Setting.Clauses)
+			}
+		}
+	}
+}

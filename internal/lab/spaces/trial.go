@@ -146,8 +146,8 @@ func (j *Judge) numbers(o Trained) string {
 		}
 	}
 	parts = append(parts, "but for the ten commonest words "+share(n, all), fmt.Sprintf("size %d", o.Learner.Size()), fmt.Sprintf("on the way %.3f", o.Tuned))
-	// Counting has no loss to bring down.
-	if _, ok := o.Learner.(*Counting); !ok {
+	// Only a learner that grows has its loss taken on the way.
+	if len(o.Losses) > 0 {
 		parts = append(parts, fmt.Sprintf("loss %.2f", o.Losses))
 	}
 	if k := j.Kinds(o.Learner); k.Numbers[1]+k.Months[1] > 0 {
