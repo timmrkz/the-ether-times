@@ -135,7 +135,9 @@ together as one machine. It starts with 96 clauses and grows by the law the
 network grows by, half as many again when its mistakes stop falling, and stops
 when growing no longer helps. Every machine a trial compares starts as big. One pool for all three spaces is the test beside it.
 The words a clause counts for most are its bubble, and the bubbles of one level
-are bits of causation on the next. The rules of the machine hold noisy XOR and
+are bits of causation on the next. A level is added for as long as the last one made the
+guesses on the kept gaps better, three at most, since each needs room in the
+bits. The rules of the machine hold noisy XOR and
 a planted rare feature as the paper's machine does, which tests hold.
 
 ## What follows

@@ -149,7 +149,7 @@ func (j *Judge) numbers(o Trained) string {
 	// Only a learner that grows is looked at on the way: the rules by their
 	// mistakes, the network by its loss.
 	if _, ok := o.Learner.(*Rules); ok {
-		parts = append(parts, fmt.Sprintf("mistakes %.2f", o.Losses))
+		parts = append(parts, fmt.Sprintf("mistakes %.2f", o.Losses), fmt.Sprintf("levels of bubbles %d", o.Levels))
 	} else if len(o.Losses) > 0 {
 		parts = append(parts, fmt.Sprintf("loss %.2f", o.Losses))
 	}

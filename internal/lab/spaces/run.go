@@ -54,6 +54,8 @@ type Trained struct {
 	// before each level and at the end, both on texts kept from training.
 	Losses []float64
 	Tuned  []float64
+	// Levels is how many levels of bubbles the rules learned with.
+	Levels int
 }
 
 // Judge is the one place that knows what a number or a month is.
@@ -115,8 +117,14 @@ func (j *Judge) Train(ctx context.Context, v Variant, plan Plan, seed uint64) (T
 		}
 		if at := i - plan.Steps; at >= 0 && plan.More > 0 && at%plan.More == 0 {
 			out.Tuned = append(out.Tuned, j.score(l, j.tuned, plan))
-			if rules != nil && at/plan.More < draws {
+			// A level is added for as long as the last one made the
+			// guesses on the kept gaps better. The first is drawn from the
+			// words alone, so it is always tried.
+			n := len(out.Tuned)
+			if rules != nil && at/plan.More < draws && (n == 1 || out.Tuned[n-1] > out.Tuned[n-2]) {
 				rules.Draw()
+			} else {
+				draws = 0
 			}
 		}
 		// The gaps get bigger over the first lessons, and then come in every
@@ -154,6 +162,8 @@ func (j *Judge) Train(ctx context.Context, v Variant, plan Plan, seed uint64) (T
 	}
 	out.Tuned = append(out.Tuned, j.score(l, j.tuned, plan))
 	if rules != nil {
+		// The bubbles it ends with are drawn once more, to be looked at.
+		out.Levels = len(rules.levels)
 		rules.Draw()
 	}
 	for size, gaps := range j.gaps {
