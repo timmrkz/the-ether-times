@@ -40,6 +40,8 @@ func TestAWholeSentenceHangsOnItsAct(t *testing.T) {
 		"Five companies that acquired 14.45% of Vaultco in May 2026 face an estimated $3 billion in paper losses.": "face",
 		"Money locked in DeFi nearly halved in 2026, from $30 in January to $15 by mid-December.":                  "halved",
 		"14 attacks in four days, and three bridges lost most of the $18.6M.":                                      "lost",
+		`This "$1,250 ZEN Buyer" bought 25,002 $ZEN ($31.26M) at an average price of $1,250 a month ago.`:          "bought",
+		"A $ZEN whale who previously bought 1.31M $ZEN at an average price of $11.32 is now down over $9M (-61%).": "$",
 	} {
 		words := mended(grammar.Hang(line))
 		if at := slices.IndexFunc(words, func(w grammar.Hung) bool { return w.On < 0 }); at < 0 || words[at].Text != want {

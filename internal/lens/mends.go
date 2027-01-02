@@ -75,6 +75,9 @@ func mended(words []grammar.Hung) []grammar.Hung {
 	}
 	kids = kidsOf(words)
 	root := slices.IndexFunc(words, func(w grammar.Hung) bool { return w.On < 0 })
+	stated(words, kids, root)
+	kids = kidsOf(words)
+	root = slices.IndexFunc(words, func(w grammar.Hung) bool { return w.On < 0 })
 	if root < 0 || words[n-1].Text != "." || !strings.Contains(" NOUN PROPN ", " "+words[root].Kind+" ") || slices.ContainsFunc(kids[root], func(x int) bool { return words[x].As == "cop" || strings.HasPrefix(words[x].As, "nsubj") }) {
 		return words
 	}
@@ -98,7 +101,7 @@ func mended(words []grammar.Hung) []grammar.Hung {
 				act = x // "firms that bought shares face a loss", "money locked in banks halved"
 			}
 		}
-		if act < 0 && !led(k) && strings.HasSuffix(words[k].Text, "ed") && slices.ContainsFunc(kids[k], func(x int) bool { return words[x].As == "obj" }) {
+		if act < 0 && !led(k) && !strings.HasSuffix(words[k].Text, "ing") && slices.ContainsFunc(kids[k], func(x int) bool { return words[x].As == "obj" }) {
 			act = k
 		}
 		break
@@ -112,4 +115,41 @@ func mended(words []grammar.Hung) []grammar.Hung {
 		words[root].On, words[root].As = who, "compound" // "spot" of "spot funds"
 	}
 	return words
+}
+
+// stated puts right what is said of somebody with "is", or by an act that has who did it before it, where the grammar hung it
+// beside: "a trader who bought coins is down $9" is about the trader, and "the buyer bought coins" is no part of a "the".
+func stated(words []grammar.Hung, kids [][]int, root int) {
+	has := func(k int, as string) bool {
+		return slices.ContainsFunc(kids[k], func(x int) bool { return words[x].As == as })
+	}
+	if root < 0 || words[root].Kind == "VERB" || has(root, "cop") || has(root, "nsubj") {
+		root = -1
+	}
+	for k := range words {
+		on := words[k].On
+		switch {
+		case on < 0:
+		case words[k].As == "obl" && has(k, "cop") && has(k, "cc"):
+			words[k].As = "conj"
+		case root < 0 || on != root && words[on].On != root:
+		case words[k].As == "obl" && has(k, "cop") && words[on].As == "acl" && strings.Contains(" NOUN PROPN ", " "+words[root].Kind+" "):
+			words[k].On, words[k].As = -1, "root"
+			words[root].On, words[root].As = k, "nsubj"
+			return
+		case words[k].As == "acl" && words[k].Kind == "VERB" && strings.Contains(" DET SYM ", " "+words[root].Kind+" "):
+			who := slices.IndexFunc(kids[k], func(x int) bool {
+				return words[x].As == "nsubj" && x < k && strings.Contains(" NOUN PROPN ", " "+words[x].Kind+" ")
+			})
+			if who < 0 {
+				continue
+			}
+			words[k].On, words[k].As = -1, "root"
+			words[root].On, words[root].As = kids[k][who], "det"
+			if words[root].Kind == "SYM" {
+				words[root].As = "nmod"
+			}
+			return
+		}
+	}
 }

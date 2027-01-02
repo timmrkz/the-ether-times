@@ -338,6 +338,9 @@ func (s *speaker) fits(h happening, act, form string) float64 {
 	}) {
 		return 0
 	}
+	if form == "nsubj|*" && s.forms.of[act] >= 10 && s.forms.acts[act][form] < s.forms.of[act]/10 {
+		return 0 // hardly anybody just "went"
+	}
 	frame := s.frame(h, act, slots, passive)
 	if frame == nil {
 		return 0 // no line tells all of it together
