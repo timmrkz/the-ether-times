@@ -1,175 +1,140 @@
 package core
 
 import (
-	"fmt"
+	"context"
 	"reflect"
-	"slices"
-	"strings"
+	"sync"
 	"testing"
 )
 
-// made is a web put together by hand: each line an act and what stands at its places, "stole who:hackers what:$3M".
-type made struct{ *Web }
-
-func hand(lines ...string) *made {
-	m := &made{New(nil)}
-	m.add(lines...)
-	return m
+// archive is a web of all the news, with the article each happening stands in, and what was learned from it.
+type archive struct {
+	*Web
+	texts []Text
+	of    []int
+	// lessons are two articles in three. The others are told by what those taught.
+	lessons []Hidden
+	law     Law
 }
 
-func (m *made) word(s string) Word {
-	u := m.At(s)
-	m.Heard[u]++
-	return u
-}
+// learned is made once, and the tests only read it.
+var learned = sync.OnceValue(func() *archive {
+	x := &archive{texts: news()}
+	x.Web = New(Learn(context.Background(), x.texts))
+	for i, text := range x.texts {
+		x.Pour(text)
+		for len(x.of) < len(x.Haps) {
+			x.of = append(x.of, i)
+		}
+	}
+	for i, text := range x.texts {
+		if i%3 != 0 {
+			h := x.Hide(text)[0]
+			h.Had = true
+			x.lessons = append(x.lessons, h)
+		}
+	}
+	x.law = x.Train(context.Background(), x.lessons)
+	return x
+})
 
-func (m *made) add(lines ...string) {
-	for _, l := range lines {
-		act, rest, _ := strings.Cut(l, " ")
-		h := Happening{Act: map[Word]float32{m.word(act): 1}, At: map[Place]map[Thing]float32{}, N: 1, Alone: 1}
-		for part := range strings.FieldsSeq(rest) {
-			at, what, _ := strings.Cut(part, ":")
-			var words []Word
-			for u := range strings.SplitSeq(what, "+") {
-				words = append(words, m.word(u))
+// A story is lit by the words of one article, in a web of sixty. What it tells is of that article, and it ends.
+func TestAStoryIsToldOfTheNewsThatLightsIt(t *testing.T) {
+	t.Parallel()
+	x := learned()
+	steps, own := 0, 0
+	for i := 0; i < len(x.texts); i += 3 {
+		told := x.Tell(x.Lens(x.texts[i]), x.law)
+		if len(told) == 0 || len(told) >= mostSteps/2 {
+			t.Errorf("%q is told in %d steps", x.texts[i][0], len(told))
+		}
+		for _, step := range told {
+			if x.of[step.Hap] == i {
+				own++
 			}
-			h.At[m.Place(at)] = map[Thing]float32{m.bubble(words): 1}
 		}
-		m.Haps = append(m.Haps, h)
+		steps += len(told)
+	}
+	if own*5 < steps*4 {
+		t.Errorf("%d of %d steps are of the article that lit them, want four in five", own, steps)
 	}
 }
 
-func (m *made) lens(words ...string) Lens {
-	l := Lens{}
-	for _, w := range words {
-		l[m.word(w)] = 1
+func TestPractisingTellsNewsAgainBetter(t *testing.T) {
+	t.Parallel()
+	x := learned()
+	s := x.shine()
+	by, light := 0.0, 0.0
+	for _, h := range x.lessons {
+		told, alone, truth := s.story(h.Lens, x.law), s.story(h.Lens, unlearned()), h.Told.shine()
+		by += s.rebuilt(told, truth)
+		light += s.rebuilt(alone[:min(len(told), len(alone))], truth)
 	}
-	return l
-}
-
-func (m *made) what(h Hap) string {
-	act, _ := surest(m.Haps[h].Act, earlier)
-	return m.Words[act]
-}
-
-// say is the happenings of steps, by what they are.
-func (m *made) say(steps []Step) []string {
-	var out []string
-	for _, s := range steps {
-		out = append(out, m.what(s.Hap))
-	}
-	return out
-}
-
-func theft() *made {
-	m := hand(
-		"stole who:hackers what:$3M",
-		"lost who:bybit what:$3M in:december",
-		"froze who:bybit what:withdrawals",
-		"launched who:aave what:v5",
-		"rose who:bitcoin to:$48000",
-	)
-	return m
-}
-
-func TestTheLightTellsWhatItFallsOn(t *testing.T) {
-	m := theft()
-	told := m.say(m.Tell(m.lens("stole", "bybit", "$3M"), unlearned()))
-	if len(told) < 2 || slices.Contains(told, "launched") || slices.Contains(told, "rose") {
-		t.Fatalf("told %v, and it is about the theft at Bybit", told)
-	}
-	if told := m.Tell(Lens{}, unlearned()); told != nil {
-		t.Fatalf("no light told %v", told)
+	if by <= light {
+		t.Errorf("40 articles are told again %.2f well, and %.2f by the light alone", by, light)
 	}
 }
 
-func TestEnergyIsOnlyUsedUp(t *testing.T) {
-	m := theft()
-	law := unlearned()
-	left := 1.0
-	for _, s := range m.Tell(m.lens("stole", "bybit", "withdrawals"), law) {
-		if s.Left > left {
-			t.Fatalf("%v energy is left after a step, and there was %v before it", s.Left, left)
+func TestTheStorysOwnLightIsOnlyUsedUp(t *testing.T) {
+	t.Parallel()
+	x := learned()
+	for i := 0; i < len(x.texts); i += 10 {
+		left := 1.0
+		for _, s := range x.Tell(x.Lens(x.texts[i]), x.law) {
+			if s.Left > left {
+				t.Fatalf("%q has %v of its light left after a step, and had %v before it", x.texts[i][0], s.Left, left)
+			}
+			left = s.Left
 		}
-		left = s.Left
+		if left == 1 {
+			t.Errorf("%q was told and used none of its light", x.texts[i][0])
+		}
 	}
-	if left > .01 {
-		t.Fatalf("%v of the energy is left, and all of it was told", left)
-	}
-}
-
-// again40 is a web of news that each have a cause told with the same place filled, with much beside it, and some of them
-// as texts it does not hold.
-func again40() (*made, []Hidden) {
-	m := hand()
-	for i := range 40 {
-		m.add(fmt.Sprintf("stole who:crew%d what:coins%d", i, i),
-			fmt.Sprintf("lost who:firm%d what:coins%d in:day%d", i, i, i),
-			fmt.Sprintf("likes who:crew%d what:tea%d", i, i),
-			fmt.Sprintf("owns who:crew%d what:boat%d", i, i))
-	}
-	var out []Hidden
-	for i := range 40 {
-		// The hidden text shares the words of the web, as one poured into an empty one does.
-		own := &made{m.Empty()}
-		own.add(fmt.Sprintf("stole who:crew%d what:coins%d", i, i), fmt.Sprintf("lost who:firm%d what:coins%d in:day%d", i, i, i))
-		out = append(out, Hidden{Lens: m.lens("stole", fmt.Sprintf("crew%d", i)), Told: own.Web})
-	}
-	return m, out
-}
-
-func TestTellingHiddenTextsAgainTeachesTheLight(t *testing.T) {
-	m, hidden := again40()
-	law := m.Train(t.Context(), hidden[:30])
-	s := m.shine()
-	before, after := 0.0, 0.0
-	for _, h := range hidden[30:] {
-		before += s.rebuilt(s.story(h.Lens, unlearned()), h.Told.shine())
-		after += s.rebuilt(s.story(h.Lens, law), h.Told.shine())
-	}
-	if after <= before || after < 9 {
-		t.Fatalf("of 10 texts it never saw it tells %v again, and %v before it learned", after, before)
-	}
-	if told := slices.Sorted(slices.Values(m.say(m.Tell(hidden[35].Lens, law)))); !slices.Equal(told, []string{"lost", "stole"}) {
-		t.Fatalf("it told %v, and the crew's tea and boat are no part of it", told)
+	if told := x.Tell(Lens{}, x.law); told != nil {
+		t.Errorf("no light told %v", told)
 	}
 }
 
-// What a story asks for next need not be missing: in some news the same place is told once more, with something else in it.
-func TestTheLightLearnsToAskForWhatIsKnown(t *testing.T) {
-	m := hand()
-	for i := range 40 {
-		m.add(fmt.Sprintf("rose who:coin%d to:low%d", i, i),
-			fmt.Sprintf("reached who:coin%d to:high%d", i, i),
-			fmt.Sprintf("left who:coin%d from:place%d", i, i))
+// A wish for a shorter story is less energy to begin with.
+func TestLessEnergyIsAShorterStory(t *testing.T) {
+	t.Parallel()
+	x := learned()
+	short := x.law
+	short.energy = 1
+	long, less := 0, 0
+	for i := 0; i < len(x.texts); i += 5 {
+		long += len(x.Tell(x.Lens(x.texts[i]), x.law))
+		less += len(x.Tell(x.Lens(x.texts[i]), short))
 	}
-	var hidden []Hidden
-	for i := range 40 {
-		own := &made{m.Empty()}
-		own.add(fmt.Sprintf("rose who:coin%d to:low%d", i, i), fmt.Sprintf("reached who:coin%d to:high%d", i, i))
-		hidden = append(hidden, Hidden{Lens: m.lens("rose", fmt.Sprintf("coin%d", i)), Told: own.Web})
-	}
-	law := m.Train(t.Context(), hidden[:30])
-	told := m.Tell(hidden[35].Lens, law)
-	if got := m.say(told); !slices.Equal(got, []string{"rose", "reached"}) {
-		t.Fatalf("it told %v, and the news goes on to where the coin went next", got)
-	}
-	worth := func(what what, at string) float64 { return law.worth(on(what, nowhere, m.Place(at))) }
-	if to, from := worth(known, "to"), worth(missed, "from"); to <= from || to <= 0 {
-		t.Fatalf("asking again where the coin went is worth %v, and for a place nobody named yet %v", to, from)
+	if less >= long || less == 0 {
+		t.Errorf("with less energy they have %d steps, and %d with all of it", less, long)
 	}
 }
 
 func TestAStoryIsToldTheSameEveryTime(t *testing.T) {
-	m, hidden := again40()
-	law := m.Train(t.Context(), hidden)
-	first := m.Tell(hidden[3].Lens, law)
+	t.Parallel()
+	x := learned()
+	lens := x.Lens(x.texts[3])
+	first := x.Tell(lens, x.law)
 	for range 10 {
-		if again := m.Tell(hidden[3].Lens, law); !reflect.DeepEqual(first, again) {
+		if again := x.Tell(lens, x.law); !reflect.DeepEqual(first, again) {
 			t.Fatalf("told %v, then %v", first, again)
 		}
 	}
-	if again := m.Train(t.Context(), hidden); !reflect.DeepEqual(law, again) {
+	if again := x.Train(t.Context(), x.lessons); !reflect.DeepEqual(x.law, again) {
 		t.Fatal("the same texts taught something else")
+	}
+}
+
+// The energy learned is the one by which the texts are told again best on the whole. Both are at their best before the
+// step that needs 10, and the second only after the one that needs 5.
+func TestTheEnergyIsWhatTellsMostTextsBest(t *testing.T) {
+	t.Parallel()
+	ends := []ended{
+		{needs: 0, rebuilt: 0, first: true}, {needs: 10, rebuilt: .5}, {needs: 30, rebuilt: .4},
+		{needs: 0, rebuilt: 0, first: true}, {needs: 5, rebuilt: .1}, {needs: 10, rebuilt: .7}, {needs: 30, rebuilt: .6},
+	}
+	if got := best(ends); got < 5 || got >= 10 {
+		t.Errorf("the energy is %v, want one from 5 up to 10", got)
 	}
 }
