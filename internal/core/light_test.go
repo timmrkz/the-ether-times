@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"sync"
+	"slices"
 	"testing"
 )
 
@@ -156,4 +157,28 @@ func TestAStoryEndsWhereNothingMakesItBetter(t *testing.T) {
 			}
 		}
 	}
+}
+
+// rebuilt is how much what was told and the hidden text have in common, from 0 to 1, each happening held against one: it
+// falls with what is told and not in the text, and with what the text says and was not told.
+func (s *light) rebuilt(told []Step, truth *light) float64 {
+	t := s.begin(Lens{})
+	both, said := 0.0, 0.0
+	for _, step := range told {
+		var has []stood
+		for _, x := range s.has[step.Hap] {
+			if x.at == itself || slices.Contains(step.Say, x.at) {
+				has = append(has, x)
+			}
+		}
+		_, same := t.nearest(has, truth)
+		both += same
+		for _, x := range has {
+			if t.lit[x.word] == nil { // a name said again is no news, and no mistake
+				said += x.sure * s.rare[x.word]
+				t.lit[x.word] = &lit{used: 1}
+			}
+		}
+	}
+	return 2 * both / max(said+s.size(truth), 1e-9)
 }
