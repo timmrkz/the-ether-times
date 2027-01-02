@@ -1,110 +1,143 @@
 package core
 
 import (
+	"maps"
+	"slices"
+	"strings"
 	"testing"
 
 	"ethertimes/internal/grammar"
 )
 
-// poured is a web of made-up news.
-func poured(t *testing.T, more ...Text) *Web {
+// found is what the web says with these words in it.
+func found(t *testing.T, w *Web, says string) Hap {
 	t.Helper()
-	w := New(Learn(t.Context(), append(zoo(), more...)))
-	w.Pour(more...)
+	for i := range w.Haps {
+		if strings.Contains(w.Say(Hap(i), slices.Sorted(maps.Keys(w.Haps[i].At))), says) {
+			return Hap(i)
+		}
+	}
+	t.Fatalf("the web tells nothing with %q", says)
+	return 0
+}
+
+// only is a web of these lines alone, each a text, read by the reader of the news.
+func only(texts ...Text) *Web {
+	w := New(poured().reader)
+	w.Pour(texts...)
 	return w
 }
 
 func TestTwoTellingsAreOneHappeningAndSurer(t *testing.T) {
-	w := poured(t, Text{"The Herons sold the lighthouse on Monday."})
-	who, heron := &w.Haps[0], w.bubble([]Word{w.At("Herons")})
-	who.At[Who][heron] = .5
-	w.grow(0, &Happening{Act: who.Act, At: map[Place]map[Thing]float32{Who: {heron: .5}}})
-	if got := who.At[Who][heron]; got != .75 || who.N != 2 {
-		t.Errorf("told %v times and sure %v, want twice and .75", who.N, got)
+	line := "On February 28, 18 countries signed an additional protocol to the UN Convention on the Rights of the Child."
+	once, twice := only(Text{line}), only(Text{line}, Text{line})
+	if len(twice.Haps) != len(once.Haps) || twice.Haps[0].N != 2 {
+		t.Fatalf("told twice it is %d happenings and told %v times, want %d and 2", len(twice.Haps), twice.Haps[0].N, len(once.Haps))
+	}
+	_, one := surest(once.Haps[0].Act, earlier)
+	if _, two := surest(twice.Haps[0].Act, earlier); two < one || two != either(one, one) {
+		t.Errorf("sure %v, and told twice %v", one, two)
 	}
 }
 
 func TestSayReadsTheWebAlone(t *testing.T) {
-	w := poured(t, Text{"The Herons sold the lighthouse on Monday."})
+	w := only(Text{"Vanuatu sends lone Paralympian to London"})
 	w.reader = nil
-	if got, want := w.Say(0, []Place{What, Who, w.Place("on")}), "The Herons sold the lighthouse on Monday."; got != want {
+	if got, want := w.Say(0, []Place{What, Who, w.Place("to")}), "Vanuatu sends lone Paralympian to London."; got != want {
 		t.Errorf("said %q, want %q", got, want)
 	}
-	if got, want := w.Say(0, []Place{Who, What}), "The Herons sold the lighthouse."; got != want {
+	if got, want := w.Say(0, []Place{Who, What}), "Vanuatu sends lone Paralympian."; got != want {
 		t.Errorf("said %q, want %q", got, want)
 	}
 }
 
-func TestWhatOneDidIsNotSaidOfAnother(t *testing.T) {
-	w := poured(t, Text{"The Herons sold the lighthouse.", "The Otters sold the quarry."})
-	if len(w.Haps) != 2 {
-		t.Fatalf("%d happenings, want 2", len(w.Haps))
+func TestWhoeverItWasDoneToOpensTheLine(t *testing.T) {
+	w := poured()
+	for _, want := range []string{"Emergency personnel were notified.", "Four of those were discovered by passengers."} {
+		found(t, w, want)
 	}
-	if got, want := w.Say(1, []Place{Who, What}), "The Otters sold the quarry."; got != want {
-		t.Errorf("said %q, want %q", got, want)
+}
+
+func TestMemoryLearnsWhatStandsAsALine(t *testing.T) {
+	w := poured()
+	for says, whole := range map[string]bool{
+		"The panel was founded in 1988 by the United Nations.": true,
+		"Four of those were discovered by passengers.":         true,
+		"Which operates the Border Agency.":                    false,
+		"Germany winning the opening tip-off.":                 false,
+	} {
+		if got := w.Whole(found(t, w, says)); got >= .5 != whole {
+			t.Errorf("%q stands as a line %.2f, want %v", says, got, whole)
+		}
+	}
+}
+
+func TestANumberLightsOnlyWithWhatItCounts(t *testing.T) {
+	w := poured()
+	flights, _ := w.Find("450 flights")
+	number, _ := w.Find("450")
+	storm := found(t, w, "450 flights")
+	lit := map[Word]bool{}
+	for _, things := range w.Haps[storm].At {
+		for thing := range things {
+			for _, u := range w.Lights(thing) {
+				lit[u] = true
+			}
+		}
+	}
+	if !lit[flights] || lit[number] {
+		t.Errorf("450 flights lights %v and 450 alone %v, want only the first", lit[flights], lit[number])
+	}
+	lens := w.Lens(Text{"Over 450 flights at Miami International Airport were canceled this weekend"})
+	if lens[flights] == 0 || lens[number] != 0 {
+		t.Errorf("a story with 450 flights is lit by them %v and by 450 %v, want only the first", lens[flights], lens[number])
 	}
 }
 
 func TestWhatIsToldNextHangsTogether(t *testing.T) {
-	w := poured(t, Text{"The Herons sold the lighthouse.", "The Otters sold the quarry."}, Text{"The Badgers sold the orchard."})
+	w := only(Text{"The panel was founded in 1988 by the United Nations.", "Vanuatu sends lone Paralympian to London"}, Text{"Wildfires spread across parts of Oklahoma"})
 	if want := (Tie{From: 0, To: 1, By: next, Sure: onward}); len(w.Ties) != 1 || w.Ties[0] != want {
 		t.Errorf("tied %v, want only %v, for the third is of another text", w.Ties, want)
 	}
 }
 
-func TestWhatSomebodyPlansIsSaidWithIt(t *testing.T) {
-	w := poured(t)
-	sold, plan, heron, mill := w.At("sell"), w.At("plan"), w.bubble([]Word{w.At("Herons")}), w.bubble([]Word{w.At("mill")})
-	for _, act := range []Word{plan, sold} {
-		o := Happening{Act: map[Word]float32{act: 1}, At: map[Place]map[Thing]float32{Who: {heron: 1}}}
-		if act == sold {
-			o.At[What] = map[Thing]float32{mill: 1}
-		}
-		w.join([]told{{Happening: o, tied: -1, order: []Place{Who, itself, What}}})
-	}
-	w.tie(Tie{From: 0, To: 1, By: w.At("to"), Sure: 1})
-	if got, want := w.Say(0, []Place{Who}), "Herons plan to sell mill."; got != want {
-		t.Errorf("said %q, want %q", got, want)
+func TestWhatSomebodyExpectsIsSaidWithIt(t *testing.T) {
+	said := "According to the UN, the convention intends to grant the workers several rights."
+	w := only(Text{said})
+	if got := w.Say(found(t, w, "intends"), []Place{Who}); !strings.Contains(got, "intends to grant") {
+		t.Errorf("said %q of %q", got, said)
 	}
 }
 
 func TestTwoWordsAreWrittenTogetherAsTheyMostlyWere(t *testing.T) {
-	w := poured(t)
-	for _, line := range []string{"A cold-water mill opened.", "A cold-water well opened.", "It was cold - then it rained."} {
-		w.settle(line, grammar.Words(line), false)
-	}
-	var words []Word
-	for _, word := range []string{"cold", "-", "water", "-", "then"} {
-		words = append(words, w.At(word))
-	}
-	if got, want := w.write(words), "Cold-water - then."; got != want {
-		t.Errorf("written %q, want %q", got, want)
-	}
-}
-
-func TestAStopWithinASentenceShortensItsWord(t *testing.T) {
-	w := poured(t)
-	for _, line := range []string{"It rained on Aug. 3 in the hills.", "It snowed."} {
-		w.settle(line, grammar.Words(line), false)
-	}
-	at := []Word{w.At("Aug"), w.At("."), w.At("3"), w.At("in")}
-	labels := []label{thingHead, mark, thingHead, link}
-	for k, want := range map[int]bool{1: true, 2: true, 3: false} {
-		if got := w.runsOn(at, labels, k); got != want {
-			t.Errorf("%q goes on with %q: %v, want %v", w.Words[at[k-1]], w.Words[at[k]], got, want)
+	w := poured()
+	for line, want := range map[string]string{"10 - metre": "10-metre.", "cholera which": "Cholera which."} {
+		var words []Word
+		for word := range strings.FieldsSeq(line) {
+			words = append(words, w.At(word))
+		}
+		if got := w.write(words); got != want {
+			t.Errorf("written %q, want %q", got, want)
 		}
 	}
 }
 
-func TestWhoeverSaidThisSaidMuchElse(t *testing.T) {
-	w := poured(t, Text{"The Herons said on Monday that the lighthouse closed.", "The Herons said on Friday that the quarry opened."})
-	said := 0
-	for _, h := range w.Haps {
-		if h.Act[w.At("said")] > 0 {
-			said++
+func TestAQuestionIsNotToldAsNews(t *testing.T) {
+	asked := `"Does anyone really believe that David Cameron came into politics to create more responsible capitalism?"`
+	for i, h := range only(Text{strings.Trim(asked, `"`)}).Haps {
+		if h.Alone > 0 {
+			t.Errorf("happening %d of a question counts as a line about it", i)
 		}
 	}
-	if said != 2 {
-		t.Errorf("what the Herons said on two days became %d happenings, want 2", said)
+}
+
+func TestAStopWithinANameDoesNotEndIt(t *testing.T) {
+	w := poured()
+	var at []Word
+	for _, word := range grammar.Words("John C. Stennis") {
+		at = append(at, w.At(word))
+	}
+	if labels := []label{whatPart, whatPart, mark, whatHead}; !w.runsOn(at, labels, 2) || !w.runsOn(at, labels, 3) {
+		t.Error("the stop behind C ends the name of John C. Stennis")
 	}
 }

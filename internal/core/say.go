@@ -22,10 +22,10 @@ func (w *Web) said(h Hap, places []Place, deep int) []Word {
 	slices.Sort(places)
 	places = append(slices.Compact(places), itself)
 	before := func(p, q Place) float32 {
-		few := w.order[allActs]
+		few := w.order[o.told(allActs)]
 		a, b := [2]Place{p, q}, [2]Place{q, p}
 		general := (few[a] + 1) / (few[a] + few[b] + 2)
-		own := w.order[act]
+		own := w.order[o.told(act)]
 		return (own[a] + 4*general) / (own[a] + own[b] + 4)
 	}
 	// Who or what it was done to opens the line, and each next is the one most told before all that are left.

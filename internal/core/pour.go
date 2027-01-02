@@ -1,6 +1,7 @@
 package core
 
 import (
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -57,7 +58,13 @@ func (w *Web) Pour(texts ...Text) {
 		if l.labels == nil {
 			continue
 		}
-		if now := w.join(w.told(w.settle(l.said, l.words, short(l.said)), l.labels, l.sure)); len(now) > 0 {
+		said := w.told(w.settle(l.said, l.words, short(l.said)), l.labels, l.sure)
+		if strings.HasSuffix(strings.TrimSpace(l.said), "?") {
+			for i := range said {
+				said[i].asked = true
+			}
+		}
+		if now := w.join(said); len(now) > 0 {
 			if len(before) > 0 && before[0] != now[0] {
 				w.tie(Tie{before[0], now[0], next, onward})
 			}
@@ -103,6 +110,8 @@ type told struct {
 	by    Word
 	tied  int  // which of the line it is tied to, -1 for none
 	main  bool // the line is about it
+	on    bool // it goes on in another one
+	asked bool // the line asks, so it is about it and doesn't tell it
 	sure  float32
 }
 
@@ -187,7 +196,7 @@ func (w *Web) onto(a, b Word) bool {
 	if n := w.joined[[2]Word{a, b}]; n != 0 {
 		return n > 0
 	}
-	return w.close[a][1]/max(w.close[a][2], 1)+w.close[b][0]/max(w.close[b][2], 1) >= .95
+	return w.close[a][1]/(w.close[a][2]+1)+w.close[b][0]/(w.close[b][2]+1) >= .9 // once is no habit
 }
 
 // shortens says the mark u, which mostly ends a sentence, stands within one: it makes the word before it short, "Dec. 18".
@@ -242,6 +251,14 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 			Act: map[Word]float32{p.words[0]: p.sure}, At: map[Place]map[Thing]float32{}, N: 1, done: p.what == actDone,
 			with: map[Word][]Word{p.words[0]: p.before}, led: map[Thing][]Word{},
 		}, tied: -1, sure: p.sure}
+		switch {
+		case len(p.before) > 0:
+			out[n].behind = p.before[0]
+		case p.linked:
+			out[n].behind = p.link
+		default:
+			out[n].behind = bare
+		}
 	}
 	nearest := func(i int) int {
 		n := 0
@@ -341,8 +358,9 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 		switch {
 		case p.linked:
 			out[n].tied, out[n].by = to, p.link
+			out[to].on = out[to].on || w.Words[p.link] == "to"
 		case !p.marked && p.what == act2 && acts[to] < i && len(out[to].At[What]) == 0:
-			out[n].tied, out[n].by = to, that
+			out[n].tied, out[n].by, out[to].on = to, that, true
 		}
 		// Whoever did the one before does this too, where nobody else is named, but less surely.
 		if out[n].At[Who] == nil && !out[n].done && !out[to].done {
@@ -357,7 +375,11 @@ func (w *Web) told(at []Word, labels []label, sure []float64) []told {
 
 // rare is how seldom a word is met, in bits of what was heard.
 func (w *Web) rare(u Word) float32 {
-	return float32(math.Log2(float64(w.reader.lines+1) / float64(w.reader.met(w.Words[u])+1)))
+	met := w.reader.met(w.Words[u])
+	if met == 0 {
+		met = float64(w.Heard[u]) // a number with what it counts, which the reader never meets as one
+	}
+	return float32(math.Log2(float64(w.reader.lines+1) / (met + 1)))
 }
 
 // join takes what a line told into the memory, and says which happenings that is, what the line is about first.
@@ -368,9 +390,13 @@ func (w *Web) join(all []told) []Hap {
 		h, ok := w.same(&o.Happening)
 		if !ok {
 			h = Hap(len(w.Haps))
-			w.Haps = append(w.Haps, Happening{Act: map[Word]float32{}, At: map[Place]map[Thing]float32{}, with: map[Word][]Word{}, led: map[Thing][]Word{}, done: o.done})
+			w.Haps = append(w.Haps, Happening{Act: map[Word]float32{}, At: map[Place]map[Thing]float32{}, with: map[Word][]Word{}, led: map[Thing][]Word{}, done: o.done, behind: o.behind})
 		}
 		w.grow(h, &o.Happening)
+		if o.main && !o.asked {
+			w.Haps[h].Alone++
+			w.Haps[h].behind = o.behind
+		}
 		at[i] = h
 	}
 	for i, o := range all {
@@ -419,7 +445,7 @@ func (w *Web) grow(h Hap, o *Happening) {
 			if _, ok := had.led[t]; !ok {
 				had.led[t] = o.led[t]
 			}
-			for _, u := range w.Things[t] {
+			for _, u := range w.Lights(t) {
 				w.find(u, h)
 			}
 		}
@@ -438,13 +464,14 @@ func (w *Web) same(o *Happening) (Hap, bool) {
 	share := map[Hap]bool{}
 	for _, things := range o.At {
 		for t := range things {
-			for _, u := range w.Things[t] {
+			for _, u := range w.Lights(t) {
 				for _, h := range w.by[u] {
 					share[h] = true
 				}
 			}
 		}
 	}
+	at := slices.Sorted(maps.Keys(o.At)) // what is added up in any order differs in its last digits
 	best, most := Hap(0), float32(settles)
 	for h := range share {
 		had := &w.Haps[h]
@@ -460,7 +487,7 @@ func (w *Web) same(o *Happening) (Hap, bool) {
 			}
 		}
 		good := true
-		for p := range o.At {
+		for _, p := range at {
 			y, all := w.meet(o.At[p], had.At[p])
 			x += y
 			if p != Who {
@@ -492,7 +519,7 @@ func (w *Web) meet(a, b map[Thing]float32) (both, all float32) {
 	words := func(m map[Thing]float32) map[Word]bool {
 		out := map[Word]bool{}
 		for t := range m {
-			for _, u := range w.Things[t] {
+			for _, u := range w.Lights(t) {
 				out[u] = true
 			}
 		}
@@ -520,6 +547,15 @@ func (w *Web) meet(a, b map[Thing]float32) (both, all float32) {
 // allActs is the act that stands for all acts.
 const allActs = Word(1<<32 - 1)
 
+// told is how an act is told: one done to somebody is told another way than one somebody does, "the crew was rescued", so
+// each is counted for itself.
+func (o *Happening) told(act Word) Word {
+	if o.done {
+		return act ^ 1<<30
+	}
+	return act
+}
+
 // learn takes in how an act is told: with which places, and in which order.
 func (w *Web) learn(o told) {
 	var acts []Word
@@ -529,7 +565,16 @@ func (w *Web) learn(o told) {
 	for _, u := range acts {
 		w.asAct[u] = true
 	}
+	for _, key := range append(w.ways(&o.Happening), allWays) {
+		n := w.alone[key]
+		n[1]++
+		if o.main && !o.asked {
+			n[0]++
+		}
+		w.alone[key] = n
+	}
 	for _, u := range append(acts, allActs) {
+		u = o.told(u)
 		w.acts[u]++
 		if w.had[u] == nil {
 			w.had[u], w.order[u], w.Usual[u] = map[Place]float32{}, map[[2]Place]float32{}, map[Place]float32{}
@@ -542,8 +587,11 @@ func (w *Web) learn(o told) {
 				w.order[u][[2]Place{p, q}]++
 			}
 		}
+		if o.on || slices.ContainsFunc(o.order, func(p Place) bool { return p != Who && p != itself }) {
+			w.had[u][more]++
+		}
 		for p, x := range w.had[u] {
-			if p != itself {
+			if p < itself {
 				w.Usual[u][p] = x / w.acts[u]
 			}
 		}

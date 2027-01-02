@@ -26,7 +26,7 @@ func (m *made) word(s string) Word {
 func (m *made) add(lines ...string) {
 	for _, l := range lines {
 		act, rest, _ := strings.Cut(l, " ")
-		h := Happening{Act: map[Word]float32{m.word(act): 1}, At: map[Place]map[Thing]float32{}, N: 1}
+		h := Happening{Act: map[Word]float32{m.word(act): 1}, At: map[Place]map[Thing]float32{}, N: 1, Alone: 1}
 		for part := range strings.FieldsSeq(rest) {
 			at, what, _ := strings.Cut(part, ":")
 			var words []Word

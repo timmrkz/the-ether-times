@@ -1,0 +1,642 @@
+News of 2012 for the tests, whole articles of English Wikinews, a sentence a line, under CC BY 2.5,
+https://creativecommons.org/licenses/by/2.5/. Written by the contributors of Wikinews, each article's page names them. Taken from
+the Wikimedia dump of 1 April 2024 through https://huggingface.co/datasets/malteos/wikinews, with the markup taken out.
+
+# British PM says executive pay to be put to shareholder vote, 2012-01-09, https://en.wikinews.org/?curid=334362
+British shareholders will be able to veto executive pay packages according to statements yesterday by British Prime Minister David Cameron.
+Mr Cameron said he wanted to allow shareholders to make a "straight shareholder vote on executive pay packages".
+Shareholders can only submit a non-binding advisory vote on executive remunerations under current law.
+The move comes amid growing political pressure and public criticism over excessive pay for chief executives even when a business has failed.
+Details of such a scheme may be revealed with an anticipated package of reforms under the portfolio of Business Secretary Vince Cable.
+Ed Miliband, leader of the opposition, said the public would not accept the government's policy.
+"Does anyone really believe that David Cameron came into politics to create more responsible capitalism?" he asked rhetorically.
+The Labour Party has also called for measures to monitor and reel in exorbitant executive salaries.
+On Saturday, shadow business secretary Chuka Umunna said a "better capitalism" needs greater transparency.
+Mr Umanna said this could take the form of publishing pay ratios of chief executives compared to their employees.
+The Liberal Democrats have pledged support for reeling in executive pay.
+
+# US Coast Guard rescues Iranian ship, 2012-01-11, https://en.wikinews.org/?curid=336563
+A United States Coast Guard crew rescued six Iranian seamen from a ship in distress yesterday.
+The cargo ship Ya-Hassan was rescued about 50NM (92.6km) off the coast of Umm Qasr, Iraq.
+The ship's engine room had flooded.
+This is the second time within a week that a United States crew has rescued Iranian citizens.
+According to the United States Navy, the Ya-Hassan signaled Coast Guard cutter Monomoy around 3 a.m. local time (0000 UTC) with signal flares and flashlights.
+Once rescued, the seamen were given water, blankets, and a meal prepared according to Islamic dietary laws.
+One of the crew members was treated onboard the Monomoy for minor injuries.
+The rescued seamen were eventually given over to Iranian Coast Guard vessel Naji 7.
+The US Navy said the captain of the Naji 7 "thanks us for our cooperation."
+On January 5, a US Navy vessel escorting the USS John C. Stennis rescued 13 Iranian sailors who were being held by pirates.
+The United States, by its own account, often rescues ships in foreign waters, but has been publicizing the rescue of Iranian ships because of increased tensions between the United States and Iran.
+
+# Observing the 2012 Human Trafficking Awareness Day in the US, and wider world, 2012-01-13, https://en.wikinews.org/?curid=335130
+This week US citizens observed National Human Trafficking Awareness Day through acts of education, legislation, and enforcement; whilst, around the world, other people highlighted or tackled this global problem in their own countries.
+According to an annual report on human trafficking released by the US State Department in June last year, 27 million men, women and children are exploited through human trafficking.
+Worldwide, at least two million children are estimated to be trafficked victims of the sex trade; and, in military conflicts, it is not uncommon for children to be forced to bear arms.
+In releasing the report last year, Secretary of State Hillary Clinton highlighted the importance of international cooperation in addressing trafficking, and cultural issues associated with it.
+Under the United Nations' Palermo Protocols, human trafficking encompasses cases where victims are born into slavery, forcibly transported for exploitation, consented to work with a trafficker, and/or were forced to participate in criminal activities.
+The Protocols also recognize the unique status and rights of children.
+
+# Myanmar's pro-democracy leader Suu Kyi to contest in by-election, 2012-01-19, https://en.wikinews.org/?curid=342882
+Pro-democracy leader Aung San Suu Kyi of Myanmar registered yesterday as a candidate in the parliamentary by-election.
+She is contesting, for her party the National League for Democracy (NLD), for Kawhmu, among the 48 seats in the election scheduled in April.
+Suu Kyi is to contest in elections for the first time.
+Her party won the 1990 election, but she was under house arrest.
+The military junta did not accept NLD's majority in that election.
+She was released in November 2010.
+The NLD objected to electoral laws and boycotted 2010 elections.
+Kawhmu is a rural township in south-west Myanmar which was hit by cyclone Nargis in 2008.
+Suu Kyi's party would not have much power even if it won all the 48 available seats in the election.
+Nevertheless, her participation could be a test for democratic reforms in Myanmar.
+
+# Anti-ACTA activists protest across Europe, 2012-02-12, https://en.wikinews.org/?curid=363781
+Guy Fawkes masks were on display in cities across Europe yesterday as part of a protest against the Anti-Counterfeiting Trade Agreement (ACTA), an international trade agreement on copyright and intellectual property that opponents believe will limit free speech online.
+Organisers of the protest said about 100,000 people turned up in German cities such as Berlin, Cologne, Hamburg, and Hanover.
+In Berlin, police estimated 6,500 protestors.
+Protests also took place in Paris, Sofia in Bulgaria, Vilnius in Lithuania, Valetta in Malta, Tallinn in Estonia, and Edinburgh and Glasgow in Scotland.
+In London, about 200 people protested outside some major copyright holders' offices.
+Last month, there were major protests in Poland when that country signed ACTA, which has led to the Polish government deciding not to ratify the agreement, for now.
+Latvia and Slovakia have both delayed the process of joining ACTA.
+Jim Killock from the Open Rights Group, a UK digital civil liberties campaigning group, said ACTA was "undemocratic", "lacked scrutiny", and was "setting up dangerous new pressures to censor the internet".
+The United Kingdom have signed ACTA, along with 21 other EU countries.
+Germany and the Czech Republic have held out on agreeing to it, awaiting a debate on the matter in the European Parliament in June.
+Baroness Wilcox, the Parliamentary Under-Secretary for the UK's Department for Business, Innovation and Skills, claims signing the treaty was important to help bring about "common enforcement standards and more effective international cooperation" in intellectual property law.
+
+# France school bus crash kills one, leaves five seriously injured, 2012-02-19, https://en.wikinews.org/?curid=369840
+A bus crashed into a ditch in northern France, killing one man and leaving at least four people seriously injured, the UK's Foreign and Commonwealth Office confirmed.
+The crash occurred on the A26 autoroute, between Calais and Troyes, near Reims, at approximately 0300 CET (0200 UTC) this morning.
+The vehicle was carrying 29 school children and twenty or 21 adults, with the man killed being 59 years old.
+The 22 minorly injured and the four or five seriously injured are currently receiving hospital treatment.
+The pupils, who attend Alvechurch Church of England Middle School in Worcestershire, England, were returning to the UK from a trip to Aosta Valley, a well-known skiing area in Italy.
+Those not injured have been transported to a local sports complex where the French Red Cross is providing psychological assistance.
+Police tests have established that the driver was not drunk and has been tested negative for drugs.
+It is possible that he might have fallen asleep while driving.
+Details of how exactly the crash occurred are unclear presently.
+According to BBC News reporter Hugh Schofield, the vehicle "veered into the ditch at the side of the road and it was a very serious accident." Video from the scene showed the coach, which was owned by an English company, had rolled onto its side.
+
+# China asks Syrian regime and opposition to cease fire, 2012-03-04, https://en.wikinews.org/?curid=381597
+The People's Republic of China called on Syrian government forces and opposition in the Syrian uprising, such as the Free Syrian Army, to end the violence.
+Previously, China has opposed two attempts at United Nations Security Council resolutions to control the violence in Syria and to ask for President Bashar al-Assad to resign.
+While the Arab League, the European Union, Turkey, and the United States all have pursued sanctions against the regime in Syria, China so far has been against the removal of the Syrian regime and has rejected sanctions.
+The former Secretary-General of the United Nations Kofi Annan has been newly appointed as a Joint Special Envoy of the United Nations and the Arab League, which has been endorsed by the Chinese statement.
+The Turkish Minister of Foreign Affairs Ahmet Davutoğlu said the international community should respond to the Syrian government's actions, which he called "savagery".
+"The fact that aid is prevented and access is refused to United Nations officials constitutes another crime," the minister said.
+The Red Cross had been denied access to the city of Homs.
+China has usually hesitated to support international intervention in national situations, as when a United Nations resolution was invoked to support the bombing of Libya by NATO forces last year.
+
+# UNICEF: An increasing number of children are living in slums, 2012-03-05, https://en.wikinews.org/?curid=380911
+UNICEF published a new report titled, "THE STATE OF THE WORLD’S CHILDREN 2012 — Children in an Urban World".
+According to the report, every third city child today lives in a slum and has no access to adequate food, drinking water, education and medical care.
+About one billion children and adolescents, and thus half of all children and adolescents, are living in cities.
+The continuing urbanization makes the cities of the world grow annually by about 60 million people.
+The needs and rights of children and adolescents are, according to UNICEF, often disregarded and play no significant role in urban planning.
+In order to give children a voice in urban decision-making processes, UNICEF has worked on the Child-Friendly Cities Initiative.
+The report describes the effects of poverty with regard to malnutrition, poor hygiene, educational inequality and vulnerability; social inequality also leads to crime and violence.
+The infant mortality in poor slums is higher than in some rural areas.
+Often between 50 and 80 percent of the income of a family are required for nutrition and access to existing health services; in the cities this is not possible, so diseases such as measles, tuberculosis and other diseases avoidable by vaccination are becoming dangerously prevalent again.
+On February 28, 18 countries signed an additional protocol to the UN Convention on the Rights of the Child that gives children the right to appeal to the United Nations if their human rights have been violated and domestic remedies have been exhausted.
+
+# Labor employees celebrate International Women’s Day, 2012-03-08, https://en.wikinews.org/?curid=384907
+Today, American Federation of Government Employees (AFGE) Local 12 marked the 101st anniversary of International Women’s Day.
+Wikinews was there for the celebration.
+International Women’s Day has been observed globally for more than a century to honor the achievements of women.
+Local 12, the union representing the employees of the U.S. Department of Labor, marked the day by serving coffee and donuts to employees and presenting flowers to female employees.
+Attached to each flower was a note saying: "Celebrating 101 years of International Women’s Day and Acknowledging your Worth and Contribution to the World."
+International Women’s Day has been celebrated by many countries for over 100 years and some have even designated it as a national holiday.
+The "Triangle Fire" in New York on March 25, 1911, brought attention to working conditions and labor laws that became the focus of subsequent International Women’s Day events.
+Thousands of events are held around the world and at the United Nations to inspire women to celebrate their achievements.
+Giving flowers to women on Women's Day is a tradition in many countries.
+
+# Mexico gunmen kill twelve police, 2012-03-21, https://en.wikinews.org/?curid=394018
+Twelve police officers were killed as the result of an ambush by gunmen in Guerrero, a state in the south of Mexico, authorities confirmed yesterday.
+The police officers were examining the area to find the bodies of ten individuals, whose separated heads have previously been discovered, at the time of the attack.
+According to Arturo Martinez, speaking on behalf of the state police force of Guerrero, six of the policemen killed in the attack were local, while the other six were working for the state.
+In the attack, which occurred in the city of Teloloapan Sunday, an additional nine police experienced injuries for which they were hospitalised, BBC News Online reported.
+Eleven officers involved in the incident experienced wounds, according to The Associated Press.
+Martinez explained that the officers, who were occupying six police vehicles between them, were searching for the bodies of three females and seven males after their separated heads were abandoned and discovered at a slaughterhouse in Teloloapan.
+Amongst the severed heads, threats directed at La Familia Michoacana, a drug-related business located in neighbouring state Michoacán, were discovered.
+Guerrero is a state known for containing plantations of opium poppies and cannabis, as well as violence related to drug cartels.
+In excess of 47,000 deaths have been recorded across the whole of Mexico since current President Felipe Calderón commenced the Drug 'War' in December 2006.
+Pope Benedict XVI has a visit to the country scheduled for Friday.
+According to BBC News Online, comment about violence relating to drug businesses in Mexico is anticipated from him.
+
+# NZ Junior Black Socks win 2 in Canberra against the ACT, 2012-03-22, https://en.wikinews.org/?curid=395044
+Hawker, Canberra — The visiting New Zealand Junior Black Sox beat the Australian Capital Territory (ACT) boys U15 team 10-1 and 12-5 in two games last night played at the Hawker International Softball Centre.
+The match was part of a training camp in advance of a tournament.
+New Zealand dominated the game.
+Auckland's Marshall Layt-Maynarf pitched for New Zealand in the second game.
+New Zealand has long been a power in men's softball.
+When the New Zealand's junior players were asked how they won so easily when Australia has been so dominant in the past few years, they replied Australia's open men's team has been able to win based on the strength of one pitcher.
+When a representative of Softball ACT was asked about this, they confirmed this but said Australia dominated because of not one pitcher, but two.
+One of those pitchers, Adam Folkard, has the best pitching speed in the world in the men's game and plays for the ACT.
+After their games wound up, the New Zealand players watched the second match of the Australia versus New Zealand test series.
+They socialized with the Australian locals but most left before the second match concluded at 22:45 AEST (11:45 UTC).
+New Zealand will go to Sydney to compete in junior international challenge in Sydney this Saturday.
+
+# Rick Santorum gains traction by winning Louisiana vote, 2012-03-25, https://en.wikinews.org/?curid=397238
+United States presidential hopeful Rick Santorum won yesterday evening's Louisiana Republican primary.
+This win gives Santorum more leverage over fellow presidental hopeful Mitt Romney.
+To date, Santorum has 263 delegates, following behind Romney's 563 delegates.
+Santorum has had success in the primaries in the South, winning primaries in Mississippi, Alabama, Tennessee, Oklahoma, and now Louisiana.
+Political analysts and the press speculated that he would take Louisiana based on the conservative and religious voter base.
+Participating voters were polled as believing that Santorum was more conservative and moral than Romney.
+The next primaries will be in Wisconsin, Washington, D.C., and Maryland on April 3.
+
+# Report indicates continued severe weather problems still looming, 2012-03-30, https://en.wikinews.org/?curid=400579
+A 586-page report by the Intergovernmental Panel on Climate Change released Wednesday indicated governments should prepare for continued weather-related catastrophes.
+The report noted highly populated and very poor areas are at highest risk, and stressed no country or continent is safe from these ongoing threats.
+The panel consists of Nobel Prize-winners, whose work in climatology indicates more intense tropical cyclones.
+The report placed blame regarding recent disasters on a combination of climate change caused by humans, population changes and poverty.
+The panel was founded in 1988 by the United Nations.
+The Intergovernmental Panel on Climate Change estimates recent severe weather conditions are costing upwards of US$80 billion per year.
+The report focused heavily on issues pertaining to coastal areas of the United States, specifically noting damage in those areas could increase 20 percent by 2030.
+The authors of the report stated some portions of India may become uninhabitable for floods and other problems.
+The Intergovernmental Panel on Climate Change pointed out other cities at lesser risk, such as: Miami, Shanghai, Bangkok, China's Guangzhou, Vietnam's Ho Chi Minh City, Myanmar's Yangon (formerly known as Rangoon), and India's Kolkata (formerly known as Calcutta).
+Inhabitants of small island nations may have to leave their homes because of elevated sea levels and major storms.
+A total of 220 authors worked on the report.
+
+# First female bishop in NSW and Canberra consecrated, 2012-04-02, https://en.wikinews.org/?curid=404394
+Genieve Blackwell has become the third woman Anglican bishop in Australia and the 31st in the world.
+On Saturday, Blackwell was consecrated in St Saviour's Cathedral, Goulburn in the state of New South Wales (NSW), Australia as the Regional Bishop of Wagga Wagga.
+She was first ordained nineteen years ago.
+Blackwell is quoted as saying "It is a great thing that the gifts of women are being recognised and confirmed”.
+The appointment is controversial because the Anglican Archbishop of Sydney and Metropolitan of the Province of NSW, Peter Jensen, whose role it is to lead the service, opposes the ordination of female bishops.
+Jensen asked the Bishop of Newcastle to represent him at the service.
+The Diocese of Sydney does not agree with most of the rest of the country’s dioceses, so there were no Sydney bishops present among the 18 who consecrated Blackwell.
+
+# Brazzaville picks up the pieces after ammo depot explosion, 2012-04-04, https://en.wikinews.org/?curid=397347
+World relief organizations are assisting the Republic of the Congo after last month's deadly explosions at the Brazzaville Arms Depot that claimed around 300 lives, according to the International Committee of the Red Cross, and left parts of the city looking like a war zone.
+One month after the March 4 explosions and the relief efforts continue.
+Bernard Metraux, who is in charge of the ICRC mission in Brazzaville, said 292 people have died and around 12 bodies were still unidentified as of Monday.
+On Saturday, Pierre Moussa, Minister of Defense for the Republic of Congo, released a slightly lower death toll of 282.
+There was no explanation for discrepancies between the government's and the relief organization's figures as the ICRC's previous statement was already higher than Moussa's figure.
+Moussa said the death count, however, is expected to rise higher as the relief operations continue.
+Metraux also reported 75 children were still missing.
+The international organization has had success reuniting 42 children with their families in the aftermath and locating 23 missing children since.
+Also, the World Health Organization has confirmed around 10 cases of cholera, which was supported by Alexis Elira Dokekias, the nation's director general of health.
+Already in the first month of the operation, the munitions clearing teams have disposed of 16 tons of ordinance.
+The International Federation of Red Cross and Red Crescent Societies expects the relief operation to last three more months.
+
+# Texas college student found dead on campus, 2012-04-18, https://en.wikinews.org/?curid=416659
+Authorities have confirmed that a student at Texas State Technical College-Marshall was found dead in his on-campus room around 9am CDT yesterday.
+Emergency personnel were notified and CPR was performed on the student, without success.
+Authorities state that foul play is not suspected.
+Campus police and local law enforcement are conducting a full investigation.
+A campus representative told media sources that the cause of death has not yet been determined.
+Just last year, a student at the college died from gunshot wounds he'd sustained while attending an event at a community center located on the outskirts of the city.
+Shortly following that incident, the school initiated a short-term controlled access plan, restricting much of the traffic into and out of the campus.
+The school is one of several campuses in the TSTC system.
+According to a press release on the campus's web site, the student's name had not been yet released.
+The school is reportedly offering counseling sessions to all students throughout the week.
+A phone call to a campus representative made shortly before 4:00pm CDT was not immediately returned.
+
+# Australian billionaire announces replica Titanic, 2012-04-30, https://en.wikinews.org/?curid=426683
+Australian billionaire mining magnate Clive Palmer has announced plans to build a fleet of luxury cruise ships, including a replica of the famous RMS Titanic.
+Palmer has announced his new company Blue Star Line Pty Ltd has commissioned a close replica of the Titanic from CSC Jinling Shipyard in China.
+Construction would commence in 2013 and the maiden voyage would be in late 2016.
+Palmer said, "It will be every bit as luxurious as the original Titanic but of course it will have state-of-the-art 21st century technology and the latest navigation and safety systems".
+When asked if the replica would be unsinkable, Palmer said "Of course it will sink if you put a hole in it.
+It will be designed as a modern ship with all the technology to ensure that doesn't happen."
+Palmer also said the Chinese Navy had been invited to escort the ship on its maiden voyage.
+The original RMS Titanic sank in the North Atlantic Ocean on April 15, 1912 after colliding with an iceberg during her maiden voyage from Southampton to New York, with the loss of 1,514 people.
+
+# Non-sponsors' logos plastered by peeved Paralympians, 2012-05-18, https://en.wikinews.org/?curid=440094
+Bruce, Canberra — In an exclusive interview with Wikinews, Australian Paralympians Evan O'Hanlon and Scott Reardon discussed the increased professionalism of their sport, and the challenges elite athletes now face in securing sponsorship deals.
+O'Hanlon, with the support of his Australian teammates, is on a mission to professionalise Paralympic athletics.
+He is leading a charge to encourage runners to cover the logos on shoes they wear to training and in competition because he believes that many people who see him in pictures when he wins world records think his shoes are paid for by sponsors; they are not.
+Paralympic athletic competitors must buy their own shoes; while Australian Paralympic competitors receive support from the government, they still must pay for things their abled-bodied counterparts would not.
+O'Hanlon and Reardon believe unless competitors organise as a group and act together, they will not change the sponsorship landscape for Paralympic athletes.
+Teammate Michelle Errichiello didn't tape over the logos on her shoes, while O'Hanlon told Wikinews that he had taped over the logos on a pair of practice sprint shoes which he wouldn't normally cover due to photographers being present at the athletics track.
+They intentionally choose the flesh colour of the tape to make it more noticed by spectators, highlighting their cause and raising its profile.
+O'Hanlon told Wikinews reporters that additional information about these sponsorship issues could be found on his website.
+
+# Australia women's water polo team into FINA Women's World League Super Finals semi finals, 2012-06-02, https://en.wikinews.org/?curid=451506
+Yesterday's quarter final match of the FINA Women's World League Super Finals saw the Australian women's water polo team easily beat Germany by 18 to nil.
+Australia will now go on to play China in the semi finals.
+If Australia wins, they will play in the gold medal game on Sunday night.
+Nicola Zagame and Melissa Rippon led Australia in scoring with three goals each.
+Gemma Beadsworth, Holly Lincoln-Smith, Rowena Webster, Glencora Ralph, Kate Gynther each scored twice for Australia, and Sophie Smith and Jane Moran both scored a goal each to round out Australia's goal total.
+In the net for Australia, Alicia McCormack and Victoria Brown each made six saves.
+In other quarter final matches, China beat Canada 13-7, Greece beat Russia 11-9, and the United States beat Italy 14-2.
+In other semi finals play, Canada will go up against Germany, Russia will play Italy and Greece will play the United States.
+
+# Mubarak sentenced to life in prison over protester deaths, 2012-06-04, https://en.wikinews.org/?curid=451535
+Former Egyptian president Hosni Mubarak has been sentenced to life imprisonment by a court in Egypt for his responsibility as leader in the murders of protesters during the last year's Egyptian revolution.
+Mubarak resigned from his presidential position in February 2011 as a result of the widespread protests.
+He has been hospitalized in Egypt's International Medical Center since the start of his trial due to bad health; and is the first Arab world leader, since the Arab Spring began over a year ago, prosecuted while in custody.
+Habib el-Adly, who was Mubarak's interior minister, was also given life for the same type of offense.
+Four highly-placed government workers from the interior ministry in charge of security — including former Deputy Interior Minister Hassan Abd El Rahman — and two regional security directors were cleared of any wrongdoing.
+The former president's sons Alaa and Gamal Mubarak were found not guilty on corruption charges.
+People in Egypt both celebrated the convictions and protested the acquittals.
+Protests occurred throughout the country in Cairo's Tahrir Square, Suez, and Mansoura.
+While Mubarak was transferred to the Tora prison hospital, independent lawyers said they expect an appeal, which would extend the trial.
+The trial has already gone on for ten months before the verdict.
+
+# Australian Football League's Richmond Tigers beat GWS Giants by 12 points, 2012-06-16, https://en.wikinews.org/?curid=461929
+Earlier today in a twelfth round Australian Football League game played in rainy Sydney, the Richmond Tigers beat the expansion GWS Giants by a score of 11.20.86 to 12.2.74.
+Jeremy Cameron led the Giants in scoring with three goals.
+Rhys Palmer and Toby Greene each scored a pair of goals.
+Jonathon Patton, making his first appearance with the team, scored a goal.
+On the Tigers side, Daniel Connors led in scoring with three goals and one behind, while Jack Riewoldt also scored three goals.
+According to the Australian Associated Press, a Richmond loss would have been embarrassing for the finals aspirants, a feat the team avoided by attempting 17 more goals than their opposition.
+In other games this round: the West Coast Eagles beat the Carlton Blues 79–69 in Perth; the Adelaide Crows beat the St.
+Kilda Saints 115–111 in Adelaide.
+
+# Basketball Australia announces final Olympic teams for the Opals and Boomers, 2012-06-23, https://en.wikinews.org/?curid=466018
+Yesterday, Basketball Australia announced the final Olympic squads for the 2012 Summer Olympics ahead of a farewell series in the Melbourne area this weekend for both the Opals women's team and the Boomers men's team.
+Lauren Jackson, Kristi Harrower, Belinda Snell, Jennifer Screen, Samantha Richards, Rachel Jarry, Kathleen Macleod, Elizabeth Cambage, Jenna O’Hea, Abby Bishop, Suzy Batkovic, and Laura Hodges earned a trip to London as members of the Opals 2012 Summer Olympics team.
+On the men's side, Patrick Mills, Matt Dellavedova, Joe Ingles, Adam Gibson, Peter Crawford, Brad Newley, David Barlow, David Andersen, Matt Nielsen, Mark Worthington, Aleks Maric, and Aron Baynes earned a trip to London.
+The Opals kick off their Olympic campaign on the first day of the Olympics in a match against Great Britain.
+The Boomers start on the second day of Olympic competition with a game against Brazil.
+
+# Nine die in French Alps avalanche at Mont Maudit, 2012-07-12, https://en.wikinews.org/?curid=479318
+An avalanche in the French Alps has caused at least nine fatalities, French authorities have confirmed.
+At least another nine were also injured in the incident in the Mont Maudit, close to the commune of Chamonix in the south-east of the country.
+Emergency services were alerted to the incident area when one of the individuals directly affected by the avalanche activated the emergency alarm at approximately 0525 CEST (0325 UTC) this morning.
+Local authorities have described the avalanche, which impacted roped groups, as "the most deadly of recent years".
+Four people are reportedly still missing.
+Heat-seeking devices and helicopters are being used by rescue workers to search for missing persons.
+Around 28 individuals of various nationalities were thought to be participating in the expedition.
+Injured victims have been transported to hospital by airlift.
+Mont Maudit, the third greatest peak in the Mont Blanc massif, has a height of 4,465 metres (about 14,650 feet).
+Its name translates into English as 'cursed mountain'.
+
+# Australian Gliders beat Germany women's national wheelchair basketball team on day two of Rollers & Gliders World Challenge, 2012-07-19, https://en.wikinews.org/?curid=484269
+Homebush Bay, New South Wales —
+Earlier today at the Sport Centre at the Sydney Olympic Park, the Australian Gliders beat the Germany women's national wheelchair basketball team 53–45.
+Germany took an early lead in the game after winning the opening tip-off.
+They pulled ahead 5–0 before Australia was able to answer back with a two point shot by 3 point player Sarah Stewart.
+Australia went on a 16-point unanswered scoring run, beating Germany 16–5 with 1:21 left in the first before the Germans were able to score off a basketball by Gesche Schünemann to bring Germany to 7–17.
+Germany attempted to battle back, but had let Australia gain a lead of 30–18 by the end of the first half.
+Germany narrowed this further to 37–32 at the end of the third period.
+Australia held on to finish the game 53–45.
+The Gliders are to play the Chinese team tomorrow morning at 10:00am Sydney time.
+
+# UK border officers go on Olympic strike, 2012-07-20, https://en.wikinews.org/?curid=484557
+Border patrols at Britain's airports may be left short-staffed as the Public and Commercial Services Union (PCS) have voted to strike for twenty-four hours next week on Thursday, July 26, the day before the opening of the 2012 Olympic Games in London.
+PCS members working in the Home Office, which operates the Border Agency, voted for the strike on Wednesday to protest against the loss of jobs at the Home Office, as well as pay and conditions of workers.
+Following the strike, union workers will also take other action including working to rule and a ban on overtime.
+Prime Minister David Cameron has condemned the strike: "I do not believe it will be right.
+I do not believe it will be justified."
+Jeremy Hunt, the culture secretary, said the behaviour of the PCS was "totally irresponsible".
+Theresa May, the Home Secretary, described the strike as "shameful" and noted the government will put in contingency arrangements.
+Mark Serwotka, the head of the union, described the government's reaction as "hysteria" and claimed "there'll be no disruption to the Olympics".
+
+# Wikinews interviews Great Britain men's national wheelchair basketball player Ade Oregembe, 2012-07-24, https://en.wikinews.org/?curid=485253
+Homebush Bay, New South Wales —
+Wikinews sat down with Great Britain men's national wheelchair basketball player Ade Oregembe before a practice session at the Rollers & Gliders World Challenge in Sydney.
+Nigerian-born Oregembe, one of twenty-four children, contracted polio when an infant.
+He started playing basketball after a random person suggested he take up the sport.
+Oregembe stated he'd never previously seriously considered any other sport.
+His wheelchair basketball journey has taken him to Spain (to play in their local league) and around the world with the Great Britain national team.
+Oregembe was asked about two of the big Paralympic stories:  Oscar Pistorius, and  5 point players —able-bodied competitors— competing in their sport at the Paralympics.
+He did not support Pistorius's inclusion in the Olympics, nor inclusion of able-bodied athletes in wheelchair basketball at the Paralympics.
+While the United Kingdom has a reputation for sport-related racism, Oregembe said he had not experienced much of it on the courts.
+Elsewhere though,  it was a different issue as he had experienced racism both to his face and behind his back, noting it was a particular problem in Spain.
+Oregembe's Great Britain side kicks off their London campaign on August 30 against the Germany men's national wheelchair basketball team.
+
+# China strikes first gold in 2012 Summer Olympics, 2012-07-30, https://en.wikinews.org/?curid=490352
+Yi Siling, a Chinese shooting competitor nicknamed the "Shooting Beauty" in China, won the first gold medal awarded at the 2012 Summer Olympic Games held in London.
+Teammate Yu Dan received the bronze medal, and Poland's Sylwia Bogacka earned the silver in Saturday's women's 10 metre air rifle final competition.
+Bogacka was the leader midway through the final, but shot a 9.7 in the eighth round.
+Yi shot 10.7 in that round, then fired solid 10.3 and 10.5 shots afterwards, and finished with a total of 502.9 points.
+Bogaka shot an almost perfect 10.8 in her final attempt, finishing second with 502.2 and besting Yu, third with 501.5.
+Yi, also the Asian Games champion, earned her quota spot by winning the 2010 Munich world women’s 10-metre air rifle championship.
+The 23-year-old left-handed shooter from Guangdong province has been competing for China since 2009.
+China's gold and bronze mark the first time in 24 years a team has won two medals in the event.
+
+# Needle found in sandwich on Air Canada flight, 2012-08-02, https://en.wikinews.org/?curid=493113
+Air Canada stated that a passenger found a sewing needle in a sandwich Monday on a flight from Victoria, British Columbia to Toronto, Ontario.
+Air Canada spokesman Peter Fitzpatrick stated they are working with the unidentified caterers "to ensure heightened security measures have been put in place." He also stated authorities are undertaking an investigation.
+Last month, the FBI and Dutch authorities investigated needles in six sandwiches on Delta Air Lines flights.
+Four of those were discovered by passengers; one passenger was injured but dismissed medical treatment.
+Robert van Kapel of the Dutch police said it is not yet known if the two incidents are linked or if there is a copycat.
+
+# Wildfires spread across parts of Oklahoma, 2012-08-07, https://en.wikinews.org/?curid=495891
+Fire crews have battled numerous wildfires across portions of Oklahoma during recent days.
+At least eighteen fires have been reported across the state, one of which severely damaged the town of Luther, nearly destroying it.
+Media sources indicate the fires have damaged over 68,000 acres.
+Many of the fires burned throughout Saturday night.
+In the central part of the state, various rural areas and small towns were evacuated; officers went door to door in some locales to notify residents of the impending dangers.
+A spokesperson for the American Red Cross reported approximately 50 people stayed overnight in an emergency shelter set up in the town of Cushing, just outside of Oklahoma City.
+The state continues under a state of emergency.
+The governor, Mary Fallin, visited the town of Luther on Saturday, extending her sympathies amidst the disaster.
+She told reporters, "It's heartbreaking to see families that have lost so much." She has also issued a statewide ban on all burning activities.
+
+# Greg Smith named as Australia's 2012 Paralympic Games flag-bearer, 2012-08-21, https://en.wikinews.org/?curid=508159
+Earlier today, at a ceremony in Wales' Cardiff Castle, the Australian Paralympic Committee announced the selection of wheelchair rugby player Greg Smith as Australian flag-bearer during the opening of the 2012 Summer Paralympics.
+Over 260 members of Australia's 305-strong Paralympic team attended the announcement of Smith as flag-bearer.
+Multiple gold, silver and bronze medallist, Smith has represented Australia in multiple Paralympic Games in two different sports: 1992, 1996 and 2000 saw him compete in athletics; 2004 and 2008 were the games where he switched to wheelchair rugby.
+The Australian Paralympic Committee quoted Smith saying of this honor, "I remember in Barcelona in 1992 at my first Games when the flag bearer was announced.
+I just thought "Wow, that's something very special".
+I could have never imagined that being me one day.
+I just remember that feeling of how proud you’d be if you were given such an honour."
+Smith joins a list of previous Australian flag bearers including Brendan Burkett in 2000, Louise Sauvage in 2004  and Russell Short in 2008.
+Australians can watch the Opening Ceremonies live on the ABC on August 30 at 5:20am Sydney time.
+
+# Sierra Leone sends lone athlete for the nation's second ever Paralympic Games, 2012-08-25, https://en.wikinews.org/?curid=511553
+London, England —  When Mohamed Kamara enters the Olympic Stadium during the 2012 Summer Paralympics Opening Ceremony on Wednesday night representing Sierra Leone, he will become only the second Paralympic competitor to ever represent his country.
+Sierra Leone's previous Paralympic appearance came at the 1996 Summer Paralympics when the country as represented by Marah Kelley, a javelin thrower who remains the only female to have ever represented the country at the Paralympics.
+Kamara, a T46 classified athletics competitor, is scheduled to race in the men's 100 and 200 metre events in London.
+The 200 meters is scheduled for next Saturday and Sunday, the third and fourth days of Paralympic competition, and the 100 meter event is to happen on September 6.
+Sierra Leone's neighbor Liberia will be making their own history, when they make their Paralympic debut when powerlifter James Siaffa competes in London.
+
+# Athletes prepare for 2012 Summer Paralympics at the Paralympic Fitness Centre, 2012-08-27, https://en.wikinews.org/?curid=512718
+London, England — As Paralympians ready for the Games which are set to open later this week, they have access to a world class fitness center inside the Paralympic Village which is designed to maximise their pre-Game preparations.
+According to volunteers staffing the center, instead of being a single large room, as in Beijing, the building has numerous rooms.
+It, along with the adjacent Village Services Centre, is designed to be converted into a school after the games conclude.
+Rooms have been structured as a gym, an auditorium, and science laboratories.
+Gym equipment is supplied by Technogym, an Italian firm that has supplied gym equipment for the Olympics since 2000.
+Equipment has been provided not just for for the Fitness Centre, but for gyms at all the Olympic venues.
+The newest equipment is oriented toward maximum flexibility, allowing athletes to exercise the particular muscles that they most require for their sport.
+In addition to the equipment, the Fitness Centre also provides instructors trained in the use of the equipment, the likes of which athletes from many countries have never seen before.
+There are also a number of instructors available to provide motivational training.
+
+# Tropical Storm Isaac creates worries across US gulf states, 2012-08-27, https://en.wikinews.org/?curid=512859
+Tropical Storm Isaac is creating a swathe of concerns across many gulf states in the US, as it sweeps into the Florida Keys.
+As of 5:00pm EDT, Miami area winds were measuring at 60 miles per hour.
+Authorities indicated 5,180 homes across Broward county are without electricity.
+According to media sources, the governor of Louisiana anticipates giving evacuation orders as early as Monday morning.
+Hurricane warnings have been issued in the Florida Panhandle, sweeping as far west as Louisiana.
+Sunday afternoon, Louisiana's Governor Jindal issued a state of emergency for the state.
+Over 450 flights at Miami International Airport were canceled this weekend, in light of the storm's arrival.
+Ultimately, the storm's winds could reach as high as 110 mph, according to sources.
+The mayor of New Orleans told media that many residents there are nervous.
+The last time a hurricane struck the Gulf coast was in 2008.
+
+# Maria Lourdes Sereno becomes the first female Philippine Chief Justice, 2012-08-28, https://en.wikinews.org/?curid=514096
+Last Saturday, Maria Lourdes Sereno was appointed as  Chief Justice Supreme Court in the Philippines, becoming the first woman to hold the post.
+She replaced Renato Corona, who was impeached last May.
+Philippine President Benigno Aquino III formally appointed the 52-year-old Sereno Saturday morning.
+With the post having a retirement age of 70, it is expected to see her serve one of the longest terms for the office.
+Like the President, Sereno is also a graduate of Ateneo de Manila University.
+She continued her studies in University of the Philippines, Diliman and University of Michigan, Ann Arbor.
+Born on July 2, 1960 in Manila, Sereno previously served as a legal consultant for the United Nations, the World Bank, the US Agency for International Development, and the Asian Institute of Management Policy Center.
+She had taught at the University of the Philippines College of Law for nineteen years
+
+# Vanuatu sends lone Paralympian to London, 2012-08-29, https://en.wikinews.org/?curid=514115
+London, England — When Marcel Houssimoli enters London's Olympic Stadium tonight, he will be the only competitor from Vanuatu to represent his country at the 2012 Summer Paralympics.
+The 2012 Games will be only the third time that Vanuatu has sent a team, with George Kalkaua and Mary Mali Ramel representing the country at the 2000 Summer Paralympics, competing in the javelin, and Tom Tete representing the country at the 2008 Summer Paralympics in powerlifting.
+The Espiritu Santo based Houssimoli will compete in the men's T37 classification running in the 100m, 200m and 400m events.
+Athletics at the 2012 Summer Paralympics start on Thursday.
+Just getting from his home to London required a lot as he flew from Santo to the capital of Port Vila, flew to Brisbane, caught another flight to Singapore before finally getting a plane to London.
+
+# Kate Lundy watches Australian women qualify for the women's R2-10m air rifle final, 2012-08-30, https://en.wikinews.org/?curid=516059
+London, England — This morning Australia's Minister for Sport, Kate Lundy, watched Elizabeth Kosmala and Natalie Smith qualifying for the finals in the women's R2-10m air pistol SH1 event.
+Kosmala finished with a score of 391 out of a possible 400; scoring 99 in her first set of ten shots, and 96, 98 and 98 in the next three sets.
+A few places down, Smith finished just ahead of her teammate with a combined score of 393, scoring 98, 99, 97 and 98 in her four sets of ten shots.
+Alongside the Australians, Lundy saw Cuiping Zhang of China set a Paralympic record of 396, and Thai Wasana Keatjaratkul tie the previous record of 393.
+Veronika Vadovicova of Slovakia, Yoojeong Lee of South Korea, Yunri Lee also of South Korea, and Manuela Schmermund of Germany qualify for the finals.
+Lundy is expected to be in London for the entire Paralympics, and is scheduled to watch athletics, cycling, powerlifting, rowing, swimming, wheelchair rugby, basketball and tennis.
+Whilst here, she is to obtain feedback from the Australian Paralympic community regarding government support of sport for the disabled.
+
+# Frank Ponta inducted into the Paralympic Hall of Fame, 2012-08-31, https://en.wikinews.org/?curid=504775
+London, England— Frank Ponta was posthumously inducted into the Visa Paralympic Hall of Fame at a ceremony in London this week.
+Ponta, who died in June last year after a long illness, was inducted into the Hall of Fame for his work as a coach.
+One of the founders of the Paralympic movement in Western Australia, he helped build the movement into a phenomenon.
+Working first in his home state, then in Australia, and finally on the world stage, where he won a silver medal at the first Paralympic Games held in Rome in 1960.
+He was especially influential in the development of junior wheelchair sport.
+He is best-known today as a coach of champion Paralympians such as Louise Sauvage and Priya Cooper.
+Today, Sauvage is herself a coach.
+In addition to competing and coaching, Ponta kept scrapbooks and notes of his experiences.
+Today, historians of the Paralympics are using them as resources to document the early years of Paralympic sport.
+
+# Great Britain's Powell loses to Germany's Matthias Krieger in judo event at 2012 Paralympics, 2012-08-31, https://en.wikinews.org/?curid=517054
+London, England — Great Britain's Dan Powell was pinned by Germany's Matthias Krieger in his preliminary round of sixteen match in the men's 81kg judo event at London's ExCeL North Arena today.
+As Powell entered the arena, the British fans greeted him with loud applause.
+During the match, the competitors moved off the mat several times.
+At one point, a judge jumped from his chair and moved it to avoid the pair.
+The match had several delays as Powell first adjusted the tape on his feet.
+Later, the match was stopped again to address the tape on his feet.
+Krieger earned several points before securing his eventual victory for a score of 112-0.
+Going into the match, Powell's best performance was a second place finish at the 2009 Junior World Games.
+Krieger will advance to the quarter finals later today, while Powell's Paralympics run is over.
+
+# United States's Cynthia Paige Simon loses to Spain in women's 57kg judo quarter finals, 2012-08-31, https://en.wikinews.org/?curid=517049
+London, England— The United States's Cynthia Paige Simon was quickly pinned in her women's 57kg judo quarter-final match against Spain's Monica Merenciano Herrero at the ExCeL centre in the second day of Paralympics competition.
+The first match of the competition for both competitors., Simon's previous best had been a third place finish in last year's German Open; Merenciano Herrero's best previous finish was third at last year's Senior World Games.
+Peaquonnock-based coach Simon is a B3-classified competitor who competes for the Kokushikai club in the United States.
+These Games are her first.
+In contrast, these are the third Games for the B2-classified Herrer, who competed in the 63kg class in in the 2004 Athens Games and the 57kg event in Beijing, earning a pair of bronze medals.
+Prior to the Games, she told superdeporte.es,  "I hope I can repeat winning a medal, but this time the gold, that would be great."
+Simon will continue on in the repechage whilst Herrero advances to the semifinals.
+
+# Paralympic table tennis silver medalist Piotr Grudzien beats Poland's Richard Csejtey, 2012-09-01, https://en.wikinews.org/?curid=517161
+London, England — With the table tennis event taking place in the ExCeL North Arena 1, Poland's Piotr Grudzien beat Slovakia's Richard Csejtey in Group A of the men's singles Paralympics competition early yesterday by three sets to one.
+The first set lasted 28 minutes, ending in a win for Csejtey at 9–11; Grudzien came back to win the next three sets with scores of 12–10, 12–10, and 11–8.
+None of the four sets took over six minutes.
+Grudzien was on his toes most of the match, moving around the table, touching the left-hand corner on his side of the net after every point.
+The pair had contrasting experiences in their first round matches; Grudzien lost in straight sets to Iraq's Saeed Ali whereas Csejtey won all his sets against Ali.
+Twenty-year old Grudzien came into the Games as the defending silver medalist aiming to take home another medal.
+Playing for ZSR Start Zielona Gora, Zielona Gora, his left arm is shorter than his right and his right leg shorter than his left.
+Grudzien's next scheduled match is the Men's Team Class 6–8 First Round on Wednesday when Poland faces Ukraine.
+
+# Australian Jayme Paris wins bronze in the London Paralympics Women's Individual C1-2-3 500m Time Trial, 2012-09-02, https://en.wikinews.org/?curid=518061
+London, England — Yesterday at London's Velodrome, Australia's Jayme Paris took home bronze in the Paralympic Track Cycling Women's Individual C1-2-3 500m Time Trial event, earning back to back bronzes in this event.
+Yin He of China took gold, and Alyda Norbruis of the Netherlands won a silver.
+C1 classified Paris pushed the other riders, setting a world record for her classification with a time of 45.449 seconds and factored time of 40.476 seconds.
+This bettered her own world and Paralympic record she set at the 2008 Summer Paralympics with a time of 46.427 seconds.
+C2 classified He also set a classification world record in her ride, with a time of 42.448 seconds and factored time of 39.158 seconds.
+While the Blacktown, New South Wales native was on the track, the commentator led spectators in chanting with the traditional "Aussie-Aussie-Aussie", where spectators respond "Oi-Oi-Oi".
+There were two big Australian flags waving during the race, with fans cheering loudly in support of the Australian rider.
+On the first day of competition, Paris finished eighth in the Women's Individual C1-2-3 Pursuit Qualification race and did not qualify for the finals despite setting a world record time of 4:40.123 in her classification.
+
+# Philippine economic growth slows slightly in 2nd quarter of 2012, 2012-09-03, https://en.wikinews.org/?curid=516039
+The Philippine economy grew by 5.9%, annual rate, during the second quarter of 2012 which is less than the first quarter's figure of more than 6% annual rate, as reported by The Associated Press.
+According to Economic Planning Secretary Arsenio Balisacan, strong domestic demand from the services sector and spending from money remitted by expatriate Filipinos helped boost the nation's economy despite the ongoing global economic crisis.
+In spite of this growth, numerous risks still lurk around the corner, said Balisacan.
+He said that changes in China and the El Niño remain as the biggest challenges to the economy.
+Balsican also noted that poor infrastructure may also have a negative impact although spending on infrastructure, which may cost nearly $200 million in investment, may contribute to growth.
+The Philippines central bank has cut key interest rates three times already this year in order to continue this economic expansion.
+Analysts, such as economist Eugene Leow of Singapore-based DBS bank, agree that, "There is definitely room to further cut rates if needed," in order to promote further growth.
+
+# Wikinews interviews winner of 55 Paralympic medals, Trischa Zorn, 2012-09-03, https://en.wikinews.org/?curid=517560
+London, England— Last Friday, Wikinews interviewed Trischa Zorn, 55-time medal-winner.
+The U.S. Paralympic swimmer's haul includes 41 golds.
+Zorn discussed a variety of issues, including frustration with the classification system that has disadvantaged some United States swimmers because of what she sees as its subjective nature.
+She also talked about the increased visibility of the Games, how things have changed from when she started in 1980 to the current 2012 Summer Paralympics.
+Zorn discussed how sponsorship has evolved from her early time participating, and issues with the Paralympics inside the United States at the present.
+This year Zorn was inducted into the International Paralympic Hall of Fame at a ceremony in London.
+Having last competed in the 2004 Summer Paralympics, if she was swimming today, she would be classified as an S12 swimmer.
+She currently works for the United States Department of Veterans Affairs, helping returning soldiers adjust to life as civilians.
+
+# Wikinews interviews Tyan Taylor, Australian goalball player, 2012-09-04, https://en.wikinews.org/?curid=504782
+London, England— Yesterday, following a three–nil loss to the United States, Wikinews interviewed Tyan Taylor of Australia's national goalball team.
+The sport was created in 1946, exclusively for people with a visual disability and, designed to help with the rehabilitation of veterans returning from World War II. Play in the Paralympics consists of two twelve-minute periods, with a three minute break between halves.
+Players are blindfolded to ensure all are equally visually handicapped on-court; and, the game can be stopped to ensure goggles are properly fitted.
+Standing in front of a long goal, they throw the ball at the opposition team's net who in turn try to block it by listening to the ball, which contains a bell, and using their bodies to prevent the ball from going in.
+The audience is asked to remain silent during play.
+Australia went into their match against the US having lost 1–3 to both Japan and Canada.
+They have one game left to play at the London Paralympics against Sweden, who have lost 1–5 to the United States, tied Japan 0–0 and beaten Canada 2–1.
+
+# Hungarian Richard Osvath defeats Damien Tokatlian of France for wheelchair fencing bronze, 2012-09-05, https://en.wikinews.org/?curid=521383
+London, England— Tuesday night at London's ExCeL North Arena 2, Richard Osvath of Hungary defeated Damien Tokatlian of France in the men's individual foil category A bronze medal bout in the first wheelchair fencing medal matches of the London Paralympics Games.
+The Hungarian won by a score of 15 to 7 in a match where both players earned yellow cards and the judges spent time consulting mid-match.
+Both competitors had enthusiastic supporters in the stadium, who cheered them on and waved large flags.
+Tokatlian earned loud cheers from the French sections of the crowd while Hungarian fans cheered Osvath by name.
+After the announcement that Osvath won bronze, a number of the fans stood and cheered.
+Following his medal win, the Szamarnemeti native told the media, "It's a good beginning for my first Paralympics.
+When I got into the top four I was happy.
+The medal is a bonus."  He described how he won by saying, "I tried to stab him very quickly and I did it 15 times."
+London Paralympic fencing ends Saturday with medal bouts being held every day until then.
+
+# Poland's Makowska takes category B wheelchair fencing bronze at the London Paralympics, 2012-09-05, https://en.wikinews.org/?curid=521388
+London, England— Marta Makowska of Poland narrowly defeated Jingjing Zhou of China with a score of 15 to 14 in the women's individual foil category B bronze medal bout Tuesday night at London's ExCeL North Arena 2.
+This was amongst the first wheelchair fencing medal matches of the games.
+The match was last of the four concurrent wheelchair fencing medals decided, with the crowd shouting in support of the Makowska fencer after the previous matches were concluded.
+Zhou had limited crowd support, with only one large Chinese flag visible in the spectator area.
+Makowska's win came in a very closely-contested match; The score was first tied on eleven points, and again on 12, 13, and 14 points before the Pole finally won.
+Following the match, Makowska raised her hands above her head in celebration before her coach ran up and gave the fencer a hug.
+At the London Games, Paralympic wheelchair fencing features five medal events for women and seven for men, involving several weapons including the foil, epee and sabre.
+Wheelchairs used in competition are held in place using medal plates, with the fencer with shorter reach choosing the distance between the chairs.
+B-classified wheelchair fencers have, according to the International Paralympic Committee, "fair sitting balance and their fencing arm not or only minimally affected."
+London Paralympic fencing ends Saturday with medal bouts every day until then.
+
+# UN's Convention on Domestic Workers expected to take effect in 2013, 2012-09-09, https://en.wikinews.org/?curid=524798
+The Convention on Domestic Workers (also known as the ILO Convention 189) is to take effect next year after the Philippines ratified it earlier this month, according to the United Nations.
+It follows the lead taken by Uruguay which ratified it earlier this year.
+Only two countries are needed in order for it to take effect.
+Upon taking effect, the convention is intended to protect the rights of around 53 to 100 million domestic workers around the world.
+Based on UN estimates, many of them are women and migrant workers.
+The ILO has noted that these workers work in a sector that lacks regulation and is informal.
+According to the UN, the convention intends to grant the workers several rights.
+These include freedom of association and collective bargaining, protection from child labor, forced labor, and discrimination.
+Also included are chapters that entitles domestic workers to a contract that specifies the type of work, salary, the hours of work, paid leave, and days off.
+
+# Mass protest grows against Kudankulam nuclear power plant in India, 2012-09-15, https://en.wikinews.org/?curid=530384
+Thousands of people, including women and children, have gathered since Sunday on the southern coast of India, to protest against the operation of the nuclear power plant of Kudankulam and the nuclear program of the government.
+An official announcement stated that the Atomic Energy Regulatory Board's inspection of the reactor pressure vessel of Unit-1 was completed and enriched uranium fuel will be loaded into the first 1000-mw-reactor this month.
+This was the reason for the people to raise another protest since March this year.
+The government ordered 4,000 policemen to monitor the surrounding area around the plant site. 300 policemen were in the village of Idinthakarai in the Tirunelveli district.
+Groups of people tried to block a road and a railway.
+On Tuesday the BBC World News reported that a 44-year-old fishermen was killed by police while shooting to disperse the demonstrating groups.
+Authorities of an English TV channel made a complaint because a cameraperson was allegedly injured during the police action.
+The protests spread to different towns and villages.
+A group of scientists, doctors, environmentalists, environmental activists, students, and concerned citizens met yesterday in front of the Vidyasagar Statue in College Square, Kolkata to show solidarity with the demonstration around Kudankulam.
+
+# Hailemariam Desalegn sworn in as Ethiopia's prime minister, 2012-09-21, https://en.wikinews.org/?curid=537233
+The Ethiopian Parliament has today sworn in Hailemariam Desalegn as the new prime minister following the death of Prime Minister Meles Zenawi on August 20, 2012.
+Hailemariam has been Ethiopia's deputy prime minister and foreign minister.
+Hailemariam was named chair of the Ethiopian People's Revolutionary Democratic Front (EPRDF) last weekend.
+The EPRDF currently controls Ethiopia's parliament.
+Mr Hailemariam said he is "happy" to become prime minister, according to Agence France-Presse.
+Ethiopia has been perceived as an east African ally of the U.S. on security issues.
+Hailemariam has said he would continue his predecessor's "legacy without any change".
+In addition, David Shinn, the U.S. ambassador to Ethiopia from 1996 to 1999, has agreed that it is likely U.S.–Ethiopia relations will not change greatly with Hailemariam as prime minister.
+
+# Maharashtra, India state transport bus falls in river; at least seventeen dead, 2012-09-26, https://en.wikinews.org/?curid=542306
+A state transport bus fell off a bridge on the river Purna killing at least seventeen people in Buldhana district of Maharashtra in central India.
+The Maharashtra State Road Transport Corporation (MSRTC) bus between Paturda and Shegaon fell after a burst tire caused the driver to lose control of the vehicle.
+The bridge is narrow and without protective railings.
+The bus tumbled twice, falling 45 feet.
+The bus contained about 50–70 passengers including school children in the morning bus.
+There were ten women and seven men amongst the fatalities.
+About twenty other passengers were rescued by the villagers from being drowned.
+The injured were transported to General Hospital, Akola.
+Two more are reported dead at the hospital, increasing the death toll to nineteen.
+The MSRTC has announced it will pay the medical expenses of the injured and will also pay a compensation of INR 100,000 to the families of the deceased.
+
+# Venezuelan President Hugo Chávez re-elected, 2012-10-09, https://en.wikinews.org/?curid=553300
+The incumbent president of Venezuela, Hugo Chávez, has been re-elected for a fourth term as the country's president with a 54.66% share of the vote in the presidential election held Sunday.
+Chávez gave these remarks from the presidential palace: "Truthfully, this has been the perfect battle, a democratic battle.
+Venezuela will continue its march toward the democratic socialism of the 21st century."
+Chávez's main competitor in the election, Henrique Capriles Radonski, from the Primero Justicia (Justice First) party, got 44.73% of the vote.
+Radonski promised a shift towards more of a business-friendly stance: "Those who want progress, jobs, well-managed companies, somewhere we can develop small and medium businesses…everyone who wants that kind of country, come and join my bus for progress".
+Turnout for the election was 81%.
+
+# Former Italian Prime Minister Berlusconi found guilty of fraud, 2012-10-27, https://en.wikinews.org/?curid=570280
+Former Italian Prime Minister Silvio Berlusconi was yesterday found guilty of tax fraud and sentenced to four years in prison, which was reduced to one year because of a law passed by Mr Berlusconi which aimed to reduce overcrowding of prisons.
+The fraud relates to the purchase of television film rights by a company owned by Mr Berlusconi, Mediaset, which the company then re-sold at exaggerated prices.
+Although sentenced to one year in prison, Mr Berlusconi, 76, might not serve the one-year sentence because there will be two opportunities to appeal the verdict, which may take many years and no prison time is served until after the verdict is confirmed.
+Mr Berlusconi is also banned for three years from any political office.
+The Secretary of Mr Berlusconi's centre-right People of Freedom party, Angelino Alfano, said the ruling confirmed there was "judicial persecution" against the former prime minister; while according to Antonio Di Pietro, one of Berlusconi's political rivals, "the truth has been exposed".
+Mr Berlusconi resigned in November from his position as Prime Minister.
+He has in the past faced several allegations against him, including embezzlement, fraud, and bribery.
+A separate trial is currently underway in Milan over allegations he paid for sex with an under-age prostitute, Karima el Mahroug.
+
+# Metropolitan Police to sell New Scotland Yard, 2012-10-31, https://en.wikinews.org/?curid=574335
+The Metropolitan Police — the police force for the Greater London area — has announced they may sell their headquarters, New Scotland Yard, in order to cut costs.
+They are trying to reduce their £3.6 billion annual budget by £500 million, following cuts by the coalition government.
+If the sale of New Scotland Yard goes ahead, the Metropolitan Police would move to a new location on the Embankment in the Curtis Green building, formerly the site of Cannon Row Police Station.
+Other proposals have been raised including selling off other property assets and closing police counters during off-peak hours, but officer numbers are to be maintained.
+New Scotland Yard famously has a three-sided rotating sign that turns 14,000 times per day.
+John Tully, chairman of the Metropolitan Police Federation, which represents the interests of police officers, said it is "regrettable" that an "iconic building like New Scotland Yard is going to bite the dust".
+Tully also noted there will be relocation costs.
+
+# Coptic Christians select their 118th pope, 2012-11-05, https://en.wikinews.org/?curid=578905
+Yesterday, the Coptic Orthodox Church in Egypt selected the 60-year-old Bishop Tawadros from Beheira in the Nile Delta as the new leader of the church in a ceremony held at St Mark's Cathedral in Cairo.
+The ceremony which selected Tawadros consisted of an altar boy wearing a blindfold picking one of three names from a chalice.
+The election process follows the death in March of the previous leader, Pope Shenouda III. Tawadros will formally take his position as pope on November 18.
+The Coptic Orthodox Church represents six to ten percent of the 83 million people of Egypt and is the largest Christian community in the Middle East.
+Following the overthrow of Hosni Mubarak and the election of the Muslim Brotherhood there have been a number of violent attacks on Copts as well as complaints of discrimination.
+
+# Voters in Maine and Maryland vote for marriage equality, 2012-11-07, https://en.wikinews.org/?curid=580832
+In Maine and Maryland, voters have approved ballot measures yesterday to allow marriage between same-sex partners.
+Votes for a similar measure in Washington are still being counted.
+Reports from Minnesota suggest a ballot measure that would amend the constitution to ban gay marriage has been rejected by voters.
+In Maryland, voters supported the law passed earlier this year by Democratic Governor Martin O'Malley 52% to 48%. Josh Levin from Marylanders for Marriage Equality said that voters would "feel the ripples of this monumental victory across the country for years to come."
+Supporters of marriage equality in Maine stated they had 250,000 one-on-one conversations with voters.
+Matt McTighe from Mainers United for Marriage celebrated the passage of the Maine ballot initiative saying: "A lot of families in Maine just became more stable and secure."
+Chad Griffin from the gay rights group the Human Rights Campaign said: "When the history books are written, 2012 will be remembered as the year when LGBT Americans won decisively at the ballot box."
+Frank Schubert, an opponent of gay marriage, downplayed the results.
+"The fact that an uber-liberal state like Maine or Washington might go for same sex marriage, it doesn't mean that the country has changed."
+Six other states — Vermont, New York, Connecticut, New Hampshire, Iowa, Massachusetts — as well as the District of Columbia already recognise same-sex marriage.
+In May, Barack Obama announced that he supports legalisation of same-sex marriage.
+
+# Indian flooding displaces thousands, 2012-11-08, https://en.wikinews.org/?curid=580590
+Tens of thousands have been displaced and at least 25 people killed in southern India due to torrential rains and heavy flooding during the last week.
+According to officials in the Indian state of Andhra Pradesh, almost 100,000 people have been forced to leave their homes due to severe weather, with 95,000 people in government-run relief camps.
+The districts of Visakhapatnam, East and West Godavari, Krishna, Guntur and Khammam were hardest hit.
+So far, 25 people have died in the state as a result of the torrential rains and heavy flooding.
+An additional 15 people were killed in the neighboring state of Tamil Nadu.
+The weather has significantly disrupted normal life as well as traffic.
+When the flood waters recede, farmers in the region may also see that almost all their crops were destroyed by the flooding.
+"The unseasonal rainfall has destroyed our crops and our entire field is submerged in water," says Arku Rajaipa, a farmer in Gunthur district.
+He also said that his family would be forced to rely on the government for food for the rest of the year.
+Prime Minister Manmohan Singh has offered federal support for the affected areas and contacted the Chief Minister of Andhra Pradesh.
+
+# Philippines to host four-country meeting about South China Sea disputes, 2012-11-21, https://en.wikinews.org/?curid=595627
+The Philippines announced today it will host a meeting on December 12 in Manila regarding territorial disputes in the South China Sea.
+The meeting of deputy foreign ministers is to be attended by Brunei, Malaysia, Vietnam, and the host country.
+The meeting is a new step in attempts to solve disputes between these countries and China.
+China has previously stated it wishes to solve the disputes bilaterally instead of multilaterally.
+It comes after the failure of the Association of Southeast Asian Nations (ASEAN) to produce a consensus on how to solve the disputes during a summit this month.
+Cambodia, an ally of China, is the current chair of ASEAN.
+Current disputes in the South China Sea include areas such as the Spratly Islands and the Scarborough Shoal.
+China and Taiwan each claim nearly the whole sea while the countries attending the meeting claim parts of it.
+The area contains abundant fishing grounds and important shipping lanes.
+Large fossil fuel deposits are believed located in the area.
+
+# Agencies choose yearlong crew for International Space Station, 2012-11-27, https://en.wikinews.org/?curid=601210
+NASA and Roscosmos have chosen the crew for a year long stay at the International Space Station.
+Data collected may help in future manned exploration of the solar system.
+Scott Kelly and Mikhail Korniyenko have been chosen by NASA and Roscosmos respectively.
+The two are veterans of ISS spaceflight and were chosen for their station experience and skill.
+"Their skills and previous experience aboard the space station align with the mission's requirements.
+The one-year increment will expand the bounds of how we live and work in space and will increase our knowledge regarding the effects of microgravity on humans as we prepare for future missions beyond low-Earth orbit" said NASA administrator William Gerstenmaier.
+The pair are to launch sometime in the spring of 2015 from the Baikonur Cosmodrome in Kazakhstan and return in spring 2016.
+Possible NASA deep space mission destinations include near earth asteroids, the Moon, and Mars.
+
+# High winds in Texas cause property damage and utilities loss for many, 2012-12-23, https://en.wikinews.org/?curid=626134
+Wind storms swept across a large part of Texas on Wednesday, leaving property damaged and many homes without power.
+Downed lamposts and trees were reported in multiple locales.
+One media source reported overturned playground equipment in the city of Rockwall.
+Winds up to 40 miles-per-hour (mph) were reported over much of the Dallas-Fort Worth Metroplex.
+Approximately 9,500 people within Tarrant and Dallas counties were without electrical power as late as Thursday afternoon.
+Late Wednesday evening, the National Weather Service reported winds at Dallas Love Field up to 66 mph.
+The city of Edgewood recorded wind speeds up to 70 mph during the storm; three homes, two barns and two business buildings sustained damage.
+A home in Chandler was damaged when a tree was toppled during the storm (see photo at left).
+Dust from as far away as west Texas covered vehicles and other property early Thursday morning in the eastern part of the state.
+A car wash manager in Tyler told media his business cleaned about three hundred cars on Thursday, busier than usual even for holiday season.
+
+# Iranian Navy conducts drills in Strait of Hormuz, 2012-12-31, https://en.wikinews.org/?curid=630979
+The Islamic Republic of Iran says it is conducting naval drills in the Strait of Hormuz.
+According to the Iranian navy's Habibollah Sayyari, the "Velayat 91" drills — to be held for a six day period ending on Wednesday — are intended to showcase "the armed forces' military capabilities."
+Iran's state-run media reports that the Iranian government warns all ships to stay away until the end of the exercises.
+According to this report the drills — which began on Friday — are to be conducted over roughly half a million square miles (a million square kilometers) of waters stretching from the Strait of Hormuz to the northern part of the Indian Ocean which includes the Gulf of Oman.
+The Strait of Hormuz is a major shipping route of great strategic importance.
+According to the U.S. Energy Information Administration, 17 million barrels of oil passes through this part of the Persian Gulf per day.
+That is nearly 20% of the worldwide oil trade and about 35% of oil transported by sea.
+This is only one in a series of major naval drills held by Iran in the Strait of Hormuz.
+Ten days of drills, "Velayat 90", was conducted last December and "Velayat 89" a year and a half before that in May 2010.
+Four months ago, the United States with some of its allies also conducted a series of exercises and naval drills, concerned with keeping the strait open.
+Iran has said it might close the strait if its nuclear program were attacked.

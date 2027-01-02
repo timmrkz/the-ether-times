@@ -159,11 +159,13 @@ type light struct {
 	// has is what stands in a happening, what happens at itself, and all how much that says together.
 	has [][]stood
 	all []float64
+	// alone says a happening stands as a line of its own, see Whole.
+	alone []bool
 }
 
 func (w *Web) shine() *light {
 	s := &light{w: w, in: map[Word][]Hap{}, ties: map[Hap][]Tie{}, rare: make([]float64, len(w.Words)),
-		has: make([][]stood, len(w.Haps)), all: make([]float64, len(w.Haps))}
+		has: make([][]stood, len(w.Haps)), all: make([]float64, len(w.Haps)), alone: make([]bool, len(w.Haps))}
 	heard := 1.0
 	for _, n := range w.Heard {
 		heard += float64(n)
@@ -173,12 +175,13 @@ func (w *Web) shine() *light {
 	}
 	for i := range w.Haps {
 		h := &w.Haps[i]
+		s.alone[i] = w.Whole(Hap(i)) >= .5
 		if act, sure := surest(h.Act, earlier); sure > 0 {
 			s.has[i] = append(s.has[i], stood{act, itself, float64(sure)})
 		}
 		for _, p := range slices.Sorted(maps.Keys(h.At)) {
 			if t, sure := surest(h.At[p], earlier); sure > 0 {
-				for _, u := range w.Things[t] {
+				for _, u := range w.Lights(t) {
 					s.has[i] = append(s.has[i], stood{u, p, float64(sure)})
 				}
 			}
@@ -470,7 +473,7 @@ func (t *walk) answers(law Law) []answer {
 	t.run()
 	var out []answer
 	for _, h := range t.falls[around-1].lit {
-		if !t.done[h] && t.untold(h) {
+		if !t.done[h] && t.untold(h) && t.alone[h] {
 			ways := t.enters(h)
 			out = append(out, answer{h, ways, law.sum(ways)})
 		}
@@ -581,7 +584,7 @@ func (t *walk) tell(a answer, sure float64, law Law) {
 		if worth > best {
 			best, first = worth, p.at
 		}
-		if worth >= unsaid {
+		if worth >= unsaid || t.w.needs(a.hap, p.at) >= .5 {
 			step.Say = append(step.Say, p.at)
 		}
 	}

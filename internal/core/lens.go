@@ -1,6 +1,10 @@
 package core
 
-import "ethertimes/internal/grammar"
+import (
+	"slices"
+
+	"ethertimes/internal/grammar"
+)
 
 // opening is how many lines of a text its story is lit by.
 const opening = 5
@@ -11,13 +15,23 @@ func (w *Web) Lens(of ...Text) Lens {
 	out := Lens{}
 	for _, t := range of {
 		for i, line := range t[:min(opening, len(t))] {
-			had := map[Word]bool{}
-			for _, word := range grammar.Words(line) {
-				if u, ok := w.Find(word); ok && !had[u] {
-					had[u] = true
-					out[u] += 1 / float64((i+1)*len(of))
-				}
+			for _, u := range w.seen(grammar.Words(line)) {
+				out[u] += 1 / float64((i+1)*len(of))
 			}
+		}
+	}
+	return out
+}
+
+// seen is the nodes these words light, each once: a number only with what stands beside it, as far as the web knows that.
+func (w *Web) seen(words []string) []Word {
+	var out []Word
+	for i, word := range words {
+		if node(word) == "#" {
+			word = counting(words, i)
+		}
+		if u, ok := w.Find(word); ok && !slices.Contains(out, u) {
+			out = append(out, u)
 		}
 	}
 	return out

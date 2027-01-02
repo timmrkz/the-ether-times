@@ -1,24 +1,37 @@
 package memory
 
 import (
+	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 // What memory tells of a story comes from its web alone, each line with how much of it one sentence has, and a story of
 // the same brief is told from the same web.
+//
+// On the real disk, since the real news it is told from, of Wikinews, is a file of the package core.
 func TestTheWebAloneTellsAStory(t *testing.T) {
 	t.Parallel()
+	raw, err := os.ReadFile("../core/testdata/wikinews.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
 	w := newWorld(t)
-	for _, who := range []string{"Herons", "Otters", "Badgers", "Plovers"} {
-		for _, what := range []string{"lighthouse", "quarry", "orchard", "windmill"} {
-			w.posts(who+what, "The "+who+" sold the "+what+" on Monday.\nThe "+what+" opened in spring.")
+	brief := ""
+	for i, article := range strings.Split(string(raw), "\n\n# ")[1:] {
+		about, text, _ := strings.Cut(article, "\n")
+		id := "a" + strconv.Itoa(i)
+		if strings.HasPrefix(about, "US Coast Guard") {
+			id = "one"
+		}
+		if b := w.posts(id, strings.TrimSpace(text)); id == "one" {
+			brief = b
 		}
 	}
-	brief := w.posts("one", "The Curlews bought the ferry on Friday.\nThe ferry crossed the estuary.")
 	x := &Anew{}
 	told, err := x.Tell(t.Context(), w.Store, brief, "one")
-	if err != nil || len(told) == 0 || !strings.Contains(strings.ToLower(told[0].Line), "ferry") {
+	if err != nil || len(told) == 0 || !strings.Contains(strings.ToLower(told[0].Line), "rescued") {
 		t.Fatalf("it told %+v, %v", told, err)
 	}
 	if l := told[0]; l.Says == 0 || l.Near == 0 || l.Near > l.Says || len(l.From) != 1 {
@@ -36,10 +49,10 @@ func TestTheWebAloneTellsAStory(t *testing.T) {
 func TestALineIsHeldAgainstTheSentenceThatHasMostOfIt(t *testing.T) {
 	t.Parallel()
 	x := &Anew{in: map[string][]int{}}
-	x.keep("far", "The ferry crossed the estuary.")
-	x.keep("near", "Curlews bought the ferry for 40 coins.")
-	got := x.held("Curlews bought the ferry on Friday.")
-	if got.Near != 3 || got.Says != 4 || got.From[0] != "near" {
-		t.Errorf("%d of %d words in a sentence of %v, want 3 of 4 of near", got.Near, got.Says, got.From)
+	x.keep("far", "Emergency personnel were notified and CPR was performed on the student, without success.")
+	x.keep("near", "On February 28, 18 countries signed an additional protocol to the UN Convention on the Rights of the Child.")
+	got := x.held("18 countries signed an additional protocol on the student.")
+	if got.Near != 5 || got.Says != 6 || got.From[0] != "near" {
+		t.Errorf("%d of %d words in a sentence of %v, want 5 of 6 of near", got.Near, got.Says, got.From)
 	}
 }

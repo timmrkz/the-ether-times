@@ -62,6 +62,11 @@ internal/grammar  words of a line, and the teacher of the reading
 - **Ties** lead from one happening to the next: by a small word, "after", "to", by what somebody says, or because it is
   told next. They are what keeps the light in a story, in the place of texts.
 - **Saying** reads the web. Each act has the order its places are mostly told in, learned from all tellings.
+- **What stands as a line** is learned too. Half sentences came out as lines, "which operates the Border Agency". The web
+  counts how often each way of telling an act, and each word that does it, was what its line was about, and which places
+  such an act is hardly ever told without. What mostly was a part of another is no line.
+- **Done to somebody** is told in another order than done by somebody, so the order of an act is counted for each:
+  "emergency personnel were notified".
 - **Learning** hides texts, tells them again from the rest, and makes what led there worth more or less.
 - No sentence, no day and no text is kept in it. `internal/memory/` keeps the words of each line beside it for one thing
   only: to say how much of a line told one sentence has.
