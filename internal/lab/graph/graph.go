@@ -22,34 +22,43 @@ type Node int32
 // they stood.
 type Label int16
 
-// edge is a connection leaving a node.
-type edge struct {
-	to    Node
-	label Label
+// node is what a space keeps of one node: its connections by label, how
+// strong all of them to each other node are together, and how strong all that
+// leave it are.
+type node struct {
+	by    map[Label]map[Node]float32
+	to    map[Node]float32
+	total float32
+}
+
+// member is a node in a bubble, with how sure the rule was that it belongs.
+type member struct {
+	n    Node
+	sure float32
 }
 
 // Graph is one space.
 type Graph struct {
-	out []map[edge]float32
-	// total is how strong all connections leaving each node are together.
-	total []float32
+	nodes []node
 	// around is the bubble around each node, -1 for none yet, and of the
 	// bubbles each node is in. A bubble's members are in members.
 	around  []Node
-	members map[Node][]Node
+	members map[Node][]member
 	of      [][]Node
 	// center is the node a bubble is around, -1 for a node that is no bubble.
 	center []Node
+	// Most is how many nodes a bubble holds at most, 0 for no end. A node
+	// the rule is surer of takes the place of the one it is least sure of.
+	Most int
 }
 
 // New is an empty space.
-func New() *Graph { return &Graph{members: map[Node][]Node{}} }
+func New() *Graph { return &Graph{members: map[Node][]member{}} }
 
 // Add adds a node and gives its number.
 func (g *Graph) Add() Node {
-	n := Node(len(g.out))
-	g.out = append(g.out, map[edge]float32{})
-	g.total = append(g.total, 0)
+	n := Node(len(g.nodes))
+	g.nodes = append(g.nodes, node{by: map[Label]map[Node]float32{}, to: map[Node]float32{}})
 	g.around = append(g.around, -1)
 	g.of = append(g.of, nil)
 	g.center = append(g.center, -1)
@@ -57,30 +66,32 @@ func (g *Graph) Add() Node {
 }
 
 // Nodes is how many nodes the space holds, bubbles among them.
-func (g *Graph) Nodes() int { return len(g.out) }
+func (g *Graph) Nodes() int { return len(g.nodes) }
 
 // Connect makes the connection from a to b of label stronger by by.
 func (g *Graph) Connect(a, b Node, label Label, by float32) {
-	g.out[a][edge{b, label}] += by
-	g.total[a] += by
+	n := &g.nodes[a]
+	m := n.by[label]
+	if m == nil {
+		m = map[Node]float32{}
+		n.by[label] = m
+	}
+	m[b] += by
+	n.to[b] += by
+	n.total += by
 }
 
 // Strength is how strong the connection from a to b of label is.
-func (g *Graph) Strength(a, b Node, label Label) float32 { return g.out[a][edge{b, label}] }
+func (g *Graph) Strength(a, b Node, label Label) float32 { return g.nodes[a].by[label][b] }
 
 // Tie is how strong all connections from a to b are together, as a share of all
 // that leave a, from 0 to 1.
 func (g *Graph) Tie(a, b Node) float32 {
-	if g.total[a] == 0 {
+	n := &g.nodes[a]
+	if n.total == 0 {
 		return 0
 	}
-	sum := float32(0)
-	for e, s := range g.out[a] {
-		if e.to == b {
-			sum += s
-		}
-	}
-	return sum / g.total[a]
+	return n.to[b] / n.total
 }
 
 // Connection is one connection, as Out gives it.
@@ -92,9 +103,11 @@ type Connection struct {
 
 // Out is every connection leaving n, the strongest first.
 func (g *Graph) Out(n Node) []Connection {
-	out := make([]Connection, 0, len(g.out[n]))
-	for e, s := range g.out[n] {
-		out = append(out, Connection{e.to, e.label, s})
+	var out []Connection
+	for l, m := range g.nodes[n].by {
+		for to, s := range m {
+			out = append(out, Connection{to, l, s})
+		}
 	}
 	slices.SortFunc(out, func(a, b Connection) int {
 		return cmp.Or(cmp.Compare(b.Strength, a.Strength), cmp.Compare(a.To, b.To), cmp.Compare(a.Label, b.Label))
@@ -110,19 +123,36 @@ func (g *Graph) Around(n Node) Node {
 	}
 	b := g.Add()
 	g.around[n], g.center[b] = b, n
-	g.Join(n, b)
+	g.Join(n, b, 1)
 	return b
 }
 
 // Center is the node the bubble b is around, and whether b is a bubble.
 func (g *Graph) Center(b Node) (Node, bool) { return g.center[b], g.center[b] >= 0 }
 
-// Join puts n into the bubble b.
-func (g *Graph) Join(n, b Node) {
-	if g.In(n, b) {
+// Join puts n into the bubble b, sure as the rule was that it belongs. Where
+// the bubble is full, n takes the place of the member the rule was least sure
+// of, if it is surer.
+func (g *Graph) Join(n, b Node, sure float32) {
+	ms := g.members[b]
+	if i := slices.IndexFunc(ms, func(m member) bool { return m.n == n }); i >= 0 {
+		ms[i].sure = sure
 		return
 	}
-	g.members[b] = append(g.members[b], n)
+	if g.Most > 0 && len(ms) >= g.Most {
+		least := -1
+		for i, m := range ms {
+			if m.n != g.center[b] && (least < 0 || m.sure < ms[least].sure) {
+				least = i
+			}
+		}
+		if least < 0 || ms[least].sure >= sure {
+			return
+		}
+		g.Leave(ms[least].n, b)
+		ms = g.members[b]
+	}
+	g.members[b] = append(ms, member{n, sure})
 	g.of[n] = append(g.of[n], b)
 }
 
@@ -131,15 +161,21 @@ func (g *Graph) Leave(n, b Node) {
 	if g.center[b] == n {
 		return
 	}
-	g.members[b] = slices.DeleteFunc(g.members[b], func(m Node) bool { return m == n })
+	g.members[b] = slices.DeleteFunc(g.members[b], func(m member) bool { return m.n == n })
 	g.of[n] = slices.DeleteFunc(g.of[n], func(m Node) bool { return m == b })
 }
 
 // In says whether n is in the bubble b.
 func (g *Graph) In(n, b Node) bool { return slices.Contains(g.of[n], b) }
 
-// Members are the nodes in the bubble b, not to be changed.
-func (g *Graph) Members(b Node) []Node { return g.members[b] }
+// Members are the nodes in the bubble b.
+func (g *Graph) Members(b Node) []Node {
+	out := make([]Node, len(g.members[b]))
+	for i, m := range g.members[b] {
+		out[i] = m.n
+	}
+	return out
+}
 
 // Of are the bubbles n is in, not to be changed.
 func (g *Graph) Of(n Node) []Node { return g.of[n] }

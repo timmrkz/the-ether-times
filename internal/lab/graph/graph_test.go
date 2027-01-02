@@ -89,3 +89,40 @@ func TestBelongingIsShares(t *testing.T) {
 		}
 	}
 }
+
+// Light follows the connections that lead to the place asked, and goes into
+// the bubbles of what is seen, and the rule is told that the truth belongs.
+func TestLightReachesWhatStoodThere(t *testing.T) {
+	t.Parallel()
+	g := New()
+	l := line(g, 4)
+	g.Pour(l, 2, always(true))
+	var lamps [Steps]*Lamp
+	for i := range lamps {
+		lamps[i] = NewLamp(g)
+	}
+	seen := func(i int) bool { return i != 2 }
+	g.Shine(l, seen, 2, 2, lamps)
+	if lamps[Follow].On[2] != 3 {
+		t.Errorf("following the connections gives the covered node %v, not 3", lamps[Follow].On[2])
+	}
+	if lamps[Into].On[2] == 0 {
+		t.Errorf("the bubbles of what is seen give the covered node no light")
+	}
+	told := &tally{}
+	g.Taught(l, seen, 2, 2, 2, 0, told)
+	if told.yes != 3 || told.no != 2 {
+		t.Errorf("the rule is told yes %d and no %d times, not 3 and 2", told.yes, told.no)
+	}
+}
+
+type tally struct{ yes, no int }
+
+func (*tally) Holds(Belongs) float64 { return 1 }
+func (t *tally) Correct(_ Belongs, yes bool) {
+	if yes {
+		t.yes++
+	} else {
+		t.no++
+	}
+}

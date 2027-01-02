@@ -31,7 +31,7 @@ func (g *Graph) Belonging(n, b Node) Belongs {
 	if m := g.members[b]; len(m) > 0 {
 		tied := 0
 		for _, o := range m {
-			if o != n && (g.Tie(n, o) > 0 || g.Tie(o, n) > 0) {
+			if o.n != n && (g.Tie(n, o.n) > 0 || g.Tie(o.n, n) > 0) {
 				tied++
 			}
 		}
@@ -40,7 +40,7 @@ func (g *Graph) Belonging(n, b Node) Belongs {
 	if a := g.around[n]; a >= 0 && len(g.members[a]) > 0 {
 		both := 0
 		for _, o := range g.members[a] {
-			if g.In(o, b) {
+			if g.In(o.n, b) {
 				both++
 			}
 		}
@@ -52,8 +52,8 @@ func (g *Graph) Belonging(n, b Node) Belongs {
 // Reshape asks rule whether n belongs in the bubble b, and puts it in or takes
 // it out as the rule says.
 func (g *Graph) Reshape(n, b Node, rule Rule) {
-	if rule.Holds(g.Belonging(n, b)) >= 0.5 {
-		g.Join(n, b)
+	if sure := rule.Holds(g.Belonging(n, b)); sure >= 0.5 {
+		g.Join(n, b, float32(sure))
 	} else {
 		g.Leave(n, b)
 	}
