@@ -78,7 +78,7 @@ type Curve struct {
 	Held  []Point `json:"held"`
 	// Words, Bubbles and Connections are what information holds, and Kinds
 	// what causation holds.
-	Words, Bubbles, Connections, Kinds int `json:"-"`
+	Words, Bubbles, Connections, Kinds int  `json:"-"`
 	Done                               bool `json:"done"`
 }
 
