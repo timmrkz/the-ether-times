@@ -3,8 +3,8 @@ package core
 import (
 	"context"
 	"reflect"
-	"sync"
 	"slices"
+	"sync"
 	"testing"
 )
 
