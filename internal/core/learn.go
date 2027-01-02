@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"maps"
-	"math"
 	"slices"
 )
 
@@ -24,16 +23,13 @@ const (
 	mostTaught = 12
 	// atOnce is how many texts are told by one law before what they teach goes into it.
 	atOnce = 16
-	// pace is how far one comparison moves a way at first, and fade how much of what it is worth is lost where nothing
-	// speaks for it.
-	pace, fade = .1, 1e-3
 )
 
 // Train is what telling the texts again teaches. Each step is compared with the text: how well an answer the light reaches
 // fits is how much of what it says stands together in one happening of it. The ways into what fits become worth more, and
 // those into the others less. How much a story has to tell is how much these texts say.
 func (w *Web) Train(ctx context.Context, texts []Hidden) Law {
-	law, s := unlearned(), w.shine()
+	law, s := Law{Spaces: newSpaces(ctx, w)}, w.shine()
 	truths := make([]*light, len(texts))
 	each(len(texts), func(i int) { truths[i] = texts[i].Told.shine() })
 	opens, tells := 0.0, 0.0
@@ -46,16 +42,19 @@ func (w *Web) Train(ctx context.Context, texts []Hidden) Law {
 			if ctx.Err() != nil {
 				return law
 			}
-			told := make([]*walk, min(atOnce, len(texts)-from))
-			each(len(told), func(i int) {
+			lessons := make([][]*offer, min(atOnce, len(texts)-from))
+			each(len(lessons), func(i int) {
 				h := texts[from+i]
-				told[i] = s.begin(h.Lens)
-				told[i].untied = h.Had
+				t := s.begin(h.Lens)
+				t.untied = h.Had
 				// At first it is led through the text, and then it goes its own way and learns from where that went wrong.
-				told[i].retell(truths[from+i], law, turn == 0)
+				lessons[i] = t.retell(truths[from+i], law, turn == 0)
 			})
-			for _, t := range told {
-				law.move(t.moves)
+			calm := max(.02, 1-float64(turn*len(texts)+from)/float64(turns*len(texts)))
+			for _, all := range lessons {
+				for _, l := range all {
+					law.told(l, calm)
+				}
 			}
 		}
 	}
@@ -63,26 +62,31 @@ func (w *Web) Train(ctx context.Context, texts []Hidden) Law {
 }
 
 // retell tells truth again, and keeps what every step teaches.
-func (t *walk) retell(truth *light, law Law, led bool) {
+func (t *walk) retell(truth *light, law Law, led bool) (lessons []*offer) {
 	for len(t.told) < mostTaught {
 		next := t.answers(law)
 		if len(next) == 0 {
-			return
+			break
 		}
 		goes, most := 0, 0.0
+		var teaches []answer
+		var right []float64
 		for i, a := range next {
 			_, both := t.closest(a.hap, truth)
 			// A right answer teaches however dark it is.
-			if i >= offered && both == 0 {
-				continue
+			if i < offered || both > 0 {
+				teaches, right = append(teaches, a), append(right, both/max(a.says, 1e-9))
 			}
-			teach(&t.moves, a.ways, both/max(a.says, 1e-9)-a.fits)
 			if x := t.good(a.hap, truth); led && x > most {
 				goes, most = i, x
 			}
 		}
-		t.tell(next[goes], law)
+		l := t.offers(teaches)
+		l.right = right
+		lessons = append(lessons, l)
+		t.tell(next[goes])
 	}
+	return lessons
 }
 
 // good is how much h says that is new and that one happening of truth says too, less what it says that this one does not.
@@ -90,26 +94,6 @@ func (t *walk) retell(truth *light, law Law, led bool) {
 func (t *walk) good(h Hap, truth *light) float64 {
 	_, both := t.closest(h, truth)
 	return max(0, 2*both-t.all[h])
-}
-
-// teach keeps how far what ways led to was from what it should have been.
-func teach(moves *[]went, ways []went, by float64) {
-	if math.Abs(by) < 1e-4 {
-		return
-	}
-	for _, w := range ways {
-		*moves = append(*moves, went{w.way, by * w.much})
-	}
-}
-
-// move makes each way worth more or less by what was learned of it, and the less the more often it was moved before.
-func (l worths) move(moves []went) {
-	for _, m := range moves {
-		n := m.number()
-		slope := m.much - fade*l.of[n]*math.Abs(m.much)
-		l.moved[n] += slope * slope
-		l.of[n] += pace * slope / math.Sqrt(l.moved[n]+1e-2)
-	}
 }
 
 // closest is the happening of truth that has the most in common with h, and how much that says of what was not told yet.

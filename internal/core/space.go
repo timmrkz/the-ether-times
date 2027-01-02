@@ -143,10 +143,17 @@ func (s *Space) Fit(around []Lit, offered [][]Lit) []float64 {
 
 // Told moves the space by how wrong it was of each of offered among around: how right it was less how sure Fit made it,
 // from -1 to 1. What was offered moves toward where around points, or away from it, and what is around so that it points
-// better. Told is not to be called from two goroutines at once.
+// better. However much is lit at once, it moves no further than sets that right.
+// Told is not to be called from two goroutines at once.
 func (s *Space) Told(around []Lit, offered [][]Lit, wrong []float64) {
 	p := s.points(around)
-	step := float32(stride) / (1 + stride*p.along(&p)/enough)
+	size := 0.0
+	for _, o := range offered {
+		for _, l := range o {
+			size += l.Much * l.Much
+		}
+	}
+	step := float32(1 / (1 + size*float64(1+p.along(&p))))
 	var should place
 	for i, o := range offered {
 		for _, l := range o {

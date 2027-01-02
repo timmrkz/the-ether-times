@@ -49,6 +49,8 @@ type Web struct {
 	*Nodes
 	Haps []Happening
 	Ties []Tie
+	// Paths is what each text went on to tell after what.
+	Paths [][]Hap
 
 	reader *Reader
 	// order is how often one place was told before another, by act.

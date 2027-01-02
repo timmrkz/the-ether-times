@@ -56,6 +56,7 @@ func (w *Web) Pour(texts ...Text) {
 	for _, l := range all {
 		if l.opens {
 			before = nil
+			w.Paths = append(w.Paths, nil)
 		}
 		if l.labels == nil {
 			continue
@@ -72,6 +73,8 @@ func (w *Web) Pour(texts ...Text) {
 			}
 		}
 		if now := w.join(said); len(now) > 0 {
+			path := &w.Paths[len(w.Paths)-1]
+			*path = append(*path, now...)
 			if len(before) > 0 && before[0] != now[0] {
 				w.tie(Tie{before[0], now[0], next, onward})
 			}

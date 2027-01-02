@@ -28,17 +28,12 @@ type Lens map[Word]float64
 // moment only, and ask for it as if it was missing. Nothing says which to take when. What a step is worth, and which goes
 // well after which, comes out of learning.
 
-// Step is one happening told: the places of it to say, and the way the light came that gave the most, from the word Of,
-// said at From before, to where it stands now, At. Asked is the place that light went out at, which is what was asked.
-// Dark says something was known there and was darkened to ask. Sure is how well it fitted, and Left how much of the lens was
-// not told yet.
+// Step is one happening told, and what of it to say. Sure is how well it belonged, and Left how much of the lens was not told
+// yet.
 type Step struct {
-	Hap             Hap
-	Say             []Part
-	Of              Word
-	From, At, Asked Place
-	Dark            bool
-	Sure, Left      float64
+	Hap        Hap
+	Say        []Part
+	Sure, Left float64
 }
 
 // lensed is where a word of the lens stands before it is told, and nowhere is for no place and for all of them.
@@ -47,101 +42,16 @@ const (
 	lensed
 )
 
-// way is something the light can do that is worth more or less: what, and between which places.
-type way struct {
-	what     what
-	from, to Place
-	// dark is for what goes after what: whether the step before, which asked for from, darkened it.
-	dark bool
-}
-
-func on(what what, from, to Place) way { return way{what, from, to, false} }
-
-type what uint8
-
-const (
-	shines     what = iota // light falls on a happening in the round from
-	share                  // light goes on from a word said at from to where it stands now, to, as a share of all that says
-	missed                 // what stands at to is new, and nothing stood there in what was told of the same words
-	known                  // what stands at to is new, and something else stood there
-	again                  // what stands at to was told already
-	thenAsk                // a step asks for what is missing at to after one that asked for from
-	thenDarken             // a step darkens what stands at to after one that asked for from
-	tied                   // what was told is tied to it, by from
-	leads                  // it is tied to what was told, by from, and stood before it
-	covers                 // how much of what it says the story's own words say, as a share
-	meets                  // the same, all together, so that one word of a story is less than four
-	every                  // any step at all
-	unlit                  // the same, by how much of the lens was told
-	dimmer                 // by how much less light falls on anything than at its start
-	whats                  // how many there are
-)
-
-// went is a way taken, and how much light took it.
-type went struct {
-	way
-	much float64
-}
-
-// worths is what every way is worth.
-type worths struct {
-	of []float64
-	// moved is how much each was changed so far, since what changed often has settled and moves less.
-	moved []float64
-}
-
-// Law is what was learned: what each way says about whether a step fits the story, and how much a story has to tell. What is
-// told uses that up. One number picks the next step and ends the story: it goes on for as long as a step makes it better.
+// Law is what was learned: how well a step belongs, by the spaces that steer the light, and how much a story has to tell.
+// What is told uses that up. One number picks the next step and ends the story: it goes on for as long as a step makes it
+// better.
 type Law struct {
-	worths
+	Spaces
 	energy float64
 }
 
-// mostPlaces is how many places a law tells apart, those that are none in particular among them.
-const mostPlaces = 256
-
-// number is that of a way in a law. Places met after the first two hundred and fifty or so share one.
-func (w way) number() int {
-	n := int(w.what) * 2
-	if w.dark {
-		n++
-	}
-	for _, p := range [2]Place{w.from, w.to} {
-		switch {
-		case p == nowhere:
-			p = mostPlaces - 1
-		case p == lensed:
-			p = mostPlaces - 2
-		case p == itself:
-			p = mostPlaces - 3
-		case p > mostPlaces-4:
-			p = mostPlaces - 4
-		}
-		n = n*mostPlaces + int(p)
-	}
-	return n
-}
-
 // unlearned follows the light alone, and knows no end.
-func unlearned() Law {
-	n := 2 * int(whats) * mostPlaces * mostPlaces
-	l := Law{worths: worths{make([]float64, n), make([]float64, n)}, energy: 1}
-	l.of[on(shines, around-1, nowhere).number()] = 1
-	return l
-}
-
-// fits is how well what these ways lead to fits, from 0 to 1.
-func (l worths) fits(all []went) float64 { return 1 / (1 + math.Exp(-l.sum(all))) }
-
-func (l worths) worth(w way) float64 { return l.of[w.number()] }
-
-func (l worths) sum(all []went) float64 {
-	sum := 0.0
-	for _, w := range all {
-		sum += l.worth(w.way) * w.much
-	}
-	return sum
-}
+func unlearned() Law { return Law{} }
 
 // stood is a word of a happening: at which place, and how sure the web is of it.
 type stood struct {
@@ -225,8 +135,8 @@ type walk struct {
 	whole float64
 	// untied leaves the ties out, where a text is told again that the web has, since they would give it away.
 	untied bool
-	// moves is how the law should change by what was compared so far.
-	moves []went
+	// moved is how the light got to what was told, and asked what that told and answered, each dimmer with every step since.
+	moved, asked []Lit
 }
 
 func (s *light) begin(lens Lens) *walk {
@@ -255,10 +165,10 @@ func (t *walk) left() float64 {
 	return left / all
 }
 
-// answer is a happening that could be told next, and the ways light took into it and out of it.
+// answer is a happening that could be told next, and the step that leads to it.
 type answer struct {
 	hap  Hap
-	ways []went
+	step step
 	// fits is how well it fits, says how much it says that is new, right how much of that is likely right, and gives how much
 	// better the story is with it.
 	fits, says, right, gives float64
@@ -408,13 +318,13 @@ func (t *walk) run() {
 	}
 }
 
-// enters is every way light takes into h and out of it.
-func (t *walk) enters(h Hap) []went {
-	var out []went
+// enters is the step to h: every move the light makes into it and out of it, and what it tells and answers.
+func (t *walk) enters(h Hap, by *Spaces) step {
+	var out step
 	all := max(t.all[h], 1e-9)
 	for round := range t.falls {
 		f := &t.falls[round]
-		out = append(out, went{on(shines, Place(round), nowhere), math.Log(f.on[h]/max(f.most, 1e-30) + .003)})
+		by.moved(&out, shines, Place(round), math.Log(f.on[h]/max(f.most, 1e-30)+.003))
 	}
 	covered := 0.0
 	for _, x := range t.has[h] {
@@ -422,7 +332,8 @@ func (t *walk) enters(h Hap) []went {
 			covered += x.sure * t.rare[x.word]
 		}
 	}
-	out = append(out, went{on(covers, nowhere, nowhere), covered / all}, went{on(meets, nowhere, nowhere), covered})
+	by.moved(&out, covers, nowhere, covered/all)
+	by.moved(&out, meets, nowhere, covered)
 	met := map[Hap]bool{} // what was told that has a word of it
 	for _, x := range t.has[h] {
 		l := t.lit[x.word]
@@ -430,7 +341,9 @@ func (t *walk) enters(h Hap) []went {
 			continue
 		}
 		light := l.bright * x.sure * t.rare[x.word] / all
-		out = append(out, went{on(share, nowhere, nowhere), light}, went{on(share, l.at, x.at), light})
+		by.moved(&out, from, nowhere, light)
+		by.moved(&out, from, l.at, light)
+		by.moved(&out, to, x.at, light)
 		for _, g := range t.toldBy[x.word] {
 			met[g] = true
 		}
@@ -443,32 +356,36 @@ func (t *walk) enters(h Hap) []went {
 	}
 	for _, x := range t.has[h] {
 		much := x.sure * t.rare[x.word] / all
-		kind := missed
+		does := fresh
 		if l := t.lit[x.word]; l != nil && l.used > 0 {
-			kind = again
+			does = again
 		} else if filled[x.at] {
-			kind = known
+			does = another
 		}
-		out = append(out, went{on(kind, nowhere, nowhere), much}, went{on(kind, nowhere, x.at), much})
-		if n := len(t.told); n > 0 {
-			then, before := thenDarken, t.told[n-1]
-			if kind == missed {
-				then = thenAsk
-			}
-			out = append(out, went{way{then, before.Asked, x.at, before.Dark}, much})
+		by.moved(&out, does, nowhere, much)
+		by.moved(&out, does, x.at, much)
+		if u, ok := by.asks[x.at]; ok && does != again {
+			out.asks = lights(out.asks, u, much)
+		}
+		if u, ok := by.acts[x.word]; ok && x.at == itself {
+			out.asks = lights(out.asks, u, 1)
 		}
 	}
 	if !t.untied {
 		for _, tie := range t.ties[h] {
 			if other := tie.From + tie.To - h; t.done[other] {
-				before := tied
+				does := behind
 				if other == tie.To {
-					before = leads
+					does = before
 				}
-				out = append(out, went{on(before, nowhere, nowhere), float64(tie.Sure)}, went{on(before, t.small(tie.By), nowhere), float64(tie.Sure)})
+				by.moved(&out, does, nowhere, float64(tie.Sure))
+				by.moved(&out, does, t.small(tie.By), float64(tie.Sure))
 			}
 		}
 	}
+	by.moved(&out, anyStep, nowhere, 1)
+	by.moved(&out, used, nowhere, 1-t.left())
+	by.moved(&out, dims, nowhere, math.Log(t.first/max(t.falls[around-1].most, 1e-30)))
 	return out
 }
 
@@ -486,20 +403,38 @@ func (t *walk) small(u Word) Place {
 func (t *walk) answers(law Law) []answer {
 	t.run()
 	var out []answer
-	lit := t.falls[around-1].lit
-	now := []went{{on(every, nowhere, nowhere), 1}, {on(unlit, nowhere, nowhere), 1 - t.left()},
-		{on(dimmer, nowhere, nowhere), math.Log(t.first / max(t.falls[around-1].most, 1e-30))}}
-	for _, h := range lit {
+	f := &t.falls[around-1]
+	for _, h := range f.lit {
 		if !t.done[h] && t.untold(h) {
-			ways := append(t.enters(h), now...)
-			fits := law.fits(ways)
-			says := t.news(h)
-			right := says * fits * t.w.telling(h, t.lens).kept
-			out = append(out, answer{h, ways, fits, says, right, t.well(law, says, right) - t.well(law, 0, 0)})
+			out = append(out, answer{hap: h, says: t.news(h), fits: f.on[h] / f.most})
 		}
+	}
+	if law.behavior != nil {
+		for i := range out {
+			out[i].step = t.enters(out[i].hap, &law.Spaces)
+		}
+		l := t.offers(out)
+		law.follow(l)
+		for i, x := range law.fits(l) {
+			out[i].fits, out[i].step.moves = x, l.moves[i]
+		}
+	}
+	for i := range out {
+		a := &out[i]
+		a.right = a.says * a.fits * t.w.telling(a.hap, t.lens).kept
+		a.gives = t.well(law, a.says, a.right) - t.well(law, 0, 0)
 	}
 	slices.SortStableFunc(out, func(a, b answer) int { return cmp.Compare(b.gives, a.gives) })
 	return out
+}
+
+// offers is all steps to these after what was told.
+func (t *walk) offers(all []answer) *offer {
+	l := &offer{moved: t.moved, asked: t.asked}
+	for _, a := range all {
+		l.moves, l.asks = append(l.moves, a.step.moves), append(l.asks, a.step.asks)
+	}
+	return l
 }
 
 // untold says h has a word that was not told yet.
@@ -525,27 +460,9 @@ func (t *walk) news(h Hap) float64 {
 }
 
 // tell tells a. What is said was used once more, shines from where it stands now, and is lit if it was dark.
-func (t *walk) tell(a answer, law Law) {
-	step := Step{Hap: a.hap, Sure: a.fits, From: nowhere, At: nowhere, Asked: nowhere}
-	in, out := 0.0, math.Inf(-1)
-	for _, w := range a.ways {
-		worth := law.worth(w.way) * w.much
-		switch {
-		case w.what == share && w.from != nowhere:
-			if worth += law.worth(on(share, nowhere, nowhere)) * w.much; worth > in {
-				in, step.From, step.At = worth, w.from, w.to
-			}
-		case (w.what == missed || w.what == known || w.what == again) && w.to != nowhere:
-			if worth += law.worth(on(w.what, nowhere, nowhere))*w.much + w.much*1e-6; worth > out {
-				out, step.Asked, step.Dark = worth, w.to, w.what != missed
-			}
-		}
-	}
-	for _, x := range t.has[a.hap] {
-		if l := t.lit[x.word]; l != nil && l.at == step.From && x.at == step.At {
-			step.Of = x.word
-		}
-	}
+func (t *walk) tell(a answer) {
+	step := Step{Hap: a.hap, Sure: a.fits}
+	t.moved, t.asked = since(t.moved, a.step.moves), since(t.asked, a.step.asks)
 	t.used, t.right = t.used+a.says, t.right+a.right
 	step.Say = t.w.Parts(a.hap, t.lens)
 	for _, x := range t.has[a.hap] {
@@ -586,7 +503,7 @@ func (s *light) story(lens Lens, law Law) []Step {
 		if len(next) == 0 || next[0].gives <= 0 {
 			break
 		}
-		t.tell(next[0], law)
+		t.tell(next[0])
 	}
 	return t.told
 }

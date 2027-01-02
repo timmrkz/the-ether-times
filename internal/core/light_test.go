@@ -148,7 +148,7 @@ func TestAStoryEndsWhereNothingMakesItBetter(t *testing.T) {
 			if was := told.right / (told.used + x.law.energy*told.opens); next.right/next.says <= was {
 				t.Errorf("%q goes on with what is %.2f right, and is told %.2f well", x.texts[i][0], next.right/next.says, was)
 			}
-			told.tell(next, x.law)
+			told.tell(next)
 		}
 		for _, next := range told.answers(x.law) {
 			if was := told.right / (told.used + x.law.energy*told.opens); next.says > 0 && next.right/next.says > was+1e-9 && len(told.told) < mostSteps {
