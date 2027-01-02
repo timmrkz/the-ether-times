@@ -164,7 +164,10 @@ bubble of each word is offered the words that belong most beside the same
 neighbours at the same distance, by how often they stood there times the share
 of all their places that this one is, so a word that stands everywhere does not
 crowd out one that stands there above all, which it takes in or lets go of as the
-learner says. Nothing is corrected then. Asking a covered word tests the spaces, and the
+learner says. How sure the learner is that a node belongs is its average over
+every time it was asked since the node joined, and the node leaves once that is
+no more yes than no: so a member asked about often, where the space is dense,
+settles, and one asked about seldom, where it is thin, keeps moving. Nothing is corrected then. Asking a covered word tests the spaces, and the
 truth corrects them: behavior's ways grow by how much of their light was on the
 truth, causation is told which bubble the truth was around, and the learner is
 told that the connections to the truth should have grown and those to a wrong

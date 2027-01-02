@@ -21,8 +21,9 @@ type kept struct {
 }
 
 type keptMember struct {
-	N    Node
-	Sure float32
+	N     Node
+	Sure  float32
+	Asked float32
 }
 
 // GobEncode keeps all the space holds.
@@ -33,7 +34,7 @@ func (g *Graph) GobEncode() ([]byte, error) {
 	}
 	for b, ms := range g.members {
 		for _, m := range ms {
-			k.Members[b] = append(k.Members[b], keptMember{m.n, m.sure})
+			k.Members[b] = append(k.Members[b], keptMember{m.n, m.sure, m.asked})
 		}
 	}
 	var buf bytes.Buffer
@@ -73,7 +74,7 @@ func (g *Graph) GobDecode(b []byte) error {
 	}
 	for b, ms := range k.Members {
 		for _, m := range ms {
-			g.members[b] = append(g.members[b], member{m.N, m.Sure})
+			g.members[b] = append(g.members[b], member{m.N, m.Sure, m.Asked})
 		}
 	}
 	return nil

@@ -92,12 +92,17 @@ func (g *Graph) Joining(a, b Node, label Label) Belongs {
 	return f
 }
 
-// Reshape asks rule whether n belongs in the bubble b, and puts it in or takes
-// it out as the rule says.
+// Reshape asks rule whether n belongs in the bubble b, and puts it in where
+// it says so, or takes it out where, on average over the times it was asked
+// since n joined, it is no more sure of yes than of no: so dense places settle and thin ones keep
+// moving, see settled.
 func (g *Graph) Reshape(n, b Node, rule Rule) {
-	if sure := rule.Holds(g.Belonging(n, b)); sure >= 0.5 {
-		g.Join(n, b, float32(sure))
-	} else {
+	sure, in := g.settled(n, b, float32(rule.Holds(g.Belonging(n, b))))
+	switch {
+	case !in && sure >= 0.5:
+		g.Join(n, b, sure)
+	case in && sure <= 0.5:
+		// No more sure that it belongs than that it does not.
 		g.Leave(n, b)
 	}
 }

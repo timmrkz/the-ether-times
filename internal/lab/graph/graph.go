@@ -39,10 +39,12 @@ type node struct {
 // keeps at hand, for which nodes stand where it stands.
 const topMost = 8
 
-// member is a node in a bubble, with how sure the rule was that it belongs.
+// member is a node in a bubble, with how sure the rule was that it belongs,
+// on average over the times it was asked since the node joined.
 type member struct {
-	n    Node
-	sure float32
+	n     Node
+	sure  float32
+	asked float32
 }
 
 // Graph is one space.
@@ -212,8 +214,24 @@ func (g *Graph) Join(n, b Node, sure float32) {
 		g.Leave(ms[least].n, b)
 		ms = g.members[b]
 	}
-	g.members[b] = append(ms, member{n, sure})
+	g.members[b] = append(ms, member{n, sure, 1})
 	g.of[n] = append(g.of[n], b)
+}
+
+// settled is how sure the rule is, on average, that n belongs in b, with
+// sure as the rule says now, and whether n is in b at all. Each time the
+// rule is asked counts as much as every other, so a member asked about often,
+// where the space is dense, settles, and one asked about seldom, where it is
+// thin, keeps moving.
+func (g *Graph) settled(n, b Node, sure float32) (float32, bool) {
+	ms := g.members[b]
+	i := slices.IndexFunc(ms, func(m member) bool { return m.n == n })
+	if i < 0 {
+		return sure, false
+	}
+	ms[i].asked++
+	ms[i].sure += (sure - ms[i].sure) / ms[i].asked
+	return ms[i].sure, true
 }
 
 // Leave takes n out of the bubble b. The node a bubble is around stays in it.

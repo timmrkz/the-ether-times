@@ -218,6 +218,30 @@ func TestBehaviorGathersItsOwnSteps(t *testing.T) {
 	}
 }
 
+// A member the rule was asked about often settles: one no does not take it
+// out. One asked about once keeps moving.
+func TestDensePlacesSettle(t *testing.T) {
+	t.Parallel()
+	g := New()
+	line(g, 3)
+	b := g.Around(0)
+	for range 4 {
+		g.Reshape(1, b, always(true))
+	}
+	g.Reshape(2, b, always(true))
+	g.Reshape(1, b, always(false))
+	g.Reshape(2, b, always(false))
+	if !g.In(1, b) || g.In(2, b) {
+		t.Errorf("after one no, the bubble holds %v, not 0 and 1", g.Members(b))
+	}
+	for range 4 {
+		g.Reshape(1, b, always(false))
+	}
+	if g.In(1, b) {
+		t.Errorf("told no as often as yes, 1 stays")
+	}
+}
+
 // The lens keeps the light at the place asked on the words of the story: the
 // words of the text asked and those that stood in a text with them before.
 func TestTheLensKeepsTheLightInItsStory(t *testing.T) {
