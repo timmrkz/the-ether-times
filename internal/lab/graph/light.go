@@ -16,6 +16,10 @@ const (
 	// Into goes into the bubble around a lit node, to all it holds, and the
 	// light stays as far from the place asked as it was.
 	Into
+	// Ask asks the causation space what kind of thing is missing at the place
+	// asked, from the bubble around a lit node and how far it stands: it
+	// answers with bubbles, and the light goes to all they hold, at the place.
+	Ask
 	// Stop ends the way, and the light that stands at the place asked then
 	// is the answer.
 	Stop
@@ -29,8 +33,8 @@ func Behavior() *Graph {
 	for range Steps {
 		b.Add()
 	}
-	for _, from := range []Node{Start, Follow, Into} {
-		for _, to := range []Node{Follow, Into, Stop} {
+	for _, from := range []Node{Start, Follow, Into, Ask} {
+		for _, to := range []Node{Follow, Into, Ask, Stop} {
 			if from != Start || to != Stop {
 				b.Connect(from, to, 0, 1)
 			}
@@ -66,10 +70,10 @@ type Way struct {
 }
 
 // Walk sends light from the nodes of a line that can be seen within reach of
-// the place at through the space g, along the ways of behavior, and says how
-// each way went. Each way carries the share of the light behavior gives it,
-// the ties along it multiplied.
-func Walk(g, behavior *Graph, line []Node, seen func(int) bool, at, reach int) []Way {
+// the place at through the space g, along the ways of behavior, asking
+// causation where a way says so, and says how each way went. Each way carries
+// the share of the light behavior gives it, the ties along it multiplied.
+func Walk(g, behavior, causation *Graph, line []Node, seen func(int) bool, at, reach int) []Way {
 	start := Light{}
 	for i := max(0, at-reach); i <= min(len(line)-1, at+reach); i++ {
 		if i != at && seen(i) {
@@ -95,7 +99,7 @@ func Walk(g, behavior *Graph, line []Node, seen func(int) bool, at, reach int) [
 				ways = append(ways, Way{Steps: way, Share: s, Gave: gave})
 				continue
 			}
-			walk(c.To, g.step(c.To, l), s, way)
+			walk(c.To, g.step(c.To, l, causation), s, way)
 		}
 	}
 	walk(Start, start, 1, nil)
@@ -105,7 +109,7 @@ func Walk(g, behavior *Graph, line []Node, seen func(int) bool, at, reach int) [
 // step takes the light one step on.
 // The spots are taken in their order, so that what is added up comes out the
 // same every time.
-func (g *Graph) step(s Node, l Light) Light {
+func (g *Graph) step(s Node, l Light, causation *Graph) Light {
 	next := Light{}
 	for _, sp := range l.spots() {
 		v := l[sp]
@@ -119,21 +123,53 @@ func (g *Graph) step(s Node, l Light) Light {
 			for to, w := range m {
 				next[spot{to, 0}] += v * w / sum
 			}
+		case Ask:
+			b := g.around[sp.n]
+			if sp.away == 0 || b < 0 || int(b) >= causation.Nodes() {
+				continue
+			}
+			sum := causation.nodes[b].sums[sp.away]
+			for kind, w := range causation.nodes[b].by[sp.away] {
+				g.spread(next, kind, 0, v*w/sum)
+			}
 		case Into:
 			b := g.around[sp.n]
 			if b < 0 {
 				continue
 			}
-			sum := float32(0)
-			for _, m := range g.members[b] {
-				sum += m.sure
-			}
-			for _, m := range g.members[b] {
-				next[spot{m.n, sp.away}] += v * m.sure / sum
-			}
+			g.spread(next, b, sp.away, v)
 		}
 	}
 	return brightest(next)
+}
+
+// spread gives light v to the members of the bubble b, by how sure the rule
+// was of each, as far from the place asked as away.
+func (g *Graph) spread(l Light, b Node, away Label, v float32) {
+	sum := float32(0)
+	for _, m := range g.members[b] {
+		sum += m.sure
+	}
+	for _, m := range g.members[b] {
+		l[spot{m.n, away}] += v * m.sure / sum
+	}
+}
+
+// Asked tells the causation space what kind of thing was missing at the place
+// at: from the bubble around each node seen within reach, as far as it stood,
+// the connection to the bubble around the truth grows stronger.
+func Asked(g, causation *Graph, line []Node, seen func(int) bool, at, reach int, truth Node) {
+	kind := g.Around(truth)
+	for i := max(0, at-reach); i <= min(len(line)-1, at+reach); i++ {
+		if i == at || !seen(i) {
+			continue
+		}
+		from := g.Around(line[i])
+		for causation.Nodes() < g.Nodes() {
+			causation.Add()
+		}
+		causation.Connect(from, kind, Label(at-i), 1)
+	}
 }
 
 // spots are the spots of l in their order.

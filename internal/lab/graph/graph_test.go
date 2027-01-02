@@ -98,9 +98,9 @@ func TestLightReachesWhatStoodThere(t *testing.T) {
 	l := line(g, 4)
 	g.Pour(l, 2, always(true))
 	seen := func(i int) bool { return i != 2 }
-	ways := Walk(g, Behavior(), l, seen, 2, 2)
-	if len(ways) != 14 {
-		t.Errorf("light went %d ways, not the 14 of three steps at most", len(ways))
+	ways := Walk(g, Behavior(), New(), l, seen, 2, 2)
+	if len(ways) != 39 {
+		t.Errorf("light went %d ways, not the 39 of three steps at most", len(ways))
 	}
 	for _, w := range ways {
 		if w.Steps[0] == Follow && w.Steps[1] == Stop && w.Gave[2] != 3 {
@@ -139,5 +139,26 @@ func (t *tally) Correct(_ Belongs, yes bool) {
 		t.yes++
 	} else {
 		t.no++
+	}
+}
+
+// What causation was told was missing beside a bubble, asking it gives light
+// to, at the place asked.
+func TestCausationAnswersWhatWasMissing(t *testing.T) {
+	t.Parallel()
+	g := New()
+	l := line(g, 3)
+	c := New()
+	seen := func(i int) bool { return i != 1 }
+	Asked(g, c, l, seen, 1, 1, 1)
+	b := New()
+	for range Steps {
+		b.Add()
+	}
+	b.Connect(Start, Ask, 0, 1)
+	b.Connect(Ask, Stop, 0, 1)
+	ways := Walk(g, b, c, l, seen, 1, 1)
+	if len(ways) != 1 || ways[0].Gave[1] != 2 {
+		t.Errorf("asking causation went %+v", ways)
 	}
 }

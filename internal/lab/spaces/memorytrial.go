@@ -188,12 +188,12 @@ func sayMemory(judged [exercises][]Gap, runs []*taught, shapers int) string {
 }
 
 // stepName is what each step of the behavior space is called.
-var stepName = map[graph.Node]string{graph.Start: "start", graph.Follow: "follow", graph.Into: "into a bubble", graph.Stop: "stop"}
+var stepName = map[graph.Node]string{graph.Start: "start", graph.Follow: "follow", graph.Into: "into a bubble", graph.Ask: "ask causation", graph.Stop: "stop"}
 
 // ways says how often behavior takes each step after each other.
 func ways(b *graph.Graph) string {
 	var parts []string
-	for _, from := range []graph.Node{graph.Start, graph.Follow, graph.Into} {
+	for _, from := range []graph.Node{graph.Start, graph.Follow, graph.Into, graph.Ask} {
 		for _, c := range b.Out(from) {
 			parts = append(parts, fmt.Sprintf("%s then %s %.0f %%", stepName[from], stepName[c.To], 100*b.Tie(from, c.To)))
 		}
