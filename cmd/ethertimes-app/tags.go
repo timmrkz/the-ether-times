@@ -129,16 +129,36 @@ func (s *EtherTimes) suggestedTags(tags istore.Tags) ([]TagRow, error) {
 	return out, nil
 }
 
-// AddTag adds the account of a profile link as a tag Tim keeps, from
-// the field on Tags, the @ list of a draft or a suggestion's check, or
-// one he never wants suggested, never true, from a suggestion's trash
-// can. A suggestion gives the name it shows, the account's own, which the
-// tag keeps, and the field and the @ list none. What Tim typed over the
+// AddTag adds the account of a profile link as a tag Tim keeps, from a
+// suggestion's check, or one he never wants suggested, never true, from
+// its trash can. A suggestion gives the name it shows, the account's own,
+// which the tag keeps. What Tim typed over the
 // suggestion before is what the tag gets, see EditSuggested.
 func (s *EtherTimes) AddTag(link, name string, never bool) (TagRow, error) {
 	return s.addOne(func(d *istore.Data) (tagAct, error) {
 		return addTag(d, link, name, never, s.store.data.Now())
 	})
+}
+
+// TagAccount is the tag of the account of a profile link pasted in the @
+// list of a draft: the one Tim keeps, or a new one, kept from then on. A
+// tag kept says nothing of the words of a draft, where he may have taken it
+// out again, so one he has is no error, as it was on 1 January 2027, when
+// no paste could put an account back into the draft it was taken out of.
+func (s *EtherTimes) TagAccount(link string) (TagRow, error) {
+	var has *istore.Tag
+	row, err := s.addOne(func(d *istore.Data) (tagAct, error) {
+		act, err := addTag(d, link, "", false, s.store.data.Now())
+		if errors.Is(err, istore.ErrTagExists) {
+			has = &act.after
+		}
+		return act, err
+	})
+	if has != nil {
+		theLog.line(zerolog.InfoLevel, "tags").Int64("tag", has.ID).Msg("kept already, and given to a draft")
+		return tagRow(*has), nil
+	}
+	return row, err
 }
 
 // EditSuggested keeps what Tim typed over one field of the suggestion of

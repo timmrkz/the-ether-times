@@ -133,6 +133,7 @@ export const CALLS = {
   OpenNewest: source,
   Tags: "asks",
   AddTag: kept(plain),
+  TagAccount: kept(plain),
   EditSuggested: (_link: string, _name: string, field: string) => field,
   AddTags: kept(plain),
   EditTag: kept((id: number, field: string) => `${tag(id)}, ${field}`),

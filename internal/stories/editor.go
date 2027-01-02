@@ -834,7 +834,7 @@ func (j judging) ask(s store.Story, read []string) (Ask, func(string) (Lead, err
 			return Lead{Judgement: v}, err
 		}
 	}
-	picked := slices.Index(read, pickedIn(s, j.items))
+	picked := slices.Index(read, PickedIn(s, j.items))
 	return fit(LeadAsk(s, j.brief, j.decisions, j.shares, j.today, j.items, j.names, picked)), func(text string) (Lead, error) {
 		return ParseLead(text, len(read))
 	}

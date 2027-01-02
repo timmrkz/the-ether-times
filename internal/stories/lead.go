@@ -216,16 +216,17 @@ func leads(b *store.Brief, s store.Story, items map[string]store.Item, named map
 	if !named[s.ID] && !b.Touched(s.ID) {
 		return true
 	}
-	return s.State == store.StateBrief && pickedIn(s, items) != "" && s.Began == 0 && s.Note == "" && s.Main == "" && len(s.Apart) == 0 && len(s.Merged) == 0
+	return s.State == store.StateBrief && PickedIn(s, items) != "" && s.Began == 0 && s.Note == "" && s.Main == "" && len(s.Apart) == 0 && len(s.Merged) == 0
 }
 
 // picked says Tim bookmarked it, or a reply to it.
 func picked(it store.Item) bool { return it.Bookmarked || it.ByBookmark || it.Answered }
 
-// pickedIn is the first item of s Tim bookmarked, "" for none. Where he
+// PickedIn is the first item of s Tim bookmarked, "" for none. Where he
 // bookmarked a reply it is the post it answers, since what he asks about in
-// the reply is the news of that one.
-func pickedIn(s store.Story, items map[string]store.Item) string {
+// the reply is the news of that one. It is the event the story tells and its
+// main source, see brief.Main.
+func PickedIn(s store.Story, items map[string]store.Item) string {
 	first := ""
 	for _, id := range s.Items {
 		if items[id].Answered {

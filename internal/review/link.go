@@ -46,7 +46,7 @@ func (r *Review) FixLink(brief, id, link string) error {
 		for _, it := range b.Items {
 			byID[it.ID] = it
 		}
-		main := thebrief.Main(s, byID)
+		main := thebrief.Main(b, s, byID)
 		if main == "" {
 			return mark{}, mark{}, errors.New("this story has no source on the web to fix")
 		}

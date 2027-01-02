@@ -951,7 +951,7 @@ let stubViewing = "";
 let stubView = 0;
 function todayNow() {
   if (stubStories.length === 0)
-    return { brief: "", date: "", in_brief: [], queued: [], left_out: [], undo: false, redo: false, seconds: 0, cap: 90, drafts: 4, least: 8, most: 12, tagging: {}, tags_a_brief: 2, cashtags_a_post: 1, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
+    return { brief: "", date: "", in_brief: [], queued: [], left_out: [], dropped_after: 3, undo: false, redo: false, seconds: 0, cap: 90, drafts: 4, least: 8, most: 12, tagging: {}, tags_a_brief: 2, cashtags_a_post: 1, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
   const days = stubDays();
   const at = stubViewing ? days.findIndex((d) => d.id === stubViewing) : days.length - 1;
   const neighbours = { prev: days[at - 1]?.id ?? "", next: days[at + 1]?.id ?? "", earlier: at < days.length - 1, view: stubView };
@@ -966,6 +966,7 @@ function todayNow() {
         .map((id, n) => ({ ...stubRow(stubById(id)), number: n + 1 })),
       queued: [],
       left_out: [],
+      dropped_after: 3,
       seconds: 48,
       cap: 90,
       drafts: 4,
@@ -990,7 +991,11 @@ function todayNow() {
     queued: rows.filter((r) => r.group === "queued").sort((a, b) => stubById(b.id).score - stubById(a.id).score),
     // Rejected by the judge's score, the best on top, as review.Today
     // lists them.
-    left_out: rows.filter((r) => r.group === "left out").sort((a, b) => stubById(b.id).score - stubById(a.id).score),
+    left_out: rows
+      .filter((r) => r.group === "left out")
+      .sort((a, b) => stubById(b.id).score - stubById(a.id).score)
+      .map((r, i) => (location.search.includes("dropped") && i < 3 && !r.rejected ? { ...r, dropped: true } : r)),
+    dropped_after: 3,
     seconds: stubInOrder().reduce((n, id) => n + stubRow(stubById(id)).seconds, 0),
     cap: 90,
     drafts: 4,
@@ -1646,6 +1651,10 @@ const Answers = {
         if (stubTags.some((o) => o.handle.toLowerCase() === t.handle.toLowerCase())) throw new Error("that account is tagged already");
         (args[2] ? stubNever : stubTags).push(t);
         return t;
+      }
+      case "TagAccount": {
+        const handle = /\/@?([A-Za-z0-9_.-]+)[^/]*\/?$/.exec(String(args[0]))?.[1].toLowerCase();
+        return stubTags.find((t) => t.handle.toLowerCase() === handle) ?? Answers.ByName("AddTag", args[0], "", false);
       }
       // One field typed over a suggestion, kept on it, or over a tag, as
       // EditSuggested and EditTag in tags.go do it.

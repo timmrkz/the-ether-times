@@ -18,7 +18,10 @@
   // and in the red of the tag, as he asked the day after. The keyboard stays where it
   // types, and the arrow keys and Return reach the panel through
   // key, which the field calls. Escape leaves the words, and the panel
-  // goes with them, from its field for a link too.
+  // goes with them, from its field for a link too. A press on a line that
+  // only says something leaves the keyboard in the words, and where the
+  // panel has the keyboard all the same, Escape closes the panel and never
+  // the story under it, as Tim found on 31 December 2026.
   import Icon from "./Icon.svelte";
   import { handleSaid } from "../lib/tags";
   import type { TagRow } from "../lib/api";
@@ -124,18 +127,30 @@
       } else active = Math.max(0, rows.length - 2);
     }
   }
+
+  // The keyboard is let go of before the panel goes, as in fieldKey.
+  function panelKey(e: KeyboardEvent) {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).blur();
+    onclose?.();
+  }
 </script>
 
-<!-- A press on a row keeps the keyboard in the field typed into, so the
-     caret stays where the tag goes, and the app's handOverFocus, which
-     blurs whatever has the keyboard on a press elsewhere, never hears a
-     press on the panel: it belongs to the words it lies over. -->
+<!-- A press anywhere on the panel but its field for a link keeps the
+     keyboard in the field typed into, so the caret stays where the tag
+     goes, and the app's handOverFocus, which blurs whatever has the
+     keyboard on a press elsewhere, never hears a press on the panel: it
+     belongs to the words it lies over. -->
 <div
   class={["pop panel", { narrow }]}
   role={tag ? "menu" : "listbox"}
   aria-label={tag ? `Tag ${tag.name}` : "Tags"}
   tabindex="-1"
   onpointerdown={(e) => e.stopPropagation()}
+  onmousedown={(e) => !(e.target instanceof HTMLInputElement) && e.preventDefault()}
+  onkeydown={panelKey}
   style:top={top === null ? null : `${top}px`}
   style:bottom={bottom === null ? null : `${bottom}px`}
   style:left={left === null ? null : `${left}px`}
@@ -162,7 +177,6 @@
         role={tag ? "menuitem" : "option"}
         aria-selected={tag ? undefined : i === active}
         tabindex="-1"
-        onmousedown={(e) => e.preventDefault()}
         onmouseenter={() => (active = i)}
         onclick={() => take(r)}
       >

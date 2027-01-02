@@ -224,9 +224,21 @@
 
   .said {
     white-space: pre;
+  }
+
+  /* Words cut with three dots where they are too long for the line. The
+     Mac paints a long line a little wider than WebKit measured it, 2 px
+     over a question of 400 px, so a box just as wide as its words cut off
+     the question mark at their end, as Tim found on 31 December 2026. The
+     room behind them is taken back by the margin, so nothing moves. */
+  .said,
+  .name,
+  .page {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    min-width: 0;
+    padding-right: 4px;
+    margin-right: -4px;
   }
 
   .first {
@@ -554,13 +566,6 @@
 
   .nothing.answer .words {
     color: var(--faint);
-  }
-
-  .name,
-  .page {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   /* A page is a link, button.link in app.css, and keeps a faint
