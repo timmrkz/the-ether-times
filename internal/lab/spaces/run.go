@@ -23,9 +23,8 @@ type Variant struct {
 	Kind      int
 	Pools     [][views]bool
 	Levels    int
-	// First is how many rules each pool starts with, 0 for the few every
-	// pool starts with.
-	First int
+	// Reads is the views counting reads.
+	Reads [views]bool
 	// Beside is the key of a learner it is held against beside the first of
 	// its trial, "" for none.
 	Beside string
@@ -34,10 +33,11 @@ type Variant struct {
 // Plan is how much a run learns, the same for every learner.
 type Plan struct {
 	Sizes Sizes
-	// Steps are the corrections of the first level, and of each level after.
+	// Steps are the corrections before the first bubbles are drawn, and More
+	// those after each time they may be.
 	Steps, More int
 	// Judged is how many gaps of each size are judged, Tuned how many of the
-	// texts kept from training decide whether a level is worth adding.
+	// texts kept from training say how a learner does on the way.
 	Judged, Tuned int
 }
 
@@ -50,9 +50,8 @@ type Trained struct {
 	// Right says of each judged gap whether the truth was among the ten
 	// words expected most.
 	Right [exercises][]bool
-	// Levels is how many levels of bubbles it drew, Losses its loss over
-	// each window, for the report.
-	Levels int
+	// Losses is its loss after each window, and Tuned the share it found
+	// before each level and at the end, both on texts kept from training.
 	Losses []float64
 	Tuned  []float64
 }
@@ -88,71 +87,58 @@ func (j *Judge) New(v Variant, plan Plan, seed uint64) Learner {
 	all := [views]bool{true, true, true}
 	switch v.Kind {
 	case KindCounting:
-		return NewCounting(plan.Sizes, all)
+		return NewCounting(plan.Sizes, v.Reads)
 	case KindNetwork:
 		return NewNetwork(plan.Sizes, all, seed)
 	}
-	first := v.First
-	if first == 0 {
-		first = firstRules
-	}
-	return NewRules(plan.Sizes, j.learn.target, v.Pools, first, seed)
+	return NewRules(plan.Sizes, j.learn.target, v.Pools, seed)
 }
 
-// Train teaches v and judges it.
+// Train teaches v and judges it. Every learner gets the same gaps in the same
+// order, and as many: one with levels draws its bubbles on the way, and a level
+// that is of no use earns nothing, so its rules let go of it by themselves.
 func (j *Judge) Train(ctx context.Context, v Variant, plan Plan, seed uint64) (Trained, error) {
 	l := j.New(v, plan, seed)
 	r := rand.New(rand.NewPCG(seed, 1))
-	out := Trained{Learner: l, Levels: 1}
-	levels := max(1, v.Levels)
-	done := 0
-	sum := 0.0
-	teach := func(steps int, first bool) error {
-		for i := range steps {
-			if i%1024 == 0 {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-			}
-			size := r.IntN(exercises)
-			if first {
-				size = min(size, 3*i/steps)
-			}
-			gap := j.learn.Gap(r, size)
-			against := make([]int32, 0, Against)
-			for len(against) < Against {
-				if w := j.learn.some(r); w != gap.Truth {
-					against = append(against, w)
-				}
-			}
-			sum += l.Correct(plan.Sizes.words(gap), gap.Truth, against)
-			done++
-			if done%window == 0 {
-				out.Losses = append(out.Losses, sum/window)
-				sum = 0
-			}
-		}
-		return nil
-	}
-	if err := teach(plan.Steps, true); err != nil {
-		return out, err
-	}
+	out := Trained{Learner: l}
 	rules, _ := l.(*Rules)
-	best := j.score(l, j.tuned, plan)
-	out.Tuned = append(out.Tuned, best)
-	for level := 2; level <= levels && rules != nil; level++ {
-		rules.Draw()
-		if err := teach(plan.More, false); err != nil {
-			return out, err
+	grows, _ := l.(Grower)
+	var law grower
+	draws := max(1, v.Levels) - 1
+	total := plan.Steps + (levelsMost-1)*plan.More
+	against := make([]int32, 0, Against)
+	for i := range total {
+		if i%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return out, err
+			}
 		}
-		now := j.score(l, j.tuned, plan)
-		out.Tuned = append(out.Tuned, now)
-		out.Levels = level
-		if now <= best {
-			break
+		if at := i - plan.Steps; at >= 0 && plan.More > 0 && at%plan.More == 0 {
+			out.Tuned = append(out.Tuned, j.score(l, j.tuned, plan))
+			if rules != nil && at/plan.More < draws {
+				rules.Draw()
+			}
 		}
-		best = now
+		// The gaps get bigger over the first lessons, and then come in every
+		// size.
+		size := min(r.IntN(exercises), 3*i/max(1, plan.Steps))
+		gap := j.learn.Gap(r, size)
+		against = against[:0]
+		for len(against) < Against {
+			if w := j.learn.some(r); w != gap.Truth {
+				against = append(against, w)
+			}
+		}
+		l.Correct(plan.Sizes.words(gap), gap.Truth, against)
+		if (i+1)%window == 0 {
+			now := j.loss(l, plan)
+			out.Losses = append(out.Losses, now)
+			if grows != nil && law.tick(now) {
+				grows.Grow()
+			}
+		}
 	}
+	out.Tuned = append(out.Tuned, j.score(l, j.tuned, plan))
 	if rules != nil {
 		rules.Draw()
 	}
@@ -160,6 +146,26 @@ func (j *Judge) Train(ctx context.Context, v Variant, plan Plan, seed uint64) (T
 		out.Right[size] = j.right(l, gaps, plan)
 	}
 	return out, nil
+}
+
+// loss is how far off l is on the gaps kept from training, over every word
+// guessed.
+func (j *Judge) loss(l Learner, plan Plan) float64 {
+	scores, z := make([]float32, plan.Sizes.Guessed), make([]float64, plan.Sizes.Guessed)
+	sum, n := 0.0, 0
+	for _, gaps := range j.tuned {
+		for _, gap := range gaps {
+			clear(scores)
+			l.Expect(plan.Sizes.words(gap), scores)
+			for w, s := range scores {
+				z[w] = float64(s)
+			}
+			z[0], z[gap.Truth] = z[gap.Truth], z[0]
+			sum += softmax(z)
+			n++
+		}
+	}
+	return sum / float64(max(1, n))
 }
 
 // some is a word guessed, each as likely as any other, so what a learner

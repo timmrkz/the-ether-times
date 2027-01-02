@@ -1,26 +1,30 @@
 package spaces
 
 import (
+	"cmp"
 	"math"
 	"math/rand/v2"
 	"slices"
 )
 
-// Rules is the learner of rules, a Tsetlin Machine as the papers of 2024 to
-// 2026 have it. Each pool holds rules, and a rule is a few bits that have to
-// hold together. It starts empty and takes up bits as it is corrected, as in
-// the sparse machine of arXiv 2405.02375. Every rule has a weight for every
-// word guessed, as in the coalesced machine of arXiv 2108.07594, and both the
-// rules and the weights are taught by one loss, as in arXiv 2611.26114. Where
-// that paper works out how the loss would change if a rule gave the other
-// answer, this takes its first-order share, the gradient times the rule's
-// weights, which costs a few dozen steps where the whole would cost a few
-// thousand.
+// Rules is the learner of rules. Each pool holds rules, and a rule is a few
+// bits that have to hold together, with a weight for every word guessed, as in
+// the coalesced Tsetlin Machine of arXiv 2108.07594, taught by one loss, as in
+// arXiv 2611.26114. Which bits a rule holds is not learned the way those papers
+// do it, by a small state for each bit, since with a thousand words to guess
+// and bits that are seldom on, that took right rules apart faster than it
+// built them. Here a rule is born from a mistake: the more surprising the
+// truth, the likelier a pool takes up a bit that was on, alone at first, and
+// later joined to a rule that fired. Every rule is then held to what it earns,
+// how much worse the guesses would have been without it, each counted before
+// the rule learns from it. One that earns nothing sure is let go. So a pool
+// starts empty and finds its own size: it grows while there is something to
+// learn, and no number says how far.
 //
 // The words a rule votes for most are its bubble, kept in the space. Once a
-// level has learned, its bubbles become bits of the next: the bubbles of the
-// words beside the gap, and those that light up at the gap. Those are the
-// bits of causation.
+// level has learned, its bubbles become bits of the next, those of causation:
+// the bubbles of the words beside the gap, and those of the words the learner
+// expects at the gap itself, first what kind of thing, then which one.
 type Rules struct {
 	sizes Sizes
 	// words is the word of each word guessed.
@@ -29,16 +33,17 @@ type Rules struct {
 	// levels are the bubbles of the levels learned so far, the space.
 	levels []*Level
 	// bias is how common each word is, learned like a weight of a rule that
-	// always fires, so no rule has to stay empty to carry it.
+	// always fires.
 	bias  []float32
 	r     *rand.Rand
 	stamp []uint32
 	now   uint32
+	size  int
 }
 
-// Level is the bubbles one level of learning drew, as they were when it
-// ended. Bubble b is the words guessed that the rule b of the pools of that
-// level voted for most, and Of says which bubbles each word is in, by its id.
+// Level is the bubbles one level of learning drew. Bubble b is the words that
+// the rule it was drawn from voted for most, and Of says which bubbles each
+// word is in, by its id.
 type Level struct {
 	rules   [][]uint32
 	Bubbles [][]int32
@@ -49,106 +54,106 @@ type Level struct {
 // pool is a set of rules that read some of the views, the same code for
 // every space.
 type pool struct {
-	reads  [views]bool
-	rules  []rule
-	weight [][]float32
-	// fired is how often each rule fired in the window, as it would when
-	// guessing.
-	fired  []int
-	recent []uint32
-	grow   grower
+	reads [views]bool
+	// by holds the rules by their rarest bit, so only those that can fire
+	// are looked at, and have says which rules there are.
+	by    map[uint32][]*rule
+	have  map[string]bool
+	ticks int
 }
 
-// rule is the bits it holds and the state of each: from 1 the bit is part of
-// the rule, at 0 and under only a candidate, and under least it is let go.
+// rule is the bits it holds, sorted, its weights, and what it earned since it
+// was last judged.
 type rule struct {
-	bits  []uint32
-	state []int8
+	bits []uint32
+	// weight is made once it fires again after the case it was born from,
+	// since most of what is seen once is never seen again.
+	weight []float32
+	// moved is the sum of the squares of its steps, so a rule that fires
+	// seldom takes large ones and one that fires often small ones.
+	moved          float64
+	earned, spread float64
+	fired, idle    int
+	proven         bool
 }
 
-// The settings of the rules. They are as the papers have them, not tuned on
-// the texts judged.
+// The settings of the rules.
+
 const (
-	firstRules = 16
-	mostRules  = 512
-	mostBits   = 8
-	least      = -3
-	most       = 8
-	// specific is the papers' s: how much a correction favours what the
-	// rule already holds.
-	specific = 4.0
-	// feedback is λ, how sure a rule's share of the loss has to be before it
-	// is changed, and rate how fast the weights move.
-	feedback = 5.0
-	rate     = 0.05
-	// members is how many words the bubble of a rule holds at most.
+	// mostRules is only what the memory of the Mac has room for, over all
+	// the pools.
+	mostRules = 16384
+	mostBits  = 4
+	// rate is how far a first step of a rule goes, and together how far those
+	// of all that fired go at most.
+	rate     = 0.3
+	together = 1.0
+	// enough is how often a rule has to fire before it is judged, and idle
+	// after how many windows without that it is let go.
+	enough   = 8
+	mostIdle = 8
+	// members is how many words a bubble holds at most, and in how many
+	// bubbles a word is at most.
 	members = 16
+	within  = 8
+	// kinds is how many words expected at the gap light up their bubbles.
+	kinds = 3
 )
 
-// NewRules is a learner of rules with a pool for each set of views, which
-// starts with first rules.
-func NewRules(sizes Sizes, words []int32, pools [][views]bool, first int, seed uint64) *Rules {
-	l := &Rules{sizes: sizes, words: words, bias: make([]float32, sizes.Guessed), r: rand.New(rand.NewPCG(seed, 5)), stamp: make([]uint32, int(sizes.causation())+4*places*bubbleRoom)}
+// NewRules is a learner of rules with a pool for each set of views.
+func NewRules(sizes Sizes, words []int32, pools [][views]bool, seed uint64) *Rules {
+	l := &Rules{sizes: sizes, words: words, bias: make([]float32, sizes.Guessed), r: rand.New(rand.NewPCG(seed, 5)), stamp: make([]uint32, int(sizes.causation())+levelsMost*places*bubbleRoom)}
 	for _, reads := range pools {
-		p := &pool{reads: reads}
-		l.add(p, first)
-		l.pools = append(l.pools, p)
+		l.pools = append(l.pools, &pool{reads: reads, by: map[uint32][]*rule{}, have: map[string]bool{}})
 	}
 	return l
 }
 
-// Size is how many rules there are.
+// Size is how many rules have proven themselves.
 func (l *Rules) Size() int {
 	n := 0
-	for _, p := range l.pools {
-		n += len(p.rules)
+	for _, k := range l.Sizes() {
+		n += k
 	}
 	return n
 }
 
-// held is how many rules hold a bit, and how many bits each of those holds.
-func (l *Rules) held() (rules int, bits float64) {
-	n := 0
+// Sizes are the proven rules of each pool.
+func (l *Rules) Sizes() []int {
+	var out []int
 	for _, p := range l.pools {
-		for _, r := range p.rules {
-			if h := len(r.holds()); h > 0 {
-				rules++
-				n += h
+		out = append(out, len(p.proven()))
+	}
+	return out
+}
+
+// proven are the rules of p that proved themselves, in an order that is the
+// same every time.
+func (p *pool) proven() []*rule {
+	var out []*rule
+	for _, rs := range p.by {
+		for _, r := range rs {
+			if r.proven {
+				out = append(out, r)
 			}
 		}
 	}
-	return rules, float64(n) / float64(max(1, rules))
+	slices.SortFunc(out, func(a, b *rule) int { return slices.Compare(a.bits, b.bits) })
+	return out
 }
 
-func (l *Rules) add(p *pool, n int) {
-	for range n {
-		p.rules = append(p.rules, rule{})
-		p.weight = append(p.weight, l.fresh())
-		p.fired = append(p.fired, 0)
-	}
-}
-
-// fresh is the weights of a new rule: none yet. It learns them while it
-// holds nothing and fires always, so a rule votes only for what it learned,
-// and its bubble holds no word by chance.
-func (l *Rules) fresh() []float32 { return make([]float32, l.sizes.Guessed) }
-
-// mark makes the bits of b the ones that are on, with those of causation the
-// levels give.
+// mark makes the bits of b the ones that are on, with the bubbles of the
+// words beside the gap and of those expected at it.
 func (l *Rules) mark(b *Bits) {
 	l.now++
 	if l.now == 0 {
 		clear(l.stamp)
 		l.now = 1
 	}
-	b[Causation] = b[Causation][:0]
-	for _, bits := range b[:Causation] {
-		for _, f := range bits {
-			l.stamp[f] = l.now
-		}
-	}
+	b[Causation] = nil
+	l.set(b[Information])
+	l.set(b[Behavior])
 	for _, lv := range l.levels {
-		var add []uint32
 		for slot := range 2 * far {
 			d := slot - far
 			if d >= 0 {
@@ -157,24 +162,65 @@ func (l *Rules) mark(b *Bits) {
 			if d < -2 || d > 2 {
 				continue
 			}
-			w := l.wordAt(*b, slot)
 			place := d + 2
 			if d > 0 {
 				place--
 			}
-			for _, bb := range lv.Of[w] {
-				add = append(add, lv.base+uint32(place)*bubbleRoom+uint32(bb))
+			l.light(b, lv, place, l.wordAt(*b, slot))
+		}
+	}
+	if len(l.levels) > 0 {
+		first := l.first(*b)
+		for _, lv := range l.levels {
+			for _, w := range first {
+				l.light(b, lv, places-1, l.words[w])
 			}
 		}
-		for i, bits := range lv.rules {
-			if fires(bits, l.stamp, l.now) {
-				add = append(add, lv.base+4*bubbleRoom+uint32(i))
+	}
+	// A bubble that two words share is on once.
+	slices.Sort(b[Causation])
+	b[Causation] = slices.Compact(b[Causation])
+	l.set(b[Causation])
+}
+
+func (l *Rules) set(bits []uint32) {
+	for _, f := range bits {
+		l.stamp[f] = l.now
+	}
+}
+
+// first are the words expected most at the gap by the rules that hold no
+// bubble, so their bubbles say what kind of thing belongs there before which.
+func (l *Rules) first(b Bits) []int32 {
+	scores := slices.Clone(l.bias)
+	b[Causation] = nil
+	for _, p := range l.pools {
+		for _, r := range l.firing(p, b, nil) {
+			for w, x := range r.weight {
+				scores[w] += x
 			}
 		}
-		for _, f := range add {
-			l.stamp[f] = l.now
+	}
+	out := make([]int32, 0, kinds)
+	for w := range scores {
+		i := len(out)
+		for i > 0 && scores[w] > scores[out[i-1]] {
+			i--
 		}
-		b[Causation] = append(b[Causation], add...)
+		if i < kinds {
+			if len(out) == kinds {
+				out = out[:kinds-1]
+			}
+			out = slices.Insert(out, i, int32(w))
+		}
+	}
+	return out
+}
+
+// light adds the bubbles of the word w at a place.
+func (l *Rules) light(b *Bits, lv *Level, place int, w int32) {
+	for _, bb := range lv.Of[w] {
+		b[Causation] = append(b[Causation], lv.base+uint32(place)*bubbleRoom+uint32(bb))
 	}
 }
 
@@ -191,65 +237,44 @@ func (l *Rules) wordAt(b Bits, slot int) int32 {
 	return 0
 }
 
-// fires says whether a rule of bits holds: every bit of it is on.
-func fires(bits []uint32, stamp []uint32, now uint32) bool {
-	for _, f := range bits {
-		if stamp[f] != now {
-			return false
+// firing are the rules of p whose every bit is on.
+func (l *Rules) firing(p *pool, b Bits, into []*rule) []*rule {
+	for v, bits := range b {
+		if !p.reads[v] {
+			continue
+		}
+		for _, f := range bits {
+		rules:
+			for _, r := range p.by[f] {
+				for _, x := range r.bits {
+					if l.stamp[x] != l.now {
+						continue rules
+					}
+				}
+				into = append(into, r)
+			}
 		}
 	}
-	return true
+	return into
 }
 
-// holds is the bits a rule is made of.
-func (r rule) holds() []uint32 {
-	var out []uint32
-	for i, f := range r.bits {
-		if r.state[i] > 0 {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
-// A rule that holds no bit yet fires always, while learning and while
-// guessing alike, so what it learned, how common each word is, counts in
-// both. The first machine of 2018 let it fire only while learning, and its
-// weights then counted for nothing once it guessed.
-func (r rule) fires(stamp []uint32, now uint32) bool {
-	for i, f := range r.bits {
-		if r.state[i] > 0 && stamp[f] != now {
-			return false
-		}
-	}
-	return true
-}
-
-// Expect adds the weights of every rule that holds to the score of each word.
+// Expect adds the weights of every rule that fires to the score of each word.
 func (l *Rules) Expect(b Bits, scores []float32) {
 	l.mark(&b)
 	for w, x := range l.bias {
 		scores[w] += x
 	}
-	scale := l.scale()
 	for _, p := range l.pools {
-		for k, r := range p.rules {
-			if r.fires(l.stamp, l.now) {
-				for w, x := range p.weight[k] {
-					scores[w] += x * scale
-				}
+		for _, r := range l.firing(p, b, nil) {
+			for w, x := range r.weight {
+				scores[w] += x
 			}
 		}
 	}
 }
 
-// scale is what a vote counts: as in arXiv 2611.26114, the votes are summed
-// over half the rules there are, so how many there are does not change how
-// sure the learner is.
-func (l *Rules) scale() float32 { return 2 / float32(max(1, l.Size())) }
-
-// Correct is one correction: every rule learns whether it helped, and the
-// weights of those that fired move down the loss.
+// Correct is one correction: every rule that fired is told what it earned and
+// its weights move down the loss, and a surprise may bring new rules.
 func (l *Rules) Correct(b Bits, truth int32, against []int32) float64 {
 	l.mark(&b)
 	ws := append([]int32{truth}, against...)
@@ -257,214 +282,178 @@ func (l *Rules) Correct(b Bits, truth int32, against []int32) float64 {
 	for i, w := range ws {
 		z[i] = float64(l.bias[w])
 	}
-	on := make([][]bool, len(l.pools))
-	scale := float64(l.scale())
-	for pi, p := range l.pools {
-		on[pi] = make([]bool, len(p.rules))
-		for k, r := range p.rules {
-			if r.fires(l.stamp, l.now) {
-				on[pi][k] = true
-				for i, w := range ws {
-					z[i] += scale * float64(p.weight[k][w])
-				}
+	on := make([][]*rule, len(l.pools))
+	for i, p := range l.pools {
+		on[i] = l.firing(p, b, nil)
+		for _, r := range on[i] {
+			if r.weight == nil {
+				continue
 			}
-			if on[pi][k] {
-				p.fired[k]++
+			for k, w := range ws {
+				z[k] += float64(r.weight[w])
 			}
 		}
 	}
 	loss := softmax(z)
+	surprise := 1 - z[0]
 	g := z
 	g[0]--
+	size := 0.0
 	for i, w := range ws {
-		l.bias[w] -= float32(rate * g[i])
+		l.bias[w] -= float32(0.05 * g[i])
+		size += g[i] * g[i]
 	}
-	fired := 0
-	for _, o := range on {
-		for _, x := range o {
-			if x {
-				fired++
+	// The steps of all that fired together never go further than one whole
+	// step, or many rules that say the same would overshoot, each mending what
+	// all of them mend.
+	all := 0.0
+	for _, rs := range on {
+		for _, r := range rs {
+			if r.weight == nil && l.size < mostRules {
+				r.weight = make([]float32, l.sizes.Guessed)
+				l.size++
+			}
+			if r.weight != nil {
+				r.moved += size
+				all += rate / math.Sqrt(1+r.moved)
 			}
 		}
 	}
-	// Every rule that fired moves its weights alike, so that the votes
-	// together move by rate, however many fired.
-	step := rate / (scale * float64(max(1, fired)))
-	for pi, p := range l.pools {
-		l.remember(p, b)
-		for k := range p.rules {
-			share := 0.0
-			for i, w := range ws {
-				share += g[i] * float64(p.weight[k][w])
+	whole := 1 / max(1, all/together)
+	for i, p := range l.pools {
+		for _, r := range on[i] {
+			if r.weight == nil {
+				continue
 			}
-			share *= scale
-			// The loss falls by share if the rule stops firing, and rises
-			// by it if it starts.
-			fired := on[pi][k]
-			if !fired {
-				share = -share
+			// What the loss would rise by without the rule, by its slope,
+			// which is never more than it would rise by in full.
+			gain := 0.0
+			step := whole * rate / math.Sqrt(1+r.moved)
+			for k, w := range ws {
+				gain -= g[k] * float64(r.weight[w])
+				r.weight[w] -= float32(step * g[k])
 			}
-			if l.r.Float64() < 1-math.Exp(-feedback*math.Abs(share)) {
-				switch {
-				case fired && share < 0:
-					l.recognise(p, k, b)
-				case fired && share > 0:
-					l.reject(p, k, b)
-				case !fired && share > 0:
-					l.erase(p, k)
-				}
-			}
-			if fired {
-				for i, w := range ws {
-					p.weight[k][w] -= float32(step * g[i])
-				}
-			}
+			r.earned += gain
+			r.spread += gain * gain
+			r.fired++
 		}
-		if grow, ended := p.grow.tick(loss); ended {
-			l.renew(p)
-			if grow && len(p.rules) < mostRules {
-				l.add(p, min(mostRules-len(p.rules), max(firstRules, len(p.rules)/2)))
-			}
+		if l.r.Float64() < surprise {
+			l.bear(p, b, on[i])
+		}
+		if p.ticks++; p.ticks%window == 0 {
+			l.judge(p)
 		}
 	}
 	return loss
 }
 
-// read is whether p reads the view of the bit f.
-func (l *Rules) read(p *pool, f uint32) bool {
-	switch {
-	case f < l.sizes.behavior():
-		return p.reads[Information]
-	case f < l.sizes.causation():
-		return p.reads[Behavior]
-	}
-	return p.reads[Causation]
-}
-
-// remember keeps a few of the bits of b that p reads, where a rule that fires
-// where it should not finds a bit to hold that is missing there.
-func (l *Rules) remember(p *pool, b Bits) {
+// bear adds a rule to p from a case it was surprised by: a bit that was on and
+// has no rule yet, or else that bit joined to a proven rule that fired.
+func (l *Rules) bear(p *pool, b Bits, fired []*rule) {
+	var can []uint32
 	for v, bits := range b {
-		if !p.reads[v] || len(bits) == 0 {
-			continue
-		}
-		f := bits[l.r.IntN(len(bits))]
-		if len(p.recent) < 256 {
-			p.recent = append(p.recent, f)
-		} else {
-			p.recent[l.r.IntN(len(p.recent))] = f
+		if p.reads[v] {
+			can = append(can, bits...)
 		}
 	}
-}
-
-// recognise is the papers' Type Ia: the rule fired and that helped, so what
-// it holds that is on grows surer, and what is off less sure. A rule with
-// room takes up the bits that are on as candidates, at random while there are
-// more than room, so a rule starts as one case and is worn down to what its
-// cases share, as in the first machine of 2018.
-func (l *Rules) recognise(p *pool, k int, b Bits) {
-	r := &p.rules[k]
-	for i, f := range r.bits {
-		if l.stamp[f] == l.now {
-			if r.state[i] < most && l.r.Float64() < (specific-1)/specific {
-				r.state[i]++
-			}
-		} else if l.r.Float64() < 1/specific {
-			r.state[i]--
-		}
+	if len(can) == 0 {
+		return
 	}
-	if room := mostBits - len(r.bits); room > 0 {
-		var can []uint32
-		for v, bits := range b {
-			if p.reads[v] {
-				for _, f := range bits {
-					if !slices.Contains(r.bits, f) {
-						can = append(can, f)
-					}
-				}
-			}
+	f := can[l.r.IntN(len(can))]
+	bits := []uint32{f}
+	if p.have[key(bits)] {
+		// Where no rule has proven itself, no bit says anything alone, so
+		// two bits are tried together.
+		with := []uint32{can[l.r.IntN(len(can))]}
+		if sure := slices.DeleteFunc(fired, func(r *rule) bool { return !r.proven }); len(sure) > 0 {
+			with = sure[l.r.IntN(len(sure))].bits
 		}
-		l.r.Shuffle(len(can), func(i, j int) { can[i], can[j] = can[j], can[i] })
-		for _, f := range can[:min(room, len(can))] {
-			r.bits = append(r.bits, f)
-			r.state = append(r.state, 0)
+		if len(with) >= mostBits || slices.Contains(with, f) {
+			return
 		}
-	}
-	r.drop()
-}
-
-// reject is Type II: the rule fired and should not have, so it holds a bit
-// that is off here, one it had as a candidate or one seen before.
-func (l *Rules) reject(p *pool, k int, _ Bits) {
-	r := &p.rules[k]
-	for i, f := range r.bits {
-		if l.stamp[f] != l.now && r.state[i] <= 0 {
-			r.state[i] = 1
+		bits = append(bits, with...)
+		slices.Sort(bits)
+		if p.have[key(bits)] {
 			return
 		}
 	}
-	if len(r.bits) >= mostBits || len(p.recent) == 0 {
-		return
-	}
-	f := p.recent[l.r.IntN(len(p.recent))]
-	if l.stamp[f] != l.now && l.read(p, f) && !slices.Contains(r.bits, f) {
-		r.bits = append(r.bits, f)
-		r.state = append(r.state, 1)
-	}
+	rare := bits[len(bits)-1]
+	p.by[rare] = append(p.by[rare], &rule{bits: bits})
+	p.have[key(bits)] = true
 }
 
-// erase is Type Ib: the rule did not fire and firing would have helped, so
-// every bit it holds grows less sure.
-func (l *Rules) erase(p *pool, k int) {
-	r := &p.rules[k]
-	for i := range r.state {
-		if l.r.Float64() < 1/specific {
-			r.state[i]--
+// key names the bits of a rule.
+func key(bits []uint32) string {
+	out := make([]byte, 0, 4*len(bits))
+	for _, f := range bits {
+		out = append(out, byte(f), byte(f>>8), byte(f>>16), byte(f>>24))
+	}
+	return string(out)
+}
+
+// judge lets go of every rule of p that fired often enough and earned nothing
+// that luck would not bring, and of those that hardly ever fire. What was
+// earned before counts for half from then on, so a rule others have taken the
+// place of is let go too.
+func (l *Rules) judge(p *pool) {
+	for f, rs := range p.by {
+		kept := slices.DeleteFunc(rs, func(r *rule) bool {
+			if r.fired < enough {
+				r.idle++
+				if r.idle < mostIdle {
+					return false
+				}
+			} else {
+				r.idle = 0
+				r.proven = r.earned > 2*math.Sqrt(r.spread)
+				if r.earned > math.Sqrt(r.spread) {
+					r.earned, r.spread, r.fired = r.earned/2, r.spread/2, 0
+					return false
+				}
+			}
+			delete(p.have, key(r.bits))
+			if r.weight != nil {
+				l.size--
+			}
+			return true
+		})
+		if len(kept) == 0 {
+			delete(p.by, f)
+		} else {
+			p.by[f] = kept
 		}
 	}
-	r.drop()
 }
 
-// drop lets go of the bits whose state fell under least.
-func (r *rule) drop() {
-	j := 0
-	for i := range r.bits {
-		if r.state[i] >= least {
-			r.bits[j], r.state[j] = r.bits[i], r.state[i]
-			j++
-		}
-	}
-	r.bits, r.state = r.bits[:j], r.state[:j]
-}
-
-// renew starts again, at the end of a window, every rule that holds bits but
-// never fired in it: it is used again for something else.
-func (l *Rules) renew(p *pool) {
-	for k, r := range p.rules {
-		if p.fired[k] == 0 && len(r.holds()) > 0 {
-			p.rules[k] = rule{}
-			p.weight[k] = l.fresh()
-		}
-		p.fired[k] = 0
-	}
-}
-
-// Draw ends a level: the bubbles of its rules are kept in the space, and from
-// now on they are bits of causation.
+// Draw ends a level: the bubbles of its proven rules are kept in the space,
+// and from now on they are bits of causation. A word is kept in the bubbles
+// that hold it most.
 func (l *Rules) Draw() *Level {
 	lv := &Level{Of: map[int32][]int32{}, base: l.sizes.causation() + uint32(len(l.levels))*places*bubbleRoom}
+	type seat struct {
+		bubble int32
+		weight float32
+	}
+	seats := map[int32][]seat{}
 	for _, p := range l.pools {
-		for k, r := range p.rules {
-			bits := r.holds()
-			if len(bits) == 0 || len(lv.rules) >= bubbleRoom {
-				continue
+		for _, r := range p.proven() {
+			if len(lv.rules) >= bubbleRoom {
+				break
 			}
 			b := int32(len(lv.rules))
-			lv.rules = append(lv.rules, slices.Clone(bits))
-			lv.Bubbles = append(lv.Bubbles, top(p.weight[k], members))
+			lv.rules = append(lv.rules, slices.Clone(r.bits))
+			lv.Bubbles = append(lv.Bubbles, top(r.weight, members))
 			for _, w := range lv.Bubbles[b] {
-				lv.Of[l.words[w]] = append(lv.Of[l.words[w]], b)
+				seats[w] = append(seats[w], seat{b, r.weight[w]})
 			}
+		}
+	}
+	for w, in := range seats {
+		slices.SortFunc(in, func(a, b seat) int {
+			return cmp.Or(cmp.Compare(b.weight, a.weight), cmp.Compare(a.bubble, b.bubble))
+		})
+		for _, s := range in[:min(within, len(in))] {
+			lv.Of[l.words[w]] = append(lv.Of[l.words[w]], s.bubble)
 		}
 	}
 	l.levels = append(l.levels, lv)
@@ -479,14 +468,6 @@ func top(w []float32, n int) []int32 {
 			out = append(out, int32(i))
 		}
 	}
-	slices.SortFunc(out, func(a, b int32) int {
-		switch {
-		case w[a] > w[b]:
-			return -1
-		case w[a] < w[b]:
-			return 1
-		}
-		return int(a - b)
-	})
+	slices.SortFunc(out, func(a, b int32) int { return cmp.Or(cmp.Compare(w[b], w[a]), cmp.Compare(a, b)) })
 	return out[:min(n, len(out))]
 }

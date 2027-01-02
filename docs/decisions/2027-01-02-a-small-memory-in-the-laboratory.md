@@ -15,7 +15,7 @@ then me switching pull requests in the app."
 The design agreed on: bits are yes or no facts about a covered spot, a rule is
 bits that have to hold together, a bubble is the words a rule votes for, kept in
 the space, and on the next level a bubble is a bit. Each space has a pool of
-rules of its own, by the same code. A pool starts tiny and grows while that
+rules of its own, by the same code. A pool starts empty and grows while that
 helps. The gym covers a word, three words, a sentence, never the next word, and
 is gone after training. A small neural network that grows by the same law and
 plain counting are the rivals.
@@ -114,6 +114,26 @@ engine/fileio/            a file replaced in one step
 - **Nothing is written** but those two files and `laboratory.json`.
 - **The learners run side by side**, on all cores but four, each behind a
   recover, so one that goes wrong ends its case and not the app.
+
+## How a rule learns
+
+The first rules learned which bits they hold as the Tsetlin Machine of the
+papers does, by a small state for each bit. An agent that did none of it checked
+the setup before a result was drawn, and gave them a task with a planted answer:
+one rare bit alone says the word. They found 43 % of the answers at best, where
+counting found 91 % and the network all. What they had right came apart faster
+than it was built, since a rule for a rare bit hardly ever fires, and their size
+was set by luck in the loss.
+
+So a rule is now born from a mistake. A surprise makes a pool take up a bit that
+was on, alone at first, later joined to a rule that fired. Each rule is held to
+what it earns: how much worse the guess would have been without it, counted
+before it learns from the case. What earns nothing sure is let go. The weights of
+each rule for each word and the one loss are still those of the papers. It finds
+every planted answer, and none once the lessons are mixed up, which a test
+holds. The same check made the practice of every learner equal, held them all
+against counting which word stands where, the stronger floor, and let the
+network's size be judged on the same kept gaps each time.
 
 ## What follows
 

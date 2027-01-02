@@ -36,53 +36,40 @@ func softmax(z []float64) float64 {
 	return -math.Log(max(z[0], 1e-12))
 }
 
-// grower is the one law by which every learner grows: it starts tiny, and
-// when a window of corrections brings its loss down by less than a fiftieth
-// it grows by half. When the four windows after a growth bring its loss down
-// by less than a two hundredth, growing was of no use, and it stops. Four,
-// since what is new needs a while to learn anything.
-type grower struct {
-	sum     float64
-	n       int
-	last    float64
-	before  float64
-	after   int
-	stopped bool
-}
-
-// window is how many corrections the grower weighs at once.
+// window is how many corrections go by between two looks at how a learner does.
 const window = 8192
 
-// tick takes the loss of a correction, and says at the end of a window
-// whether to grow, and that a window ended.
-func (g *grower) tick(loss float64) (grow, ended bool) {
-	g.sum += loss
-	g.n++
-	if g.n < window {
-		return false, false
-	}
-	now := g.sum / float64(g.n)
-	g.sum, g.n = 0, 0
-	if g.last == 0 {
-		g.last = now
-		return false, true
-	}
+// Grower is a learner whose size is set from outside it, by the law of grower.
+type Grower interface{ Grow() }
+
+// grower is the law a network grows by: it starts tiny, and when a window of
+// corrections brings its loss down by less than a hundredth it grows by half.
+// When the four windows after a growth bring it down by less than that
+// together, growing was of no use, and it stops. The loss is that on the same
+// gaps kept from training each time, so luck in which gaps came moves nothing.
+type grower struct {
+	last, before float64
+	after        int
+	stopped      bool
+}
+
+// tick takes the loss after a window, and says whether to grow.
+func (g *grower) tick(now float64) bool {
 	gained := (g.last - now) / g.last
+	first := g.last == 0
 	g.last = now
 	switch {
-	case g.stopped:
-		return false, true
+	case g.stopped || first:
+		return false
 	case g.after > 0:
 		g.after--
-		if g.after == 0 && (g.before-now)/g.before < 0.005 {
-			g.stopped = true
-		}
-		return false, true
-	case gained >= 0.02:
-		return false, true
+		g.stopped = g.after == 0 && (g.before-now)/g.before < 0.01
+		return false
+	case gained >= 0.01:
+		return false
 	}
 	g.before, g.after = now, 4
-	return true, true
+	return true
 }
 
 // Counting is the floor to beat: it counts which bits stood with which word,
@@ -159,10 +146,11 @@ type Network struct {
 	bias  []float32
 	out   [][]float32
 	units int
-	r     *rand.Rand
-	grow  grower
-	tell  [views]bool
-	h, dh []float32
+	// common is how common each word is, as the rules have it too.
+	common []float32
+	r      *rand.Rand
+	tell   [views]bool
+	h, dh  []float32
 }
 
 // The network's first size, its largest, and how fast it learns.
@@ -175,7 +163,7 @@ const (
 // NewNetwork is a network that reads the views asked.
 func NewNetwork(sizes Sizes, tell [views]bool, seed uint64) *Network {
 	n := &Network{in: map[uint32][]float32{}, r: rand.New(rand.NewPCG(seed, 3)), tell: tell}
-	n.out = make([][]float32, sizes.Guessed)
+	n.out, n.common = make([][]float32, sizes.Guessed), make([]float32, sizes.Guessed)
 	n.widen(firstUnits)
 	return n
 }
@@ -247,12 +235,12 @@ func (n *Network) Expect(b Bits, scores []float32) {
 		for u, x := range n.h {
 			s += row[u] * x
 		}
-		scores[w] += s
+		scores[w] += s + n.common[w]
 	}
 }
 
 // Correct takes one step down the loss over the truth and the words against
-// it, and grows when the law says so.
+// it.
 func (n *Network) Correct(b Bits, truth int32, against []int32) float64 {
 	rows := n.hidden(b, true)
 	ws := append([]int32{truth}, against...)
@@ -262,7 +250,7 @@ func (n *Network) Correct(b Bits, truth int32, against []int32) float64 {
 		for u, x := range n.h {
 			s += n.out[w][u] * x
 		}
-		z[i] = float64(s)
+		z[i] = float64(s + n.common[w])
 	}
 	loss := softmax(z)
 	clear(n.dh)
@@ -271,6 +259,7 @@ func (n *Network) Correct(b Bits, truth int32, against []int32) float64 {
 		if i == 0 {
 			g--
 		}
+		n.common[w] -= netRate * g
 		row := n.out[w]
 		for u, x := range n.h {
 			n.dh[u] += g * row[u]
@@ -289,8 +278,12 @@ func (n *Network) Correct(b Bits, truth int32, against []int32) float64 {
 			row[u] -= netRate * n.dh[u] * scale
 		}
 	}
-	if grow, _ := n.grow.tick(loss); grow && n.units < mostUnits {
+	return loss
+}
+
+// Grow makes the network larger by half.
+func (n *Network) Grow() {
+	if n.units < mostUnits {
 		n.widen(min(mostUnits-n.units, max(firstUnits, n.units/2)))
 	}
-	return loss
 }

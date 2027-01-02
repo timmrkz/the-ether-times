@@ -24,14 +24,14 @@ var (
 	each   = [][views]bool{{Information: true}, {Behavior: true}, {Causation: true}}
 	shared = [][views]bool{{true, true, true}}
 
-	common   = Variant{Key: "common", Name: "How common words are, alone", Kind: KindRules}
-	counting = Variant{Key: "counting", Name: "Counting", Kind: KindCounting}
-	network  = Variant{Key: "network", Name: "Small network", Kind: KindNetwork}
-	rules    = Variant{Key: "rules", Name: "Rules, three pools", Kind: KindRules, Pools: each, Levels: levelsMost}
+	common  = Variant{Key: "common", Name: "How common words are, alone", Kind: KindRules}
+	placed  = Variant{Key: "placed", Name: "Counting which word stands where", Kind: KindCounting, Reads: [views]bool{Behavior: true}}
+	near    = Variant{Key: "near", Name: "Counting that and the words near", Kind: KindCounting, Reads: [views]bool{Information: true, Behavior: true}}
+	network = Variant{Key: "network", Name: "Small network", Kind: KindNetwork}
+	rules   = Variant{Key: "rules", Name: "Rules, three pools", Kind: KindRules, Pools: each, Levels: levelsMost}
 )
 
-// levelsMost is how many levels of bubbles a learner of rules may draw. It
-// stops sooner once a level does not help.
+// levelsMost is how many levels of bubbles a learner of rules draws.
 const levelsMost = 3
 
 // without is the rules with one space taken out.
@@ -50,20 +50,17 @@ func without(view int) Variant {
 	return v
 }
 
-// Trials are the trials of issue 797, in the order they run. The last is a
-// probe: the same rules with many from the start, so a report tells rules that
-// learn nothing from rules that never grew.
+// Trials are the trials of issue 797, in the order they run. In each the
+// learners are held against the stronger way of counting.
 var Trials = []Trial{
-	{Name: "Counting against a small network", Variants: []Variant{counting, common, network}},
-	{Name: "Rules in three spaces, and each space taken out", Variants: []Variant{counting, rules, without(Information), without(Behavior), without(Causation)}},
-	{Name: "Rules in one pool for all three spaces", Variants: []Variant{counting, rules,
+	{Name: "Rules, a small network and counting", Variants: []Variant{placed, near, common, network, rules}},
+	{Name: "Rules with each space taken out", Variants: []Variant{placed, rules, without(Information), without(Behavior), without(Causation)}},
+	{Name: "Rules in one pool for all three spaces", Variants: []Variant{placed, rules,
 		{Key: "one pool", Name: "Rules, one pool", Kind: KindRules, Pools: shared, Levels: levelsMost, Beside: rules.Key}}},
-	{Name: "Rules with many from the start", Variants: []Variant{counting,
-		{Key: "many", Name: "Rules, 256 a pool from the start", Kind: KindRules, Pools: each, Levels: levelsMost, First: 256}}},
 }
 
 // Standard is how much each learner of a trial learns and how much is judged.
-var Standard = Plan{Sizes: Sizes{Known: 5000, Guessed: 1000}, Steps: 300_000, More: 150_000, Judged: 2000, Tuned: 500}
+var Standard = Plan{Sizes: Sizes{Known: 5000, Guessed: 1000}, Steps: 600_000, More: 300_000, Judged: 2000, Tuned: 500}
 
 // Run teaches every learner of t with both orders of chance, at most beside of
 // them at once, and says what came of it in words and numbers.
@@ -78,6 +75,7 @@ func (t Trial) Run(ctx context.Context, teach, held []byte, plan Plan, beside in
 	var failed error
 	for i, v := range t.Variants {
 		for s, seed := range seeds {
+			// No recover: safely has one around all that can go wrong here.
 			all.Go(func() {
 				room <- struct{}{}
 				defer func() { <-room }()
@@ -135,7 +133,19 @@ func (j *Judge) numbers(o Trained) string {
 	for size, right := range o.Right {
 		parts = append(parts, ExerciseName[size]+" "+share(count(right), len(right)))
 	}
-	parts = append(parts, fmt.Sprintf("size %d", o.Learner.Size()), fmt.Sprintf("levels %d", o.Levels), fmt.Sprintf("tuned %.3f", o.Tuned))
+	// Most covered words are "the" and the like, so the others are told apart.
+	n, all := 0, 0
+	for size, right := range o.Right {
+		for i, ok := range right {
+			if j.gaps[size][i].Truth >= 10 {
+				all++
+				if ok {
+					n++
+				}
+			}
+		}
+	}
+	parts = append(parts, "but for the ten commonest words "+share(n, all), fmt.Sprintf("size %d", o.Learner.Size()), fmt.Sprintf("on the way %.3f", o.Tuned))
 	// Counting has no loss to bring down.
 	if _, ok := o.Learner.(*Counting); !ok {
 		parts = append(parts, fmt.Sprintf("loss %.2f", o.Losses))
@@ -145,8 +155,7 @@ func (j *Judge) numbers(o Trained) string {
 			fmt.Sprintf("beside a month a month %s, by lot %.0f %%", share(k.Months[0], k.Months[1]), 100*k.MonthsLot))
 	}
 	if r, ok := o.Learner.(*Rules); ok {
-		held, bits := r.held()
-		parts = append(parts, fmt.Sprintf("rules that hold a bit %s with %.1f bits each", share(held, r.Size()), bits))
+		parts = append(parts, fmt.Sprintf("rules of each pool %d", r.Sizes()))
 		if few := j.Bubbles(r, 6); len(few) > 0 {
 			parts = append(parts, "bubbles: "+strings.Join(few, " | "))
 		}
