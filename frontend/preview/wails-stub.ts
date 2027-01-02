@@ -506,8 +506,22 @@ const labTests = [{ key: "made", tab: "Made up", name: "Does the model answer ab
 let labDone = 0;
 let labRun = { running: false, stopping: false, ended: null as string | null };
 let labTimer: ReturnType<typeof setInterval> | undefined;
+// Made-up curves of four memories in two orders of chance, drawn as far as the
+// run came, so the chart of the Laboratory has something to show.
+function labLive(done: number) {
+  const memories = [["none", "No learner, no bubbles"], ["counting", "Counting"], ["tsetlin", "Tsetlin Machine"], ["network", "Small network"]];
+  return {
+    curves: memories.flatMap(([key, name], k) =>
+      [1, 2].map((order) => {
+        const at = Array.from({ length: 4 + done * 6 }, (_, i) => (i + 1) * 400);
+        const found = (t: number) => 30 + 30 * (1 - Math.exp(-t / (6000 + 1500 * k))) + order;
+        return { key, name, order, texts: at[at.length - 1], of: 45000, size: done > 3 ? "three words" : "one word", asked: at.map((t) => ({ texts: t, found: found(t) })), held: at.filter((_, i) => i % 5 === 4).map((t) => ({ texts: t, found: found(t) - 4 })), done: false };
+      }),
+    ),
+  };
+}
 function labNow() {
-  if (!location.search.includes("laboratory")) return { tests: [], running: false, stopping: false, waiting: false, done: 0, total: 0, seconds: 0, ended: null, error: "" };
+  if (!location.search.includes("laboratory")) return { tests: [], running: false, stopping: false, waiting: false, done: 0, total: 0, seconds: 0, ended: null, error: "", live: null };
   let before = labDone;
   let seconds = 0;
   const tests = labTests.map((t) => {
@@ -516,7 +530,7 @@ function labNow() {
     seconds += (labDone === labCases.length ? t.cases.length : t.cases.length - came.length) * t.seconds;
     return { ...t, cases: t.cases.length, came };
   });
-  return { tests, ...labRun, waiting: false, done: labDone, total: labCases.length, seconds, error: "" };
+  return { tests, ...labRun, waiting: false, done: labDone, total: labCases.length, seconds, error: "", live: labLive(labDone) };
 }
 const labSend = () => labListeners.forEach((fn) => fn({ data: labNow() }));
 function labStart() {

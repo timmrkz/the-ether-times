@@ -2,7 +2,7 @@
 // long a run takes and what it costs, and what came of each test, from the
 // one state the Go side tells, see cmd/ethertimes-app/laboratory.go.
 
-import type { LabOutcome, Laboratory, LabTest } from "./api";
+import type { LabCurve, LabLive, LabOutcome, Laboratory, LabPoint, LabTest } from "./api";
 import { clock } from "./collecting";
 import { asked, says, type Values } from "./narrow";
 import type { Column } from "./table";
@@ -28,7 +28,7 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function labView(l: Laboratory, now: Date = new Date()): LabView {
   const fraction = l.total ? l.done / l.total : -1;
   if (l.running) {
-    const at = `${l.done} of ${l.total}`;
+    const at = poured(l.live) ?? `${l.done} of ${l.total}`;
     if (l.stopping) return { button: "Stopping", press: "", busy: true, fraction, status: "Stopping", info: "" };
     return { button: "Running", press: "stop", busy: true, fraction, status: l.waiting ? `${at}, waiting behind research` : `${at}, ${about(l.seconds)} left`, info: "" };
   }
@@ -85,3 +85,75 @@ export const columns = (t: LabTest): Column<LabOutcome>[] => [
   { key: "said", label: t.head, share: 36, least: 12, words: (o) => o.why || o.said || "" },
   { key: "ms", label: "Seconds", share: 8, fit: true, n: true, amount: (o) => o.ms },
 ];
+
+// How far the memories of a run came, by the texts poured into them all:
+// 12,345 of 98,760 texts. None before they start.
+export function poured(live: LabLive | null | undefined): string | undefined {
+  const curves = live?.curves ?? [];
+  const of = curves.reduce((n, c) => n + c.of, 0);
+  if (!of) return undefined;
+  const texts = curves.reduce((n, c) => n + c.texts, 0);
+  return `${texts.toLocaleString("en-GB")} of ${of.toLocaleString("en-GB")} texts`;
+}
+
+// A memory as the chart draws it: the path of what it found just before each
+// text went in, the points of what it found on texts it never learns from,
+// and where both stand now.
+export type Drawn = {
+  key: string;
+  name: string;
+  order: number;
+  asked: string;
+  held: { x: number; y: number }[];
+  last?: number;
+  heldLast?: number;
+  size: string;
+  done: boolean;
+};
+
+export type Chart = { lines: Drawn[]; lo: number; hi: number; to: number; of: number };
+
+const found = (ps: LabPoint[] | null) => (ps ?? []).map((p) => p.found);
+const lastOf = (ps: LabPoint[] | null) => (ps?.length ? ps[ps.length - 1].found : undefined);
+
+// The memories of live drawn in a box w wide and h high: across from none
+// poured to the most any memory poured so far, so the curves fill the box
+// from the first point, and up from the lowest tenth any reached to the
+// highest, so a curve that climbs a little still shows.
+export function chart(live: LabLive | null | undefined, w: number, h: number): Chart | null {
+  const curves = (live?.curves ?? []).filter((c: LabCurve) => c.asked?.length || c.held?.length);
+  if (!curves.length) return null;
+  const all = curves.flatMap((c) => [...found(c.asked), ...found(c.held)]);
+  let lo = Math.floor(Math.min(...all) / 10) * 10;
+  let hi = Math.ceil(Math.max(...all) / 10) * 10;
+  if (hi - lo < 10) hi = Math.min(100, lo + 10);
+  if (hi - lo < 10) lo = hi - 10;
+  const of = Math.max(...curves.map((c) => c.of), 1);
+  const to = Math.max(...curves.flatMap((c) => [...(c.asked ?? []), ...(c.held ?? [])].map((p) => p.texts)), 1);
+  const x = (t: number) => Math.round((t / to) * w * 10) / 10;
+  const y = (f: number) => Math.round((1 - (f - lo) / (hi - lo)) * h * 10) / 10;
+  return {
+    lo,
+    hi,
+    to,
+    of,
+    lines: curves.map((c) => ({
+      key: c.key,
+      name: c.name,
+      order: c.order,
+      asked: (c.asked ?? []).map((p, i) => `${i ? "L" : "M"}${x(p.texts)},${y(p.found)}`).join(" "),
+      held: (c.held ?? []).map((p) => ({ x: x(p.texts), y: y(p.found) })),
+      last: lastOf(c.asked),
+      heldLast: lastOf(c.held),
+      size: c.size,
+      done: c.done,
+    })),
+  };
+}
+
+// A share in percent as the chart says it: 62 %.
+export const percent = (share: number | undefined): string => (share === undefined ? "–" : `${Math.round(share)} %`);
+
+// The curves a test shows: the run's while it runs, else those its last case
+// kept.
+export const liveOf = (l: Laboratory, t: LabTest): LabLive | null | undefined => (l.running && l.live ? l.live : [...t.came].reverse().find((o) => o.live)?.live);

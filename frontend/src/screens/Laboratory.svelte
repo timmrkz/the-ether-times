@@ -12,7 +12,7 @@
   import Table from "../components/Table.svelte";
   import Tabs from "../components/Tabs.svelte";
   import ValuePill from "../components/ValuePill.svelte";
-  import { cameSaid, columns, shownCases, summary } from "../lib/laboratory";
+  import { cameSaid, chart, columns, liveOf, percent, shownCases, summary } from "../lib/laboratory";
   import { laboratory } from "../lib/laboratory.svelte";
   import { widened } from "../lib/narrow";
   import { pageKey } from "../lib/pagekey";
@@ -32,6 +32,12 @@
   const test = $derived(now?.tests.find((t) => t.key === laboratory.tab) ?? now?.tests[0]);
   const sorting = new Sorting("laboratory", { key: "came", down: true });
   $effect(() => shows("laboratory tab", test?.key ?? "none"));
+  // The curves of the memories as they learn, in a box of 1000 by 100 that
+  // the stylesheet stretches to the card.
+  const drawn = $derived(now && test ? chart(liveOf(now, test), 1000, 100) : null);
+  const memories = $derived(drawn ? [...new Set(drawn.lines.map((l) => l.key))] : []);
+  const of = (key: string) => drawn?.lines.filter((l) => l.key === key) ?? [];
+  $effect(() => shows("laboratory lines", String(drawn?.lines.length ?? 0)));
 </script>
 
 <svelte:window onkeydown={(e) => (typed = pageKey(e, { here, field: search, typed }))} />
@@ -54,6 +60,38 @@
         <h2>{test.name}</h2>
         <p class="muted">{test.does}</p>
         <p class="num">{summary(test)}</p>
+        {#if drawn}
+          <figure class="chart" aria-label="Found among ten guesses, by texts poured in">
+            <div class="plot">
+              <span class="up num muted">{percent(drawn.hi)}</span>
+              <span class="down num muted">{percent(drawn.lo)}</span>
+              <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                {#each drawn.lines as l (`${l.key} ${l.order}`)}
+                  <path d={l.asked} class={[`memory-${memories.indexOf(l.key)}`, { second: l.order > 1 }]} />
+                {/each}
+              </svg>
+              <!-- The points of texts never learned from stand over the
+                   stretched drawing, so they stay round. -->
+              {#each drawn.lines as l (`${l.key} ${l.order}`)}
+                {#each l.held as p, i (i)}
+                  <span class={["held", `memory-${memories.indexOf(l.key)}`, { second: l.order > 1 }]} style:left={`calc(44px + (100% - 44px) * ${p.x / 1000})`} style:top={`${p.y}%`}></span>
+                {/each}
+              {/each}
+            </div>
+            <ul class="legend">
+              {#each memories as key, i (key)}
+                {const mine = $derived(of(key))}
+                <li>
+                  <svg class="swatch" viewBox="0 0 24 8" aria-hidden="true"><path d="M0,4 L24,4" class="memory-{i}" /></svg>
+                  <span>{mine[0]?.name}</span>
+                  <span class="num">{mine.map((l) => percent(l.last)).join(" and ")}, held {mine.map((l) => percent(l.heldLast)).join(" and ")}</span>
+                  <span class="muted">{mine[0]?.done ? "judged" : mine[0]?.size}</span>
+                </li>
+              {/each}
+            </ul>
+            <figcaption class="muted">Up: a covered word found among the first ten guesses, the line just before its text went in, the points on texts it never learns from. Across: texts poured in, {drawn.to.toLocaleString("en-GB")} of {drawn.of.toLocaleString("en-GB")} so far.</figcaption>
+          </figure>
+        {/if}
         {#if now.error}<p class="bad" role="alert">{now.error}</p>{/if}
       </div>
       {#if test.came.length}
@@ -63,7 +101,7 @@
           {#snippet cells(o)}
             <td class="name"><span class="lines words" data-private>{o.headline}</span></td>
             <td class={{ good: o.came === "told", bad: o.came === "failed", muted: o.came === "whole" || o.came === "gone" }}><ValuePill of="came" value={cameSaid(test, o.came)} bind:typed /></td>
-            <td class="muted"><span class="lines" data-private>{o.why || o.said || "—"}</span></td>
+            <td class="muted"><span class={(o.said ?? "").includes("\n") ? "each" : "lines"} data-private>{o.why || o.said || "—"}</span></td>
             <td class="n num">{Math.round(o.ms / 1000)}</td>
           {/snippet}
         </Table>
@@ -105,6 +143,113 @@
 
   .words {
     font-weight: 600;
+  }
+
+  /* A report of a line for each memory says every line whole. */
+  .each {
+    white-space: pre-line;
+  }
+
+  .chart {
+    display: grid;
+    gap: 6px;
+    margin: 8px 0 0;
+  }
+
+  .plot {
+    position: relative;
+    height: 180px;
+    padding-left: 44px;
+  }
+
+  .plot svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    border-left: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .up,
+  .down {
+    position: absolute;
+    left: 0;
+    font-size: var(--size-s);
+  }
+
+  .up {
+    top: 0;
+  }
+
+  .down {
+    bottom: 0;
+  }
+
+  path {
+    fill: none;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    stroke: var(--text);
+  }
+
+  .held {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    margin: -3px 0 0 -3px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  /* One ink, told apart by how the line is drawn: the memory with no
+     learner faint and dashed, each learner after it in its own stroke. The
+     second order of chance is the same line, fainter. */
+  .memory-0 {
+    stroke: var(--muted);
+    stroke-dasharray: 6 4;
+  }
+
+  .held.memory-0,
+  .held.memory-1 {
+    background: var(--muted);
+  }
+
+  .memory-1 {
+    stroke: var(--muted);
+  }
+
+  .memory-3 {
+    stroke-dasharray: 1 3;
+    stroke-linecap: round;
+  }
+
+  .second {
+    opacity: 0.45;
+  }
+
+  figcaption {
+    font-size: var(--size-s);
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px var(--gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--size-s);
+  }
+
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .swatch {
+    width: 24px;
+    height: 8px;
   }
 
   .bad {
