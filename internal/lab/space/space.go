@@ -14,10 +14,7 @@
 // what was poured, the rule only how to shape it, and it never sees a text.
 package space
 
-import (
-	"cmp"
-	"slices"
-)
+import "slices"
 
 // Node is a node of a space.
 type Node int32
@@ -40,6 +37,9 @@ type node struct {
 	total float32
 }
 
+// pair is a node and a bubble it is in.
+type pair struct{ n, b Node }
+
 // member is a node in a bubble, with how sure the rule was that it belongs.
 type member struct {
 	n    Node
@@ -53,6 +53,9 @@ type Space struct {
 	center  []Node
 	members map[Node][]member
 	of      [][]Node
+	// sureOf is how sure the rule was of each node in each bubble, to look it
+	// up at once.
+	sureOf map[pair]float32
 	// Rule is the learner of this space's rules.
 	Rule Rule
 	// Reach is how many places either side a line's nodes are connected.
@@ -68,7 +71,7 @@ type Space struct {
 
 // New is an empty space shaped by rule.
 func New(rule Rule, reach, most int) *Space {
-	return &Space{members: map[Node][]member{}, Rule: rule, Reach: reach, Most: most, Levels: 1}
+	return &Space{members: map[Node][]member{}, sureOf: map[pair]float32{}, Rule: rule, Reach: reach, Most: most, Levels: 1}
 }
 
 // Add adds a node and gives its number.
@@ -96,15 +99,21 @@ func (s *Space) Connect(a, b Node, label Label, by float32) {
 	n.sums[label] += by
 	n.to[b] += by
 	n.total += by
+	// The strongest stay in order: b moves up past those weaker than it now.
 	best := n.best[label]
-	if !slices.Contains(best, b) {
-		if len(best) < top {
-			best = append(best, b)
-		} else if m[best[len(best)-1]] < m[b] {
-			best[len(best)-1] = b
-		}
+	i := slices.Index(best, b)
+	switch {
+	case i >= 0:
+	case len(best) < top:
+		best = append(best, b)
+		i = len(best) - 1
+	case m[best[len(best)-1]] < m[b]:
+		i = len(best) - 1
+		best[i] = b
 	}
-	slices.SortStableFunc(best, func(x, y Node) int { return cmp.Or(cmp.Compare(m[y], m[x]), cmp.Compare(x, y)) })
+	for ; i > 0 && (m[best[i-1]] < m[best[i]] || m[best[i-1]] == m[best[i]] && best[i-1] > best[i]); i-- {
+		best[i-1], best[i] = best[i], best[i-1]
+	}
 	n.best[label] = best
 }
 
@@ -165,8 +174,11 @@ func (s *Space) Center(b Node) (Node, bool) { return s.center[b], s.center[b] >=
 
 func (s *Space) join(n, b Node, sure float32) {
 	ms := s.members[b]
-	if i := slices.IndexFunc(ms, func(m member) bool { return m.n == n }); i >= 0 {
+	if _, ok := s.sureOf[pair{n, b}]; ok {
+		i := slices.IndexFunc(ms, func(m member) bool { return m.n == n })
 		ms[i].sure = sure
+		s.sureOf[pair{n, b}] = sure
+		s.sortOf(n, slices.Index(s.of[n], b))
 		return
 	}
 	if s.Most > 0 && len(ms) >= s.Most {
@@ -179,6 +191,24 @@ func (s *Space) join(n, b Node, sure float32) {
 	}
 	s.members[b] = append(ms, member{n, sure})
 	s.of[n] = append(s.of[n], b)
+	s.sureOf[pair{n, b}] = sure
+	s.sortOf(n, len(s.of[n])-1)
+}
+
+// sortOf moves the bubble at i of the bubbles n is in to its place, so they
+// stand the surest first.
+func (s *Space) sortOf(n Node, i int) {
+	of := s.of[n]
+	before := func(x, y Node) bool {
+		a, b := s.sure(n, x), s.sure(n, y)
+		return a > b || a == b && x < y
+	}
+	for ; i > 0 && before(of[i], of[i-1]); i-- {
+		of[i-1], of[i] = of[i], of[i-1]
+	}
+	for ; i < len(of)-1 && before(of[i+1], of[i]); i++ {
+		of[i+1], of[i] = of[i], of[i+1]
+	}
 }
 
 // least is the index of the member of b the rule is least sure of, the node it
@@ -197,12 +227,19 @@ func (s *Space) leave(n, b Node) {
 	if s.center[b] == n {
 		return
 	}
+	if _, ok := s.sureOf[pair{n, b}]; !ok {
+		return
+	}
+	delete(s.sureOf, pair{n, b})
 	s.members[b] = slices.DeleteFunc(s.members[b], func(m member) bool { return m.n == n })
 	s.of[n] = slices.DeleteFunc(s.of[n], func(m Node) bool { return m == b })
 }
 
 // In says whether n is in the bubble b.
-func (s *Space) In(n, b Node) bool { return slices.Contains(s.of[n], b) }
+func (s *Space) In(n, b Node) bool {
+	_, ok := s.sureOf[pair{n, b}]
+	return ok
+}
 
 // Members calls f for each node in the bubble b, with how sure the rule was of
 // it as a share of how sure it was of all of them.
@@ -231,24 +268,14 @@ func (s *Space) Of(n Node, f func(b Node, share float32)) {
 	}
 }
 
-// Kinds are the bubbles n is in, the surest first, at most most of them.
-func (s *Space) Kinds(n Node, most int) []Node {
-	out := slices.Clone(s.of[n])
-	slices.SortStableFunc(out, func(a, b Node) int { return cmp.Or(cmp.Compare(s.sure(n, b), s.sure(n, a)), cmp.Compare(a, b)) })
-	return out[:min(len(out), most)]
-}
+// Kinds are the bubbles n is in, the surest first, at most most of them, not
+// to be changed.
+func (s *Space) Kinds(n Node, most int) []Node { return s.of[n][:min(most, len(s.of[n]))] }
 
 // Sure is how sure the rule was that n belongs in b, 0 where it is not in it.
 func (s *Space) Sure(n, b Node) float32 { return s.sure(n, b) }
 
-func (s *Space) sure(n, b Node) float32 {
-	for _, m := range s.members[b] {
-		if m.n == n {
-			return m.sure
-		}
-	}
-	return 0
-}
+func (s *Space) sure(n, b Node) float32 { return s.sureOf[pair{n, b}] }
 
 // Counts are how many nodes, bubbles, connections and places in bubbles the
 // space holds, for the page.

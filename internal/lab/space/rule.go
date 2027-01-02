@@ -45,10 +45,11 @@ type Rule interface {
 	Correct(f Shown, yes bool)
 }
 
-// Joining is what the space says of the connection from a to b of label.
+// Joining is what the space says of the connection from a to b of label. Slot
+// and Overlap say what two nodes share in their places, and are no question of
+// two that stand side by side, so they are 0.
 func (s *Space) Joining(a, b Node, label Label) Shown {
-	return Shown{Connection: true, Tie: s.Tie(a, b), Back: s.Tie(b, a), Share: s.Share(a, b, label),
-		Slot: s.slot(a, b), Overlap: s.overlap(a, b), In: s.Strength(a, b, label) > 0}
+	return Shown{Connection: true, Tie: s.Tie(a, b), Back: s.Tie(b, a), Share: s.Share(a, b, label), In: s.Strength(a, b, label) > 0}
 }
 
 // Belonging is what the space says of the node n and the bubble b.

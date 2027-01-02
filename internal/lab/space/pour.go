@@ -1,5 +1,10 @@
 package space
 
+import (
+	"cmp"
+	"slices"
+)
+
 // Weighed is a node at a place of a line, and how much of the place it is.
 type Weighed struct {
 	N Node
@@ -18,11 +23,13 @@ func (s *Space) Pour(line [][]Weighed) {
 	}
 }
 
-// Up is the line one level up: at each place the bubbles its nodes are in, the
-// surest of each node, weighed by the node's weight and how sure the rule was.
+// Up is the line one level up: at each place the bubbles its nodes are in,
+// weighed by the node's weight and how sure the rule was, the heaviest upMost
+// of them.
 func (s *Space) Up(line [][]Weighed) [][]Weighed {
 	out := make([][]Weighed, len(line))
 	for i, here := range line {
+		w := map[Node]float32{}
 		for _, a := range here {
 			ks := s.Kinds(a.N, upMost)
 			sum := float32(0)
@@ -30,15 +37,20 @@ func (s *Space) Up(line [][]Weighed) [][]Weighed {
 				sum += s.sure(a.N, b)
 			}
 			for _, b := range ks {
-				out[i] = append(out[i], Weighed{b, a.W * s.sure(a.N, b) / sum})
+				w[b] += a.W * s.sure(a.N, b) / sum
 			}
 		}
+		for b, v := range w {
+			out[i] = append(out[i], Weighed{b, v})
+		}
+		slices.SortFunc(out[i], func(x, y Weighed) int { return cmp.Or(cmp.Compare(y.W, x.W), cmp.Compare(x.N, y.N)) })
+		out[i] = out[i][:min(upMost, len(out[i]))]
 	}
 	return out
 }
 
-// upMost is how many of the bubbles a node is in stand for it one level up.
-// It only bounds the cost.
+// upMost is how many bubbles stand for a place one level up, and of those a
+// node is in. It only bounds the cost.
 const upMost = 4
 
 // pour takes one level of a line into the space. A place of the line may hold several
@@ -79,23 +91,33 @@ func (s *Space) pour(line [][]Weighed) {
 }
 
 // Stood are the nodes other than a that stood in the same slot as the place i
-// of line, beside its neighbours as far away, the strongest of each, once.
+// of line, beside its neighbours as far away, the strongest few beside the
+// heaviest node of each neighbouring place, once.
 func (s *Space) Stood(line [][]Weighed, i int, a Node) []Node {
 	var out []Node
 	for j := max(0, i-s.Reach); j <= min(len(line)-1, i+s.Reach); j++ {
-		if j == i {
+		if j == i || len(line[j]) == 0 {
 			continue
 		}
-		for _, x := range line[j] {
-			for _, c := range s.Best(x.N, Label(i-j)) {
-				if c != a && !contains(out, c) {
-					out = append(out, c)
-				}
+		x := line[j][0]
+		for _, y := range line[j][1:] {
+			if y.W > x.W {
+				x = y
+			}
+		}
+		best := s.Best(x.N, Label(i-j))
+		for _, c := range best[:min(stood, len(best))] {
+			if c != a && !contains(out, c) {
+				out = append(out, c)
 			}
 		}
 	}
 	return out
 }
+
+// stood is how many of the strongest beside each neighbour are asked into a
+// bubble. It only bounds the cost.
+const stood = 4
 
 func contains(ns []Node, n Node) bool {
 	for _, m := range ns {
