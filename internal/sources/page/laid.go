@@ -54,7 +54,7 @@ func laid(doc []byte, desc string) []string {
 		}
 	}
 	read := func(parts []*xhtml.Node) []string {
-		w := layout{}
+		w := layout{said: map[*xhtml.Node]*saying{}, highest: map[*xhtml.Node]highest{}}
 		for _, n := range parts {
 			w.element(n)
 			w.end()
@@ -125,7 +125,22 @@ type layout struct {
 	// last, and shown those the lines say stand over them.
 	over  []head
 	shown []string
+	// said and highest are what scopeOf and heads worked out of an element, so a
+	// page of a hundred thousand headings is gone through once, not once for each.
+	said    map[*xhtml.Node]*saying
+	highest map[*xhtml.Node]highest
 }
+
+// saying is the first two elements in one that say something, as far as they were
+// looked for, next being the one to go on from.
+type saying struct {
+	found []*xhtml.Node
+	next  *xhtml.Node
+}
+
+// highest is the level of the highest headings in a section, and how many there
+// are of it.
+type highest struct{ level, count int }
 
 // head is a heading, the element it is the heading of, see scopeOf, and how
 // deep it stands among those of the same element: 2 of an h2, levelBold of
@@ -141,12 +156,12 @@ const (
 	levelGroup = 8
 )
 
-func (w *layout) full() bool { return w.runes > sources.MaxWhole }
+func (w *layout) full() bool { return w.runes > sources.MaxUncut }
 
 // end ends the line being gathered. What the page itself starts with a mark
 // loses it, so only what the reader laid out has one.
 func (w *layout) end() {
-	s := sources.Plain(w.at.String(), sources.MaxWhole+1)
+	s := sources.Plain(w.at.String(), sources.MaxUncut+1)
 	w.at.Reset()
 	w.edge = false
 	for {
@@ -218,7 +233,7 @@ func (w *layout) entry(mark, text string) {
 
 // headed adds the heading n is.
 func (w *layout) headed(n *xhtml.Node, text string) {
-	w.heads(text, scopeOf(n), levelOf(n))
+	w.heads(text, w.scopeOf(n), levelOf(n))
 	w.under()
 }
 
@@ -248,10 +263,10 @@ func levelOf(n *xhtml.Node) int {
 // its level in, and else the closest element around it that says more than n
 // does. A heading in a card stands over that card, and not over the table
 // under the card.
-func scopeOf(n *xhtml.Node) *xhtml.Node {
+func (w *layout) scopeOf(n *xhtml.Node) *xhtml.Node {
 	for p := range n.Ancestors() {
 		if p.DataAtom == atom.Section {
-			if heads(p, n) {
+			if w.namesAll(p, n) {
 				return p
 			}
 			break
@@ -260,23 +275,47 @@ func scopeOf(n *xhtml.Node) *xhtml.Node {
 	for p := n.Parent; p != nil; n, p = p, p.Parent {
 		// An inline element ends no line, so it is nothing a heading can
 		// stand over.
-		for c := range p.ChildNodes() {
-			if c != n && !sources.Inline(p.DataAtom) && saysMore(c) {
-				return p
-			}
+		if !sources.Inline(p.DataAtom) && w.saysBeside(p, n) {
+			return p
 		}
 	}
 	return nil
 }
 
-// heads says heading n names all of section: no other in it stands as high.
-func heads(section, n *xhtml.Node) bool {
-	for e := range section.Descendants() {
-		if e != n && e.Type == xhtml.ElementNode && levelOf(e) <= levelOf(n) && levelOf(e) < levelBold {
-			return false
-		}
+// saysBeside says p has something to say beside its child n.
+func (w *layout) saysBeside(p, n *xhtml.Node) bool {
+	s := w.said[p]
+	if s == nil {
+		s = &saying{next: p.FirstChild}
+		w.said[p] = s
 	}
-	return levelOf(n) < levelBold
+	// The second is looked for only where the first is n itself.
+	for s.next != nil && (len(s.found) == 0 || len(s.found) == 1 && s.found[0] == n) {
+		if saysMore(s.next) {
+			s.found = append(s.found, s.next)
+		}
+		s.next = s.next.NextSibling
+	}
+	return slices.ContainsFunc(s.found, func(c *xhtml.Node) bool { return c != n })
+}
+
+// namesAll says heading n names all of section: no other in it stands as high.
+func (w *layout) namesAll(section, n *xhtml.Node) bool {
+	h, ok := w.highest[section]
+	if !ok {
+		h.level = levelBold
+		for e := range section.Descendants() {
+			if e.Type != xhtml.ElementNode || levelOf(e) > h.level || levelOf(e) == levelBold {
+				continue
+			}
+			if levelOf(e) < h.level {
+				h = highest{level: levelOf(e)}
+			}
+			h.count++
+		}
+		w.highest[section] = h
+	}
+	return levelOf(n) < levelBold && levelOf(n) == h.level && h.count == 1
 }
 
 func saysMore(n *xhtml.Node) bool {
@@ -369,7 +408,7 @@ func (w *layout) element(n *xhtml.Node) {
 		if n.DataAtom == atom.Summary {
 			// What opens under a number is of that number: Fees (30d), and
 			// under it the fees of each chain.
-			w.heads(name, scopeOf(n), levelBold)
+			w.heads(name, w.scopeOf(n), levelBold)
 		}
 		return
 	}

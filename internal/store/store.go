@@ -20,7 +20,10 @@
 //     brief whole.
 //   - briefs/<id>/pages/<story>.json holds the pages research gave the
 //     model for a story, see pages.go, written as each turn of research
-//     ends and removed by Forget with the words of the brief's items.
+//     ends. Forget removes those of a story no brief ran.
+//   - briefs/<id>/texts.jsonl.zst holds every text the app was given for a
+//     brief, whole, see texts.go. Nothing that works while the user waits
+//     reads it, and nothing removes it.
 //   - laboratory.json holds what came of the last run of the Laboratory's
 //     tests, see lab.go. Only internal/lab writes it, and Forget removes it
 //     once it is old.
@@ -356,6 +359,10 @@ type Store struct {
 	log *Log
 	// maps keeps one site's map read or written at a time, see Map.
 	maps sync.Mutex
+	// texts keeps the texts of one brief read or written at a time, and guards
+	// had, what hadTexts read of each.
+	texts sync.Mutex
+	had   map[string]map[string][]uint64
 	// lab keeps what the tests of the Laboratory gave read or written at a
 	// time, see Lab.
 	lab sync.Mutex

@@ -21,6 +21,9 @@ func TestMain(m *testing.M) {
 	switch os.Getenv(readsAPDF) {
 	case "1":
 		os.Exit(ServePDF(os.Stdin, os.Stdout))
+	case "its start":
+		_, _ = os.Stdout.WriteString(`{"Title":"A report","Uncut":"Its start"}` + "\n" + `{"Title":"A rep`)
+		os.Exit(tooMuch)
 	case "badly":
 		_, _ = os.Stdout.WriteString("{\"Text\":")
 		os.Exit(0)
@@ -52,6 +55,10 @@ func TestAPDFIsReadApart(t *testing.T) {
 		if _, err := aside(how).Read(context.Background(), fixture(t, "filing.pdf")); !errors.Is(err, errBroken) {
 			t.Errorf("a process that answers %s gave %v, want %v", how, err, errBroken)
 		}
+	}
+	// One ended while it read on gives what it had read.
+	if l, err := aside("its start").Read(context.Background(), fixture(t, "filing.pdf")); err != nil || l.Title != "A report" || l.Text != "Its start" {
+		t.Errorf("a PDF read in part gave %+v, %v", l, err)
 	}
 }
 

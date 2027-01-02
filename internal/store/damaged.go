@@ -3,7 +3,6 @@ package store
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"path/filepath"
 	"time"
 
@@ -30,8 +29,8 @@ import (
 // docs/decisions/2026-12-24-a-damaged-file-is-set-aside.md.
 
 // DamagedFile is the file of a brief that was set aside, in the brief's
-// folder. Forget empties it once the brief is as old as the words it takes
-// out of the others, and the empty file still says there was a brief.
+// folder. It stays, whole, as every brief does, see forget.go. An empty one is
+// of a brief a build before 2 January 2027 let go of.
 const DamagedFile = "brief.damaged.json"
 
 // ErrDamaged is a brief that is passed over.
@@ -102,17 +101,6 @@ func (s *Store) isAside(id string) (bool, error) {
 	return afero.Exists(s.files, filepath.Join(s.dir, BriefsDir, id, DamagedFile))
 }
 
-// holdsWords says whether a file of the damaged brief id holds anything
-// still, see forgetDamaged, with the briefs lock held.
-func (s *Store) holdsWords(id string) bool {
-	for _, name := range []string{BriefFile, DamagedFile} {
-		if info, err := s.files.Stat(filepath.Join(s.dir, BriefsDir, id, name)); err == nil && info.Size() > 0 {
-			return true
-		}
-	}
-	return false
-}
-
 // asideIndex is what the counts read of the damaged brief id:
 // the last index it had, whatever build wrote it and however the brief went
 // on since, or only its day when it had none.
@@ -133,19 +121,4 @@ func (s *Store) EveryBrief() ([]string, error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
 	return s.everyBrief()
-}
-
-// forgetDamaged leaves the damaged brief id an empty DamagedFile, and takes
-// its pages away: the words in it are other people's, see Forget.
-func (s *Store) forgetDamaged(id string) error {
-	s.briefs.Lock()
-	defer s.briefs.Unlock()
-	dir := filepath.Join(s.dir, BriefsDir, id)
-	if err := afero.WriteFile(s.files, filepath.Join(dir, DamagedFile), nil, 0o600); err != nil {
-		return err
-	}
-	if err := s.files.Remove(filepath.Join(dir, BriefFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return s.removePages(id)
 }

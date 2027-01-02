@@ -319,6 +319,29 @@ func TestPlainMarkdown(t *testing.T) {
 	}
 }
 
+// The same words, a heading, an entry and a paragraph on a line each, and a
+// paragraph its writer broke over two lines on one.
+func TestLinesMarkdown(t *testing.T) {
+	got := LinesMarkdown("# Fork\nThe fork ships\nin *March*.\n\nNext:\n- One\n- Two\n\n```\ncode\n```\nThe end.", 500)
+	if want := "Fork\nThe fork ships in *March*.\nNext:\nOne\nTwo\nThe end."; got != want {
+		t.Errorf("LinesMarkdown =\n%q\nwant\n%q", got, want)
+	}
+}
+
+// The start of a text taken from the whole of it is what reading no further
+// gives, so what grouping, the judge and the drafts read is what it was.
+func TestTheStartOfATextIsTheSameAsBefore(t *testing.T) {
+	doc := "<h1>A title</h1> <p>One  <b>two</b>\nthree &amp; fö𝗼ur</p><ul><li>a</li><li>b</li></ul>"
+	for most := range 40 {
+		if got, want := Cut(LinesHTML(doc, MaxUncut), most), LinesHTML(doc, most); got != want {
+			t.Errorf("at %d letters Cut gives %q, want %q", most, got, want)
+		}
+		if got, want := Cut(Lines("  One\n\ntwo  three\n", MaxUncut), most), Lines("  One\n\ntwo  three\n", most); got != want {
+			t.Errorf("at %d letters Cut gives %q, want %q", most, got, want)
+		}
+	}
+}
+
 func FuzzPlainMarkdown(f *testing.F) {
 	f.Add("# Title\n[![b](i)](l) **bold** [x](y)\n```\ncode\n```", 50)
 	f.Add("<p>a</p>\n> - [ ] 1) <b", 5)

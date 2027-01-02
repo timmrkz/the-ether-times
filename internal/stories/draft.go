@@ -1514,6 +1514,9 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 		return 0, nil, Result{}, ErrNothingSaid
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)
+	if err := e.Store.AddTexts(id, pageTexts(pages, e.Store.Now())); err != nil {
+		return 0, nil, Result{}, err
+	}
 	note := asked
 	// Research drafts with nothing asked: its drafts are steered by the
 	// story's note, as Write's are, and the fact check takes the note's

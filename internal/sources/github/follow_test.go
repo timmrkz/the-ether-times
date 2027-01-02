@@ -282,7 +282,8 @@ func FuzzParseFollowed(f *testing.F) {
 	f.Add(strings.Repeat("long ", sources.MaxWhole/4))
 	f.Fuzz(func(t *testing.T, doc string) {
 		for _, what := range []string{followRepo, followIssue, followRelease, followCommit} {
-			title, text, err := ParseFollowed(what, []byte(doc))
+			title, said, err := ParseFollowed(what, []byte(doc))
+			text := sources.PlainMarkdown(said, sources.MaxWhole)
 			if err != nil && (title != "" || text != "") {
 				t.Fatalf("an error with %q %q", title, text)
 			}
@@ -290,7 +291,8 @@ func FuzzParseFollowed(f *testing.F) {
 				t.Fatalf("not held: %q %q", title, text)
 			}
 		}
-		title, text := ParseEIP([]byte(doc))
+		title, said := ParseEIP([]byte(doc))
+		text := sources.PlainMarkdown(said, sources.MaxWhole)
 		if len([]rune(title)) > sources.MaxTitle || len([]rune(text)) > sources.MaxWhole {
 			t.Fatalf("an EIP not held: %q %q", title, text)
 		}

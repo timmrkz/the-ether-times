@@ -107,6 +107,9 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.data.AddTexts(b.ID, []istore.Text{{Of: "x1", Kind: "post", Text: "Glamsterdam ships ePBS, and every word after it", At: st.data.Now()}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := st.data.AddPages(b.ID, "s1", []istore.ResearchPage{{Link: "https://blog.example.org/epbs", Text: "ePBS moves block building into the protocol", At: st.data.Now()}}); err != nil {
 		t.Fatal(err)
 	}
@@ -231,6 +234,9 @@ func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	// be tried again on them.
 	if pages := later["pages/"+b.ID+"/s1.json"]; !strings.Contains(pages, "ePBS moves block building into the protocol") {
 		t.Errorf("the report does not hold the pages research read for the story:\n%s", pages)
+	}
+	if texts := later["texts/"+b.ID+".jsonl"]; !strings.Contains(texts, "and every word after it") {
+		t.Errorf("the report does not hold the whole texts of the brief:\n%s", texts)
 	}
 	if chosen := later["choices/"+b.ID+".json"]; !strings.Contains(chosen, `"about":"x1"`) {
 		t.Errorf("the report does not hold what the app chose for the brief:\n%s", chosen)

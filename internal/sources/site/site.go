@@ -197,6 +197,7 @@ func (r Reader) article(ctx context.Context, reader page.Reader, l Link, since t
 		it.Title = words
 	}
 	it.Text = sources.Lines(cmp.Or(got.Laid, got.Text), sources.MaxText)
+	it.Uncut = got.Uncut
 	if it.Title == "" && it.Text == "" {
 		return store.Item{}, err
 	}

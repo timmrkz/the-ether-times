@@ -119,6 +119,9 @@ func TestANewsSearchOfTheWindow(t *testing.T) {
 	if body.Query != "Ethereum protocol upgrades" || body.Category != "news" || body.StartPublishedDate != "2026-12-01T00:00:00.000Z" || body.NumResults != Results {
 		t.Errorf("sent %+v", body)
 	}
+	if !body.Contents.Text || it.Uncut != it.Text {
+		t.Errorf("asked for the whole text: %v, kept %q", body.Contents.Text, it.Uncut)
+	}
 	second, _ := a.read("Ethereum protocol upgrades", res.Cursor, b)
 	if a.bodies[1].StartPublishedDate != "2026-12-08T16:20:00.000Z" || len(second.Items) != 0 {
 		t.Errorf("the second search sent %+v and found %d: want it to start after the newest found", a.bodies[1], len(second.Items))

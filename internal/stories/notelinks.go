@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
@@ -59,6 +60,15 @@ func NoteLinks(note string) []string {
 		}
 	}
 	return links
+}
+
+// pageTexts is pages as they are kept, whole, see store.TextsFile.
+func pageTexts(pages []store.Linked, at time.Time) []store.Text {
+	out := make([]store.Text, len(pages))
+	for i, l := range pages {
+		out[i] = store.TextOfPage(l, at)
+	}
+	return out
 }
 
 // readNote reads the pages the first noteLinks links of note lead to,

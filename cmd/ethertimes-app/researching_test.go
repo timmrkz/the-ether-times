@@ -881,6 +881,9 @@ func TestResearchOfAQueuedStoryLandsWhateverItsBriefDoes(t *testing.T) {
 				if pages, err := s.store.data.PagesBytes(holds); err != nil || len(pages) != 1 {
 					t.Errorf("the brief that holds the story keeps the pages of %d stories, want its own, %v", len(pages), err)
 				}
+				if texts, err := s.store.data.Texts(holds); err != nil || !slices.ContainsFunc(texts, func(x istore.Text) bool { return x.Kind == istore.TextPage && x.Text != "" }) {
+					t.Errorf("the brief that holds the story has the whole texts %+v, %v, want those of the pages read", texts, err)
+				}
 				mu.Lock()
 				defer mu.Unlock()
 				if c.next && !strings.Contains(drafted, note) {

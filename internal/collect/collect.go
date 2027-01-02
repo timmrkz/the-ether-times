@@ -388,6 +388,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	slices.SortStableFunc(due, func(a, b store.Source) int { return cmp.Compare(slowest(b), slowest(a)) })
 	w := &writer{c: c, brief: brief.ID, at: now, seen: seen, linked: linked(brief), told: told, total: len(due)}
 	fl := newFollower(c, brief)
+	w.read = fl.takeRead
 	w.result.Brief, w.result.Sources, w.result.Carried = brief.ID, len(due), carried
 	budgets := c.Budgets
 	if budgets == nil {
@@ -922,6 +923,10 @@ type writer struct {
 	// shares is Ethereum's shares a dashboard gave, see store.Share.
 	shares  []store.Share
 	reached map[int64]reach
+	// texts is what the items and the pages read since say, whole, and read
+	// gives the pages, see follower.takeRead.
+	texts []store.Text
+	read  func() []store.Linked
 }
 
 // reach is how far a read of a source came: the cursor the next one
@@ -948,10 +953,20 @@ type movedTo struct {
 // so a place walked is not taken for visited, and a source does not
 // carry on past items that were not kept. A brief that cannot be
 // written keeps everything for the next flush, and the next collection
-// reads it all again from the same cursors when none could.
+// reads it all again from the same cursors when none could. The whole texts
+// go before the brief for the same reason: an item in the brief is not
+// read again, so its text would be lost.
 func (w *writer) flush() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	for _, l := range w.read() {
+		w.texts = append(w.texts, store.TextOfPage(l, w.at))
+	}
+	if err := w.c.Store.AddTexts(w.brief, w.texts); err != nil {
+		w.failed(err)
+		return
+	}
+	w.texts = nil
 	if len(w.pending) > 0 || len(w.moves) > 0 || len(w.late) > 0 || len(w.picks) > 0 || len(w.shares) > 0 {
 		ran, err := w.ran()
 		if err != nil {
@@ -1100,7 +1115,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 				seen++
 				if it.Bookmarked || it.Answered {
 					it.Source = src.ID
-					w.picks = append(w.picks, it)
+					w.picks = append(w.picks, w.keepText(it))
 				}
 			}
 		}
@@ -1114,6 +1129,9 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	w.shares = append(w.shares, r.res.Shares...)
 	// What src gave waits for the end of the reading, see flush, and
 	// counts as seen at once, so no later source gives it again.
+	for i := range fresh {
+		fresh[i] = w.keepText(fresh[i])
+	}
 	w.pending = append(w.pending, fresh...)
 	for id, url := range moved {
 		if w.moves == nil {
@@ -1165,6 +1183,14 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health,
 				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk, Tries: tries, By: r.res.By}})
 	}
+}
+
+// keepText keeps what it says, whole, for the next flush, and gives it as its
+// brief has it.
+func (w *writer) keepText(it store.Item) store.Item {
+	w.texts = append(w.texts, store.TextsOf(it, w.at)...)
+	it.Uncut = ""
+	return it
 }
 
 // missedMost is how many places that failed a source's health names, with

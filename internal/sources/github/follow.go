@@ -199,6 +199,7 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 		return ans.Body, err
 	}
 	out := store.Linked{URL: link}
+	said := ""
 	switch t.what {
 	case followFile:
 		doc, err := get(t.page(api), true)
@@ -209,10 +210,10 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 			return store.Linked{}, err
 		}
 		if t.eip {
-			out.Title, out.Whole = ParseEIP(doc)
+			out.Title, said = ParseEIP(doc)
 		} else {
 			out.Title = sources.Plain(t.owner+"/"+t.name+": "+t.ref, sources.MaxTitle)
-			out.Whole = sources.PlainMarkdown(string(doc), sources.MaxWhole)
+			said = string(doc)
 		}
 	case followRepo:
 		doc, err := get(t.page(api), false)
@@ -226,7 +227,7 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 		readme, err := get(t.repo(api)+"/readme", true)
 		switch {
 		case err == nil:
-			out.Whole = sources.PlainMarkdown(string(readme), sources.MaxWhole)
+			said = string(readme)
 		case !errors.Is(err, sources.ErrMissing):
 			return store.Linked{}, err
 		}
@@ -235,7 +236,7 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 		if err != nil {
 			return store.Linked{}, err
 		}
-		if out.Title, out.Whole, err = ParseFollowed(t.what, doc); err != nil {
+		if out.Title, said, err = ParseFollowed(t.what, doc); err != nil {
 			return store.Linked{}, err
 		}
 		if t.what == followRelease && t.ref == "" {
@@ -243,6 +244,7 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 		}
 		out.Title = sources.Plain(t.owner+"/"+t.name+" "+out.Title, sources.MaxTitle)
 	}
+	out.Whole, out.Uncut = sources.PlainMarkdown(said, sources.MaxWhole), sources.LinesMarkdown(said, sources.MaxUncut)
 	out.Text = sources.Plain(out.Whole, sources.MaxLinked)
 	if out.Title == "" && out.Text == "" {
 		return store.Linked{}, ErrNotFollowable
@@ -278,7 +280,7 @@ var ErrNotFollowable = errors.New("GitHub did not answer as its API does")
 
 // ParseFollowed reads GitHub's answer about what a link leads to, of the
 // kind what, repo, issue, release or commit, and gives its title and its
-// text made plain. A repository's text is its README, read apart.
+// text, in Markdown. A repository's text is its README, read apart.
 func ParseFollowed(what string, doc []byte) (title, text string, err error) {
 	var f struct {
 		FullName    string  `json:"full_name"`
@@ -330,13 +332,13 @@ func ParseFollowed(what string, doc []byte) (title, text string, err error) {
 	default:
 		return "", "", ErrNotFollowable
 	}
-	return sources.Plain(title, sources.MaxTitle), sources.PlainMarkdown(text, sources.MaxWhole), nil
+	return sources.Plain(title, sources.MaxTitle), text, nil
 }
 
 // ParseEIP reads an EIP or an ERC as its file in ethereum/EIPs or
 // ethereum/ERCs has it: its number and title from the header between
 // its two lines of dashes, and as its text the description there and
-// the words after it.
+// the words after it, in Markdown.
 func ParseEIP(doc []byte) (title, text string) {
 	s := strings.TrimPrefix(string(doc), "\uFEFF")
 	head := map[string]string{}
@@ -358,6 +360,5 @@ func ParseEIP(doc []byte) (title, text string) {
 		}
 		title = prefix + n + ": " + title
 	}
-	text = sources.PlainMarkdown(head["description"]+"\n\n"+s, sources.MaxWhole)
-	return sources.Plain(title, sources.MaxTitle), text
+	return sources.Plain(title, sources.MaxTitle), head["description"] + "\n\n" + s
 }

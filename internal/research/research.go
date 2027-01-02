@@ -38,6 +38,9 @@ type Page struct {
 	// Whole is the page's text further than Text, what the model reads of it,
 	// for lookAgain, empty for a page with no more.
 	Whole string
+	// Uncut is all of the page's text, which KeepPages is given to keep and nothing
+	// else reads, empty for a page the app did not read now.
+	Uncut string
 	Links []string
 	// refused says the site did not let the app read it, so it is the app's
 	// own copy, see state.itemPage.

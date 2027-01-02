@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
 )
 
 // made is a PDF of the parts given, numbered from 1, the first its
@@ -64,7 +65,7 @@ func draws(s string) string { return "BT /F 12 Tf 72 720 Td (" + s + ") Tj ET" }
 // text has beyond ASCII and the ones a font draws as one.
 func TestAFilingIsRead(t *testing.T) {
 	t.Parallel()
-	l, err := readPDF(fixture(t, "filing.pdf"))
+	l, err := readPDF(fixture(t, "filing.pdf"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,20 +92,36 @@ func TestAPDFsTitleIsRead(t *testing.T) {
 		"/Info << /Title 7 >>":                          "",
 		"":                                              "",
 	} {
-		l, err := readPDF(made(info, onePage("", stream("", draws("The filing says so")))...))
+		l, err := readPDF(made(info, onePage("", stream("", draws("The filing says so")))...), nil)
 		if err != nil || l.Title != want || l.Text != "The filing says so" {
 			t.Errorf("%s gave %+v, %v, want the title %q", info, l, err, want)
 		}
 	}
 }
 
-// A long report is read from its start to MaxText and no further.
+// The model is given a long report from its start to MaxText and no further, and
+// all of it is kept, every page. Once research has all it looks through, that is
+// handed on, so a report too long to end in time is not lost.
 func TestALongPDFIsCutAsAPageIs(t *testing.T) {
 	t.Parallel()
 	line := draws(strings.Repeat("words and ", 40))
-	l, err := readPDF(made("", onePage("", stream("", strings.Repeat(line+" ", 200)))...))
+	l, err := readPDF(made("", onePage("", stream("", strings.Repeat(line+" ", 200)))...), nil)
 	if n := len([]rune(l.Text)); err != nil || n > MaxText || n < MaxText-10 || !strings.HasSuffix(l.Text, "…") {
 		t.Errorf("a long PDF gives %d runes, %v", n, err)
+	}
+	words := strings.Repeat("words and ", 40)
+	if got := strings.Count(l.Uncut, strings.TrimSpace(words)); got != 200 {
+		t.Errorf("%d of its 200 lines are kept", got)
+	}
+	starts := 0
+	again, err := readPDF(made("", onePage("", stream("", strings.Repeat(line+" ", 200)))...), func(start store.Linked) {
+		starts++
+		if start.Whole != l.Whole || start.Text != l.Text {
+			t.Error("its start is not what research looks through")
+		}
+	})
+	if err != nil || starts != 1 || again.Uncut != l.Uncut {
+		t.Errorf("its start was given %d times, %v", starts, err)
 	}
 }
 
@@ -120,7 +137,7 @@ func TestAPDFTheAppDoesNotReadSaysWhy(t *testing.T) {
 		"cut short":    {fixture(t, "filing.pdf")[:9000], errBroken},
 		"no pages":     {made("", "<< /Type /Catalog >>"), errScan},
 	} {
-		if l, err := readPDF(c.doc); !errors.Is(err, c.want) {
+		if l, err := readPDF(c.doc, nil); !errors.Is(err, c.want) {
 			t.Errorf("%s gave %+v, %v, want %v", name, l, err, c.want)
 		}
 	}
@@ -130,7 +147,7 @@ func TestAPDFTheAppDoesNotReadSaysWhy(t *testing.T) {
 // password, as it does in Preview, and is read.
 func TestAPDFLockedAgainstPrintingIsRead(t *testing.T) {
 	t.Parallel()
-	if l, err := readPDF(fixture(t, "noprint.pdf")); err != nil || !strings.Contains(l.Text, "a limit of $50 million") {
+	if l, err := readPDF(fixture(t, "noprint.pdf"), nil); err != nil || !strings.Contains(l.Text, "a limit of $50 million") {
 		t.Errorf("gave %+v, %v", l, err)
 	}
 }
@@ -144,18 +161,18 @@ func TestWhatOfAPDFIsRead(t *testing.T) {
 	for i := range 12 {
 		forms = append(forms, stream(fmt.Sprintf("/Type /XObject /Subtype /Form /Resources << /XObject << /X %d 0 R >> >>", 7+i), calls))
 	}
-	if l, err := readPDF(made("", forms...)); err != nil || l.Text != "The filing" {
+	if l, err := readPDF(made("", forms...), nil); err != nil || l.Text != "The filing" {
 		t.Errorf("forms in forms gave %+v, %v", l, err)
 	}
 	parts := onePage("", stream("", "BT /F 12 Tf 72 720 Td (The filing) Tj ET"), stream("", "BT 72 700 Td (says so) Tj ET"))
 	parts[2] = strings.Replace(parts[2], "/Contents 4 0 R", "/Contents [4 0 R 6 0 R]", 1)
-	if l, err := readPDF(made("", parts...)); err != nil || l.Text != "The filing says so" {
+	if l, err := readPDF(made("", parts...), nil); err != nil || l.Text != "The filing says so" {
 		t.Errorf("a page in two parts gave %+v, %v", l, err)
 	}
 	for blank, want := range map[int]error{maxPDFPages - 1: nil, maxPDFPages: errScan} {
 		long := onePage("", stream("", draws("The filing")), "<< /Type /Page /Parent 2 0 R >>")
 		long[1] = fmt.Sprintf("<< /Type /Pages /Kids [%s 3 0 R] /Count %d >>", strings.Repeat("6 0 R ", blank), blank+1)
-		if l, err := readPDF(made("", long...)); !errors.Is(err, want) {
+		if l, err := readPDF(made("", long...), nil); !errors.Is(err, want) {
 			t.Errorf("text after %d pages of pictures gave %+v, %v, want %v", blank, l, err, want)
 		}
 	}
@@ -185,7 +202,7 @@ func TestAFontsOwnLettersAreRead(t *testing.T) {
 	} {
 		parts := onePage("", stream("", "BT /F 12 Tf 72 720 Td "+c.draw+" ET"), program(c.maps))
 		parts[4] = c.font
-		if l, err := readPDF(made("", parts...)); err != nil || l.Text != c.want {
+		if l, err := readPDF(made("", parts...), nil); err != nil || l.Text != c.want {
 			t.Errorf("%s gave %q, %v, want %q", name, l.Text, err, c.want)
 		}
 	}
@@ -210,7 +227,7 @@ func TestPiecesOfTextAreParted(t *testing.T) {
 	} {
 		parts := onePage("", stream("", draw))
 		parts[4] = "<< /Type /Font /Subtype /TrueType /BaseFont /Half /Encoding /WinAnsiEncoding /FirstChar 32 /Widths [" + strings.Repeat("500 ", 95) + "] >>"
-		if l, err := readPDF(made("", parts...)); err != nil || l.Text != want {
+		if l, err := readPDF(made("", parts...), nil); err != nil || l.Text != want {
 			t.Errorf("%s\ngave %q, %v, want %q", draw, l.Text, err, want)
 		}
 	}
@@ -222,7 +239,7 @@ func FuzzPDF(f *testing.F) {
 	f.Add(made("", onePage("", stream("/Filter /FlateDecode", packed(draws("Packed"))))...))
 	f.Add(fixture(f, "noprint.pdf"))
 	f.Fuzz(func(t *testing.T, doc []byte) {
-		l, err := readPDF(doc)
+		l, err := readPDF(doc, nil)
 		if (err == nil) != (l.Text != "") {
 			t.Fatalf("%+v with %v", l, err)
 		}

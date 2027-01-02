@@ -3,14 +3,16 @@ package store
 import (
 	"errors"
 	"slices"
+	"strings"
 	"time"
-
-	"github.com/spf13/afero"
 )
 
-// Posts are public, but their authors are people, so the words of an
-// item are kept 60 days from its collection, and after that only an
-// item a brief ran keeps them, see CLAUDE.md's Careful with people.
+// What the app works with every day, each brief with its items, goes back 60 days,
+// so it does not grow without end: research searches it and Today reads it. After
+// that only an item a brief ran keeps its words there. Nothing is lost by it. Every
+// word taken out is among the brief's texts first, see TextsFile, and a brief is
+// never taken away, nor what it ran, as the user asked on 2 January 2027: "what
+// should never be deleted are the briefs that we generate."
 
 // Forget takes the words of other people out of every brief whose
 // window ended before before, but for the items of the stories a brief
@@ -19,25 +21,31 @@ import (
 // headline of a story it did not run, which grouping took from its
 // items' words, see stories.Head, and what research found for
 // a story it did not run, which quotes the pages it read, and the pages
-// research read, see PagesDir. A story of
+// research read for one, see PagesDir. What the items and those pages say is
+// kept with the brief's texts first. A story of
 // Tim's own keeps
 // its headline, and every story keeps its note and drafts. What is left
 // is the app's own count of it, its ID, so a later collection still
 // knows it, and its source, its time, its kind and its place, which the
 // counts of a source's life read, see SourceCounts. The newest brief is
 // left alone while it has not gone out, since it is the one Today works
-// on. A damaged brief loses all that is in its file. A brief whose items
+// on, and a damaged one always. A brief whose items
 // have nothing left to forget is not read, its index says so, see briefIndex.Words, so a collection pays for this only once a brief
 // is old. What came of the tests of the Laboratory goes too, once it is as old,
 // see LabName, and so does a sentence held against a question of any brief once the page
 // it is of is as old: memory brings those of 60 days, and they go with their own.
 // It gives how many items it emptied, for the app's log.
 func (s *Store) Forget(before time.Time) (int, error) {
-	old, held, pages, damaged, err := s.toForget(before)
+	old, held, pages, ran, err := s.toForget(before)
 	if err != nil {
 		return 0, err
 	}
 	n := 0
+	for _, id := range old {
+		if err := s.keepWords(id); err != nil {
+			return n, err
+		}
+	}
 	for _, id := range slices.Concat(old, held) {
 		err := s.UpdateBrief(id, func(b *Brief) error {
 			b.forgetHeld(before)
@@ -54,32 +62,89 @@ func (s *Store) Forget(before time.Time) (int, error) {
 	// keeps no item's words, and is tried again on the next Collect.
 	var errs []error
 	for _, id := range pages {
-		errs = append(errs, s.forgetPages(id))
-	}
-	for _, id := range damaged {
-		errs = append(errs, s.forgetDamaged(id))
+		errs = append(errs, s.forgetPages(id, ran))
 	}
 	errs = append(errs, s.forgetLab(before))
 	return n, errors.Join(errs...)
 }
 
-// forgetPages takes the pages research read for brief away.
-func (s *Store) forgetPages(brief string) error {
+// keepWords keeps what the items of brief say with its texts, but for those
+// that are among them, as all are since 2 January 2027.
+func (s *Store) keepWords(brief string) error {
+	b, err := s.Brief(brief)
+	if err != nil {
+		return err
+	}
+	var texts []Text
+	for _, it := range b.Items {
+		if !it.words() {
+			continue
+		}
+		texts = append(texts, TextsOf(it, it.At)...)
+		for _, l := range it.Linked {
+			if l.Followed {
+				texts = append(texts, TextOfPage(l, it.At))
+			}
+		}
+	}
+	return s.addMissingTexts(brief, texts)
+}
+
+// forgetPages takes the pages in brief of every story but those of ran away, once
+// its texts have what they say.
+func (s *Store) forgetPages(brief string, ran map[string]bool) error {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
-	return s.removePages(brief)
+	var errs []error
+	for _, path := range s.unsentPages(brief, ran) {
+		var texts []Text
+		for _, p := range s.readPages(path) {
+			// What a brief told is the app's own words, no source.
+			if !strings.HasPrefix(p.Link, "http") {
+				continue
+			}
+			p.Uncut = p.Text
+			texts = append(texts, TextsOfPages([]ResearchPage{p})...)
+		}
+		if err := s.addMissingTexts(brief, texts); err != nil {
+			return err
+		}
+		errs = append(errs, s.files.Remove(path))
+	}
+	return errors.Join(errs...)
+}
+
+// ranStories is every story a brief that went out ran, whichever brief it was
+// read for, since one queued runs on a later day. With the briefs lock held.
+func (s *Store) ranStories(ids []string) (map[string]bool, error) {
+	ran := map[string]bool{}
+	for _, id := range ids {
+		x, err := s.indexOf(id)
+		if err != nil {
+			return nil, err
+		}
+		if x.Out {
+			for _, t := range x.Told {
+				ran[t.Story] = true
+			}
+		}
+	}
+	return ran, nil
 }
 
 // toForget is the briefs with words of an item Forget takes out, those
-// with pages research read, which a brief whose items an older build
+// with a sentence that is only held, and those with pages research read for a story
+// they did not run, which a brief whose items an older build
 // emptied, or that holds only stories of Tim's own, may keep though no item
-// has words left, and the damaged ones whose file still holds something, see
-// DamagedFile.
-func (s *Store) toForget(before time.Time) (words, held, pages, damaged []string, err error) {
+// has words left, and the stories that were run. None is a damaged one.
+func (s *Store) toForget(before time.Time) (words, held, pages []string, ran map[string]bool, err error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
 	ids, err := s.everyBrief()
 	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	if ran, err = s.ranStories(ids); err != nil {
 		return nil, nil, nil, nil, err
 	}
 	newest := true
@@ -89,9 +154,6 @@ func (s *Store) toForget(before time.Time) (words, held, pages, damaged []string
 			return nil, nil, nil, nil, err
 		}
 		if x.Damaged {
-			if x.To.Before(before) && s.holdsWords(id) {
-				damaged = append(damaged, id)
-			}
 			continue
 		}
 		open := newest && !x.Out
@@ -102,16 +164,11 @@ func (s *Store) toForget(before time.Time) (words, held, pages, damaged []string
 		} else if !x.Held.IsZero() && x.Held.Before(before) {
 			held = append(held, id)
 		}
-		if !old {
-			continue
-		}
-		if dir, err := s.pagesDir(id); err == nil {
-			if has, _ := afero.DirExists(s.files, dir); has {
-				pages = append(pages, id)
-			}
+		if old && len(s.unsentPages(id, ran)) > 0 {
+			pages = append(pages, id)
 		}
 	}
-	return words, held, pages, damaged, nil
+	return words, held, pages, ran, nil
 }
 
 // ran is the items of the stories b ran, see Brief.Ran.
