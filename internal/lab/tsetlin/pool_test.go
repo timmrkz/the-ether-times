@@ -169,3 +169,31 @@ func TestAPoolIsTakenUpAsItWas(t *testing.T) {
 		}
 	}
 }
+
+// Taught by the loss of arXiv 2611.26114 in place of the margin, the pool
+// learns noisy XOR as well.
+func TestTheLossTeachesNoisyXOR(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(5, 1))
+	train, answers := noisyXOR(r, 5000, true)
+	test, truths := noisyXOR(r, 5000, false)
+	m := &Coalesced{Pools: []*Pool{NewPool(PoolSettings{Clauses: 100, Answers: 2, Features: 24, S: 3.9, States: 100, Drop: 1, MostLiterals: 24, Active: 24, Uniform: true}, r)}}
+	for range 10 {
+		for _, i := range r.Perm(len(train)) {
+			a := 0
+			if answers[i] {
+				a = 1
+			}
+			m.LearnLoss([][]uint32{both(train[i], 12)}, a, []int{1 - a}, Learned)
+		}
+	}
+	ok := 0
+	for i, x := range test {
+		if (best(m, both(x, 12), 2) == 1) == truths[i] {
+			ok++
+		}
+	}
+	if share := float64(ok) / float64(len(test)); share < 0.9 {
+		t.Errorf("taught by the loss, noisy XOR was answered right %.1f %% of the time", 100*share)
+	}
+}

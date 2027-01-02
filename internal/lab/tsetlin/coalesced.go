@@ -31,12 +31,14 @@ func (m *Coalesced) Learn(inputs [][]uint32, truth, negative int) (wrong bool) {
 	return wrong
 }
 
+// sum is the vote for a. The margin-based rule moves weights by whole steps,
+// so it is a whole number there.
 func (m *Coalesced) sum(a int) int {
-	v := 0
+	v := 0.0
 	for _, p := range m.Pools {
 		v += p.Sum(a)
 	}
-	return v
+	return int(v)
 }
 
 func (m *Coalesced) clip(v int) int { return min(m.T, max(-m.T, v)) }

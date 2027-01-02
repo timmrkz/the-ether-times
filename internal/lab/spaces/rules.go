@@ -40,7 +40,7 @@ type Rules struct {
 type Level struct {
 	clauses  [][]uint32
 	Bubbles  [][]int32
-	Strength [][]int32
+	Strength [][]float32
 	Of       map[int32][]int32
 	base     uint32
 }
@@ -50,9 +50,9 @@ type Level struct {
 // those of all pools together at the start, shared out evenly, so one pool for
 // all three spaces, or two with a space taken out, start as big as three. The
 // machine starts tiny and grows by the law a network grows by, in internal/lab
-// spaces' grower, up to mostClauses. Its margin T grows with it, a third of its
-// clauses, as the coalesced machine has it for text: 2,000 for 6,000.
-var Setting = tsetlin.PoolSettings{Clauses: 96, S: 10, States: 50, Drop: 1, MostLiterals: 4, Active: 32}
+// spaces' grower, up to mostClauses. It learns by the loss of the loss-guided
+// machine, whose settings are tsetlin.Learned, so it has no margin.
+var Setting = tsetlin.PoolSettings{Clauses: 96, S: 10, States: 50, Drop: 1, MostLiterals: 4, Active: 32, Uniform: true}
 
 // mostClauses is as many as the machine grows to, all pools together.
 const mostClauses = 12000
@@ -76,20 +76,8 @@ func NewRules(sizes Sizes, words []int32, pools [][views]bool, seed uint64) *Rul
 		l.machine.Pools = append(l.machine.Pools, tsetlin.NewPool(set, l.r))
 	}
 	l.stamp = make([]uint32, int(sizes.causation())+levelsMost*places*bubbleRoom)
-	l.margin()
 	return l
 }
-
-// clauses is how many the machine has, all pools together.
-func (l *Rules) clauses() int {
-	n := 0
-	for _, p := range l.machine.Pools {
-		n += p.Clauses()
-	}
-	return n
-}
-
-func (l *Rules) margin() { l.machine.T = max(1, l.clauses()/3) }
 
 // Grow adds half as many clauses again to every pool, up to mostClauses.
 func (l *Rules) Grow() {
@@ -97,7 +85,6 @@ func (l *Rules) Grow() {
 		room := mostClauses/len(l.machine.Pools) - p.Clauses()
 		p.Grow(min(room, max(Setting.Clauses/len(l.machine.Pools), p.Clauses()/2)))
 	}
-	l.margin()
 }
 
 // Size is how many clauses hold a literal, of all it grew to.
@@ -132,13 +119,15 @@ func (l *Rules) Expect(s Seen, scores []float32) {
 	l.machine.Scores(l.inputs(b), scores)
 }
 
-// Correct teaches the machine the truth, held against one of the words it
-// is held against, as the papers' machine for several answers draws one. It
-// has no loss to give.
+// Correct teaches the machine the truth, held against the words it is held
+// against, by the loss of the loss-guided machine, and gives that loss.
 func (l *Rules) Correct(s Seen, truth int32, against []int32) float64 {
 	b := l.mark(s)
-	l.machine.Learn(l.inputs(b), int(truth), int(against[l.r.IntN(len(against))]))
-	return 0
+	others := make([]int, len(against))
+	for i, w := range against {
+		others[i] = int(w)
+	}
+	return l.machine.LearnLoss(l.inputs(b), int(truth), others, tsetlin.Learned)
 }
 
 // mark is the bits of s with those of causation: the bubbles that the other
@@ -215,7 +204,7 @@ func (l *Rules) Draw() *Level {
 	lv := &Level{Of: map[int32][]int32{}, base: l.sizes.causation() + uint32(len(l.space.Levels))*places*bubbleRoom}
 	type seat struct {
 		bubble int32
-		weight int32
+		weight float32
 	}
 	seats := map[int32][]seat{}
 	for _, p := range l.machine.Pools {
@@ -228,7 +217,7 @@ func (l *Rules) Draw() *Level {
 			b := int32(len(lv.clauses))
 			lv.clauses = append(lv.clauses, held)
 			lv.Bubbles = append(lv.Bubbles, top(ws, members))
-			strength := make([]int32, len(lv.Bubbles[b]))
+			strength := make([]float32, len(lv.Bubbles[b]))
 			for i, w := range lv.Bubbles[b] {
 				seats[w] = append(seats[w], seat{b, ws[w]})
 				strength[i] = ws[w]
@@ -249,7 +238,7 @@ func (l *Rules) Draw() *Level {
 }
 
 // top is the words of the n largest weights over nothing.
-func top(w []int32, n int) []int32 {
+func top(w []float32, n int) []int32 {
 	var out []int32
 	for i, x := range w {
 		if x > 0 {

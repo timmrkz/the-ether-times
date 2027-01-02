@@ -33,19 +33,30 @@ func TestALearnerGrowsWhereItStandsStill(t *testing.T) {
 		ranks []float64
 		grow  bool
 	}{
+		// A steady fall is no reason to grow.
 		{at(0.5), false},
+		{at(0.45), false},
 		{at(0.4), false},
-		// It stands still after three windows, and grows.
-		{noisy(0.399, 0.05), true},
+		{at(0.35), false},
 		{at(0.3), false},
-		// Standing still again before its pace is no reason yet.
-		{noisy(0.299, 0.05), false},
+		// Here the fall slowed, and it grows.
 		{noisy(0.3, 0.05), true},
-		{noisy(0.3, 0.06), false},
-		{noisy(0.3, 0.05), false},
-		// Three windows on it stands where it stood, so it stops.
-		{noisy(0.3, 0.06), false},
+		// After a growth nothing is judged before its pace, six windows.
+		{at(0.25), false},
 		{at(0.2), false},
+		{at(0.15), false},
+		{at(0.1), false},
+		{at(0.05), false},
+		// It slowed again and stands lower than before it grew: it grows.
+		{noisy(0.05, 0.05), true},
+		{noisy(0.05, 0.06), false},
+		{noisy(0.05, 0.05), false},
+		{noisy(0.05, 0.06), false},
+		{noisy(0.05, 0.05), false},
+		{noisy(0.05, 0.06), false},
+		// Six windows on it has not fallen at all, so it stops.
+		{noisy(0.05, 0.05), false},
+		{at(0.01), false},
 	}
 	var g grower
 	for i, s := range steps {

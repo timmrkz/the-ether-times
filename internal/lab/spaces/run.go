@@ -492,7 +492,7 @@ func (j *Judge) Connections(l *Rules, n int) []string {
 		if len(out) >= n {
 			break
 		}
-		out = append(out, fmt.Sprintf("%s → %s (%d)", j.bit(c.From), j.c.Word[j.learn.target[c.To]], c.Strength))
+		out = append(out, fmt.Sprintf("%s → %s (%.2f)", j.bit(c.From), j.c.Word[j.learn.target[c.To]], c.Strength))
 	}
 	return out
 }

@@ -23,13 +23,13 @@ type Pool struct {
 	set     PoolSettings
 	clauses []sparse
 	// weight[j][a] is what clause j counts for answer a.
-	weight [][]int32
+	weight [][]float32
 	// active[a] are the active literals of answer a.
 	active [][]uint32
 	fired  []bool
 	// firing are the clauses that fired, and sum is room to add their votes.
 	firing []int32
-	sum    []int32
+	sum    []float32
 	seen   []uint32
 	stamp  []uint32
 	now    uint32
@@ -46,6 +46,9 @@ type PoolSettings struct {
 	S                          float64
 	States                     int
 	Drop, MostLiterals, Active int
+	// Uniform starts the weights anywhere from -1 to 1, as the machine taught
+	// by a loss starts them, and not at -1 or 1.
+	Uniform bool
 }
 
 // sparse is a clause of the sparse machine: the features it took up and the
@@ -59,7 +62,7 @@ type sparse struct {
 // for or against each answer at random, as the coalesced machine's code
 // starts them.
 func NewPool(set PoolSettings, r *rand.Rand) *Pool {
-	p := &Pool{set: set, sum: make([]int32, set.Answers), stamp: make([]uint32, set.Features), r: r}
+	p := &Pool{set: set, sum: make([]float32, set.Answers), stamp: make([]uint32, set.Features), r: r}
 	p.active = make([][]uint32, set.Answers)
 	p.Grow(set.Clauses)
 	return p
@@ -69,9 +72,13 @@ func NewPool(set PoolSettings, r *rand.Rand) *Pool {
 // first ones were. What the others learned stays as it is.
 func (p *Pool) Grow(n int) {
 	for range n {
-		w := make([]int32, p.set.Answers)
+		w := make([]float32, p.set.Answers)
 		for a := range w {
-			w[a] = 1 - 2*int32(p.r.IntN(2))
+			if p.set.Uniform {
+				w[a] = float32(2*p.r.Float64() - 1)
+			} else {
+				w[a] = float32(1 - 2*p.r.IntN(2))
+			}
 		}
 		p.weight = append(p.weight, w)
 		p.clauses = append(p.clauses, sparse{})
@@ -118,10 +125,10 @@ func (p *Pool) fires(c *sparse, learning bool) bool {
 }
 
 // Sum is what the clauses that fired count for answer a.
-func (p *Pool) Sum(a int) int {
-	v := 0
+func (p *Pool) Sum(a int) float64 {
+	v := 0.0
 	for _, j := range p.firing {
-		v += int(p.weight[j][a])
+		v += float64(p.weight[j][a])
 	}
 	return v
 }
@@ -136,7 +143,7 @@ func (p *Pool) Scores(scores []float32) {
 		}
 	}
 	for a, v := range sum {
-		scores[a] += float32(v)
+		scores[a] += v
 	}
 }
 
@@ -326,7 +333,7 @@ func (p *Pool) Held(j int) []uint32 {
 }
 
 // Weights are what clause j counts for each answer, not to be changed.
-func (p *Pool) Weights(j int) []int32 {
+func (p *Pool) Weights(j int) []float32 {
 	return p.weight[j]
 }
 
@@ -338,7 +345,7 @@ type PoolState struct {
 	Set      PoolSettings
 	Features [][]uint32
 	States   [][]int16
-	Weight   [][]int32
+	Weight   [][]float32
 	Active   [][]uint32
 }
 

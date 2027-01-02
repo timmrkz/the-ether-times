@@ -124,7 +124,10 @@ rejected it: the test is of the papers' machine, not of a new one. So
 user's own getlin at the commit that follows it, then the coalesced machine,
 whose clauses all answers share with a weight each, and its sparse form, whose
 clauses hold only the features they took up. A flaw found on the way is fixed
-where it is, and said.
+where it is, and said. The machine in the memory learns by the explicit loss of
+the loss-guided machine, in place of the margin: a clause's feedback comes from
+how much it changes the cross entropy, and its weights follow the loss. The
+loss counts the truth and the words it is held against, as the network's does.
 
 The sparse form is needed for size alone. A gap has about 40,000 bits and about
 60 of them on. A clause of the dense machine keeps an automaton for each bit, so

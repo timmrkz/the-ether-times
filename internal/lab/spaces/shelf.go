@@ -28,7 +28,7 @@ type Shelf struct {
 
 // shelfFormat changes whenever the way a learner learns changes, so that what
 // an older build learned is not taken for what this one would.
-const shelfFormat = 4
+const shelfFormat = 6
 
 // keepEvery is how many windows go by between two times a learner is kept.
 const keepEvery = 16
@@ -172,7 +172,6 @@ func (n *Network) take(body []byte) error {
 // rulesKept is what the machine of rules keeps.
 type rulesKept struct {
 	Pools  []tsetlin.PoolState
-	T      int
 	Levels []levelKept
 	Rand   []byte
 }
@@ -180,7 +179,7 @@ type rulesKept struct {
 type levelKept struct {
 	Clauses  [][]uint32
 	Bubbles  [][]int32
-	Strength [][]int32
+	Strength [][]float32
 	Of       map[int32][]int32
 	Base     uint32
 }
@@ -190,7 +189,7 @@ func (l *Rules) keep() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	k := rulesKept{T: l.machine.T, Rand: r}
+	k := rulesKept{Rand: r}
 	for _, p := range l.machine.Pools {
 		k.Pools = append(k.Pools, p.State())
 	}
@@ -214,7 +213,6 @@ func (l *Rules) take(body []byte) error {
 	for i, st := range k.Pools {
 		l.machine.Pools[i] = tsetlin.Restore(st, l.r)
 	}
-	l.machine.T = k.T
 	l.space = &Space{}
 	for _, lv := range k.Levels {
 		of := lv.Of

@@ -22,7 +22,7 @@ type Connection struct {
 	From          uint32
 	To            int32
 	Level, Bubble int
-	Strength      int32
+	Strength      float32
 }
 
 // Connections are all the connections of the space, the strongest first.

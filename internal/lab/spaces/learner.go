@@ -45,17 +45,18 @@ const window = 8192
 // Grower is a learner whose size is set from outside it, by the law of grower.
 type Grower interface{ Grow() }
 
-// grower is the law a learner grows by. It starts tiny, and learns for as long
-// as its ranks on the kept gaps fall by more than luck would let them fall once
-// in 100 tries, the bar the judge uses. A learner gains less in one window
-// than luck moves, so the fall is taken over the second half of the time
-// since it last grew, which grows with that time: a slow fall shows in the
-// end, and standing still never does. Where it stands still, it grows by half.
-// After a growth it learns at least as many windows as it took to stand still
-// before, its own pace, since what it grew holds nothing yet. When it then
-// stands no lower, by that same bar, than where it stood before the growth,
-// growing was of no use and it stops. The gaps are the same each time, so
-// each is held against itself.
+// grower is the law a learner grows by. It starts tiny and learns while its
+// ranks on the kept gaps keep falling. A learner gains less in one window than
+// luck moves its ranks, so whether it still gains is not asked of a window:
+// the time since it last grew is cut in two halves, and it stands still once
+// the second half fell less than the first by more than luck would give once
+// in 100 tries, the bar the judge uses. A slow and steady fall is no reason to
+// grow, and a fall that came to an end is. Where it stands still, it grows by
+// half. After a growth it learns at least as many windows as it took to stand
+// still before, its own pace, since what it grew holds nothing yet. When it
+// then stands no lower, by that same bar, than where it stood before the
+// growth, or has not fallen at all since, growing was of no use and it stops. The gaps are the same each time,
+// so each is held against itself.
 type grower struct {
 	// since are the ranks after each window since it last grew.
 	since   [][]float64
@@ -69,8 +70,16 @@ type grower struct {
 func (g *grower) tick(now []float64) bool {
 	g.since = append(g.since, now)
 	n := len(g.since)
+	// The two halves are as long as each other, k windows each.
+	k := (n - 1) / 2
 	switch {
-	case g.stopped || n < 2 || fell(g.since[(n-1)/2], now):
+	case g.stopped:
+		return false
+	case g.still != nil && n >= g.pace && !fell(g.since[0], now):
+		// In as long as it took before, it did not fall at all.
+		g.stopped = true
+		return false
+	case k < 1 || !slowed(g.since[n-1-2*k], g.since[n-1-k], now):
 		return false
 	case g.still != nil && n < g.pace:
 		return false
@@ -82,19 +91,41 @@ func (g *grower) tick(now []float64) bool {
 	return true
 }
 
+// slowed says whether the ranks fell less from mid to now than from first to
+// mid, by more than luck gives once in 100 tries, by a paired test over the
+// gaps.
+func slowed(first, mid, now []float64) bool {
+	d := make([]float64, len(now))
+	for i := range now {
+		d[i] = (first[i] - mid[i]) - (mid[i] - now[i])
+	}
+	return significant(d)
+}
+
 // fell says whether the ranks fell from before to now by more than luck
 // gives once in 100 tries, by a paired test over the gaps.
 func fell(before, now []float64) bool {
-	n := float64(len(now))
-	sum, squares := 0.0, 0.0
+	d := make([]float64, len(now))
 	for i := range now {
-		d := before[i] - now[i]
-		sum += d
-		squares += d * d
+		d[i] = before[i] - now[i]
+	}
+	return significant(d)
+}
+
+// significant says whether d is above nothing on the whole by more than luck
+// gives once in 100 tries.
+func significant(d []float64) bool {
+	n := float64(len(d))
+	sum, squares := 0.0, 0.0
+	for _, v := range d {
+		sum += v
+		squares += v * v
 	}
 	m := sum / n
 	spread := math.Sqrt(max(0, squares/n-m*m) / n)
-	return m > 0 && (spread == 0 || m/spread > 2.326)
+	// A rank is a share of a thousand words, so what is under a billionth
+	// is the rounding of the sums and nothing that moved.
+	return m > 1e-9 && (spread == 0 || m/spread > 2.326)
 }
 
 // Counting is the floor to beat: it counts which bits stood with which word,
