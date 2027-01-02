@@ -27,12 +27,12 @@ func TestTheSmallMemoryIsTriedWithoutAStory(t *testing.T) {
 	text := spaces.Text{Name: "a.txt", From: srv.URL, Size: int64(len(body)), Sum: hex.EncodeToString(sum[:])}
 	l := &Lab{Store: st, Texts: spaces.Library{Files: afero.NewMemMapFs(), Dir: "/caches/texts", Client: srv.Client()},
 		Turn: func(context.Context) (func(), error) { return nil, errors.New("a turn of research was asked for") }}
-	tests := []Test{smallMemory(spaces.Trials[:1], text, text, spaces.Plan{Sizes: spaces.Sizes{Known: 10, Guessed: 5}})}
+	tests := []Test{smallMemory(spaces.Shapers, text, text, spaces.MemoryPlan{Guessed: 5, PourEvery: 1, Judged: 4})}
 	if err := l.Run(t.Context(), tests, Kept{}, func(Kept) {}); err != nil {
 		t.Fatal(err)
 	}
 	came := Last(st).Came["spaces"]
-	if len(came) != 1 || came[0].Headline != spaces.Trials[0].Name || came[0].Came != Told || !strings.Contains(came[0].Said, "Small network") {
+	if len(came) != 1 || came[0].Headline != tests[0].Cases[0].Name || came[0].Came != Told || !strings.Contains(came[0].Said, "Bubbles shaped by a small network") {
 		t.Errorf("kept %+v", came)
 	}
 }

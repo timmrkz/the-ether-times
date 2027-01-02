@@ -98,6 +98,9 @@ func (g *Gym) Gap(r *rand.Rand, size int) Gap {
 func (g *Gym) Gaps(seed uint64, n int) [exercises][]Gap {
 	r := rand.New(rand.NewPCG(seed, 97))
 	var out [exercises][]Gap
+	if len(g.spots) == 0 {
+		return out
+	}
 	for size := range exercises {
 		for range n {
 			out[size] = append(out[size], g.Gap(r, size))

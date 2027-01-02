@@ -103,19 +103,19 @@ func Walk(g, behavior *Graph, line []Node, seen func(int) bool, at, reach int) [
 }
 
 // step takes the light one step on.
+// The spots are taken in their order, so that what is added up comes out the
+// same every time.
 func (g *Graph) step(s Node, l Light) Light {
 	next := Light{}
-	for sp, v := range l {
+	for _, sp := range l.spots() {
+		v := l[sp]
 		switch s {
 		case Follow:
 			if sp.away == 0 {
 				continue
 			}
 			m := g.nodes[sp.n].by[sp.away]
-			sum := float32(0)
-			for _, w := range m {
-				sum += w
-			}
+			sum := g.nodes[sp.n].sums[sp.away]
 			for to, w := range m {
 				next[spot{to, 0}] += v * w / sum
 			}
@@ -134,6 +134,31 @@ func (g *Graph) step(s Node, l Light) Light {
 		}
 	}
 	return brightest(next)
+}
+
+// spots are the spots of l in their order.
+func (l Light) spots() []spot {
+	all := make([]spot, 0, len(l))
+	for sp := range l {
+		all = append(all, sp)
+	}
+	slices.SortFunc(all, func(a, b spot) int { return cmp.Or(cmp.Compare(a.n, b.n), cmp.Compare(a.away, b.away)) })
+	return all
+}
+
+// total is all the light of gave, added up in the order of the nodes, so that
+// it comes out the same every time.
+func total(gave map[Node]float32) float32 {
+	ns := make([]Node, 0, len(gave))
+	for n := range gave {
+		ns = append(ns, n)
+	}
+	slices.Sort(ns)
+	sum := float32(0)
+	for _, n := range ns {
+		sum += gave[n]
+	}
+	return sum
 }
 
 // brightest keeps the most spots with the most light.
@@ -159,10 +184,7 @@ func brightest(l Light) Light {
 func Answer(ways []Way) map[Node]float32 {
 	out := map[Node]float32{}
 	for _, w := range ways {
-		sum := float32(0)
-		for _, v := range w.Gave {
-			sum += v
-		}
+		sum := total(w.Gave)
 		for n, v := range w.Gave {
 			out[n] += w.Share * v / sum
 		}
@@ -175,10 +197,7 @@ func Answer(ways []Way) map[Node]float32 {
 // ways that lead to it are taken more.
 func Reward(behavior *Graph, ways []Way, truth Node) {
 	for _, w := range ways {
-		sum := float32(0)
-		for _, v := range w.Gave {
-			sum += v
-		}
+		sum := total(w.Gave)
 		if sum == 0 {
 			continue
 		}

@@ -1,0 +1,202 @@
+package spaces
+
+import (
+	"context"
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"sync"
+
+	"ethertimes/internal/lab/graph"
+	learn "ethertimes/internal/lab/rules"
+)
+
+// Shaper is a learner of the rules of the memory's spaces, as a trial names it.
+type Shaper struct {
+	Key, Name string
+	New       func(seed uint64) graph.Rule
+}
+
+// never says no to every question, so no bubble holds more than the node it is
+// around, and light goes along connections alone.
+type never struct{}
+
+func (never) Holds(graph.Belongs) float64 { return 0 }
+func (never) Correct(graph.Belongs, bool) {}
+
+// Shapers are the learners the memory is tried with, the first held against
+// the others: the space with no bubbles, then each learner of their rule.
+var Shapers = []Shaper{
+	{Key: "none", Name: "No learner, connections alone", New: func(uint64) graph.Rule { return never{} }},
+	{Key: "counting", Name: "Bubbles shaped by counting", New: func(uint64) graph.Rule { return learn.NewCounting() }},
+	{Key: "tsetlin", Name: "Bubbles shaped by the Tsetlin Machine", New: func(s uint64) graph.Rule { return learn.NewTsetlin(s) }},
+	{Key: "network", Name: "Bubbles shaped by a small network", New: func(s uint64) graph.Rule { return learn.NewNetwork(s) }},
+}
+
+// MemoryPlan is how a memory is taught and judged: among how many words it
+// guesses, how many texts are poured in for each gap it is asked, and how many
+// gaps of each size it is judged on.
+type MemoryPlan struct {
+	Guessed, PourEvery, Judged int
+}
+
+// MemoryStandard pours in every text and asks a gap after every fourth.
+var MemoryStandard = MemoryPlan{Guessed: 1000, PourEvery: 4, Judged: 2000}
+
+// taught is one memory as it learned, in one order of chance.
+type taught struct {
+	shaper Shaper
+	seed   uint64
+	memory *Memory
+	right  [exercises][]bool
+}
+
+// RunMemory pours teach into a memory for each of shapers in both orders of
+// chance, at most beside at once, asking it gaps on the way, then judges each
+// on gaps of held and says what came of it.
+func RunMemory(ctx context.Context, teach, held []byte, shapers []Shaper, plan MemoryPlan, beside int) (string, error) {
+	var c *Corpus
+	var gym *Gym
+	var judged [exercises][]Gap
+	if err := safely("the gym", func() error {
+		c = Read(teach, held)
+		gym = NewGym(c, c.Train, Sizes{Guessed: plan.Guessed})
+		judged = NewGym(c, c.Judge, Sizes{Guessed: plan.Guessed}).Gaps(7, plan.Judged)
+		return nil
+	}); err != nil {
+		return "", err
+	}
+	var runs []*taught
+	for _, s := range shapers {
+		for _, seed := range seeds {
+			runs = append(runs, &taught{shaper: s, seed: seed})
+		}
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	room := make(chan struct{}, max(1, beside))
+	var all sync.WaitGroup
+	var once sync.Once
+	var failed error
+	for _, r := range runs {
+		all.Go(func() {
+			room <- struct{}{}
+			defer func() { <-room }()
+			err := safely(r.shaper.Name, func() error { return r.learn(ctx, c, gym, judged, plan) })
+			if err != nil {
+				once.Do(func() { failed = err; stop() })
+			}
+		})
+	}
+	all.Wait()
+	if failed != nil {
+		return "", failed
+	}
+	return sayMemory(judged, runs, len(shapers)), nil
+}
+
+// learn pours every text in, in the order of r's chance, and asks a gap after
+// every plan.PourEvery, then judges the memory.
+func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercises][]Gap, plan MemoryPlan) error {
+	r.memory = NewMemory(len(c.Word), r.shaper.New(r.seed))
+	chance := rand.New(rand.NewPCG(r.seed, 31))
+	order := chance.Perm(len(c.Train))
+	scores := make([]float32, plan.Guessed)
+	for i, t := range order {
+		if i%256 == 0 && ctx.Err() != nil {
+			return ctx.Err()
+		}
+		r.memory.Pour(c.Train[t])
+		if i%plan.PourEvery == 0 && len(gym.spots) > 0 {
+			gap := gym.Gap(chance, chance.IntN(exercises))
+			clear(scores)
+			r.memory.Expect(gym, gap, scores)
+			r.memory.Correct(gym, gap, best(scores))
+		}
+	}
+	for size, gaps := range judged {
+		r.right[size] = make([]bool, len(gaps))
+		for i, gap := range gaps {
+			clear(scores)
+			r.memory.Expect(gym, gap, scores)
+			r.right[size][i] = above(scores, int(gap.Truth)) < found
+		}
+	}
+	return nil
+}
+
+// found is how many words a memory may guess before the truth and still have
+// found it.
+const found = 10
+
+// best is the word guessed with the highest score, the first of a tie.
+func best(scores []float32) int {
+	b := 0
+	for i, v := range scores {
+		if v > scores[b] {
+			b = i
+		}
+	}
+	return b
+}
+
+// above is how many words guessed stand over the truth, ties counted half.
+func above(scores []float32, truth int) int {
+	over, tie := 0, 0
+	for i, v := range scores {
+		switch {
+		case v > scores[truth]:
+			over++
+		case v == scores[truth] && i != truth:
+			tie++
+		}
+	}
+	return over + tie/2
+}
+
+// sayMemory is what came of the runs: first whether each learner found more
+// than the space with no bubbles, then the numbers of each.
+func sayMemory(judged [exercises][]Gap, runs []*taught, shapers int) string {
+	as := func(r *taught) Trained { return Trained{Right: r.right} }
+	var verdicts, numbers []string
+	for i := 0; i < shapers; i++ {
+		a, b := runs[2*i], runs[2*i+1]
+		if i > 0 {
+			verdicts = append(verdicts, a.shaper.Name+" "+against([2]Trained{as(a), as(b)}, [2]Trained{as(runs[0]), as(runs[1])}, runs[0].shaper.Name))
+		}
+		for s, r := range []*taught{a, b} {
+			var parts []string
+			for size, right := range r.right {
+				parts = append(parts, ExerciseName[size]+" "+share(count(right), len(right)))
+			}
+			n, all := 0, 0
+			for size, right := range r.right {
+				for k, ok := range right {
+					if judged[size][k].Truth >= 10 {
+						all++
+						if ok {
+							n++
+						}
+					}
+				}
+			}
+			parts = append(parts, "but for the ten commonest words "+share(n, all), "ways of the light "+ways(r.memory.Behavior))
+			numbers = append(numbers, fmt.Sprintf("%s, order %d: %s", r.shaper.Name, s+1, strings.Join(parts, ", ")))
+		}
+	}
+	return strings.Join(append(verdicts, numbers...), ".\n") + "."
+}
+
+// stepName is what each step of the behavior space is called.
+var stepName = map[graph.Node]string{graph.Start: "start", graph.Follow: "follow", graph.Into: "into a bubble", graph.Stop: "stop"}
+
+// ways says how often behavior takes each step after each other.
+func ways(b *graph.Graph) string {
+	var parts []string
+	for _, from := range []graph.Node{graph.Start, graph.Follow, graph.Into} {
+		for _, c := range b.Out(from) {
+			parts = append(parts, fmt.Sprintf("%s then %s %.0f %%", stepName[from], stepName[c.To], 100*b.Tie(from, c.To)))
+		}
+	}
+	return strings.Join(parts, ", ")
+}

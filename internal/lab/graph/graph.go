@@ -27,6 +27,7 @@ type Label int16
 // leave it are.
 type node struct {
 	by    map[Label]map[Node]float32
+	sums  map[Label]float32
 	to    map[Node]float32
 	total float32
 }
@@ -58,7 +59,7 @@ func New() *Graph { return &Graph{members: map[Node][]member{}} }
 // Add adds a node and gives its number.
 func (g *Graph) Add() Node {
 	n := Node(len(g.nodes))
-	g.nodes = append(g.nodes, node{by: map[Label]map[Node]float32{}, to: map[Node]float32{}})
+	g.nodes = append(g.nodes, node{by: map[Label]map[Node]float32{}, sums: map[Label]float32{}, to: map[Node]float32{}})
 	g.around = append(g.around, -1)
 	g.of = append(g.of, nil)
 	g.center = append(g.center, -1)
@@ -77,6 +78,7 @@ func (g *Graph) Connect(a, b Node, label Label, by float32) {
 		n.by[label] = m
 	}
 	m[b] += by
+	n.sums[label] += by
 	n.to[b] += by
 	n.total += by
 }
