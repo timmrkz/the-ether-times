@@ -5,8 +5,6 @@ import (
 	"maps"
 	"math"
 	"slices"
-
-	"ethertimes/internal/grammar"
 )
 
 // Hidden is a text to tell again: the light of what is left of it, and what happens in it, poured alone into a web that
@@ -32,8 +30,9 @@ const (
 )
 
 // Train is what telling the texts again teaches. Each step is compared with the text: of all answers the light
-// reaches, those that stand together in one happening of it should be the brightest, and where there are none, the end.
-// The ways into the right ones become worth more, and those into the others less.
+// reaches, those that stand together in one happening of it should be the brightest. The ways into the right ones become
+// worth more, and those into the others less. How much a story has to tell is learned last, as the energy by which the
+// hidden texts are told again best, neither too short nor too long.
 func (w *Web) Train(ctx context.Context, texts []Hidden) Law {
 	law, s := unlearned(), w.shine()
 	truths := make([]*light, len(texts))
@@ -56,8 +55,52 @@ func (w *Web) Train(ctx context.Context, texts []Hidden) Law {
 			}
 		}
 	}
+	law.energy = s.energy(texts, truths, law)
 	return law
 }
+
+// energy is what a story begins with for the texts to be told again best, by those the web does not have.
+func (s *light) energy(texts []Hidden, truths []*light, law Law) float64 {
+	rebuilt := make([][energies]float64, len(texts))
+	each(len(texts), func(i int) {
+		if texts[i].Had {
+			return
+		}
+		t := s.begin(texts[i].Lens)
+		at, was := 0, 0.0
+		for at < energies && len(t.told) < mostSteps {
+			next := t.answers(law)
+			if len(next) == 0 {
+				break
+			}
+			sure := chances(next)[0]
+			for needs := t.needs(next[0], sure, law); at < energies && energy(at) < needs; at++ {
+				rebuilt[i][at] = was
+			}
+			t.tell(next[0], sure, law)
+			was = s.rebuilt(t.told, truths[i])
+		}
+		for ; at < energies; at++ {
+			rebuilt[i][at] = was
+		}
+	})
+	best, most := 0, 0.0
+	for at := range energies {
+		sum := 0.0
+		for i := range rebuilt {
+			sum += rebuilt[i][at]
+		}
+		if sum > most {
+			best, most = at, sum
+		}
+	}
+	return energy(best)
+}
+
+// energies is how many are tried, each a quarter more than the one before.
+const energies = 40
+
+func energy(at int) float64 { return math.Pow(1.25, float64(at)) }
 
 // retell tells truth again, and keeps what every step teaches.
 func (t *walk) retell(truth *light, law Law, led bool) {
@@ -66,8 +109,8 @@ func (t *walk) retell(truth *light, law Law, led bool) {
 		if len(next) == 0 {
 			return
 		}
-		of := []answer{t.over(law)}
-		good := []float64{0}
+		var of []answer
+		var good []float64
 		goes, sum := 0, 0.0
 		for i, a := range next {
 			// A right answer teaches however dark it is.
@@ -81,21 +124,19 @@ func (t *walk) retell(truth *light, law Law, led bool) {
 				goes = len(good) - 1
 			}
 		}
-		if sum == 0 {
-			good[0], sum = 1, 1
-		}
 		chance := chances(of)
-		for i, a := range of {
-			t.teach(a.ways, good[i]/sum-chance[i])
+		if sum > 0 {
+			for i, a := range of {
+				t.teach(a.ways, good[i]/sum-chance[i])
+			}
 		}
-		if good[0] > 0 {
-			return
-		}
-		if !led || goes == 0 {
-			goes = 1
-		}
-		near, _ := t.closest(of[goes].hap, truth)
+		gives, ways := t.gives(of[goes], chance[goes], law)
+		near, both := t.closest(of[goes].hap, truth)
+		t.teach(ways, both/max(t.all[of[goes].hap], 1e-9)-gives)
 		for _, p := range t.parts(of[goes].hap) {
+			if both == 0 {
+				break // the text says nothing of it, so it teaches no place
+			}
 			t.teach(p.ways, t.said(of[goes].hap, p.at, near, truth)-1/(1+math.Exp(-law.sum(p.ways))))
 		}
 		t.tell(of[goes], chance[goes], law)
@@ -168,10 +209,9 @@ func (t *walk) said(h Hap, p Place, near Hap, truth *light) float64 {
 	return both / all
 }
 
-// Rebuilt is how much what was told and the hidden text have in common, from 0 to 1, each happening held against one: it
+// rebuilt is how much what was told and the hidden text have in common, from 0 to 1, each happening held against one: it
 // falls with what is told and not in the text, and with what the text says and was not told.
-func (s *light) Rebuilt(told []Step, h Hidden) float64 {
-	truth := h.Told.shine()
+func (s *light) rebuilt(told []Step, truth *light) float64 {
 	t := s.begin(Lens{})
 	both, said, whole := 0.0, 0.0, 0.0
 	for _, step := range told {
@@ -202,12 +242,12 @@ func (s *light) Rebuilt(told []Step, h Hidden) float64 {
 	return 2 * both / max(said+whole, 1e-9)
 }
 
-// one in hides is a text that is kept out of the web to learn from, and begun how many of its first lines are left of it.
+// one in hides is a text that is kept out of the web to learn from, and shortest how many lines one has to have for that.
 // Retold is how many of those the web has are told again beside them.
 const (
-	hides  = 10
-	begun  = 1
-	retold = 400
+	hides    = 10
+	shortest = 2
+	retold   = 400
 )
 
 // Train makes a web of texts and what its light goes by. It hides one text in ten and learns by telling those again from
@@ -216,7 +256,7 @@ func Train(ctx context.Context, texts []Text) (*Web, Law) {
 	w := New(Learn(ctx, texts))
 	var kept, hid []Text
 	for i, t := range texts {
-		if i%hides == hides/2 && len(t) > begun {
+		if i%hides == hides/2 && len(t) >= shortest {
 			hid = append(hid, t)
 		} else {
 			kept = append(kept, t)
@@ -225,7 +265,7 @@ func Train(ctx context.Context, texts []Text) (*Web, Law) {
 	w.Pour(kept...)
 	lessons := w.Hide(hid...)
 	for i := 0; i < len(kept); i += 1 + len(kept)/retold {
-		if len(kept[i]) > begun {
+		if len(kept[i]) >= shortest {
 			again := w.Hide(kept[i])
 			again[0].Had = true
 			lessons = append(lessons, again...)
@@ -236,25 +276,12 @@ func Train(ctx context.Context, texts []Text) (*Web, Law) {
 	return w, law
 }
 
-// Hide pours each text alone, into a web that shares the words of w, and lights what it begins with.
+// Hide pours each text alone, into a web that shares the words of w, and lights it the way a story is lit.
 func (w *Web) Hide(texts ...Text) []Hidden {
 	out := make([]Hidden, len(texts))
 	for i, t := range texts {
-		out[i] = Hidden{Lens: w.litBy(t[:min(begun, len(t))]...), Told: w.Empty()}
+		out[i] = Hidden{Lens: w.Lens(t), Told: w.Empty()}
 		out[i].Told.Pour(t)
 	}
 	return out
-}
-
-// litBy is the light of lines: every word of them the web knows.
-func (w *Web) litBy(lines ...string) Lens {
-	l := Lens{}
-	for _, line := range lines {
-		for _, word := range grammar.Words(line) {
-			if u, ok := w.Find(word); ok {
-				l[u] = 1
-			}
-		}
-	}
-	return l
 }

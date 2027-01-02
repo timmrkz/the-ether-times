@@ -86,7 +86,6 @@ func TestTheLightTellsWhatItFallsOn(t *testing.T) {
 func TestEnergyIsOnlyUsedUp(t *testing.T) {
 	m := theft()
 	law := unlearned()
-	law.of[on(ends, nowhere, nowhere).number()] = -9 // it never ends by itself
 	left := 1.0
 	for _, s := range m.Tell(m.lens("stole", "bybit", "withdrawals"), law) {
 		if s.Left > left {
@@ -125,8 +124,8 @@ func TestTellingHiddenTextsAgainTeachesTheLight(t *testing.T) {
 	s := m.shine()
 	before, after := 0.0, 0.0
 	for _, h := range hidden[30:] {
-		before += s.Rebuilt(s.story(h.Lens, unlearned()), h)
-		after += s.Rebuilt(s.story(h.Lens, law), h)
+		before += s.rebuilt(s.story(h.Lens, unlearned()), h.Told.shine())
+		after += s.rebuilt(s.story(h.Lens, law), h.Told.shine())
 	}
 	if after <= before || after < 9 {
 		t.Fatalf("of 10 texts it never saw it tells %v again, and %v before it learned", after, before)

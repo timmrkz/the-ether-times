@@ -30,10 +30,7 @@ type line struct {
 	of    string
 }
 
-// tellsMost is how many lines the page has of a story, since memory doesn't know yet when one is over.
-const tellsMost = 6
-
-// Tell tells a story of brief, a line for each of the first steps of its light.
+// Tell tells a story of brief, a line for each step of its light.
 func (x *Anew) Tell(ctx context.Context, st Kept, brief, story string) ([]Lit, error) {
 	b, err := st.Brief(brief)
 	if err != nil {
@@ -53,9 +50,6 @@ func (x *Anew) Tell(ctx context.Context, st Kept, brief, story string) ([]Lit, e
 	defer step.End(nil)
 	out := []Lit{}
 	for _, s := range x.web.Tell(x.web.Lens(postsOf(b, b.Stories[i])...), x.law) {
-		if len(out) == tellsMost {
-			break
-		}
 		out = append(out, x.held(x.web.Say(s.Hap, s.Say)))
 	}
 	return out, nil

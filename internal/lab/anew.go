@@ -15,7 +15,7 @@ var anew = Test{
 	Key:     "core",
 	Tab:     "New and old",
 	Name:    "Does a web of words alone tell a story?",
-	Does:    "Pours every post and page the app kept into a web of words and of what happened, which learns by hiding texts and telling them again. Then each story is told from that web with no sentence opened, six lines at most since it doesn't know yet when a story is over, and beside it by the memory before. Your language model only makes the paragraphs of the memory before.",
+	Does:    "Pours every post and page the app kept into a web of words and of what happened, which learns by hiding texts and telling them again. Then each story is told from that web with no sentence opened until memory finds it over, and beside it by the memory before. Your language model only makes the paragraphs of the memory before.",
 	Costs:   "No cost, it writes to no story",
 	Seconds: 20,
 	Says:    Words{Told: "Told"},
