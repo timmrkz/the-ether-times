@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"ethertimes/internal/lab/space"
 )
 
 var small = Plan{Guessed: 100, Judged: 8, Checked: 4, Window: 8, Texts: 24}
@@ -38,6 +40,9 @@ func TestEveryMemoryIsTriedAndItsCurveTold(t *testing.T) {
 		if !strings.Contains(said, s.Name+order) {
 			t.Errorf("%q is not in what came of it", s.Name)
 		}
+	}
+	if !strings.Contains(said, "lost without ties of words alone") {
+		t.Error("what came of it says nothing of what each space brought")
 	}
 	if told < len(live.Curves) {
 		t.Errorf("told %d times", told)
@@ -75,5 +80,25 @@ func TestTheGymGetsHarderOnceLearningStalls(t *testing.T) {
 	}
 	if h.Size != ThreeWords {
 		t.Errorf("not harder after two windows that did not rise, at %d", h.Size)
+	}
+}
+
+// A way is through the deepest it went: each zoom out a level up, each zoom in
+// one down, causation from the second level up.
+func TestAWayIsThroughTheDeepestItWent(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		steps []space.Node
+		want  int
+	}{
+		{[]space.Node{Start, Follow, Stop}, WordsAlone},
+		{[]space.Node{Start, Out, Follow, In, Stop}, Bubbles},
+		{[]space.Node{Start, In, Out, Stop}, Bubbles},
+		{[]space.Node{Start, Out, Out, Follow, In, In, Stop}, Causation},
+		{[]space.Node{Start, Out, In, Out, In, Stop}, Bubbles},
+	} {
+		if got := (Way{Steps: c.steps}).Through(); got != c.want {
+			t.Errorf("%v went through %s, not %s", c.steps, ThroughName[got], ThroughName[c.want])
+		}
 	}
 }

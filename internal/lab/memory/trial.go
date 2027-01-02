@@ -106,6 +106,9 @@ type run struct {
 	// of is which of the shapers it is.
 	of    int
 	right [sizes][]bool
+	// owed is how many of the gaps of each size it found it would not have
+	// found without each of what light goes through.
+	owed  [sizes][through]int
 	curve Curve
 }
 
@@ -226,14 +229,14 @@ func (r *run) learn(ctx context.Context, c *Corpus, gym *Gym, judged [sizes][]Ga
 			})
 		}
 		if (i+1)%checkEvery == 0 || i+1 == texts {
-			share := percent(r.judge(gym, checked, rand.New(rand.NewPCG(r.seed, 41)), scores))
+			share := percent(r.judge(gym, checked, rand.New(rand.NewPCG(r.seed, 41)), scores, nil))
 			at := i + 1
 			tell(r, func(cv *Curve) { cv.Held = thin(append(cv.Held, Point{at, share})) })
 		}
 	}
 	judge := rand.New(rand.NewPCG(r.seed, 43))
 	for size, gaps := range judged {
-		r.right[size] = r.judge(gym, gaps, judge, scores)
+		r.right[size] = r.judge(gym, gaps, judge, scores, &r.owed[size])
 	}
 	words, bubbles, connections, _ := r.memory.Info.Counts()
 	kinds, _, _, _ := r.memory.Cause.Counts()
@@ -244,11 +247,20 @@ func (r *run) learn(ctx context.Context, c *Corpus, gym *Gym, judged [sizes][]Ga
 }
 
 // judge asks each gap and says which were found. It tells the memory nothing.
-func (r *run) judge(gym *Gym, gaps []Gap, chance *rand.Rand, scores []float32) []bool {
+// owed, where it is not nil, counts the gaps found that would not have been
+// without each of what light goes through.
+func (r *run) judge(gym *Gym, gaps []Gap, chance *rand.Rand, scores []float32, owed *[through]int) []bool {
 	right := make([]bool, len(gaps))
 	for i, gap := range gaps {
 		above, _ := gym.Ask(r.memory, gap, chance, scores)
 		right[i] = above < found
+		if right[i] && owed != nil {
+			for k, ok := range gym.Owed(r.memory, gap, scores) {
+				if ok {
+					owed[k]++
+				}
+			}
+		}
 	}
 	return right
 }
@@ -308,7 +320,15 @@ func say(judged [sizes][]Gap, runs []*run) string {
 				}
 			}
 		}
-		parts = append(parts, "but for the ten commonest words "+share(n, all),
+		parts = append(parts, "but for the ten commonest words "+share(n, all))
+		for size := range sizes {
+			var of []string
+			for k := range through {
+				of = append(of, fmt.Sprintf("%s %s", ThroughName[k], share(r.owed[size][k], count(r.right[size]))))
+			}
+			parts = append(parts, "of "+SizeName[size]+" found, lost without "+strings.Join(of, ", "))
+		}
+		parts = append(parts,
 			fmt.Sprintf("%d words, %d bubbles, %d connections, %d kinds", r.curve.Words, r.curve.Bubbles, r.curve.Connections, r.curve.Kinds),
 			"ways "+ways(r.memory.Behavior))
 		numbers = append(numbers, fmt.Sprintf("%s, order %d: %s", r.shaper.Name, r.curve.Order, strings.Join(parts, ", ")))

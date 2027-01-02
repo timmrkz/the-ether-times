@@ -298,6 +298,52 @@ type Way struct {
 	sum   float32
 }
 
+// What a way went through, the deepest it reached: the ties of words alone,
+// the bubbles of information, or causation above them.
+const (
+	WordsAlone = iota
+	Bubbles
+	Causation
+	through
+)
+
+// ThroughName is what the page calls each.
+var ThroughName = [through]string{"ties of words alone", "bubbles of information", "causation"}
+
+// Through is the deepest the way went: each zoom out goes a level up and each
+// zoom in one down, and from the second level up light is in causation.
+func (w Way) Through() int {
+	level, deepest := 0, WordsAlone
+	for _, s := range w.Steps {
+		switch s {
+		case Out:
+			level++
+		case In:
+			level = max(0, level-1)
+		}
+		deepest = max(deepest, min(level, Causation))
+	}
+	return deepest
+}
+
+// Without is the score of each word guessed with the light of the ways of the
+// last question that went through what is left out, as Ask added it, taken
+// off again. scores are those Ask gave, and stay as they are.
+func (m *Memory) Without(left int, guess []int32, scores []float32) []float32 {
+	out := slices.Clone(scores)
+	for _, w := range m.asked.ways {
+		if w.Through() != left || w.sum == 0 {
+			continue
+		}
+		for n, v := range w.gave {
+			if i := guess[n]; i >= 0 {
+				out[i] -= v / w.sum / wayCount
+			}
+		}
+	}
+	return out
+}
+
 // asked is what the memory keeps of the last question until it is told the
 // truth.
 type asked struct {

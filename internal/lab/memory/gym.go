@@ -103,19 +103,36 @@ func (g *Gym) Gaps(texts [][]int32, n int, seed uint64) [sizes][]Gap {
 func (g *Gym) Ask(m *Memory, gap Gap, r *rand.Rand, scores []float32) (above int, guessed int32) {
 	clear(scores)
 	m.Ask(gap.Text, gap.seen, gap.At, r, g.guess, scores)
-	best, over, tie := 0, 0, 0
+	return rank(scores, gap.Truth)
+}
+
+// rank is how many words scores put over the truth, ties counted half, and the
+// word with the best score.
+func rank(scores []float32, truth int32) (above int, best int32) {
+	over, tie := 0, 0
 	for i, v := range scores {
 		if v > scores[best] {
-			best = i
+			best = int32(i)
 		}
 		switch {
-		case v > scores[gap.Truth]:
+		case v > scores[truth]:
 			over++
-		case v == scores[gap.Truth] && i != int(gap.Truth):
+		case v == scores[truth] && i != int(truth):
 			tie++
 		}
 	}
-	return over + tie/2, int32(best)
+	return over + tie/2, best
+}
+
+// Owed says, of the gap m was last asked and found, which of what light went
+// through it would not have found without: the ties of words alone, the
+// bubbles of information or causation. scores are those the asking gave.
+func (g *Gym) Owed(m *Memory, gap Gap, scores []float32) (owed [through]bool) {
+	for left := range through {
+		above, _ := rank(m.Without(left, g.guess, scores), gap.Truth)
+		owed[left] = above >= found
+	}
+	return owed
 }
 
 // Tell tells m the truth of the gap it was last asked, and what it guessed.
