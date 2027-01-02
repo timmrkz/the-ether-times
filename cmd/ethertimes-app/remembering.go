@@ -12,27 +12,6 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// pour brings every post and page the app keeps into the one memory of all stories, see
-// memory.Information, whose Pour is a step of the run that brought new ones, so it shows while it
-// runs. The first of each start pours them all. A run is the same without it, so a failure is a
-// line of the log, counts alone.
-func (s *EtherTimes) pour(ctx context.Context) {
-	behind("memory", "pouring the news into memory", func() {
-		m := s.memory
-		if m == nil {
-			return
-		}
-		began := time.Now()
-		p, err := m.Information.Pour(ctx, s.store.data)
-		level := zerolog.InfoLevel
-		if err != nil && !stopped(ctx) {
-			level = zerolog.WarnLevel
-		}
-		theLog.line(level, "memory").Err(err).Int("texts_in", p.In).Int("texts_out", p.Out).Int("texts", p.Texts).Int("tellings", p.Tellings).Int("words", p.Words).Int("places", p.Places).
-			Int64("ms", time.Since(began).Milliseconds()).Msg("the news was poured into memory")
-	})
-}
-
 // before has the memory link the story id of brief to what it goes on from and
 // pick what of that its reader needs, for its drafts to say, see memory.Before.
 // Without it the story is written all the same.

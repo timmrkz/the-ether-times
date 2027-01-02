@@ -299,7 +299,7 @@ What the steps are, each inside the one before it:
 
 - **collect**: read the sources, with each source, each link followed and
   each wait to ask again, forget old items, finish asking the embedding
-  model, move the sources on, look at the field, pour the news into memory, and
+  model, move the sources on, look at the field, and
   work on the stories: group, take in the bookmarked, judge with
   each story, draft with each story, mark what can wait, queue and take in.
   Continue and what an act asks for again is a **work on the stories** by
@@ -309,13 +309,13 @@ What the steps are, each inside the one before it:
   in line with the `place`, read the earlier briefs, read the numbers, each
   turn with the pages read and noted, look through what was read, look for the
   place that would know, search for an open question, find the reason, pick
-  the pages to write from, draft with pour the news into memory beside it, find
+  the pages to write from, draft, find
   what the story goes on from. For each story of an earlier brief it found
   the log has a line, with `told_in`, its brief, and `told_as`, its ID. One the
   user connects or takes out by hand is a line of the decision log, `connect` or
   `disconnect`, which also holds how the app saw the two: whether it had tied them
   itself, their place among the ten closest, how close and whether a name is shared.
-- **pour the news into memory**, in a collect, a research and the Laboratory:
+- **pour the news into memory**, in the Laboratory and as a story's light is followed:
   how many `texts` went in and out, `texts_out`, how many `words` stood in them, and how many
   different ones the memory `knows` after it, in `of_texts` texts. After it **weigh the memory** says
   the `bytes` it holds, `as` it is kept or as a story is told from it.

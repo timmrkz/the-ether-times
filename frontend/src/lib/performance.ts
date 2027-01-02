@@ -238,7 +238,7 @@ export function besideTheModel(page: Pick<PerformancePage, "memory_model" | "kin
       name: "Takes in what is new",
       memory: m.changed ? counted(m.changed, "time") : "",
       language: "Never",
-      why: "How often news changed the memory in these days, after a Collect or a research, without the Laboratory. The language model stays as it was made, and is handed the pages anew each time.",
+      why: "How often news changed the memory in these days outside the Laboratory, which alone pours it in so far. The language model stays as it was made, and is handed the pages anew each time.",
     },
     {
       name: "Makes its bubbles",

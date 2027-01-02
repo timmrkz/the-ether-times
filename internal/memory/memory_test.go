@@ -20,6 +20,7 @@ var noon = time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
 
 // world is a memory over briefs, one a day from noon on.
 type world struct {
+	Information Information
 	*Memory
 	t     testing.TB
 	files afero.Fs

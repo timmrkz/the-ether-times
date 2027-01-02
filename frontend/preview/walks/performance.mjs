@@ -140,14 +140,10 @@ try {
   await tab("model");
   expect((await here.locator(".cards .stat").count()) === 4, "Language model does not have its four cards");
 
-  say("Memory model has its cards, with the words the Collect poured in, and holds them beside the language model, where a story from its first page on is not timed yet");
+  say("Memory model holds it beside the language model, and says of what no run of the Laboratory timed that it was not");
   await tab("memorymodel");
-  const knows = await here.locator('.stat:has([data-log="Run of Words it knows"]) .value').innerText();
-  expect(/^[1-9][\d,]*$/.test(knows), `the memory knows ${knows} words`);
   const held = (name) => here.getByRole("row").filter({ hasText: name }).getByRole("cell").first().innerText();
-  expect(/^\d+ [KMG]B$/.test(await held("Memory it takes")), `the memory takes ${await held("Memory it takes")}`);
-  expect((await held("Takes in what is new")) === "1 time", `news changed the memory ${await held("Takes in what is new")}`);
-  expect((await held("A story, first page to drafts")) === "Not timed yet", "a whole story of the memory has a time");
+  for (const name of ["Memory it takes", "Takes in what is new", "A story, first page to drafts"]) expect((await held(name)) === "Not timed yet", `${name} of the memory says ${await held(name)} with nothing poured in`);
 
   say("Memory has a card for each kind of choice the user guides, for the words they mark and for the questions stories raise");
   await tab("memory");

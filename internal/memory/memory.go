@@ -40,9 +40,6 @@ type Memory struct {
 	stood  store.PerBrief[map[string]standing]
 	came   store.PerBrief[map[string]research.Came]
 	marked marked
-	// Information is the posts and pages the app keeps as one web of words, see
-	// information.go.
-	Information Information
 }
 
 // newest is how many stories are compared, the newest: about two months of

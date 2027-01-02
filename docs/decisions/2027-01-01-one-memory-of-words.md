@@ -87,7 +87,7 @@ only one that could do without a new part, and pays for it with every later aske
 ## The decision
 
 ```
-cmd/ethertimes-app   a step of a Collect and of a research, so it shows
+internal/lab         a step of a run of the Laboratory, so it shows
 internal/memory      Information: which texts, in which order, what is forgotten
 internal/bubbles     Space: words, the lines that connect them, and nothing else
 internal/grammar     Words: a sentence as its words
@@ -255,9 +255,12 @@ drafts from it beside two of the old way, unmarked, and memory leading research 
 
 ## What follows
 
+From 2 January 2027 nothing is poured in outside the Laboratory and Light of Memory. The user wants it there alone
+until it flies.
+
 On a copy of three weeks of briefs, 10 to 30 December 2026, on 4 cores of a cloud machine, three runs: 6,435 posts and
 pages, 89,180 lines and 1.6 million words, 48,176 of them different. Pouring them all takes 1.6 seconds once
-after each start of the app, beside other work of the first Collect or research, and holds 29 MB, 66 MB at its
+and holds 29 MB, 66 MB at its
 highest meanwhile. It grows: the last six days, which have the pages of research, added 1.7 MB a day, so
 60 days come to about 100 MB, by multiplying and not measured.
 
