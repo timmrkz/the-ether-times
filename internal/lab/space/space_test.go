@@ -5,12 +5,12 @@ import "testing"
 // yes says yes to every question, and no says no to each.
 type yes struct{}
 
-func (yes) Holds(Shown) float64  { return 1 }
+func (yes) Holds(Shown) float64 { return 1 }
 func (yes) Correct(Shown, bool) {}
 
 type no struct{}
 
-func (no) Holds(Shown) float64  { return 0 }
+func (no) Holds(Shown) float64 { return 0 }
 func (no) Correct(Shown, bool) {}
 
 func spaceOf(rule Rule, n int) *Space {
