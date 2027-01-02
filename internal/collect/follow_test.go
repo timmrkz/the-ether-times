@@ -6,12 +6,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path"
 	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/spf13/afero"
 
 	"ethertimes/engine/trace/tracetest"
 	"ethertimes/internal/keys"
@@ -79,7 +83,7 @@ func (p *pages) Follow(ctx context.Context, link, key string) (store.Linked, err
 	case p.fail[link]:
 		return store.Linked{}, errors.New("GitHub answered 403")
 	}
-	return store.Linked{URL: "ignored", Title: "title of " + link, Text: "README of " + link}, nil
+	return store.Linked{URL: "ignored", Title: "title of " + link, Text: "README of " + link, Uncut: "README of " + link + ", to its end"}, nil
 }
 
 func (p *pages) times(link string) int {
@@ -849,5 +853,68 @@ func TestAFaultOverOneLinkCostsThatLinkAlone(t *testing.T) {
 	}
 	if len(res.Faults) != 2 || res.Faults[0].Fault.String() != "a follower's fault" || !strings.Contains(res.Faults[0].Fault.Stack, "Follows") {
 		t.Errorf("the log hears of %+v, want both faults with where they were", res.Faults)
+	}
+}
+
+// noTexts is a disk that takes no whole texts while it is told so.
+type noTexts struct {
+	afero.Fs
+	full *bool
+}
+
+func (d noTexts) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
+	if *d.full && path.Base(name) == store.TextsFile && flag&os.O_WRONLY != 0 {
+		return nil, errors.New("no space left on device")
+	}
+	return d.Fs.OpenFile(name, flag, perm)
+}
+
+// What a Collect reads is kept whole, a post and what its link leads to, beside
+// the brief, which has no more of it than before. Where the whole text cannot be
+// written the post is not taken for read, and comes with the next Collect.
+func TestWhatACollectReadsIsKeptWhole(t *testing.T) {
+	full := true
+	c := &clock{at: start}
+	st, err := store.Open(noTexts{afero.NewMemMapFs(), &full}, "/app", c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const link = "https://github.com/a/repo"
+	add(t, st, store.KindX, link)
+	col := following(st, &pages{}, 1)
+	read := posts()
+	col.Kinds[store.KindX] = Kind{Reader: reader(func(ctx context.Context, req sources.Request) (sources.Result, error) {
+		res, err := read(ctx, req)
+		for i := range res.Items {
+			res.Items[i].Uncut = res.Items[i].Text + " and all the rest"
+		}
+		return res, err
+	})}
+	first, err := col.Collect(context.Background(), nil)
+	if err == nil || len(items(t, st, first.Brief)) != 0 {
+		t.Fatalf("a Collect that could not keep the text gave %v and %d items", err, len(items(t, st, first.Brief)))
+	}
+	full = false
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	its := items(t, st, res.Brief)
+	if len(its) != 1 || strings.Contains(its[0].Text, "the rest") || its[0].Linked[0].Text != "README of "+link {
+		t.Fatalf("the brief has %+v", its)
+	}
+	texts, err := st.Texts(res.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := map[string]string{}
+	for _, x := range texts {
+		said[x.Kind+" "+x.Of] = x.Text
+	}
+	want := map[string]string{"post " + its[0].ID: its[0].Text + " and all the rest", "page " + link: "README of " + link + ", to its end"}
+	for of, text := range want {
+		if said[of] != text {
+			t.Errorf("of %s %q is kept, want %q", of, said[of], text)
+		}
 	}
 }

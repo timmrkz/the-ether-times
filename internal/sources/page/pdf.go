@@ -3,6 +3,7 @@ package page
 import (
 	"bytes"
 	"errors"
+	"iter"
 	"math"
 	"net/url"
 	"path"
@@ -20,9 +21,8 @@ import (
 // a page may have, sources.MaxAnswer.
 const maxPDF = 16 << 20
 
-// maxPDFPages is the most pages of a PDF looked at. Reading stops far
-// sooner, once there is text enough, but for one of pictures.
-const maxPDFPages = 40
+// maxPDFPages is the most pages of a PDF looked at, more than a report has.
+const maxPDFPages = 1000
 
 // The PDFs that give no text, each with why, as the user reads it.
 var (
@@ -44,10 +44,11 @@ func (r Reader) most(link string) int64 {
 	return sources.MaxAnswer
 }
 
-// readPDF reads what a PDF says, from its first page on until it has
-// far more than MaxText runes, and the title it gives itself. What it
+// readPDF reads what a PDF says, all of it, and the title it gives itself. start, if there
+// is one, is given what it read once that is as much as research looks through, so
+// a PDF that takes too long after that is not lost. What it
 // costs has no bound of its own, so the app calls it only through Apart.
-func readPDF(doc []byte) (l store.Linked, err error) {
+func readPDF(doc []byte, start func(store.Linked)) (l store.Linked, err error) {
 	defer func() {
 		if recover() != nil {
 			l, err = store.Linked{}, errBroken
@@ -61,18 +62,56 @@ func readPDF(doc []byte) (l store.Linked, err error) {
 		return store.Linked{}, errBroken
 	}
 	var w writing
-	for n := 1; n <= min(r.NumPage(), maxPDFPages) && !w.full(); n++ {
-		w.page(r.Page(n))
+	title := r.Trailer().Key("Info").Key("Title").Text()
+	for p := range pages(r) {
+		if w.full() {
+			break
+		}
+		w.page(p)
+		if start != nil && w.text.Len() >= sources.MaxWhole {
+			start(pdfSaid(title, w.text.String()))
+			start = nil
+		}
 	}
-	l = store.Linked{
-		Title: sources.Plain(r.Trailer().Key("Info").Key("Title").Text(), sources.MaxTitle),
-		Text:  sources.Plain(w.text.String(), MaxText),
-		Whole: sources.Plain(w.text.String(), sources.MaxWhole),
-	}
+	l = pdfSaid(title, w.text.String())
 	if l.Text == "" {
 		return store.Linked{}, errScan
 	}
 	return l, nil
+}
+
+// pages gives the first maxPDFPages pages of a PDF in their order. It goes
+// through the tree they hang in once, where asking the PDF for a page by its
+// number starts at the top each time. A tree that leads back to itself ends
+// once it gave twice as many parts as that.
+func pages(r *pdf.Reader) iter.Seq[pdf.Page] {
+	return func(yield func(pdf.Page) bool) {
+		found, looked := 0, 0
+		var under func(pdf.Value) bool
+		under = func(part pdf.Value) bool {
+			if looked++; looked > 2*maxPDFPages {
+				return false
+			}
+			if part.Key("Type").Name() == "Page" {
+				found++
+				return yield(pdf.Page{V: part}) && found < maxPDFPages
+			}
+			kids := part.Key("Kids")
+			for i := range kids.Len() {
+				if !under(kids.Index(i)) {
+					return false
+				}
+			}
+			return true
+		}
+		under(r.Trailer().Key("Root").Key("Pages"))
+	}
+}
+
+// pdfSaid is what a PDF of that title and text says.
+func pdfSaid(title, text string) store.Linked {
+	all := sources.Plain(text, sources.MaxUncut)
+	return store.Linked{Title: sources.Plain(title, sources.MaxTitle), Text: sources.Cut(all, MaxText), Whole: sources.Cut(all, sources.MaxWhole), Uncut: all}
 }
 
 // writing puts the text a PDF draws together as it is drawn, which is
@@ -100,9 +139,8 @@ type state struct {
 
 type point struct{ x, y float64 }
 
-// full says there is text enough: MaxText runes even where most of what
-// was drawn is space.
-func (w *writing) full() bool { return w.text.Len() >= sources.MaxWhole }
+// full says there is more text than is kept of anything.
+func (w *writing) full() bool { return w.text.Len() >= sources.MaxUncut }
 
 // errEnough ends the reading of a page before its end.
 var errEnough = errors.New("enough")

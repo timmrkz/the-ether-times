@@ -1925,7 +1925,7 @@ try {
     await until((n) => document.querySelectorAll(".toasts .toast").length < n, n);
   }
 
-  say("@ typed where a word starts in the picked card's blurb opens the list of tags over the card, a profile link pasted in its last row keeps the account as a tag and puts its handle there in X's blue, a click on the handle opens its menu with the account on X, whose row opens the profile, Remove tag puts the name back, and Cmd+Z takes each back, as Tim chose on 20 December 2026. One Escape leaves the words whatever lies over them, the list, its field for a link or the menu, and D is Done at once, as Tim asked on 27 December 2026");
+  say("@ typed where a word starts in the picked card's blurb opens the list of tags over the card, a profile link pasted in its last row keeps the account as a tag and puts its handle there in X's blue, a click on the handle opens its menu with the account on X, whose row opens the profile, Remove tag puts the name back, and Cmd+Z takes each back, as Tim chose on 20 December 2026. Taken back, the same link pasted again tags the draft again. One Escape leaves the words whatever lies over them, the list, its field for a link or the menu, and D is Done at once, as Tim asked on 27 December 2026");
   await press("e");
   await page.keyboard.press("Enter");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
@@ -2001,6 +2001,23 @@ try {
     await page.evaluate(() => [...(CSS.highlights.get("tag") ?? [])].map((r) => r.toString()).join() === "@go_ethereum"),
     "the tag is not marked in X's blue",
   );
+  // Taken out of the words by Cmd+Z the account is still kept as a tag,
+  // and pasted again it goes back in, where the app said that it was
+  // tagged already and nothing could tag the draft any more, as Tim found
+  // on 1 January 2027. Return pressed twice before the answer tags once.
+  await page.keyboard.press("Control+z");
+  await until(() => document.querySelector(".pane .card.on .blurb")?.textContent.trimEnd().endsWith(" @"));
+  await page.keyboard.press("Control+End");
+  await until(() => !!document.querySelector(".pane .card.on .pop[role=listbox]"));
+  await page.locator(".pane .card.on .pop input").click();
+  await page.keyboard.type("https://x.com/go_ethereum");
+  await page.evaluate(() => window.__hold("TagAccount"));
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => window.__release("TagAccount"));
+  await settled();
+  const putBack = await page.evaluate(() => ({ words: document.querySelector(".pane .card.on .blurb").textContent.trimEnd().split(" ").at(-1), toasts: document.querySelectorAll(".toast").length, pop: !!document.querySelector(".pane .pop") }));
+  expect(putBack.words === "@go_ethereum" && putBack.toasts === 0 && !putBack.pop, `an account taken out of the draft and pasted again left ${JSON.stringify(putBack)}`);
   await page.keyboard.press("Escape");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await settled();
@@ -2130,6 +2147,15 @@ try {
   await tagIn(first[0], "go.e", "go_ethereum");
   await tagIn(first[1], "", "lido_finance", "https://x.com/lido_finance");
   await until((n) => window.__calls.filter((c) => c.name === "EditDone").length >= n + 2, editsBefore);
+  // The same box over the email, pressed, then Escape: the preview stays,
+  // as it did before issue 766.
+  await press("p");
+  await page.frameLocator(".pane iframe.email").locator("a[data-tag]").first().click();
+  await page.locator(".mail .pop .head").click();
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".mail .pop"));
+  expect(await page.evaluate(() => !!document.querySelector(".pane iframe.email")), "Escape over a tag in the email closed the preview");
+  await press("p");
   await page.locator(".today .rows .row", { hasText: first[2] }).click();
   await openIs(first[2]);
   await press("e");
@@ -2144,8 +2170,18 @@ try {
   );
   await page.keyboard.type("lido_finance");
   await until(() => [...(CSS.highlights.get("tag-out") ?? [])].map((r) => r.toString()).join() === "@lido_finance");
+  // A press on the line leaves the keyboard in the words.
+  await page.locator(".pane .card.on .pop .said").first().click();
+  expect(
+    await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Blurb" && !!document.querySelector(".pane .card.on .pop")),
+    "a press on the box about tags took the keyboard out of the words",
+  );
+  // With the keyboard in the box all the same, Escape closes the box and
+  // leaves the story open, where it closed the story, issue 766.
+  await page.locator(".pane .card.on .pop").focus();
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".pane .pop"));
+  expect((await page.evaluate(() => document.querySelector(".today .row.open .headline")?.textContent)) === first[2], "Escape in the box about tags closed the story");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await settled();
   for (const h of [first[2], first[1], first[0]]) {
@@ -3161,6 +3197,21 @@ try {
   // Nothing the model writes of its own over the facts is made any more, as the
   // user chose on 28 December 2026, so the list has no row of it.
   expect(!ofNote.includes("Background for a newcomer") && !ofNote.includes("How do the facts connect?"), `the list says what is no longer made: ${JSON.stringify(told)}`);
+
+  // The Mac paints a long line up to 2 px wider than it measured it, which no
+  // browser here does, so what is held is the room behind the words, issue
+  // 761: 4 px before they are cut, and what follows them not moved by it.
+  const cutOff = await page.evaluate(() =>
+    [...document.querySelectorAll('.pane [aria-label="Research"] :is(.said, .history .name, .history .page)')].flatMap((el) => {
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      const end = words.getBoundingClientRect().right;
+      const room = el.getBoundingClientRect().right - end;
+      const gap = el.nextElementSibling ? el.nextElementSibling.getBoundingClientRect().left - end - (parseFloat(getComputedStyle(el.parentElement).columnGap) || 0) : 0;
+      return el.scrollWidth <= el.clientWidth && room > 3.9 && Math.abs(gap) < 0.1 ? [] : [{ words: el.textContent, room, gap }];
+    }),
+  );
+  expect(cutOff.length === 0, `the log of research cuts off ${JSON.stringify(cutOff)}`);
 
   say("A click on an answer opens the whole sentence and its page in a bubble, and one on a question the words of the note it was made from, no row moves, keys pressed in it do nothing to the story, and Escape closes it alone");
   const answer = page.locator('.pane [aria-label="Research"] .history .brief', { hasText: "The foundation, with six" });
@@ -4893,6 +4944,57 @@ try {
   await unread.getByRole("button", { name: "Try again", exact: true }).click();
   await unread.waitFor({ state: "detached" });
   await page.locator(".pane textarea").first().waitFor();
+
+  say("What the app took out of Queued after three days stands at its foot under Dropped after 3 days, fainter than the rest, J walks onto it, A takes one into the brief and goes on to the next, as X does, Cmd+Z puts one back, and a search narrows them, as Tim asked on 1 January 2027, when five were gone and nothing said so");
+  await page.locator(".pane").getByRole("button", { name: "Close", exact: true }).click();
+  await tab("brief");
+  const sentToWait = (await shownRows()).slice(0, 3);
+  for (const headline of sentToWait) {
+    await page.locator(".today .rows .row", { hasText: headline }).first().click();
+    await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, headline);
+    await settled();
+    await press("q");
+  }
+  await page.locator(".pane").getByRole("button", { name: "Close", exact: true }).click();
+  await tab("queued");
+  await page.evaluate(() => fetch("/brief/waited", { method: "POST" }));
+  const droppedRows = () => page.evaluate(() => [...document.querySelectorAll('.today .rows [aria-label="Dropped after 3 days"] + .card .row .headline')].map((h) => h.textContent));
+  await until((n) => document.querySelectorAll('.today .rows [aria-label="Dropped after 3 days"] + .card .row').length >= n, sentToWait.length);
+  await settled();
+  const wentOut = await droppedRows();
+  expect(sentToWait.every((h) => wentOut.includes(h)), `dropped are ${wentOut.join(" | ")}, of ${sentToWait.join(" | ")}`);
+  const stillQueued = (await shownRows()).length - wentOut.length;
+  await countIs("queued", stillQueued);
+  // By its row, since a story of Tim's own has no headline on its pane.
+  const rowIs = (headline) => until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, headline);
+  const inkOf = (headline) => page.evaluate((h) => Number(getComputedStyle([...document.querySelectorAll(".today .rows .row .headline")].find((e) => e.textContent === h).parentElement).opacity), headline);
+  await page.mouse.move(700, 10);
+  expect((await inkOf(wentOut[1])) < 0.5, `a story dropped is as strong as one in Queued, ${await inkOf(wentOut[1])}`);
+  await page.locator(".today .rows .row", { hasText: wentOut[0] }).first().click();
+  await rowIs(wentOut[0]);
+  await press("j");
+  await rowIs(wentOut[1]);
+  await press("k");
+  await rowIs(wentOut[0]);
+  await press("a");
+  await rowIs(wentOut[1]);
+  expect((await page.locator('.today .tabs [data-tab="queued"]').getAttribute("aria-pressed")) === "true", "A on a story dropped left the tab Queued");
+  expect((await droppedRows()).join("|") === wentOut.slice(1).join("|"), `with one taken in, dropped are ${(await droppedRows()).join(" | ")}`);
+  await undo();
+  await until((n) => document.querySelectorAll('.today .rows [aria-label="Dropped after 3 days"] + .card .row').length === n, wentOut.length);
+  // X takes it out of sight as well, though it is in Rejected already.
+  await page.locator(".today .rows .row", { hasText: wentOut[0] }).first().click();
+  await rowIs(wentOut[0]);
+  await press("x");
+  await rowIs(wentOut[1]);
+  expect((await droppedRows()).join("|") === wentOut.slice(1).join("|"), `with one rejected, dropped are ${(await droppedRows()).join(" | ")}`);
+  await undo();
+  await until((n) => document.querySelectorAll('.today .rows [aria-label="Dropped after 3 days"] + .card .row').length === n, wentOut.length);
+  await page.getByLabel("Search the stories").fill(wentOut[0]);
+  await listIs([wentOut[0]]);
+  expect((await droppedRows()).join("|") === wentOut[0], "a search for a story dropped shows it without its line");
+  await page.getByLabel("Search the stories").fill("");
+  await listIs(wentOut);
 
   // The forum thread typed as a link was refused on purpose, and said at
   // the field, see the step on fixing the main source's link, and so were

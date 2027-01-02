@@ -58,6 +58,8 @@ type follower struct {
 	late map[string]lateLinks
 	// faults are the faults met, see Result.Faults.
 	faults []Faulted
+	// pages is the pages read since takeRead gave them last, whole.
+	pages []store.Linked
 	// waiting, when a test sets it, is told that an asker waits for the
 	// read another started, before it waits.
 	waiting func(link string)
@@ -422,8 +424,23 @@ func (f *follower) read1(ctx context.Context, link string, kind Kind, e *followe
 		return
 	}
 	got.URL, got.Followed = link, true
+	page := got
+	got.Uncut, got.Raw = "", ""
 	e.got, e.ok = got, true
-	f.count(func(d *Following) { d.Read++ })
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.done.Read++
+	f.pages = append(f.pages, page)
+}
+
+// takeRead gives the pages read since it was asked last, each with its whole text,
+// for the writer to keep.
+func (f *follower) takeRead() []store.Linked {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := f.pages
+	f.pages = nil
+	return out
 }
 
 // count changes what the follower counts, under its lock.

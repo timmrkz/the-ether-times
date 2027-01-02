@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"ethertimes/engine/trace"
 	"ethertimes/internal/store"
@@ -59,6 +60,25 @@ func NoteLinks(note string) []string {
 		}
 	}
 	return links
+}
+
+// pageTexts is pages as they are kept, whole, see store.TextsFile.
+func pageTexts(pages []store.Linked, at time.Time) []store.Text {
+	out := make([]store.Text, len(pages))
+	for i, l := range pages {
+		out[i] = store.TextOfPage(l, at)
+	}
+	return out
+}
+
+// notePages is readNote with the whole text of each page kept with brief. One that
+// cannot be kept holds nothing up, since the page can be read again.
+func (e *Editor) notePages(ctx context.Context, brief, note string, r *Result) ([]store.Linked, []Unread) {
+	pages, unread := readNote(ctx, e.Pages, note)
+	if err := e.Store.AddTexts(brief, pageTexts(pages, e.Store.Now())); err != nil {
+		r.Unkept = len(pages)
+	}
+	return pages, unread
 }
 
 // readNote reads the pages the first noteLinks links of note lead to,

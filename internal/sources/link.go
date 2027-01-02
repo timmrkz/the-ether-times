@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -152,6 +153,9 @@ const MaxWhole = 24_000
 // send them beside a link, read from the page's own head.
 func Said(link, title, description string) (store.Linked, bool) {
 	l := store.Linked{URL: link, Title: Plain(title, MaxTitle), Text: Plain(description, MaxLinked)}
+	if all := Lines(description, MaxUncut); utf8.RuneCountInString(all) > MaxLinked {
+		l.Uncut = all
+	}
 	return l, l.Title != "" || l.Text != ""
 }
 

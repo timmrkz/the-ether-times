@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -111,6 +112,41 @@ func TestAPageIsReadWholeBesideItsStart(t *testing.T) {
 	}
 	if !strings.HasSuffix(l.Whole, last) {
 		t.Errorf("the whole ends with %.60q, want its last line", l.Whole[max(0, len(l.Whole)-60):])
+	}
+}
+
+// Every line of a long page is kept, in its lines with their marks, past what
+// research looks through, and what research is given is no more than before.
+func TestEveryLineOfAPageIsKept(t *testing.T) {
+	t.Parallel()
+	const last = "Upshift holds $633 million."
+	doc := "<!DOCTYPE html><article><h2>Deposits</h2><p>" + strings.Repeat("<p>A line of the page that says a thing or two.</p>", 1000) + "<p>" + last + "</p></article>"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(doc)) }))
+	defer srv.Close()
+	r := Reader{Client: srv.Client()}
+	l, err := r.Follow(context.Background(), srv.URL+"/a", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines := strings.Split(l.Uncut, "\n"); len(lines) != 1002 || lines[0] != store.HeadMark+"Deposits" || lines[1001] != last {
+		t.Errorf("kept %d lines, from %q to %q", len(lines), lines[0], lines[len(lines)-1])
+	}
+	if n := utf8.RuneCountInString(l.Whole); n > sources.MaxWhole || n < sources.MaxWhole-100 || !strings.HasPrefix(l.Uncut, l.Whole[:20_000]) {
+		t.Errorf("research looks through %d letters, want the first %d", n, sources.MaxWhole)
+	}
+	item, _, err := r.Article(context.Background(), srv.URL+"/a")
+	if err != nil || item.Uncut != l.Uncut {
+		t.Errorf("an article of a site keeps %d letters, %v, want all %d", len(item.Uncut), err, len(l.Uncut))
+	}
+}
+
+// A page of a hundred thousand headings under as many empty elements is gone
+// through once. Gone through once for each heading it took minutes.
+func TestAPageOfHeadingsIsReadToItsEnd(t *testing.T) {
+	t.Parallel()
+	lines := laid(t.Context(), []byte(strings.Repeat("<div></div>", 100_000)+strings.Repeat("<section><h2>One</h2><p>Two</p></section><h3>Three</h3>", 30_000)), "")
+	if len(lines) < 30_000 || lines[len(lines)-2] != "Two" && lines[len(lines)-1] != "Two" {
+		t.Errorf("%d lines, the last %q", len(lines), lines[max(0, len(lines)-3):])
 	}
 }
 
@@ -389,5 +425,23 @@ func TestALinkKeepsWhatThePageSaysAroundIt(t *testing.T) {
 	}
 	if want := "Sponsored: [Buy now]"; !strings.HasSuffix(cites[1].Said, want) {
 		t.Errorf("said %q, want it to end %q", cites[1].Said, want)
+	}
+}
+
+// A page made to take long is laid out to its end all the same: a list asks what
+// stands over it, and no more of that is read than a name has. And one that takes
+// too long anyhow gives what it had.
+func TestAPageOfListsInListsIsLaidOut(t *testing.T) {
+	t.Parallel()
+	const deep = 480
+	doc := "<!DOCTYPE html><body>" + strings.Repeat("<div>", deep) + strings.Repeat("words of the page ", 200_000) + strings.Repeat("</div><ul><li>An entry</li></ul>", deep)
+	lines := laid(t.Context(), []byte(doc), "")
+	if last := lines[len(lines)-1]; len(lines) < deep || last != "An entry" {
+		t.Errorf("%d lines, the last %q", len(lines), last)
+	}
+	over, end := context.WithCancel(t.Context())
+	end()
+	if lines := laid(over, []byte(doc), "What it is about"); len(lines) != 1 {
+		t.Errorf("with its time over it still gave %d lines", len(lines))
 	}
 }

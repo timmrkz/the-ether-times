@@ -20,16 +20,20 @@ import (
 // ResearchPage. They are kept so a way of asking can be tried again on
 // the pages Tim's research really read, as Tim chose on 20 December
 // 2026, see docs/decisions/2026-12-20-research-keeps-the-pages-it-read.md.
-// They are other people's words, so Forget takes the folder away with
-// the words of the brief's items.
+// Those of a story in any brief, sent or not, stay as long as the brief, and
+// Forget takes the others away with the words of the brief's items, once they
+// are among its texts, see TextsFile.
 const PagesDir = "pages"
 
 // ResearchPage is one page as research gave it to the model: its link,
 // its title, its text and the links it shows, and when it was read.
 type ResearchPage struct {
-	Link  string    `json:"link"`
-	Title string    `json:"title,omitempty"`
-	Text  string    `json:"text,omitempty"`
+	Link  string `json:"link"`
+	Title string `json:"title,omitempty"`
+	Text  string `json:"text,omitempty"`
+	// Uncut is all of the page's text, never written here, see TextsFile, and
+	// empty where the app did not read the page itself.
+	Uncut string    `json:"-"`
 	Links []string  `json:"links,omitempty"`
 	At    time.Time `json:"at"`
 	// Day is when the page was published, as it says itself or the archive has
@@ -203,13 +207,25 @@ func (s *Store) PagesBytes(brief string) (map[string][]byte, error) {
 	return out, nil
 }
 
-// removePages takes the pages of brief away, with the briefs lock held. It counts as a write of
-// the brief, so what was made of its pages and kept in memory is made again, see Writes.
-func (s *Store) removePages(brief string) error {
+// otherPages is the files of pages of brief whose story is none of briefed, with
+// the briefs lock held.
+func (s *Store) otherPages(brief string, briefed map[string]bool) []string {
 	dir, err := s.pagesDir(brief)
 	if err != nil {
-		return err
+		return nil
 	}
-	s.wrote(brief)
-	return s.files.RemoveAll(dir)
+	names, err := afero.ReadDir(s.files, dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, info := range names {
+		if briefed[strings.TrimSuffix(info.Name(), ".json")] {
+			continue
+		}
+		if path, err := fileio.SafeChildIn(s.files, dir, info.Name()); err == nil {
+			out = append(out, path)
+		}
+	}
+	return out
 }

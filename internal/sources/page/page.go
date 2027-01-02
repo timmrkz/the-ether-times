@@ -35,9 +35,9 @@ import (
 	"ethertimes/internal/store"
 )
 
-// MaxText is the most of a page's text that is kept, in runes, about
+// MaxText is the most of a page's text that the model is given, in runes, about
 // 750 tokens: enough for what an article says first, and four of them
-// add about 3000 tokens to a drafting ask.
+// add about 3000 tokens to a drafting ask. All of it is kept, Linked.Uncut.
 const MaxText = 3000
 
 // Reader reads any https page through Client.
@@ -62,7 +62,7 @@ var ErrNoText = errors.New("the page has no text the app can read, it may be dra
 // PDF. Anything else, a picture, is not read. The key is not used: a page
 // is asked for with none.
 func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error) {
-	l, at, _, err := r.read(ctx, link, true)
+	l, at, _, err := r.read(ctx, link, asResearch)
 	l.Published = at.At
 	return l, err
 }
@@ -72,7 +72,7 @@ func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error
 // Date for a page that does not say. Its Laid is Text in the lines of the page,
 // with no marks, which the item made of it keeps.
 func (r Reader) Article(ctx context.Context, link string) (store.Linked, Date, error) {
-	l, at, _, err := r.read(ctx, link, false)
+	l, at, _, err := r.read(ctx, link, asItem)
 	return l, at, err
 }
 
@@ -97,14 +97,23 @@ type Cite struct {
 // with what the page says around each, the first of each link, in the
 // order of Links.
 func (r Reader) Cites(ctx context.Context, link string) (store.Linked, []Cite, error) {
-	l, _, cites, err := r.read(ctx, link, false)
+	l, _, cites, err := r.read(ctx, link, asCites)
 	return l, cites, err
 }
 
-// read reads the page link leads to, its lines with their marks where lay says
-// so, see store.Linked.Laid: that reads the page a second time, and only research
-// has a use for it.
-func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, Date, []Cite, error) {
+// use is what a page is read for. Its lines with their marks, see
+// store.Linked.Laid, read the page a second time, so one read for its links alone
+// goes without, and has no Uncut. Only research has a use for Laid.
+type use int
+
+const (
+	asCites use = iota
+	asItem
+	asResearch
+)
+
+// read reads the page link leads to.
+func (r Reader) read(ctx context.Context, link string, as use) (store.Linked, Date, []Cite, error) {
 	if !r.Follows(link) {
 		return store.Linked{}, Date{}, nil, sources.ErrNotFollowed
 	}
@@ -126,10 +135,15 @@ func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, 
 		var raw []Cite
 		var desc string
 		l, raw, desc = parse(ans.Body)
-		if lay {
-			lines := laid(ans.Body, desc)
-			l.Laid = fitting(lines, MaxText)
-			l.Whole = cmp.Or(fitting(lines, sources.MaxWhole), l.Whole)
+		if as != asCites {
+			inTime, done := context.WithTimeout(ctx, laidMost)
+			lines := laid(inTime, ans.Body, desc)
+			done()
+			l.Uncut = cmp.Or(fitting(lines, sources.MaxUncut), l.Whole)
+			if as == asResearch {
+				l.Laid = fitting(lines, MaxText)
+				l.Whole = cmp.Or(fitting(lines, sources.MaxWhole), l.Whole)
+			}
 		}
 		says := saysOf(ans.Body)
 		at, l.Paywall = says.published(), says.paywall()
@@ -140,7 +154,7 @@ func (r Reader) read(ctx context.Context, link string, lay bool) (store.Linked, 
 		}
 		l.Profiles = profilesOf(l)
 	case strings.HasPrefix(kind, "text/plain"):
-		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText), Whole: sources.Plain(string(ans.Body), sources.MaxWhole)}
+		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText), Whole: sources.Plain(string(ans.Body), sources.MaxWhole), Uncut: sources.Lines(string(ans.Body), sources.MaxUncut)}
 	case kind == "application/pdf" && r.PDF != nil:
 		if l, err = r.PDF(ctx, ans.Body); err != nil {
 			return store.Linked{}, Date{}, nil, err
@@ -215,6 +229,11 @@ var skipped = map[atom.Atom]bool{
 	atom.Nav: true, atom.Header: true, atom.Footer: true, atom.Aside: true,
 	atom.Button: true, atom.Select: true, atom.Iframe: true, atom.Title: true,
 }
+
+// laidMost is how long a page may take to be laid out. Most take a few
+// milliseconds, so one that takes longer was made to, and what was read until
+// then is given.
+const laidMost = 5 * time.Second
 
 // enough is how many runes the text of an article or a main must have
 // to be the page's text rather than the whole body's.

@@ -27,7 +27,8 @@ package main
 // sources until POST /sources/release. POST /brief/new opens a brief after the
 // newest, with the stories of the one before, so the newest is an
 // earlier brief that never went out, and the stories queued there are in
-// both. POST /usual/{minutes} has the 20 researches before the walk take that long each.
+// both. POST /brief/waited has what stands in Queued wait there three days
+// and then does what a Collect does to Queued. POST /usual/{minutes} has the 20 researches before the walk take that long each.
 // GET /report/made says what each
 // report Report a Problem made holds. GET /outside lists what was asked
 // of the outside. POST /github/down makes GitHub's API answer 503 to the
@@ -910,6 +911,27 @@ func TestWalks(t *testing.T) {
 				}
 				at := last.Day().AddDate(0, 0, 1)
 				if _, err := s.store.data.OpenBrief(at); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				s.storiesChanged()
+			})
+			// What a Collect does to Queued once every story there waited
+			// three days: the day each went in is all that is made up.
+			mux.HandleFunc("POST /brief/waited", func(w http.ResponseWriter, _ *http.Request) {
+				id := s.newest()
+				err := s.store.data.UpdateBrief(id, func(b *istore.Brief) error {
+					for i := range b.Stories {
+						if st := &b.Stories[i]; review.Group(*st) == review.GroupQueued {
+							st.QueuedOn = b.Day().AddDate(0, 0, -istore.FreshDays).Format(time.DateOnly)
+						}
+					}
+					return nil
+				})
+				if err == nil {
+					_, err = s.review.AutoQueue(id, istore.FreshDays)
+				}
+				if err != nil {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
 				}

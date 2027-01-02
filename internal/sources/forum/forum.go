@@ -99,7 +99,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		page := base.JoinPath("t", strconv.FormatInt(t.ID, 10)+".json").String()
 		if post, err := sources.Fetch(ctx, r.Client, sources.Call{Address: page}); err == nil {
 			if first, err := ParseTopic(post.Body); err == nil {
-				t.Item.Text = first.Text
+				t.Item.Text, t.Item.Uncut, t.Item.Raw = sources.Cut(first.Text, sources.MaxText), first.Text, first.Raw
 				if first.Author != "" {
 					t.Item.Author = first.Author
 				}
@@ -297,10 +297,12 @@ func parseLatest(doc []byte, base *url.URL, after time.Time) (out []Topic, page 
 	return out, page, nil
 }
 
-// First is a topic's first post.
+// First is a topic's first post, all of it.
 type First struct {
 	Author string
 	Text   string
+	// Raw is the HTML Text was made of.
+	Raw string
 }
 
 // ParseTopic reads a topic as JSON and gives its first post.
@@ -326,7 +328,7 @@ func ParseTopic(doc []byte) (First, error) {
 		if strings.TrimSpace(name) == "" {
 			name = p.Username
 		}
-		return First{Author: sources.Plain(name, sources.MaxTitle), Text: sources.LinesHTML(p.Cooked, sources.MaxText)}, nil
+		return First{Author: sources.Plain(name, sources.MaxTitle), Text: sources.LinesHTML(p.Cooked, sources.MaxUncut), Raw: p.Cooked}, nil
 	}
 	return First{}, errors.New("the topic has no first post")
 }

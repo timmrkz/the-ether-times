@@ -1,5 +1,8 @@
 # Research keeps the pages it read
 
+Replaced by [the whole text of a source is kept](2027-01-02-the-whole-text-of-a-source-is-kept.md)
+where it has Forget remove the pages of a story that was sent.
+
 20 December 2026, for the user's ask to make research answer the
 questions in their notes and find the essence of a large page.
 

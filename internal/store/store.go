@@ -20,7 +20,10 @@
 //     brief whole.
 //   - briefs/<id>/pages/<story>.json holds the pages research gave the
 //     model for a story, see pages.go, written as each turn of research
-//     ends and removed by Forget with the words of the brief's items.
+//     ends. Forget removes those of a story in no brief.
+//   - briefs/<id>/texts.jsonl.zst holds every text the app was given for a
+//     brief, whole, see texts.go. Nothing that works while the user waits
+//     reads it, and nothing removes it.
 //   - laboratory.json holds what came of the last run of the Laboratory's
 //     tests, see lab.go. Only internal/lab writes it, and Forget removes it
 //     once it is old.
@@ -38,8 +41,9 @@
 // Who writes what in ethertimes.json, one writer for each part:
 //
 //   - A source's cursor and health, how far it was read, ReadTo, the
-//     address of one that moved, and how the last collection ended: only
-//     the collection, internal/collect.
+//     address of one that moved, how the last collection ended, and how
+//     far what was cut is read again, Reread: only the collection,
+//     internal/collect.
 //   - How long the steps of a run took, Took, and whether the work on
 //     the stories after it was stopped and in which stage, Stopped and
 //     StoppedIn: the app's run, as it ends.
@@ -185,6 +189,9 @@ type Data struct {
 	// so the app knows after a restart when it last collected and says
 	// how that went, see collect.DueAtStart.
 	Collected *CollectionEnd `json:"collected,omitempty"`
+	// Reread is how far the collections came reading again what the app cut
+	// before 2 January 2027, see collect's reread.
+	Reread Reread `json:"reread,omitzero"`
 	// Found is how the last run of Find sources ended, nil before the
 	// first, so Suggested says it after a restart, see internal/discover.
 	Found *FindEnd `json:"found,omitempty"`
@@ -234,6 +241,19 @@ type Where struct {
 	App    string `json:"app"`
 	Folder string `json:"folder"`
 	Newer  Newer  `json:",embed"`
+}
+
+// Reread is a pass through the texts that were cut: when it began, whether it has
+// brought one back whole, and in which brief the next collection goes on, after the
+// link After. No Brief is the newest, and no After its first. Idle is how many
+// passes in a row before it brought none.
+type Reread struct {
+	Began time.Time `json:"began,omitzero"`
+	Got   bool      `json:"got,omitempty"`
+	Brief string    `json:"brief,omitempty"`
+	After string    `json:"after,omitempty"`
+	Idle  int       `json:"idle,omitempty"`
+	Newer Newer     `json:",embed"`
 }
 
 // CollectionEnd is how one collection of every source ended.
@@ -356,6 +376,10 @@ type Store struct {
 	log *Log
 	// maps keeps one site's map read or written at a time, see Map.
 	maps sync.Mutex
+	// texts keeps the texts of one brief read or written at a time, and guards
+	// had, what hadTexts read of each.
+	texts sync.Mutex
+	had   map[string]map[string][]uint64
 	// lab keeps what the tests of the Laboratory gave read or written at a
 	// time, see Lab.
 	lab sync.Mutex

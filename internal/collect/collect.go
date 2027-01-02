@@ -26,7 +26,8 @@
 // link once a brief, see docs/decisions/2026-12-11-what-a-link-leads-to.md.
 // The links left over are read first by the next collection, and work
 // that can wait only fills the time the sources take, see
-// docs/decisions/2026-12-22-one-room-for-work-that-can-wait.md. How a
+// docs/decisions/2026-12-22-one-room-for-work-that-can-wait.md. So is what
+// was cut before 2 January 2027 read again, see reread.go. How a
 // collection ended is kept, and Collect says it again after a
 // restart. The maps of the sites the kind data walks are each read for
 // its reader and kept as it gave them back.
@@ -214,6 +215,9 @@ type Collector struct {
 	// see follower.lede, page.Reader on sources.PublicClient in the app.
 	// With none, such an item keeps what its feed said.
 	Page sources.Follower
+	// Look reads any link whole, Looker.Look in the app: what was cut before 2
+	// January 2027 is read again with it, see reread. With none it stays cut.
+	Look func(ctx context.Context, link string) (store.Linked, error)
 	// Parallel is how many sources are read at once, Parallel() when 0,
 	// and PerHost how many of them from one site, PerHost of it when 0.
 	Parallel, PerHost int
@@ -281,6 +285,9 @@ type Result struct {
 	// Followed is what became of the links of the new items, see
 	// follow.go.
 	Followed Following `json:"followed"`
+	// Reread is what became of the pages read again since they were cut, see
+	// reread.go.
+	Reread Rereading `json:"reread"`
 	// Stopped says the collection was stopped before it read every
 	// source. What it read is kept.
 	Stopped bool `json:"stopped"`
@@ -388,6 +395,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	slices.SortStableFunc(due, func(a, b store.Source) int { return cmp.Compare(slowest(b), slowest(a)) })
 	w := &writer{c: c, brief: brief.ID, at: now, seen: seen, linked: linked(brief), told: told, total: len(due)}
 	fl := newFollower(c, brief)
+	w.read = fl.takeRead
 	w.result.Brief, w.result.Sources, w.result.Carried = brief.ID, len(due), carried
 	budgets := c.Budgets
 	if budgets == nil {
@@ -409,6 +417,10 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	// The links the collection before left over are read beside the
 	// sources, in the time the slowest of them usually has to take.
 	var late sync.WaitGroup
+	var longest time.Duration
+	for _, s := range due {
+		longest = max(longest, usualTook(s))
+	}
 	late.Go(func() {
 		// A fault here leaves the links where they wait, for the next
 		// collection, and costs this one nothing it read.
@@ -417,11 +429,18 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 				fl.faulted(raised)
 			}
 		}()
-		var longest time.Duration
-		for _, s := range due {
-			longest = max(longest, usualTook(s))
-		}
 		fl.followLate(ctx, brief.Items, sources.NewRoom(longest, c.Store.Now), perHost)
+	})
+	// So is some of what was cut before, which ends with the sources.
+	rest, sourcesRead := context.WithCancelCause(ctx)
+	defer sourcesRead(nil)
+	late.Go(func() {
+		defer func() {
+			if raised := recover(); raised != nil {
+				w.result.Reread.faults = append(w.result.Reread.faults, Faulted{Fault: sources.Caught(raised)})
+			}
+		}()
+		w.result.Reread = c.reread(rest, sources.NewRoom(longest, c.Store.Now), perHost)
 	})
 	for try := 0; len(round) > 0 && ctx.Err() == nil; try++ {
 		if try > 0 && c.Wait != nil {
@@ -435,6 +454,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		round = c.readAll(ctx, p, round, try, parallel, perHost)
 		w.save(ctx)
 	}
+	sourcesRead(errSourcesRead)
 	late.Wait()
 	w.keepLate(fl.late)
 	w.save(ctx)
@@ -451,7 +471,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		w.result.ForgetFailed = err.Error()
 	}
 	w.result.Followed = fl.following()
-	w.result.Faults = append(w.result.Faults, fl.faults...)
+	w.result.Faults = slices.Concat(w.result.Faults, fl.faults, w.result.Reread.faults)
 	if w.err == nil {
 		end := &store.CollectionEnd{At: c.Store.Now(), Sources: w.result.Sources, Found: w.result.Found,
 			Failed: w.result.Failed, Stopped: w.result.Stopped, Queue: true}
@@ -538,7 +558,7 @@ type pass struct {
 // that may pass, while waits are left and MostRetried allows, see again.
 func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, try, parallel, perHost int) []store.Source {
 	var later []store.Source
-	l := newLine(round, perHost)
+	l := newLine(round, perHost, addressOf)
 	rooms, start := rooms(round), c.Store.Now()
 	// The waits for a source that hangs end with the round.
 	ctx, over := context.WithCancel(ctx)
@@ -690,57 +710,61 @@ func rooms(round []store.Source) map[int64]time.Duration {
 	return out
 }
 
-// line is the sources of a round still to read, in order, and how many
-// are being read from each host, so a host is asked by at most perHost
+// line is the work still to do, the sources of a round or the pages read again,
+// in order, and how many are being read from each host, so a host is asked by at most perHost
 // at once and the readers go on to other hosts meanwhile.
-type line struct {
+type line[T any] struct {
 	mu      sync.Mutex
 	free    *sync.Cond
-	left    []store.Source
+	left    []T
 	busy    map[string]int
 	perHost int
+	// address is where a piece is read.
+	address func(T) string
 }
 
-func newLine(round []store.Source, perHost int) *line {
-	l := &line{left: slices.Clone(round), busy: map[string]int{}, perHost: perHost}
+func addressOf(s store.Source) string { return s.Address }
+
+func newLine[T any](round []T, perHost int, address func(T) string) *line[T] {
+	l := &line[T]{left: slices.Clone(round), busy: map[string]int{}, perHost: perHost, address: address}
 	l.free = sync.NewCond(&l.mu)
 	return l
 }
 
-// take gives the next source to read, the first whose host is asked by
+// take gives the next piece to read, the first whose host is asked by
 // fewer than perHost, and waits while every one left is on a host that
 // many read. It gives none once the round is read or ctx is done.
-func (l *line) take(ctx context.Context) (store.Source, bool) {
+func (l *line[T]) take(ctx context.Context) (none T, ok bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for {
 		if ctx.Err() != nil || len(l.left) == 0 {
-			return store.Source{}, false
+			return none, false
 		}
 		if s, ok := l.next(); ok {
 			return s, true
 		}
-		// A source being read ends, with ctx done too, and says so.
+		// A piece being read ends, with ctx done too, and says so.
 		l.free.Wait()
 	}
 }
 
-// next takes the first source left whose host has room, l.mu held.
-func (l *line) next() (store.Source, bool) {
+// next takes the first piece left whose host has room, l.mu held.
+func (l *line[T]) next() (none T, ok bool) {
 	for i, s := range l.left {
-		if h := hostOf(s.Address); l.busy[h] < l.perHost {
+		if h := hostOf(l.address(s)); l.busy[h] < l.perHost {
 			l.left = slices.Delete(l.left, i, i+1)
 			l.busy[h]++
 			return s, true
 		}
 	}
-	return store.Source{}, false
+	return none, false
 }
 
-// done says src is read, so its host has room again.
-func (l *line) done(src store.Source) {
+// done says s is read, so its host has room again.
+func (l *line[T]) done(s T) {
 	l.mu.Lock()
-	l.busy[hostOf(src.Address)]--
+	l.busy[hostOf(l.address(s))]--
 	l.mu.Unlock()
 	l.free.Broadcast()
 }
@@ -922,6 +946,10 @@ type writer struct {
 	// shares is Ethereum's shares a dashboard gave, see store.Share.
 	shares  []store.Share
 	reached map[int64]reach
+	// texts is what the items and the pages read since say, whole, and read
+	// gives the pages, see follower.takeRead.
+	texts []store.Text
+	read  func() []store.Linked
 }
 
 // reach is how far a read of a source came: the cursor the next one
@@ -948,10 +976,20 @@ type movedTo struct {
 // so a place walked is not taken for visited, and a source does not
 // carry on past items that were not kept. A brief that cannot be
 // written keeps everything for the next flush, and the next collection
-// reads it all again from the same cursors when none could.
+// reads it all again from the same cursors when none could. The whole texts
+// go before the brief for the same reason: an item in the brief is not
+// read again, so its text would be lost.
 func (w *writer) flush() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	for _, l := range w.read() {
+		w.texts = append(w.texts, store.TextOfPage(l, w.at))
+	}
+	if err := w.c.Store.AddTexts(w.brief, w.texts); err != nil {
+		w.failed(err)
+		return
+	}
+	w.texts = nil
 	if len(w.pending) > 0 || len(w.moves) > 0 || len(w.late) > 0 || len(w.picks) > 0 || len(w.shares) > 0 {
 		ran, err := w.ran()
 		if err != nil {
@@ -1100,7 +1138,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 				seen++
 				if it.Bookmarked || it.Answered {
 					it.Source = src.ID
-					w.picks = append(w.picks, it)
+					w.picks = append(w.picks, w.keepText(it))
 				}
 			}
 		}
@@ -1114,6 +1152,9 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 	w.shares = append(w.shares, r.res.Shares...)
 	// What src gave waits for the end of the reading, see flush, and
 	// counts as seen at once, so no later source gives it again.
+	for i := range fresh {
+		fresh[i] = w.keepText(fresh[i])
+	}
 	w.pending = append(w.pending, fresh...)
 	for id, url := range moved {
 		if w.moves == nil {
@@ -1165,6 +1206,18 @@ func (w *writer) write(ctx context.Context, src store.Source, r read, tries int)
 			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health,
 				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk, Tries: tries, By: r.res.By}})
 	}
+}
+
+// keepText keeps what it says, whole, for the next flush, and gives it as its
+// brief has it.
+func (w *writer) keepText(it store.Item) store.Item {
+	w.texts = append(w.texts, store.TextsOf(it, w.at)...)
+	it.Uncut, it.Raw = "", ""
+	it.Linked = slices.Clone(it.Linked)
+	for i := range it.Linked {
+		it.Linked[i].Uncut = ""
+	}
+	return it
 }
 
 // missedMost is how many places that failed a source's health names, with

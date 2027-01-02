@@ -60,6 +60,10 @@ type Today struct {
 	InBrief []Row `json:"in_brief"`
 	Queued  []Row `json:"queued"`
 	LeftOut []Row `json:"left_out"`
+	// DroppedAfter is how many days a story waits in Queued before the app
+	// takes it back to Rejected, store.FreshDays, as the line over the rows
+	// that are Dropped says it.
+	DroppedAfter int `json:"dropped_after"`
 	// Undo and Redo say there is an act to take back and one to do again.
 	Undo bool `json:"undo"`
 	Redo bool `json:"redo"`
@@ -150,6 +154,11 @@ type Row struct {
 	// take back, on the newest brief after it went out, see
 	// Review.Unsent. Today reads it and decides nothing of its own.
 	Unsent bool `json:"unsent"`
+	// Dropped says a Collect of this brief took the story out of Queued and
+	// it stayed in Rejected since, see Review.dropped: Today shows it at the
+	// foot of Queued too, as Tim asked on 1 January 2027, when five were gone
+	// and nothing said so.
+	Dropped bool `json:"dropped,omitempty"`
 	// ToDraft says the drafting after a collection drafts it, by the
 	// rule of stories.ToDraft, for what an act took into the brief.
 	ToDraft bool `json:"-"`
@@ -177,7 +186,7 @@ func (r *Review) Today(brief string) (Today, error) {
 		return Today{}, err
 	}
 	t := Today{Brief: brief, Date: b.Day().Format("2 January 2006"), Step: b.Step, Link: b.Link,
-		InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}, Tagging: map[string]string{}, TagsABrief: store.TagsABrief}
+		InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}, DroppedAfter: store.FreshDays, Tagging: map[string]string{}, TagsABrief: store.TagsABrief}
 	if b.Out() {
 		t.Went, t.SentAt = brief, b.SendAt
 	} else if t.Tagging, err = thebrief.Tagging(r.Store, &b); err != nil {
@@ -193,6 +202,10 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.Least, t.Most = d.Int(stories.StoryCountMin), d.Int(stories.StoryCountMax)
 	})
 	t.Undo, t.Redo, t.Last, err = r.stepsOf(brief, &b)
+	if err != nil {
+		return Today{}, err
+	}
+	dropped, err := r.dropped(brief)
 	if err != nil {
 		return Today{}, err
 	}
@@ -218,7 +231,9 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.Queued = append(t.Queued, unsent(rowOf(&b, *s, srcs, at), *s))
 	}
 	for _, s := range leftOut(&b, &r.hacks) {
-		t.LeftOut = append(t.LeftOut, unsent(rowOf(&b, *s, srcs, at), *s))
+		row := unsent(rowOf(&b, *s, srcs, at), *s)
+		row.Dropped = s.State == "" && dropped[s.ID]
+		t.LeftOut = append(t.LeftOut, row)
 	}
 	return t, nil
 }
@@ -327,9 +342,9 @@ func listIDs(ss []*store.Story) []string {
 	return out
 }
 
-// Forgotten is the headline of a story whose words were taken out once
-// its brief was 60 days old, see store.Forget.
-const Forgotten = "Words removed after 60 days"
+// Forgotten is the headline of a story whose words were taken out of its brief
+// once that was 60 days old. They are kept beside it, see store.Forget.
+const Forgotten = "Not shown after 60 days"
 
 func rowOf(b *store.Brief, s store.Story, srcs map[int64]source, at map[string]int) Row {
 	from := map[int64]bool{}
@@ -603,7 +618,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	// The main item first, the one the headline links to, see
 	// brief.Main, then the rest it is told from, then those that tell
 	// other news, each in the story's own order.
-	main := thebrief.Main(s, byID)
+	main := thebrief.Main(&b, s, byID)
 	told := s.Told()
 	ids := slices.Clone(told)
 	for _, i := range s.Items {
@@ -617,7 +632,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	if s.Own() {
 		// Its sources are the links of the note, in Tim's order, each
 		// named as the email credits it.
-		for n, l := range thebrief.Links(s, byID, nil) {
+		for n, l := range thebrief.Links(&b, s, byID, nil) {
 			out.Items = append(out.Items, Item{ID: fmt.Sprintf("note-%d", n), Main: n == 0, Source: l.Name, Kind: "page", URL: l.URL, Title: l.URL})
 		}
 	}

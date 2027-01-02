@@ -1268,7 +1268,7 @@ func TestAHostIsAskedByAtMostItsShareAtOnce(t *testing.T) {
 		round = append(round, store.Source{ID: int64(i + 1), Address: fmt.Sprintf("https://x.com/a%d", i)})
 	}
 	round = append(round, store.Source{ID: 7, Address: "https://github.com/ethereum/EIPs"}, store.Source{ID: 8, Address: "https://www.X.com/b"})
-	l := newLine(round, PerHost(8))
+	l := newLine(round, PerHost(8), addressOf)
 	var taken []int64
 	for {
 		l.mu.Lock()

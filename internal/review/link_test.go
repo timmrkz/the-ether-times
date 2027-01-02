@@ -39,7 +39,7 @@ func links(t *testing.T, r *Review, brief string) ([]string, store.Brief) {
 		t.Fatal(err)
 	}
 	var out []string
-	for _, l := range thebrief.Links(s, byID, nil) {
+	for _, l := range thebrief.Links(&b, s, byID, nil) {
 		out = append(out, l.URL)
 	}
 	return out, b

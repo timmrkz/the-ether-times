@@ -107,6 +107,10 @@ func ParseAddress(address string) (Search, error) {
 	return s, nil
 }
 
+// maxAnswer is the most of an answer that is read: it has the whole text of each of
+// Results pages, where sources.MaxAnswer is for one.
+const maxAnswer = Results * sources.MaxAnswer
+
 // request is what a search sends.
 type request struct {
 	Query              string   `json:"query"`
@@ -116,9 +120,9 @@ type request struct {
 	StartPublishedDate string   `json:"startPublishedDate"`
 	ExcludeDomains     []string `json:"excludeDomains,omitempty"`
 	Contents           struct {
-		Text struct {
-			MaxCharacters int `json:"maxCharacters"`
-		} `json:"text"`
+		// Text true is the whole of each page, which costs what its start does: a
+		// search is paid by its results.
+		Text bool `json:"text"`
 	} `json:"contents"`
 }
 
@@ -251,7 +255,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	}
 	body := request{Query: search.Query, Type: "auto", Category: search.Category, NumResults: Results,
 		StartPublishedDate: from.UTC().Format("2006-01-02T15:04:05.000Z"), ExcludeDomains: leave}
-	body.Contents.Text.MaxCharacters = sources.MaxText
+	body.Contents.Text = true
 	send, err := json.Marshal(body)
 	if err != nil {
 		return sources.Result{}, err
@@ -266,6 +270,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		Address: api + "/search",
 		Header:  http.Header{"X-Api-Key": {req.Key}, "Content-Type": {"application/json"}},
 		Body:    send,
+		Most:    maxAnswer,
 	})
 	if err != nil {
 		req.Budget.Spend(held, 0)
@@ -335,7 +340,7 @@ func Parse(doc []byte, search Search, from time.Time) ([]store.Item, int64, erro
 			continue
 		}
 		title := sources.Plain(r.Title, sources.MaxTitle)
-		text := sources.Lines(r.Text, sources.MaxText)
+		text := sources.Lines(r.Text, sources.MaxUncut)
 		if title == "" && text == "" {
 			continue
 		}
@@ -345,7 +350,8 @@ func Parse(doc []byte, search Search, from time.Time) ([]store.Item, int64, erro
 			At:     at.UTC(),
 			URL:    link,
 			Title:  title,
-			Text:   text,
+			Text:   sources.Cut(text, sources.MaxText),
+			Uncut:  text,
 			Kind:   kind,
 		})
 	}

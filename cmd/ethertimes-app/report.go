@@ -33,7 +33,8 @@ import (
 // Every brief, since his notes were on yesterday's when today's had
 // just been opened. pages/ holds the pages research read for the
 // stories of the last week's briefs, a file a story, so a way of asking can be tried again
-// on them. decisions.jsonl is every act and every undo in the order they
+// on them, and texts/ every text the sources gave for those briefs, whole.
+// decisions.jsonl is every act and every undo in the order they
 // came, as he chose on 22 December 2026, since a brief shows how a story
 // ended and never what was done to it on the way. sources.json holds what Find sources works from and
 // what it found: the sources, the searches and how its last run ended,
@@ -49,9 +50,9 @@ import (
 // sidebar, bugs.go and docs/LOGGING.md.
 
 // reportPagesBriefs is how many of the newest briefs a report carries
-// the pages research read for: a week, about 170 pages a day of 3,000
+// the pages research read for and the whole texts of: a week, about 170 pages a day of 3,000
 // letters and the links shown, some 8 MB before the zip squeezes it,
-// where all 60 days the app keeps would be about 65 MB.
+// and the whole texts, which have no end.
 const reportPagesBriefs = 7
 
 // pagesOf is the briefs, of all of them oldest first, a report carries
@@ -231,6 +232,22 @@ func (f *EtherTimes) ReportProblem(what string) (string, error) {
 				if err := add("pages/"+id+"/"+story+".json", pages[story]); err != nil {
 					return "", err
 				}
+			}
+			// And every text the app was given for them, whole, a line of
+			// JSON each: the app's memory is tried on them.
+			texts, err := f.store.data.Texts(id)
+			if err != nil {
+				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("brief", id).Msg("the report goes without the whole texts of a brief")
+			}
+			if len(texts) == 0 {
+				continue
+			}
+			var lines bytes.Buffer
+			for w := json.NewEncoder(&lines); len(texts) > 0; texts = texts[1:] {
+				_ = w.Encode(texts[0])
+			}
+			if err := add("texts/"+id+".jsonl", lines.Bytes()); err != nil {
+				return "", err
 			}
 		}
 	}

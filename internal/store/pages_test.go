@@ -3,7 +3,9 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,11 +116,11 @@ func TestABrokenFileOfPagesStartsAgain(t *testing.T) {
 	}
 }
 
-// Sixty days on, the pages research read go with the words of the
-// brief's items, for every story, run or not, and a younger brief keeps
-// its pages.
+// Sixty days on, the pages research read for a story no brief ran go with the
+// words of the brief's items, once the brief's texts have them. Those of a story
+// it ran stay, since a brief is never deleted, and so do a younger brief's.
 func TestForgetTakesThePagesResearchRead(t *testing.T) {
-	s, files, c := open(t)
+	s, _, c := open(t)
 	day := c.now()
 	gone := oldBrief(t, s, day, day.Add(time.Hour), true)
 	young := oldBrief(t, s, day.Add(50*24*time.Hour), day.Add(50*24*time.Hour), true)
@@ -133,8 +135,17 @@ func TestForgetTakesThePagesResearchRead(t *testing.T) {
 	if _, err := s.Forget(day.Add(61 * 24 * time.Hour).Add(-60 * 24 * time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if ok, _ := afero.DirExists(files, "/app/briefs/"+gone+"/"+PagesDir); ok {
-		t.Error("an old brief kept the pages research read")
+	onlyRan := func() {
+		t.Helper()
+		if left, err := s.PagesBytes(gone); err != nil || len(left) != 1 || left["s1"] == nil {
+			t.Errorf("an old brief has the pages of %v, %v, want those of the story it ran alone", slices.Collect(maps.Keys(left)), err)
+		}
+	}
+	onlyRan()
+	if texts, err := s.Texts(gone); err != nil || !slices.ContainsFunc(texts, func(x Text) bool {
+		return x.Of == "https://a.example/" && x.Kind == TextPage && x.Text == "Their words"
+	}) {
+		t.Errorf("the page is gone for good, the texts are %+v, %v", texts, err)
 	}
 	kept, err := s.PagesBytes(young)
 	if err != nil || len(kept) != 2 {
@@ -142,22 +153,20 @@ func TestForgetTakesThePagesResearchRead(t *testing.T) {
 	}
 	// Pages kept in a brief whose items have no words left, emptied by
 	// an older build, go too.
-	if err := s.AddPages(gone, "s1", []ResearchPage{{Link: "https://a.example/", Text: "Their words", At: day}}); err != nil {
+	if err := s.AddPages(gone, "s2", []ResearchPage{{Link: "https://a.example/", Text: "Their words", At: day}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Forget(day.Add(61 * 24 * time.Hour).Add(-60 * 24 * time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if ok, _ := afero.DirExists(files, "/app/briefs/"+gone+"/"+PagesDir); ok {
-		t.Error("a brief with no words left kept the pages research read")
-	}
+	onlyRan()
 }
 
 // BenchmarkAddPages keeps the last of a run's four turns of four pages
 // on a story that holds twelve already, each page as long as the reader
 // gives one with the 40 links research shows.
 func BenchmarkAddPages(b *testing.B) {
-	s, _, c := open(b)
+	s, files, c := open(b)
 	brief, err := s.OpenBrief(c.now())
 	if err != nil {
 		b.Fatal(err)
@@ -178,7 +187,7 @@ func BenchmarkAddPages(b *testing.B) {
 	}
 	for b.Loop() {
 		b.StopTimer()
-		if err := s.removePages(brief.ID); err != nil {
+		if err := files.RemoveAll("/app/briefs/" + brief.ID + "/" + PagesDir); err != nil {
 			b.Fatal(err)
 		}
 		if err := s.AddPages(brief.ID, "s1", before); err != nil {

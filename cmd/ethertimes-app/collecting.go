@@ -557,12 +557,16 @@ func (c *collecting) collect(ctx context.Context, ahead *stories.Ahead) (Collect
 	if res.ForgetFailed != "" {
 		theLog.line(zerolog.ErrorLevel, "collect").Str("error", res.ForgetFailed).Msg("the words of old items could not be taken out")
 	}
+	if res.Reread.Failed != "" {
+		theLog.line(zerolog.ErrorLevel, "collect").Str("error", res.Reread.Failed).Msg("what was cut before could not be read again")
+	}
 	for _, f := range res.Faults {
 		theLog.line(zerolog.ErrorLevel, "collect").Int64("source", f.Source).Str("stack", f.Fault.Stack).Msgf("reading stopped unexpectedly: %v", f.Fault)
 	}
 	theLog.line(zerolog.InfoLevel, "collect").Int("sources", res.Sources).Int("found", res.Found).
 		Int("carried", res.Carried).Int("forgot", res.Forgot).Int("failed", res.Failed).Int("followed", res.Followed.Read).
-		Int("follow_late", res.Followed.Late).Int("follow_unread", res.Followed.Unread).Int("follow_left", res.Followed.Left).Int("follow_unknown", res.Followed.Unknown).Bool("stopped", res.Stopped).Int64("ms", time.Since(started).Milliseconds()).
+		Int("follow_late", res.Followed.Late).Int("follow_unread", res.Followed.Unread).Int("follow_left", res.Followed.Left).Int("follow_unknown", res.Followed.Unknown).
+		Int("reread", res.Reread.Read).Int("reread_unread", res.Reread.Unread).Bool("stopped", res.Stopped).Int64("ms", time.Since(started).Milliseconds()).
 		Msg("the collection ended")
 	return end, res.Brief
 }

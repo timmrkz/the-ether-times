@@ -447,9 +447,11 @@ export const api = {
   // added from a profile link, never true for a suggestion rejected,
   // typed over a field at a time, removed and put back, and a
   // suggestion's check or trash can taken back by forgetTag. What is
-  // typed over a suggestion stays on it and adds nothing.
+  // typed over a suggestion stays on it and adds nothing. tagAccount is the
+  // tag of a profile link pasted in a draft, kept already or from then on.
   tags: () => call<TagsPage>("Tags"),
   addTag: (link: string, name: string, never: boolean) => call<TagRow>("AddTag", link, name, never),
+  tagAccount: (link: string) => call<TagRow>("TagAccount", link),
   addTags: (text: string) => call<AddedTags>("AddTags", text),
   editTag: (id: number, field: TagField, words: string) => call<TagRow>("EditTag", id, field, words),
   editSuggested: (link: string, name: string, field: TagField, words: string) => call<void>("EditSuggested", link, name, field, words),
@@ -1819,6 +1821,9 @@ export interface Today {
   in_brief: StoryRow[];
   queued: StoryRow[];
   left_out: StoryRow[];
+  // How many days a story waits in Queued before the app takes it back to
+  // Rejected, as the line over the rows dropped says it.
+  dropped_after: number;
   // An act to undo, and one to do again.
   undo: boolean;
   redo: boolean;
@@ -1908,6 +1913,9 @@ export interface StoryRow {
   // newest brief after it went out: one it did not send, as the Go side
   // decides, see review.Unsent.
   unsent: boolean;
+  // A Collect took the story out of Queued and it stayed in Rejected
+  // since, see review.Row.Dropped, absent for any other.
+  dropped?: boolean;
   // How many runs of research the story had, absent for none, or once
   // Undo set what it found aside.
   research_runs?: number;

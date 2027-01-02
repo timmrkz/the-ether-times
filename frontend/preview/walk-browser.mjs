@@ -43,20 +43,20 @@ export function iconStands(page, split) {
 // a line that reached the end, "short" as they run off one that did not,
 // "waiting" as they run off one whose length nobody knew, "fades" as it goes
 // after them, and every new word. It hears the browser's own events, so a frame
-// that comes late changes nothing. Strokes run off once: work that is over before
-// the browser said that they came in has it say so once they are going, and
-// that is no second run.
+// that comes late changes nothing. It listens once the strokes of work just
+// begun have come in: the browser can tell of that move only after the work was
+// answered, and it was counted as the strokes running off, issue 791.
 export async function lineEnds(page, selector, at = 0) {
-  await page.evaluate(([selector, at]) => {
+  await page.evaluate(async ([selector, at]) => {
     const heard = (window.__lineWent = []);
     const button = [...document.querySelectorAll(selector)][at];
+    const comingIn = button.getAnimations({ subtree: true }).filter((a) => a.transitionProperty === "transform");
+    await Promise.allSettled(comingIn.map((a) => a.finished));
     const word = () => (button.matches(".split") ? button.querySelector("button:not(.flip)") : button)?.textContent.trim();
     let last = word();
-    const off = new WeakSet();
     button.addEventListener("transitionstart", (e) => {
       if (e.propertyName === "opacity" && e.target.matches(".rule-frame.fading")) heard.push("fades");
-      if (e.propertyName !== "transform" || !e.target.matches(".going") || off.has(e.target)) return;
-      off.add(e.target);
+      if (e.propertyName !== "transform" || !e.target.matches(".going")) return;
       const line = e.target.parentElement;
       heard.push(e.target.matches(".ahead") ? "waiting" : line.offsetWidth === line.offsetParent.clientWidth ? "whole" : "short");
     });

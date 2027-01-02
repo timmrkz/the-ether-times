@@ -402,7 +402,7 @@ func TestThePostABookmarkAnswersIsTheLead(t *testing.T) {
 		t.Fatalf("the stories are %+v, want one headed by the post answered", b.Stories)
 	}
 	items := map[string]store.Item{"post": post, "reply": reply}
-	if got := pickedIn(store.Story{Items: []string{"reply", "post"}}, items); got != "post" {
+	if got := PickedIn(store.Story{Items: []string{"reply", "post"}}, items); got != "post" {
 		t.Errorf("the item the event is taken from is %q, want the post answered", got)
 	}
 	// X gave the post a Collect later: it joins the story of its reply.

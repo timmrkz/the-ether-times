@@ -127,6 +127,34 @@ func TestTagsSuggestTheAccountsMetInTheBriefsStories(t *testing.T) {
 	}
 }
 
+// A profile link pasted in a draft's @ list gives the tag of its account,
+// kept by then or not, in any writing, under one number: with the tag
+// taken out of the draft again, a second paste was an error and the
+// account could not go back in, report of 1 January 2027. One Tim removed
+// comes back, and a link that names nobody is still refused.
+func TestALinkPastedInADraftGivesTheTagKeptAlready(t *testing.T) {
+	s := &EtherTimes{store: memoryStore(), kinds: collect.Readers(http.DefaultClient)}
+	first, err := s.TagAccount("https://x.com/RelayProtocol")
+	if err != nil || first.ID == 0 || first.Handle != "RelayProtocol" {
+		t.Fatalf("pasted first: %+v, %v", first, err)
+	}
+	if err := s.RemoveTag(first.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{"https://x.com/RelayProtocol", "https://x.com/RelayProtocol", "twitter.com/relayprotocol?s=21"} {
+		if got, err := s.TagAccount(link); err != nil || got != first {
+			t.Errorf("%s pasted again: %+v, %v, want %+v", link, got, err, first)
+		}
+	}
+	page, err := s.Tags()
+	if err != nil || len(page.Tags) != 1 {
+		t.Errorf("tags %+v, %v, want the one", page.Tags, err)
+	}
+	if _, err := s.TagAccount("https://example.org/a"); !errors.Is(err, istore.ErrNotProfile) {
+		t.Errorf("a link that names nobody: %v", err)
+	}
+}
+
 // A tag a brief sent four days ago says when, and when it may be tagged
 // again, which Today says at the tag: Tim saw DefiLlama red and not why,
 // 27 December 2026. One tagged ten days ago is free and says no such day.

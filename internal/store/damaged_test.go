@@ -299,9 +299,9 @@ func TestABriefThatIsWholeIsNeverSetAside(t *testing.T) {
 	}
 }
 
-// The words of other people in a damaged brief go when they go
-// from every other brief, and the brief is still counted after.
-func TestForgetEmptiesADamagedBrief(t *testing.T) {
+// No brief is ever deleted, and a damaged one is all there is of its day, so
+// Forget leaves it and the pages of its stories as they are, and it is counted.
+func TestForgetLeavesADamagedBrief(t *testing.T) {
 	t.Parallel()
 	for name, raw := range map[string]string{"set aside": `{"items":[{"text":"What they wrote"`, "left in its place": `{"version":1,"items":"What they wrote"}`} {
 		t.Run(name, func(t *testing.T) {
@@ -317,23 +317,17 @@ func TestForgetEmptiesADamagedBrief(t *testing.T) {
 				t.Fatal(err)
 			}
 			overwrite(t, files, old, raw)
-			if _, err := s.Forget(start.Add(-time.Hour)); err != nil {
-				t.Fatal(err)
-			}
 			if _, err := s.Brief(old); !errors.Is(err, ErrDamaged) {
 				t.Fatalf("answered %v, want ErrDamaged", err)
-			}
-			if got, _ := s.BriefBytes(old); len(got) == 0 {
-				t.Fatal("a brief not old yet was emptied")
 			}
 			if _, err := s.Forget(start.Add(time.Hour)); err != nil {
 				t.Fatal(err)
 			}
-			if got, err := s.BriefBytes(old); err != nil || len(got) != 0 {
-				t.Errorf("the file still holds %q, %v", got, err)
+			if got, err := s.BriefBytes(old); err != nil || string(got) != raw {
+				t.Errorf("the file holds %q, %v, want %q", got, err, raw)
 			}
-			if has, _ := afero.DirExists(files, "/app/briefs/"+old+"/pages"); has {
-				t.Error("the pages research read are still there")
+			if has, _ := afero.DirExists(files, "/app/briefs/"+old+"/pages"); !has {
+				t.Error("the pages research read are gone")
 			}
 			if n, err := reopened(t, files, c).OutBefore(b.ID); err != nil || n != 1 {
 				t.Errorf("counted %d before it, %v, want 1", n, err)

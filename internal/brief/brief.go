@@ -21,6 +21,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"html"
 	"net/url"
 	"slices"
 	"strings"
@@ -215,7 +216,7 @@ func Of(b *store.Brief, is Issue) Brief {
 			continue
 		}
 		d, drafted := s.Wording()
-		e := Entry{Story: s.ID, Headline: d.Headline, Blurb: d.Blurb, Drafted: drafted, Links: Links(s, items, is.Sources)}
+		e := Entry{Story: s.ID, Headline: d.Headline, Blurb: d.Blurb, Drafted: drafted, Links: Links(b, s, items, is.Sources)}
 		tag(&e, is, tagged)
 		e.Seconds = Seconds(store.Draft{Headline: e.Headline, Blurb: e.Blurb})
 		out.Seconds += e.Seconds
@@ -332,11 +333,11 @@ func Paragraphs(s string) [][]string {
 	return out
 }
 
-// Links is the links of a story: each item's page, its main item first,
+// Links is the links of a story of b: each item's page, its main item first,
 // the one its headline links to, see Main, then the rest in the story's
 // order, each once, at most LinksMost, credited by the author's handle
 // for a post or a cast, else by the source's name, else by the site.
-func Links(s *store.Story, items map[string]store.Item, srcs map[int64]store.Source) []Link {
+func Links(b *store.Brief, s *store.Story, items map[string]store.Item, srcs map[int64]store.Source) []Link {
 	out := []Link{}
 	if s.Own() {
 		// A story of Tim's own has the links of his note, in his order,
@@ -353,7 +354,7 @@ func Links(s *store.Story, items map[string]store.Item, srcs map[int64]store.Sou
 	}
 	seen := map[string]bool{}
 	ids := s.Told()
-	if main := Main(s, items); main != "" {
+	if main := Main(b, s, items); main != "" {
 		ids = append([]string{main}, slices.DeleteFunc(slices.Clone(s.Told()), func(id string) bool { return id == main })...)
 	}
 	for _, id := range ids {
@@ -370,14 +371,27 @@ func Links(s *store.Story, items map[string]store.Item, srcs map[int64]store.Sou
 	return out
 }
 
-// Main is the item a story's headline links to: the one chosen by hand,
-// Story.Main, while the story still has it, or else the original before
-// what was said of it: a release, an issue, a forum topic or an article
-// before a post or a cast about it, and the earliest of a kind. Empty
-// for a story with no item on the web.
-func Main(s *store.Story, items map[string]store.Item) string {
+// Main is the item the headline of s, a story of b, links to: the one
+// chosen by hand, Story.Main, while the story still has it, then the post
+// Tim bookmarked, stories.PickedIn, as he asked on 31 December 2026, or
+// else the original before what was said of it: a release, an issue, a
+// forum topic or an article before a post or a cast about it, and the
+// earliest of a kind. In a brief that went out it is the one its email
+// links to, whatever would be picked now. Empty for a story with no item on
+// the web.
+func Main(b *store.Brief, s *store.Story, items map[string]store.Item) string {
 	if it, ok := items[s.Main]; ok && slices.Contains(s.Items, s.Main) && web(it.URL) {
 		return s.Main
+	}
+	if b.Out() && b.Sent != nil {
+		for _, id := range s.Told() {
+			if it := items[id]; web(it.URL) && linked(b.Sent, it) {
+				return id
+			}
+		}
+	}
+	if post := stories.PickedIn(*s, items); slices.Contains(s.Told(), post) && web(items[post].URL) {
+		return post
 	}
 	best := ""
 	for _, id := range s.Told() {
@@ -390,6 +404,11 @@ func Main(s *store.Story, items map[string]store.Item) string {
 		}
 	}
 	return best
+}
+
+// linked says the email e, as it went out, links to the page of it.
+func linked(e *store.Email, it store.Item) bool {
+	return strings.Contains(e.HTML, `href="`+html.EscapeString(escapeURL(it.URL))+`"`)
 }
 
 // kindRank is how near a kind of item is to the news itself: the thing

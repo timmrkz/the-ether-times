@@ -183,13 +183,13 @@ func TestAPageOfAStoryNoLongerInItsBriefIsPoured(t *testing.T) {
 	w.holds("drosera", "https://docs.example/d: drosera asks")
 }
 
-// Posts are kept 60 days, and memory may not keep them longer.
+// After 60 days a brief keeps the words of its own stories alone, and memory forgets the others with it.
 func TestWhatTheAppForgetsMemoryForgets(t *testing.T) {
 	w := newWorld(t)
 	old := w.day(told{id: "old", words: "old"})
 	w.change(old, func(b *store.Brief) {
 		b.Items[0].Text = "Alice left"
-		b.Stories[0].State = ""
+		b.Stories[0].State, b.Order = "", nil
 	})
 	fresh := w.day(told{id: "fresh", words: "fresh"})
 	w.change(fresh, func(b *store.Brief) { b.Items[0].Text = "Bob stayed" })

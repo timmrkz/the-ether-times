@@ -239,6 +239,89 @@ func TestAStoryQueuedThreeDaysAgoGoesBackToRejected(t *testing.T) {
 	}
 }
 
+// What a Collect took out of Queued is at the foot of Queued until the
+// next brief, as Tim asked on 1 January 2027, when five stories were gone
+// at once and nothing said where. One he acts on leaves it: taken into the
+// brief, queued again or rejected himself. Z on that act brings it back, one he
+// queued again and then let go of stays out, and the next brief has none.
+func TestStoriesDroppedFromQueuedAreSaid(t *testing.T) {
+	t.Parallel()
+	ids := []string{"left", "taken", "queued", "rejected", "done"}
+	var ss []store.Story
+	for _, id := range ids {
+		ss = append(ss, store.Story{ID: id, Score: 4})
+	}
+	r, brief := numbersOf(t, nil, append(ss, store.Story{ID: "never", Score: 4})...)
+	for _, id := range ids {
+		if err := r.Queue(brief, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	droppedAre := func(when string, want ...string) {
+		t.Helper()
+		shown, err := r.Today(brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, row := range slices.Concat(shown.InBrief, shown.Queued, shown.LeftOut) {
+			if row.Dropped {
+				got = append(got, row.ID)
+			}
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) || shown.DroppedAfter != store.FreshDays {
+			t.Errorf("%s, Today says %v were dropped after %d days, want %v after %d", when, got, shown.DroppedAfter, want, store.FreshDays)
+		}
+	}
+	day := now
+	for range store.FreshDays {
+		droppedAre("before the three days are over")
+		brief, day = nextDay(t, r, brief, day)
+	}
+	if _, out, err := numbersQueued(r, brief, 7); err != nil || len(out) != len(ids) {
+		t.Fatalf("three days on, %v went back, %v, want all five", out, err)
+	}
+	droppedAre("after the Collect", ids...)
+	for _, a := range []struct {
+		id  string
+		act func(brief, id string) error
+	}{{"taken", r.TakeIn}, {"queued", r.Queue}, {"rejected", r.Reject}, {"done", r.Accept}} {
+		if err := a.act(brief, a.id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	droppedAre("once four were acted on", "left", "done")
+	if err := r.Reopen(brief, "queued"); err != nil {
+		t.Fatal(err)
+	}
+	droppedAre("once the one queued again was let go of", "left", "done")
+	if err := r.Reject(brief, "left"); err != nil {
+		t.Fatal(err)
+	}
+	droppedAre("once the last was rejected", "done")
+	if _, err := r.Undo(brief); err != nil {
+		t.Fatal(err)
+	}
+	droppedAre("once that was taken back", "left", "done")
+	// Merged with one from Queued it is queued again, and let go of from
+	// there it is where he put it.
+	if err := r.Queue(brief, "queued"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Merge(brief, "left", "queued"); err != nil {
+		t.Fatal(err)
+	}
+	droppedAre("once one from Queued was put into it", "done")
+	if err := r.Reopen(brief, "left"); err != nil {
+		t.Fatal(err)
+	}
+	droppedAre("once the two were let go of", "done")
+	brief, _ = nextDay(t, r, brief, day)
+	droppedAre("in the next brief")
+}
+
 // Data stories Tim queued himself do not count toward the five the app
 // keeps in Queued, as in his report of 17 December 2026, where four of
 // his own and one of the app's would have stopped the next queueing.

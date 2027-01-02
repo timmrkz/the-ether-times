@@ -36,7 +36,10 @@ What the product has to be:
   taken back for five seconds before anything leaves the app, and nothing
   is sent twice.
 - **Careful with people.** Posts are public, but their authors are
-  people. Item texts are kept 60 days, then only what a brief used.
+  people. What the sources gave is kept whole, on the Mac, as the user asked
+  on 1 January 2027, and with no end, as the session that built it chose. A
+  brief is never removed, sent or not, nor are its stories. After 60 days it holds
+  the words of their items alone, and the rest stand in its `texts.jsonl.zst`.
   The app's log never holds the text of an item, a note or a draft.
   Report a Problem holds every brief, whole, so a report can
   show what Write was given and wrote, as the user chose on 14 December
@@ -1042,7 +1045,10 @@ messages, pull request text, code comments and chat replies.
   to Rejected after a Collect, whoever made or queued it, and Cmd+Z brings
   it back only until the next Collect, as the user asked on 21 December
   2026, for three days rather than five on the 27th: after three days it is
-  gone. A dashboard's number and a hack get two days more, since their sites
+  gone. Until the next brief it stands at the foot of Queued too, faint, under
+  a line that says Dropped after 3 days, as the user chose on 1 January 2027
+  when five were gone at once and nothing said so, with no reason on its row.
+  Queued's tab does not count it. A dashboard's number and a hack get two days more, since their sites
   list them that late. A dashboard's number is news in the brief it came in
   alone: an old one never comes back on a new day, only a new reading does,
   as they said on 27 December too, and one in Queued waits with its story. No rule goes by whether the user wrote a note, as they said that
