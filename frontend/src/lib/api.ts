@@ -1162,7 +1162,7 @@ export interface Laboratory {
 
 // How the memories of a case learn, see internal/lab/memory/trial.go.
 export interface LabLive {
-  curves: LabCurve[];
+  curves: LabCurve[] | null;
 }
 
 // One memory in one order of chance: texts of of poured, the biggest part the
