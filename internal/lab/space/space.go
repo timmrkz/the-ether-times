@@ -316,14 +316,23 @@ func (s *Space) In(n, b Node) bool {
 }
 
 // Members calls f for each node in the bubble b, with how sure the rule was of
-// it as a share of how sure it was of all of them.
+// it and how much of it was poured, as a share of all of them. So a bubble
+// gives most to what stands in it most often.
 func (s *Space) Members(b Node, f func(n Node, share float32)) {
+	weight := func(m member) float32 { return m.sure * s.nodes[m.n].total }
 	sum := float32(0)
 	for _, m := range s.members[b] {
-		sum += m.sure
+		sum += weight(m)
+	}
+	if sum == 0 {
+		// Nothing of it was poured yet: how sure the rule was alone.
+		weight = func(m member) float32 { return m.sure }
+		for _, m := range s.members[b] {
+			sum += weight(m)
+		}
 	}
 	for _, m := range s.members[b] {
-		f(m.n, m.sure/sum)
+		f(m.n, weight(m)/sum)
 	}
 }
 

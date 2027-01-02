@@ -316,17 +316,18 @@ type placed struct {
 	away space.Label
 }
 
-// next is the step behavior takes after the steps so far: each of the last
-// steps within reach lights the steps that followed it as far after, and one
-// is drawn by how bright it stands.
+// next is the step behavior takes after the steps so far, drawn by how sure
+// behavior's learner is that each step after the last one helps. It is taught
+// by what ways added, so a step it is unsure of is still drawn now and then,
+// and a way that was never taken is not lost for good.
 func (m *Memory) next(so []space.Node, r *rand.Rand) space.Node {
 	var bright [steps]float32
-	for k := 1; k <= min(reach, len(so)); k++ {
-		m.Behavior.Each(so[len(so)-k], space.Label(k), func(to space.Node, share float32) {
-			if to != Start {
-				bright[to] += share
-			}
-		})
+	last := so[len(so)-1]
+	for to := Follow; to <= Stop; to++ {
+		if last == Start && to == Stop {
+			continue
+		}
+		bright[to] = float32(m.Behavior.Rule.Holds(m.Behavior.Joining(last, to, 1)))
 	}
 	sum := float32(0)
 	for _, v := range bright {
