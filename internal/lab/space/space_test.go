@@ -110,3 +110,31 @@ func TestBubblesGatherInBubbles(t *testing.T) {
 		t.Errorf("a bubble is in no bubble of bubbles")
 	}
 }
+
+// Two nodes that come in a row again and again become a shape, a bubble of
+// their own that holds both and knows which comes first, and a rule that says
+// no makes none.
+func TestWhatComesInARowBecomesAShape(t *testing.T) {
+	t.Parallel()
+	s := spaceOf(yes{}, 4)
+	for range 3 {
+		s.Pour(Words([]Node{0, 1, 2}))
+	}
+	b, ok := s.Shape(0, 1)
+	if !ok || !s.In(0, b) || !s.In(1, b) {
+		t.Fatalf("no shape of 0 then 1: %v %v", b, ok)
+	}
+	if p, _ := s.Parts(b); p != [2]Node{0, 1} {
+		t.Errorf("parts %v", p)
+	}
+	if _, ok := s.Shape(1, 0); ok {
+		t.Error("a shape of 1 then 0, which never came in that order")
+	}
+	n := spaceOf(no{}, 4)
+	for range 3 {
+		n.Pour(Words([]Node{0, 1, 2}))
+	}
+	if _, ok := n.Shape(0, 1); ok {
+		t.Error("a shape where the rule said no")
+	}
+}

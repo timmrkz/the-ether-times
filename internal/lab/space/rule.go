@@ -4,9 +4,10 @@ package space
 // to 1, and it is all a rule is shown. The question is whether a node joins a
 // bubble, or, where Connection says so, whether the connection from a node to
 // another grows, or, where Carry says so, whether a bubble a node is in
-// carries the node's place one level up.
+// carries the node's place one level up, or, where Shape says so, whether a
+// node and the one after it are a shape, a bubble of their own.
 type Shown struct {
-	Connection, Carry bool
+	Connection, Carry, Shape bool
 	// Tie is how strongly the first node is tied to the second, the node the
 	// bubble is around for a bubble, and Back the other way, as Space.Tie.
 	Tie, Back float32
@@ -27,14 +28,14 @@ type Shown struct {
 }
 
 // Shares is what is shown, as shares, In, Connection and Carry as 1 or 0.
-func (f Shown) Shares() [8]float32 {
+func (f Shown) Shares() [9]float32 {
 	bit := func(b bool) float32 {
 		if b {
 			return 1
 		}
 		return 0
 	}
-	return [8]float32{f.Tie, f.Back, f.Share, f.Slot, f.Overlap, bit(f.In), bit(f.Connection), bit(f.Carry)}
+	return [9]float32{f.Tie, f.Back, f.Share, f.Slot, f.Overlap, bit(f.In), bit(f.Connection), bit(f.Carry), bit(f.Shape)}
 }
 
 // Rule is the learner of a space's rules: it is shown what the space says and
@@ -112,6 +113,15 @@ func (s *Space) overlap(a, b Node) float32 {
 func (s *Space) Carrying(n, b Node, share float32) Shown {
 	c := s.center[b]
 	return Shown{Carry: true, Tie: s.Tie(n, c), Back: s.Tie(c, n), Share: share, Slot: s.sure(n, b), Overlap: s.overlap(n, c), In: true}
+}
+
+// Shaping is what the space says of a and b, one place after it, being a
+// shape: how they are tied each way, the share of what follows a that b is in
+// Share, the share of what comes before b that a is in Slot, and whether they
+// are a shape already.
+func (s *Space) Shaping(a, b Node) Shown {
+	_, in := s.shapes[[2]Node{a, b}]
+	return Shown{Shape: true, Tie: s.Tie(a, b), Back: s.Tie(b, a), Share: s.Share(a, b, 1), Slot: s.Share(b, a, -1), In: in}
 }
 
 // Reshape asks the rule whether n belongs in the bubble b, and puts it in or

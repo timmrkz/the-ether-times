@@ -72,6 +72,10 @@ type Space struct {
 	center  []Node
 	members [][]member
 	of      [][]Node
+	// shapes are the shape bubbles by the two nodes they hold, the first
+	// then the second one place after it, and parts the two of each shape.
+	shapes map[[2]Node]Node
+	parts  map[Node][2]Node
 	// ofSure is how sure the rule was of n in each bubble of of[n], in the
 	// same order.
 	ofSure [][]float32
@@ -90,13 +94,13 @@ type Space struct {
 
 // New is an empty space shaped by rule.
 func New(rule Rule, reach, most int) *Space {
-	return &Space{Rule: rule, Reach: reach, Most: most, Levels: 1}
+	return &Space{shapes: map[[2]Node]Node{}, parts: map[Node][2]Node{}, Rule: rule, Reach: reach, Most: most, Levels: 1}
 }
 
 // Add adds a node and gives its number.
 func (s *Space) Add() Node {
 	n := Node(len(s.nodes))
-	s.nodes = append(s.nodes, node{to: map[Node]float32{}})
+	s.nodes = append(s.nodes, node{})
 	s.around = append(s.around, -1)
 	s.center = append(s.center, -1)
 	s.of = append(s.of, nil)
@@ -119,6 +123,9 @@ func (s *Space) Connect(a, b Node, label Label, by float32) {
 	m := w.by
 	m[b] += by
 	w.sum += by
+	if n.to == nil {
+		n.to = map[Node]float32{}
+	}
 	n.to[b] += by
 	n.total += by
 	// The strongest stay in order: b moves up past those weaker than it now.
@@ -200,6 +207,31 @@ func (s *Space) Around(n Node) Node {
 
 // Bubble is the bubble around n, and whether there is one yet.
 func (s *Space) Bubble(n Node) (Node, bool) { return s.around[n], s.around[n] >= 0 }
+
+// Shape is the shape bubble of a then b one place after it, if there is one.
+func (s *Space) Shape(a, b Node) (Node, bool) {
+	n, ok := s.shapes[[2]Node{a, b}]
+	return n, ok
+}
+
+// Parts are the two nodes of the shape bubble b, the first then the second,
+// and whether b is a shape.
+func (s *Space) Parts(b Node) ([2]Node, bool) {
+	p, ok := s.parts[b]
+	return p, ok
+}
+
+// shape makes a the first and b the second of a shape bubble, or makes the
+// rule surer of the one there is. A shape is around its second node.
+func (s *Space) shape(a, b Node, sure float32) {
+	n, ok := s.shapes[[2]Node{a, b}]
+	if !ok {
+		n = s.Add()
+		s.shapes[[2]Node{a, b}], s.parts[n], s.center[n] = n, [2]Node{a, b}, b
+	}
+	s.join(a, n, sure)
+	s.join(b, n, sure)
+}
 
 // Center is the node the bubble b is around, and whether b is a bubble.
 func (s *Space) Center(b Node) (Node, bool) { return s.center[b], s.center[b] >= 0 }

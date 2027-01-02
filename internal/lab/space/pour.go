@@ -24,11 +24,18 @@ func (s *Space) Pour(line [][]Weighed) {
 }
 
 // Up is the line one level up: at each place the bubbles the rule carries its
-// nodes up by, see Carried.
+// nodes up by, see Carried, a shape at the place of its second node.
 func (s *Space) Up(line [][]Weighed) [][]Weighed {
 	out := make([][]Weighed, len(line))
 	for i, here := range line {
-		out[i] = s.Carried(here)
+		at, on := s.Carried(here)
+		out[i] = append(out[i], at...)
+		if i+1 < len(line) {
+			out[i+1] = append(out[i+1], on...)
+		}
+	}
+	for i := range out {
+		out[i] = Heaviest(out[i], carryMost)
 	}
 	return out
 }
@@ -36,10 +43,11 @@ func (s *Space) Up(line [][]Weighed) [][]Weighed {
 // Carried are the bubbles that carry a place one level up, each weighed by
 // the weight of the nodes it carries, how sure the rule was of each in it, and
 // how sure it is that the bubble carries it. Which carry it, the rule says: it
-// is asked of the surest carryAsked bubbles each node is in. The heaviest carryMost stay, which
-// only bounds the cost.
-func (s *Space) Carried(here []Weighed) []Weighed {
-	w := map[Node]float32{}
+// is asked of the surest carryAsked bubbles each node is in. A shape stands
+// where its second node stands, so a shape whose first node is here is on,
+// one place after, and the rest are at the place. The heaviest carryMost of
+// each stay, which only bounds the cost.
+func (s *Space) Carried(here []Weighed) (at, on []Weighed) {
 	for _, a := range here {
 		sum := float32(0)
 		for _, sure := range s.ofSure[a.N] {
@@ -48,16 +56,31 @@ func (s *Space) Carried(here []Weighed) []Weighed {
 		for k, b := range s.of[a.N][:min(carryAsked, len(s.of[a.N]))] {
 			share := s.ofSure[a.N][k] / sum
 			if sure := s.Rule.Holds(s.Carrying(a.N, b, share)); sure >= 0.5 {
-				w[b] += a.W * share * float32(sure)
+				w := Weighed{b, a.W * share * float32(sure)}
+				if p, ok := s.parts[b]; ok && p[0] == a.N && p[1] != a.N {
+					on = append(on, w)
+				} else {
+					at = append(at, w)
+				}
 			}
 		}
 	}
+	return Heaviest(at, carryMost), Heaviest(on, carryMost)
+}
+
+// Heaviest merges the weights of each node of a place and keeps the most
+// heaviest, the heaviest first.
+func Heaviest(here []Weighed, most int) []Weighed {
+	w := map[Node]float32{}
+	for _, x := range here {
+		w[x.N] += x.W
+	}
 	out := make([]Weighed, 0, len(w))
-	for b, v := range w {
-		out = append(out, Weighed{b, v})
+	for n, v := range w {
+		out = append(out, Weighed{n, v})
 	}
 	slices.SortFunc(out, func(x, y Weighed) int { return cmp.Or(cmp.Compare(y.W, x.W), cmp.Compare(x.N, y.N)) })
-	return out[:min(carryMost, len(out))]
+	return out[:min(most, len(out))]
 }
 
 // CarryShare is the share of n's place that the bubble b holds, as Carried
@@ -110,6 +133,19 @@ func (s *Space) pour(line [][]Weighed) {
 			}
 		}
 	}
+	// Each node and the heaviest one after it are asked whether they are a
+	// shape, where that one is among the strongest that followed it: a shape
+	// is what comes in a row again and again, and the rest only costs.
+	for i := 0; i+1 < len(line); i++ {
+		next := heaviest(line[i+1])
+		for _, a := range line[i] {
+			if next.W > 0 && a.N != next.N && slices.Contains(s.Best(a.N, 1), next.N) {
+				if sure := s.Rule.Holds(s.Shaping(a.N, next.N)); sure >= 0.5 {
+					s.shape(a.N, next.N, float32(sure))
+				}
+			}
+		}
+	}
 	// A node and a bubble are asked about once a line: a word that comes
 	// again in it would ask the same again.
 	asked := map[pair]bool{}
@@ -135,6 +171,17 @@ func (s *Space) pour(line [][]Weighed) {
 // Stood are the nodes other than a that stood in the same slot as the place i
 // of line, beside its neighbours as far away, the strongest few beside the
 // heaviest node of each neighbouring place, once.
+// heaviest is the node of a place with the most weight, none for none.
+func heaviest(here []Weighed) Weighed {
+	var x Weighed
+	for _, y := range here {
+		if y.W > x.W {
+			x = y
+		}
+	}
+	return x
+}
+
 func (s *Space) Stood(line [][]Weighed, i int, a Node) []Node {
 	var out []Node
 	for j := max(0, i-s.Reach); j <= min(len(line)-1, i+s.Reach); j++ {

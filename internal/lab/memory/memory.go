@@ -121,19 +121,35 @@ func (m *Memory) Pour(text []int32) {
 	m.Info.Pour(space.Words(words))
 	line := make([][]space.Weighed, len(words))
 	for i, w := range words {
-		line[i] = m.kinds(w)
+		at, on := m.kinds(w)
+		line[i] = append(line[i], at...)
+		if i+1 < len(words) {
+			line[i+1] = append(line[i+1], on...)
+		}
+	}
+	for i := range line {
+		line[i] = space.Heaviest(line[i], len(line[i]))
 	}
 	m.Cause.Pour(line)
 }
 
 // kinds are the nodes of causation of the bubbles information carries w up
-// by, each weighed as it carries it.
-func (m *Memory) kinds(w space.Node) []space.Weighed {
-	ks := m.Info.Carried([]space.Weighed{{N: w, W: 1}})
-	for i := range ks {
-		ks[i].N = m.kindNode(ks[i].N)
+// by, each weighed as it carries it: those at w's place, and the shapes w is
+// the first of, on at the place after.
+func (m *Memory) kinds(w space.Node) (at, on []space.Weighed) {
+	at, on = m.Info.Carried([]space.Weighed{{N: w, W: 1}})
+	for _, ks := range [][]space.Weighed{at, on} {
+		for i := range ks {
+			ks[i].N = m.kindNode(ks[i].N)
+		}
 	}
-	return ks
+	return at, on
+}
+
+// kindsAt are the kinds at w's own place.
+func (m *Memory) kindsAt(w space.Node) []space.Weighed {
+	at, _ := m.kinds(w)
+	return at
 }
 
 // spot is a node with light on it: in which space, causation or not, and how
@@ -164,39 +180,54 @@ func (m *Memory) step(s space.Node, l light) light {
 		case Out:
 			// Light goes out by the bubbles the learner carries the node up
 			// by, as pouring does, not spread over every bubble it is in.
-			carried := on.Carried([]space.Weighed{{N: sp.n, W: 1}})
+			// A shape stands where its second node stands, so light from
+			// its first goes one place on.
+			at, after := on.Carried([]space.Weighed{{N: sp.n, W: 1}})
 			sum := float32(0)
-			for _, c := range carried {
+			for _, c := range append(at, after...) {
 				sum += c.W
 			}
-			for _, c := range carried {
-				b := c.N
-				if !sp.cause {
-					// Asking changes nothing: a bubble causation was never
-					// poured with is not lit there.
-					k, ok := m.kind[b]
-					if !ok {
-						continue
+			for by, carried := range [][]space.Weighed{at, after} {
+				for _, c := range carried {
+					b := c.N
+					if !sp.cause {
+						// Asking changes nothing: a bubble causation was never
+						// poured with is not lit there.
+						k, ok := m.kind[b]
+						if !ok {
+							continue
+						}
+						b = k
 					}
-					b = k
+					next[spot{true, b, sp.away + space.Label(by)}] += v * c.W / sum
 				}
-				next[spot{true, b, sp.away}] += v * c.W / sum
 			}
 		case In:
 			if !sp.cause {
 				continue
 			}
 			if b, ok := m.bubbleOf(sp.n); ok {
+				// A shape's first node stands one place before its second.
+				parts, shape := m.Info.Parts(b)
 				m.Info.Members(b, func(n space.Node, share float32) {
-					next[spot{false, n, sp.away}] += v * share
-					if sp.away == 0 {
+					away := sp.away
+					if shape && n == parts[0] && n != parts[1] {
+						away--
+					}
+					next[spot{false, n, away}] += v * share
+					if away == 0 {
 						m.asked.delivered[pair{b, n}] += v * share
 					}
 				})
 			} else if _, ok := m.Cause.Center(sp.n); ok {
+				parts, shape := m.Cause.Parts(sp.n)
 				m.Cause.Members(sp.n, func(n space.Node, share float32) {
-					next[spot{true, n, sp.away}] += v * share
-					if sp.away == 0 {
+					away := sp.away
+					if shape && n == parts[0] && n != parts[1] {
+						away--
+					}
+					next[spot{true, n, away}] += v * share
+					if away == 0 {
 						m.asked.kindsDelivered[pair{sp.n, n}] += v * share
 					}
 				})
@@ -394,10 +425,10 @@ func (m *Memory) Told(truth, guess space.Node) {
 	// where it gave the truth, and badly where it gave only the wrong word
 	// guessed.
 	carried(m.Info, a.seen, a.delivered, truth, guess)
-	if tk, gk := m.kinds(truth), m.kinds(guess); len(tk) > 0 && len(gk) > 0 {
+	if tk, gk := m.kindsAt(truth), m.kindsAt(guess); len(tk) > 0 && len(gk) > 0 {
 		var seen []placed
 		for _, p := range a.seen {
-			if ks := m.kinds(p.n); len(ks) > 0 {
+			if ks := m.kindsAt(p.n); len(ks) > 0 {
 				seen = append(seen, placed{ks[0].N, p.away})
 			}
 		}
@@ -417,7 +448,7 @@ func (m *Memory) Told(truth, guess space.Node) {
 	}
 	var kinds []placed
 	for _, p := range a.seen {
-		for _, k := range m.kinds(p.n) {
+		for _, k := range m.kindsAt(p.n) {
 			kinds = append(kinds, placed{k.N, p.away})
 		}
 	}
