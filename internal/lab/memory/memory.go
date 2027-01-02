@@ -162,18 +162,26 @@ func (m *Memory) step(s space.Node, l light) light {
 				on.Each(sp.n, sp.away, func(to space.Node, share float32) { next[spot{sp.cause, to, 0}] += v * share })
 			}
 		case Out:
-			on.Of(sp.n, func(b space.Node, share float32) {
+			// Light goes out by the bubbles the learner carries the node up
+			// by, as pouring does, not spread over every bubble it is in.
+			carried := on.Carried([]space.Weighed{{N: sp.n, W: 1}})
+			sum := float32(0)
+			for _, c := range carried {
+				sum += c.W
+			}
+			for _, c := range carried {
+				b := c.N
 				if !sp.cause {
 					// Asking changes nothing: a bubble causation was never
 					// poured with is not lit there.
 					k, ok := m.kind[b]
 					if !ok {
-						return
+						continue
 					}
 					b = k
 				}
-				next[spot{true, b, sp.away}] += v * share
-			})
+				next[spot{true, b, sp.away}] += v * c.W / sum
+			}
 		case In:
 			if !sp.cause {
 				continue

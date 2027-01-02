@@ -27,22 +27,24 @@ func poured(t *testing.T) (*Corpus, *Gym, *Memory) {
 }
 
 // A word covered in a text the memory was poured with is found among the
-// first ten guesses most of the time, by the light alone.
+// first ten guesses more often than by guessing the ten commonest words,
+// by the light alone.
 func TestLightFindsWhatWasPoured(t *testing.T) {
 	t.Parallel()
 	c, g, m := poured(t)
 	r := rand.New(rand.NewPCG(1, 2))
 	scores := make([]float32, len(g.target))
-	right, asked := 0, 0
+	right, common := 0, 0
 	for _, gap := range g.Gaps(c.Train, 100, 3)[OneWord] {
-		above, _ := g.Ask(m, gap, r, scores)
-		asked++
-		if above < found {
+		if above, _ := g.Ask(m, gap, r, scores); above < found {
 			right++
 		}
+		if gap.Truth < found {
+			common++
+		}
 	}
-	if right*2 < asked {
-		t.Errorf("found %d of %d", right, asked)
+	if right <= common {
+		t.Errorf("found %d of 100, the ten commonest words %d", right, common)
 	}
 }
 

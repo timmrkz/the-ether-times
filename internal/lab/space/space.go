@@ -8,7 +8,7 @@
 // bubble is a node too, so bubbles overlap, a node is in many, and a space
 // poured with bubbles holds bubbles of bubbles.
 //
-// Each space has a learner of its own, its Rule. Pouring asks it whether each
+// Each space has a learner of its own, its Rule. Pouring asks it how much each
 // connection grows and whether each node joins a bubble, and so reshapes both
 // structures. Asking and being told the truth corrects it. The space holds
 // what was poured, the rule only how to shape it, and it never sees a text.

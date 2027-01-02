@@ -86,8 +86,8 @@ const carryAsked = 16
 
 // pour takes one level of a line into the space. A place of the line may hold several
 // nodes, each weighed. Each two within Reach of each other are connected, both
-// ways, labelled with how far apart they stood, where the rule says the
-// connection grows. Then the bubble around each node of the line is reshaped:
+// ways, labelled with how far apart they stood, growing by as much as the
+// rule says. Then the bubble around each node of the line is reshaped:
 // the nodes that stood in the same slot beside its neighbours are asked into
 // it, and the member the rule is least sure of is asked again whether it
 // stays. Only what was poured is reshaped, so a line costs what it holds and
@@ -101,8 +101,10 @@ func (s *Space) pour(line [][]Weighed) {
 			l := Label(j - i)
 			for _, a := range here {
 				for _, b := range line[j] {
-					if a.N != b.N && s.Rule.Holds(s.Joining(a.N, b.N, l)) >= 0.5 {
-						s.Connect(a.N, b.N, l, a.W*b.W)
+					// What stood side by side is kept: the rule says how
+					// much the tie grows by, never whether it is there.
+					if a.N != b.N {
+						s.Connect(a.N, b.N, l, a.W*b.W*float32(s.Rule.Holds(s.Joining(a.N, b.N, l))))
 					}
 				}
 			}
