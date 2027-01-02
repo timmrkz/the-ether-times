@@ -131,7 +131,9 @@ The sparse form is needed for size alone. A gap has about 40,000 bits and about
 6,000 clauses would hold 240 million, where the sparse clauses hold a few each.
 
 Each space has a pool of its own, the same code three times, and the pools vote
-together as one machine. One pool for all three spaces is the test beside it.
+together as one machine. It starts with 96 clauses and grows by the law the
+network grows by, half as many again when its mistakes stop falling, and stops
+when growing no longer helps. Every machine a trial compares starts as big. One pool for all three spaces is the test beside it.
 The words a clause counts for most are its bubble, and the bubbles of one level
 are bits of causation on the next. The rules of the machine hold noisy XOR and
 a planted rare feature as the paper's machine does, which tests hold.

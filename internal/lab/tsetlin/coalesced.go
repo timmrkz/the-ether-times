@@ -14,17 +14,21 @@ type Coalesced struct {
 // Learn teaches that the answer for the inputs, one for each pool, is truth and
 // not negative, the answer the multi-class machine of the papers draws to hold
 // it against. The nearer the vote for an answer is to the margin on its right
-// side, the less feedback its clauses get.
-func (m *Coalesced) Learn(inputs [][]uint32, truth, negative int) {
+// side, the less feedback its clauses get. It says whether the machine was
+// wrong before it learned, the vote for negative as high as that for truth.
+func (m *Coalesced) Learn(inputs [][]uint32, truth, negative int) (wrong bool) {
 	for i, p := range m.Pools {
 		p.See(inputs[i], true)
 	}
-	yes, no := m.clip(m.sum(truth)), m.clip(m.sum(negative))
+	yes, no := m.sum(truth), m.sum(negative)
+	wrong = no >= yes
+	yes, no = m.clip(yes), m.clip(no)
 	t := float64(m.T)
 	for _, p := range m.Pools {
 		p.Teach(truth, true, (t-float64(yes))/(2*t))
 		p.Teach(negative, false, (t+float64(no))/(2*t))
 	}
+	return wrong
 }
 
 func (m *Coalesced) sum(a int) int {

@@ -59,16 +59,25 @@ type sparse struct {
 // for or against each answer at random, as the coalesced machine's code
 // starts them.
 func NewPool(set PoolSettings, r *rand.Rand) *Pool {
-	p := &Pool{set: set, clauses: make([]sparse, set.Clauses), fired: make([]bool, set.Clauses), sum: make([]int32, set.Answers), stamp: make([]uint32, set.Features), r: r}
-	p.weight = make([][]int32, set.Clauses)
+	p := &Pool{set: set, sum: make([]int32, set.Answers), stamp: make([]uint32, set.Features), r: r}
 	p.active = make([][]uint32, set.Answers)
-	for j := range p.weight {
-		p.weight[j] = make([]int32, set.Answers)
-		for a := range p.weight[j] {
-			p.weight[j][a] = 1 - 2*int32(r.IntN(2))
-		}
-	}
+	p.Grow(set.Clauses)
 	return p
+}
+
+// Grow adds n clauses that hold nothing, with their weights started as the
+// first ones were. What the others learned stays as it is.
+func (p *Pool) Grow(n int) {
+	for range n {
+		w := make([]int32, p.set.Answers)
+		for a := range w {
+			w[a] = 1 - 2*int32(p.r.IntN(2))
+		}
+		p.weight = append(p.weight, w)
+		p.clauses = append(p.clauses, sparse{})
+		p.fired = append(p.fired, false)
+	}
+	p.set.Clauses = len(p.clauses)
 }
 
 // See takes the features that are on and tells which clauses fire on them.

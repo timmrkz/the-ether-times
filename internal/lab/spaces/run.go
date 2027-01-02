@@ -132,7 +132,20 @@ func (j *Judge) Train(ctx context.Context, v Variant, plan Plan, seed uint64) (T
 		l.Correct(plan.Sizes.words(gap), gap.Truth, against)
 		// Only a learner that grows needs its loss on the way.
 		if (i+1)%window == 0 && grows != nil {
-			now := j.loss(l, plan)
+			// The rules say what their mistakes were, where the network
+			// is judged on its loss over the kept gaps. Mistakes rise while
+			// the gaps get bigger, which is no sign of too little room, so
+			// the rules are judged only once every size comes.
+			var now float64
+			switch {
+			case rules == nil:
+				now = j.loss(l, plan)
+			case 3*i < 2*plan.Steps:
+				rules.Mistakes()
+				continue
+			default:
+				now = rules.Mistakes()
+			}
 			out.Losses = append(out.Losses, now)
 			if law.tick(now) {
 				grows.Grow()

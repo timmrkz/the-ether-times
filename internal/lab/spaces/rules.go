@@ -23,6 +23,8 @@ type Rules struct {
 	// words is the word of each word guessed.
 	words   []int32
 	machine *tsetlin.Coalesced
+	// wrong and lessons count the mistakes since the last look.
+	wrong, lessons int
 	// reads is the views each pool reads.
 	reads [][views]bool
 	// levels are the bubbles of the levels learned so far, the space.
@@ -41,11 +43,16 @@ type Level struct {
 }
 
 // The settings of the pools. The papers choose them for each task, and so do
-// these: clauses and margin as the coalesced machine has them for text, the
-// rest as the tests of internal/lab/tsetlin have them. Clauses are those of
-// all pools together, shared out evenly, so one pool for all three spaces, or
-// two with a space taken out, have as many as three.
-var Setting = tsetlin.PoolSettings{Clauses: 6000, T: 2000, S: 10, States: 50, Drop: 1, MostLiterals: 4, Active: 32}
+// these: the rest as the tests of internal/lab/tsetlin have them. Clauses are
+// those of all pools together at the start, shared out evenly, so one pool for
+// all three spaces, or two with a space taken out, start as big as three. The
+// machine starts tiny and grows by the law a network grows by, in internal/lab
+// spaces' grower, up to mostClauses. Its margin T grows with it, a third of its
+// clauses, as the coalesced machine has it for text: 2,000 for 6,000.
+var Setting = tsetlin.PoolSettings{Clauses: 96, S: 10, States: 50, Drop: 1, MostLiterals: 4, Active: 32}
+
+// mostClauses is as many as the machine grows to, all pools together.
+const mostClauses = 12000
 
 const (
 	// members is how many words a bubble holds at most, and in how many
@@ -59,17 +66,47 @@ const (
 // NewRules is the machine with a pool for each set of views.
 func NewRules(sizes Sizes, words []int32, pools [][views]bool, seed uint64) *Rules {
 	l := &Rules{sizes: sizes, words: words, reads: pools, r: rand.New(rand.NewPCG(seed, 5))}
-	l.machine = &tsetlin.Coalesced{T: Setting.T}
+	l.machine = &tsetlin.Coalesced{}
 	for range pools {
 		set := Setting
 		set.Clauses = Setting.Clauses / len(pools)
 		set.Answers, set.Features = sizes.Guessed, int(sizes.causation())+levelsMost*places*bubbleRoom
 		l.machine.Pools = append(l.machine.Pools, tsetlin.NewPool(set, l.r))
 	}
+	l.margin()
 	return l
 }
 
-// Size is how many clauses hold a literal.
+// clauses is how many the machine has, all pools together.
+func (l *Rules) clauses() int {
+	n := 0
+	for _, p := range l.machine.Pools {
+		n += p.Clauses()
+	}
+	return n
+}
+
+func (l *Rules) margin() { l.machine.T = max(1, l.clauses()/3) }
+
+// Grow adds half as many clauses again to every pool, up to mostClauses.
+func (l *Rules) Grow() {
+	for _, p := range l.machine.Pools {
+		room := mostClauses/len(l.machine.Pools) - p.Clauses()
+		p.Grow(min(room, max(Setting.Clauses/len(l.machine.Pools), p.Clauses()/2)))
+	}
+	l.margin()
+}
+
+// Mistakes is the share of lessons since the last look in which the machine
+// held the word it was corrected against as likely as the truth, before it
+// learned. It is how a machine of rules knows whether its mistakes still fall.
+func (l *Rules) Mistakes() float64 {
+	share := float64(l.wrong) / float64(max(1, l.lessons))
+	l.wrong, l.lessons = 0, 0
+	return share
+}
+
+// Size is how many clauses hold a literal, of all it grew to.
 func (l *Rules) Size() int {
 	n := 0
 	for _, p := range l.machine.Pools {
@@ -106,7 +143,10 @@ func (l *Rules) Expect(b Bits, scores []float32) {
 // has no loss to give.
 func (l *Rules) Correct(b Bits, truth int32, against []int32) float64 {
 	l.mark(&b)
-	l.machine.Learn(l.inputs(b), int(truth), int(against[l.r.IntN(len(against))]))
+	if l.machine.Learn(l.inputs(b), int(truth), int(against[l.r.IntN(len(against))])) {
+		l.wrong++
+	}
+	l.lessons++
 	return 0
 }
 

@@ -168,8 +168,9 @@ func TestMoreHoldsInBothOrders(t *testing.T) {
 	}
 }
 
-// Every Tsetlin Machine a trial holds against another has as many clauses, so
-// a space taken out or one pool for all three is not also a smaller machine.
+// Every Tsetlin Machine a trial holds against another starts with as many
+// clauses, so a space taken out or one pool for all three is not also a
+// smaller machine.
 func TestEveryMachineHasAsManyClauses(t *testing.T) {
 	t.Parallel()
 	sizes := Sizes{Known: 50, Guessed: 10}
