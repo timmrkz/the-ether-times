@@ -502,7 +502,18 @@ const labCases = (["told", "whole", "told", "told", "gone", "failed", "told"] as
   why: came === "failed" ? "the language model gave no drafts" : came === "gone" ? "no brief has this story's research any more" : undefined,
   ms: 121000 + 17000 * i,
 }));
-const labTests = [{ key: "made", tab: "Made up", name: "Does the model answer about past stories?", does: "Asks the language model once for each of 7 stories. Your stories stay as they are.", costs: "Costs nothing.", says: { told: "Answered", whole: "Nothing to ask" }, means: "Answered is a story the model said something of.", head: "Facts", seconds: 80, cases: labCases, curve: {} }];
+const labTests = [{ key: "made", tab: "Made up", name: "Does the model answer about past stories?", does: "Asks the language model once for each of 7 stories. Your stories stay as they are.", costs: "Costs nothing.", says: { told: "Answered", whole: "Nothing to ask" }, means: "Answered is a story the model said something of.", head: "Facts", seconds: 80, cases: labCases, curve: { x: "texts poured in", y: "of the words covered last, found among ten guesses" } }];
+// Made up lines of four learners in two orders of chance, drawn as far as the
+// run came, so the chart of the Laboratory has something to show.
+function labLines(done: number) {
+  const learners = ["No learner", "Counting", "The Tsetlin Machine", "A small network"];
+  return learners.flatMap((name, k) =>
+    [1, 2].map((order) => {
+      const x = Array.from({ length: 4 + done * 6 }, (_, i) => (i + 1) * 500);
+      return { test: "made", line: `${name}, order ${order}`, of: 40000, x, y: x.map((t) => 0.3 + 0.3 * (1 - Math.exp(-t / (6000 + 1500 * k))) + 0.01 * order) };
+    }),
+  );
+}
 let labDone = 0;
 let labRun = { running: false, stopping: false, ended: null as string | null };
 let labTimer: ReturnType<typeof setInterval> | undefined;
@@ -516,7 +527,7 @@ function labNow() {
     seconds += (labDone === labCases.length ? t.cases.length : t.cases.length - came.length) * t.seconds;
     return { ...t, cases: t.cases.length, came };
   });
-  return { tests, ...labRun, waiting: false, done: labDone, total: labCases.length, seconds, error: "", lines: [] };
+  return { tests, ...labRun, waiting: false, done: labDone, total: labCases.length, seconds, error: "", lines: labLines(labDone) };
 }
 const labSend = () => labListeners.forEach((fn) => fn({ data: labNow() }));
 function labStart() {

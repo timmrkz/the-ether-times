@@ -54,14 +54,14 @@ describe("the Laboratory", () => {
 describe("the chart of a test's lines", () => {
   const line = (name: string, y: number[]) => ({ test: "spaces", line: name, of: 1000, x: y.map((_, i) => (i + 1) * 250), y });
 
-  it("draws every line of the test, from none done to all, between the tenths the lines reach", () => {
+  it("draws every line of the test, from none done to the most done, between the tenths the lines reach", () => {
     const c = chart([line("Counting, order 1", [0.42, 0.55, 0.61]), line("Counting, order 2", [0.4, 0.58]), { ...line("other", [0.1]), test: "other" }], "spaces", 1000, 100);
     expect(c?.lines.map((l) => [l.learner, l.order, percent(l.last)])).toEqual([
       ["Counting", 1, "61 %"],
       ["Counting", 2, "58 %"],
     ]);
-    expect([c?.lo, c?.hi, c?.of]).toEqual([0.4, 0.7, 1000]);
-    expect(c?.lines[0].d).toBe("M250,93.3 L500,50 L750,30");
+    expect([c?.lo, c?.hi, c?.to, c?.of]).toEqual([0.4, 0.7, 750, 1000]);
+    expect(c?.lines[0].d).toBe("M333.3,93.3 L666.7,50 L1000,30");
   });
 
   it("draws nothing before a line has a point, and keeps a tenth between low and high", () => {

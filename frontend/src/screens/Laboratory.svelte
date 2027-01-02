@@ -82,7 +82,7 @@
                 </li>
               {/each}
             </ul>
-            <figcaption class="muted">Up: {test.curve.y}. Across: {test.curve.x}, {drawn.of.toLocaleString("en-GB")} in all.</figcaption>
+            <figcaption class="muted">Up: {test.curve.y}. Across: {test.curve.x}, {drawn.to.toLocaleString("en-GB")} of {drawn.of.toLocaleString("en-GB")} so far.</figcaption>
           </figure>
         {/if}
         {#if now.error}<p class="bad" role="alert">{now.error}</p>{/if}

@@ -90,11 +90,12 @@ export const columns = (t: LabTest): Column<LabOutcome>[] => [
 // high, the learner and order of chance it is of, and where it stands now.
 export type Drawn = { line: string; learner: string; order: number; d: string; last: number };
 
-export type Chart = { lines: Drawn[]; lo: number; hi: number; of: number };
+export type Chart = { lines: Drawn[]; lo: number; hi: number; to: number; of: number };
 
-// The lines of test drawn in a box w wide and h high: across from none to all
-// done, up from the lowest tenth any line reached to the highest, so a curve
-// that climbs a little still shows.
+// The lines of test drawn in a box w wide and h high: across from none done to
+// the most any line did so far, of all there are, so the curve fills the box
+// from the first point, and up from the lowest tenth any line reached to the
+// highest, so a curve that climbs a little still shows.
 export function chart(lines: LabLine[], test: string, w: number, h: number): Chart | null {
   const mine = lines.filter((l) => l.test === test && l.x.length);
   if (!mine.length) return null;
@@ -104,10 +105,12 @@ export function chart(lines: LabLine[], test: string, w: number, h: number): Cha
   if (hi - lo < 0.1) hi = Math.min(1, lo + 0.1);
   if (hi - lo < 0.1) lo = hi - 0.1;
   const of = Math.max(...mine.map((l) => l.of), 1);
-  const at = (x: number, y: number) => `${Math.round((x / of) * w * 10) / 10},${Math.round((1 - (y - lo) / (hi - lo)) * h * 10) / 10}`;
+  const to = Math.max(...mine.flatMap((l) => l.x), 1);
+  const at = (x: number, y: number) => `${Math.round((x / to) * w * 10) / 10},${Math.round((1 - (y - lo) / (hi - lo)) * h * 10) / 10}`;
   return {
     lo,
     hi,
+    to,
     of,
     lines: mine.map((l) => {
       const order = /, order (\d+)$/.exec(l.line);
