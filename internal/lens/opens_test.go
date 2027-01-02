@@ -54,6 +54,20 @@ func TestAWholeSentenceHangsOnItsAct(t *testing.T) {
 	}
 }
 
+// What stands before a colon says what a line is about, and what stands behind it was not read as a sentence.
+func TestASentenceBehindAColonIsReadByItself(t *testing.T) {
+	t.Parallel()
+	for line, want := range map[string]string{
+		"Road to new keys, day 8: Zenbank swapped a million coins.": "Zenbank swapped a million coins.",
+		"Zenbank: the old coins must leave the market.":             "Zenbank: the old coins must leave the market.",
+		"Zenbank lost three things: coins fell to the floor.":       "Zenbank lost three things: coins fell to the floor.",
+	} {
+		if got := pastColon(line); got != want {
+			t.Errorf("of %q it reads %q, want %q", line, got, want)
+		}
+	}
+}
+
 // "Scraps" in "Zenbank scraps bonuses" was read as a thing, so the news of a story was no act at all.
 func TestAnActTakenForAThingIsReadAsOne(t *testing.T) {
 	t.Parallel()
@@ -76,13 +90,14 @@ func TestAnActTakenForAThingIsReadAsOne(t *testing.T) {
 func TestWhoItIsAboutIsTheOneThatDidIt(t *testing.T) {
 	t.Parallel()
 	for line, want := range map[string]string{
-		"14 attacks in four days, and three bridges lost most of the $18.6M.":         "bridges",
-		"The gap between stocks and gold has collapsed to roughly $300 million.":      "gap",
-		"Old Bitcoin worth more than $30 billion moved to safer addresses in a week.": "Bitcoin",
+		"14 attacks in four days, and three bridges lost most of the $18.6M.":          "bridges",
+		"The gap between stocks and gold has collapsed to roughly $300 million.":       "gap",
+		"On December 18, 2026, Vaultco's contract on Ethereum was robbed of its keys.": "contract",
+		"Old Bitcoin worth more than $30 billion moved to safer addresses in a week.":  "Bitcoin",
 	} {
 		var who []string
 		for _, w := range mended(grammar.Hang(line)) {
-			if w.As == "nsubj" {
+			if strings.HasPrefix(w.As, "nsubj") {
 				who = append(who, w.Text)
 			}
 		}

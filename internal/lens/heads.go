@@ -1,9 +1,12 @@
 package lens
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"ethertimes/internal/grammar"
 )
 
 // openers are words a sentence opens with and a name hardly ever has in its middle.
@@ -87,4 +90,22 @@ func headless(text string, known map[string]bool) string {
 		}
 	}
 	return strings.Join(words[cut:], " ")
+}
+
+// pastColon is what stands behind the colon of a line, where that is a whole sentence and what stands before it only says what
+// it is about, "Road to Porto, day 8: Zenbank swapped its keys". Before a name alone it stays as it is, "Zenbank: they
+// must go" is what Zenbank says.
+func pastColon(text string) string {
+	about, rest, ok := strings.Cut(text, ": ")
+	if rest = strings.TrimSpace(rest); !ok || len(strings.Fields(about)) < 3 || len(strings.Fields(rest)) < 4 || strings.ContainsAny(about, "\"“”") || strings.Contains(rest, ": ") {
+		return text
+	}
+	whole := func(words []grammar.Hung) bool {
+		at := slices.IndexFunc(words, func(w grammar.Hung) bool { return w.On < 0 })
+		return at >= 0 && (words[at].Kind == "VERB" || words[at].Kind == "AUX") && slices.ContainsFunc(words, func(w grammar.Hung) bool { return w.On == at && strings.HasPrefix(w.As, "nsubj") })
+	}
+	if whole(grammar.Hang(about)) || !whole(grammar.Hang(rest)) {
+		return text
+	}
+	return rest
 }

@@ -210,6 +210,10 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
 - **An act taken for a thing is read as one.** "Scraps" in "scraps bonuses" and "plans" in "plans to move" looked like
   things to the grammar, so the news of a story was no act at all. Whether a word is mostly done is what the kept lines
   say, `acted` in `internal/lens/case.go`, and an act no other line tells that way is told the way its own line has it.
+- **What stands before a sentence is not read into it.** "On December 18, 2026, Vaultco's contract was robbed" was about
+  a contract on a December, and "Road to new keys, day 8: Zenbank swapped a million coins" about a road. The day is the
+  day it happened, `internal/lens/mends.go`, and what stands behind a colon is read by itself where it is a whole
+  sentence, `pastColon` in `internal/lens/heads.go`. Behind a name alone it stays what that one says.
 - **Somebody is introduced once,** `internal/lens/names.go`, "Vaultco, a bank for robots, paid", by what most of all kept pages
   say behind the name in commas, on whatever day. A number is never what a name is.
 - **The page says how much one sentence has of each line,** in any order. On four earlier days, 155 lines, 134 had all

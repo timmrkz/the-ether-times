@@ -169,7 +169,7 @@ func (w *Web) speaker(lens Lens, by Weights, f *Forms, written func(bubbles.Tell
 	t := w.begin(lens, by.behavior)
 	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens, forms: f, faint: faint, ties: map[uint32][]uint32{}}
 	for _, l := range t.evidence(w.belonging(lens), by.enough.light) {
-		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(max(t.light[l], t.names[l])), words: mended(grammar.Hang(f.read(written(w.lines[l].Telling))))}
+		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(max(t.light[l], t.names[l])), words: mended(grammar.Hang(pastColon(f.read(written(w.lines[l].Telling)))))}
 		if as := f.recast(h.words); w.title(l) && as != "" {
 			h.words = mended(grammar.Hang(as))
 		} else if on := f.acted(h.words); on != nil {

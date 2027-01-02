@@ -52,6 +52,32 @@ func mended(words []grammar.Hung) []grammar.Hung {
 			}
 		}
 	}
+	// "On December 18, 2026, Vaultco was robbed" is about Vaultco, that day, and not about one on a December.
+	for k := range words {
+		on := words[k].On
+		who := strings.HasPrefix(words[k].As, "nsubj")
+		if !who && (words[k].As != "obl" || on < k || slices.ContainsFunc(kids[on], func(x int) bool { return strings.HasPrefix(words[x].As, "nsubj") })) || on < k || len(kids[k]) < 2 || words[kids[k][0]].As != "case" {
+			continue
+		}
+		small, when := kids[k][0], kids[k][1]
+		last := when
+		for x := when + 1; x < k; x++ {
+			if under(words, x, when) {
+				last = x
+			}
+		}
+		if last > when && last+1 < k && words[when].Kind != "PUNCT" && words[when].As != "det" && (words[last].Text == "," || words[last+1].Text == ",") {
+			words[small].On = when
+			words[when].On, words[when].As = on, "obl"
+			if !who {
+				words[k].As = "nsubj"
+				if slices.ContainsFunc(kids[on], func(x int) bool { return words[x].As == "aux:pass" }) {
+					words[k].As = "nsubj:pass"
+				}
+			}
+		}
+	}
+	kids = kidsOf(words)
 	// In "supply falls as Vaultco adds 40 wallets" it falls while Vaultco adds them, and not "as Vaultco".
 	for k := 1; k+1 < len(words); k++ {
 		as, who, act := &words[k-1], &words[k], &words[k+1]
@@ -179,4 +205,14 @@ func stated(words []grammar.Hung, kids [][]int, root int) {
 			return
 		}
 	}
+}
+
+// under says the word at k hangs on the one at on, by itself or by others.
+func under(words []grammar.Hung, k, on int) bool {
+	for n := 0; k >= 0 && n < len(words); k, n = words[k].On, n+1 {
+		if k == on {
+			return true
+		}
+	}
+	return false
 }
