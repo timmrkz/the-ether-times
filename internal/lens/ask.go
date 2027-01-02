@@ -110,8 +110,8 @@ func (s *speaker) ask(h happening, act, form string) (own, bool) {
 		}
 		shown := opened(open)
 		open = open[1:]
-		if said[q.answer] && !q.must && !q.small {
-			continue // the same is not said twice in a line
+		if said[q.answer] && !q.must && !q.small && (q.slot != "compound" && q.slot != "flat" || q.of.h != nil || !s.proper(q)) {
+			continue // the same is not said twice in a line, but "Zen Works' ZEN" has it in two names
 		}
 		next := s.answer(q)
 		var more []question
@@ -179,13 +179,18 @@ func (s *speaker) ask(h happening, act, form string) (own, bool) {
 // hangs are words nothing ends with, since what they lead to was too faint.
 var hangs = map[string]bool{"of": true, "to": true, "in": true, "on": true, "at": true, "for": true, "from": true, "with": true, "by": true, "than": true, "more": true, "worth": true, "as": true, "the": true, "a": true, "an": true, "and": true, "or": true, "into": true, "under": true, "over": true, "about": true}
 
+// proper says the answer of q is part of a name.
+func (s *speaker) proper(q question) bool {
+	return slices.ContainsFunc(q.at, func(a standing) bool { return s.lines[a.line].words[a.at].Kind == "PROPN" })
+}
+
 // commas is words with one comma where several came together, none at the end, and no word again that the next has in it,
 // "criminal criminal-liability".
 func commas(words []string) []string {
 	var out []string
 	for i, w := range words {
-		if i < len(words)-1 && strings.HasPrefix(words[i+1], w+"-") {
-			continue
+		if i < len(words)-1 && (strings.HasPrefix(words[i+1], w+"-") || len(words[i+1]) > 4 && w != words[i+1] && large(w) && strings.HasPrefix(w, words[i+1])) {
+			continue // "criminal criminal-liability", "Russian Russia's"
 		}
 		if w != "," || i < len(words)-1 && len(out) > 0 && out[len(out)-1] != "," {
 			out = append(out, w)
@@ -238,6 +243,9 @@ func (s *speaker) answer(q question) *word {
 				out.by = []string{by}
 			}
 			return out
+		}
+		if q.slot == "ccomp" {
+			return nil // "the chief says reserves" misses what of them
 		}
 	}
 	if q.of.h != nil && s.acted(q.at) {
@@ -555,7 +563,12 @@ func (s *speaker) spellThing(w *word, at []standing) []string {
 		if k.slot == "conj" {
 			out = append(out, s.joins(k.at)...)
 		}
+		was := len(s.points)
 		words, _ := s.spell(k)
+		if k.slot == "appos" && len(s.points) > was {
+			s.points = s.points[:was]
+			continue // "its quorum, the rule" says no more than "its quorum"
+		}
 		if k.slot == "appos" && len(words) > 1 {
 			words = slices.Concat([]string{","}, words, []string{","})
 		}

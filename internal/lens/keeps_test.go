@@ -105,3 +105,27 @@ func TestALineKeepsTheLittleWordsItNeeds(t *testing.T) {
 		}
 	}
 }
+
+// A line that stops early or lost a small word read as broken to another agent, a third of all lines it read.
+func TestALineWithAHoleIsNotTold(t *testing.T) {
+	t.Parallel()
+	for line, want := range map[string]string{
+		"Vaultco sold 40 trains to Gateway.":                                      "Vaultco sold 40 trains to Gateway.",
+		"Vaultco posted losses of 40 coins between January and May.":              "",
+		"Vaultco said the interest the vault earned fell.":                        "",
+		"Vaultco holds a lead though not a majority in trains.":                   "",
+		"Gateway reported that Vaultco had become the first bank to sell trains.": "",
+	} {
+		for i := range 12 {
+			line += fmt.Sprintf("|Farmer%d sold 30 goats to the zoo.", i)
+		}
+		for _, got := range toldOf(strings.Split(line, "|")...) {
+			if got != want && (strings.Contains(got, "between January.") || strings.Contains(got, "vault earned.") || strings.Contains(got, "though a majority") || strings.Contains(got, "the bank.")) {
+				t.Errorf("of %q it told %q", strings.Split(line, "|")[0], got)
+			}
+		}
+		if want != "" && !slices.Contains(toldOf(strings.Split(line, "|")...), want) {
+			t.Errorf("it didn't tell %q", want)
+		}
+	}
+}

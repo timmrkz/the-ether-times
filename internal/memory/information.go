@@ -5,6 +5,7 @@ import (
 	"context"
 	"hash/maphash"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -303,11 +304,23 @@ func linesOf(t keptText) [][]string {
 	return out
 }
 
+// byline is who wrote an article, run into its first sentence.
+var byline = regexp.MustCompile(`^By \p{Lu}\p{L}+ \p{Lu}\p{L}+ `)
+
 // written is t as its lines, its title first: a sentence, a heading, an entry
 // of a list or a row of a table, and none is joined to the next.
 func written(t keptText) []string {
 	var out []string
 	add := func(line string) {
+		line = strings.ReplaceAll(line, "ethereum:native", "ETH") // as one source of posts writes the coin
+		line = strings.TrimLeft(strings.TrimPrefix(line, "TL;DR"), ": ")
+		if rest, ok := strings.CutPrefix(line, "ET"); ok && len(out) > 0 && (strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, ",")) {
+			out[len(out)-1] += " " + line // "at 5 p.m. ET" is no end of a sentence
+			return
+		}
+		if by := byline.FindString(line); by != "" {
+			line = line[len(by):]
+		}
 		if len(grammar.Words(line)) > 0 {
 			out = append(out, line)
 		}

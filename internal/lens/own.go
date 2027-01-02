@@ -166,7 +166,7 @@ const leastSound = 12
 // a headline needs none, with no link.
 func (l *hung) sound() bool {
 	n := len(l.words)
-	if n < 5 || n > 50 || l.keys[n-1] == "." && l.keys[n-2] == "." || !large(l.words[0].Text) || l.Line > 0 && !strings.Contains(".!", l.keys[n-1]) {
+	if n < 5 || n > 50 || l.keys[n-1] == "." && l.keys[n-2] == "." || !large(l.words[0].Text) && !digit(strings.TrimLeft(l.words[0].Text, "abcdefghijklmnopqrstuvwxyz")) || l.Line > 0 && !strings.Contains(".!", l.keys[n-1]) {
 		return false
 	}
 	for k, x := range l.words {
@@ -316,10 +316,12 @@ func (s *speaker) fits(h happening, act, form string) float64 {
 		l := &s.lines[at.line]
 		return l.keys[at.at] == act && slices.ContainsFunc(l.kids[at.at], func(x int) bool { return l.words[x].As == "aux" })
 	})
-	if !passive && !acts && !slices.ContainsFunc(slots, core) && (s.forms.passive(act) > .5 || s.forms.takes(act) > .45) {
+	// Nobody is "holds" by somebody else, so "the premium holds at 2 %" is all there is to it.
+	stays := strings.HasSuffix(act, "s") && s.forms.of[act] > s.forms.things[act] && h.fills["obj"] == nil && slices.ContainsFunc(slots, func(slot string) bool { return strings.HasPrefix(slot, "obl ") })
+	if !passive && !acts && !stays && !slices.ContainsFunc(slots, core) && (s.forms.passive(act) > .5 || s.forms.takes(act) > .45) {
 		return 0 // what is mostly done to somebody is not done by nobody to nothing
 	}
-	if !acts && s.forms.things[act] > 2*s.forms.of[act] && !slices.Contains(slots, "cop") && !(h.fills["nsubj"] != nil && h.fills["obj"] != nil && strings.HasSuffix(act, "s")) {
+	if !acts && s.forms.things[act] > 2*s.forms.of[act] && !slices.Contains(slots, "cop") && !s.whole(h, act) {
 		return 0 // it is nearly always a thing, "the exploit", and the grammar took it for an act, but "Vaultco refunds $5" is one
 	}
 	if !slices.Contains(slots, "cop") && !slices.ContainsFunc(h.in, func(at standing) bool {
@@ -378,6 +380,20 @@ func (s *speaker) fits(h happening, act, form string) float64 {
 		}
 	}
 	return dated * weighs * math.Pow(s.forms.chance(act, form), .25) * math.Sqrt(h.acts[act]/h.light)
+}
+
+// whole says a line tells who did act and what it was done to, in a way that no thing stands: "refunds" and "lowered" show
+// that they are acts, and "build" with a name before it does.
+func (s *speaker) whole(h happening, act string) bool {
+	if h.fills["obj"] == nil {
+		return false
+	}
+	return slices.ContainsFunc(h.in, func(at standing) bool {
+		l := &s.lines[at.line]
+		return l.keys[at.at] == act && (l.words[at.at].As == "xcomp" || slices.ContainsFunc(l.kids[at.at], func(x int) bool {
+			return strings.HasPrefix(l.words[x].As, "nsubj") && (strings.HasSuffix(act, "s") || strings.HasSuffix(act, "ed") || l.words[x].Kind == "PROPN")
+		}))
+	})
 }
 
 // months are the words a day is mostly told by.
@@ -625,6 +641,44 @@ const named = .3
 // headlined is how much more light is on what a headline says.
 const headlined = 2
 
+// news is how much o says of what the headlines say that are most of the story, and a little where it says none of it: a
+// story opens with what happened.
+func (s *speaker) news(o own) float64 {
+	most := float32(0)
+	for i := range s.lines {
+		most = max(most, s.t.names[s.lines[i].line])
+	}
+	words := map[string]bool{}
+	for _, word := range strings.FieldsFunc(strings.Join(o.words, " "), func(r rune) bool { return r == ' ' || r == '-' }) {
+		words[strings.ToLower(strings.TrimLeft(word, "$"))] = true
+	}
+	best := 0.0
+	for i := range s.lines {
+		l := &s.lines[i]
+		x := s.t.names[l.line]
+		if !s.w.title(l.line) || x < most/2 || most == 0 {
+			continue
+		}
+		of, had := 0.0, 0.0
+		for k := range l.words {
+			key := strings.TrimLeft(l.keys[k], "$")
+			if u, ok := s.w.find(l.keys[k]); ok && int(u) < len(s.w.says) && strings.Contains(" NOUN PROPN VERB ADJ NUM ", " "+l.words[k].Kind+" ") {
+				of += float64(s.w.says[u])
+				if words[key] {
+					had += float64(s.w.says[u])
+				}
+			}
+		}
+		if of > 0 {
+			best = max(best, had/of*float64(x/most))
+		}
+	}
+	return unheadlined + best*best
+}
+
+// unheadlined is how much a story is opened by what its headlines don't say.
+const unheadlined = .02
+
 // Tell tells a story in memory's own words: what happened as all the lines the lens lights know it together, said in
 // the form such an act mostly has. It goes on with what the light goes on with, looks again once that is faint,
 // and ends with what is of the story, or once that many words are told.
@@ -636,9 +690,14 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 		if x == 0 {
 			continue
 		}
-		if o, ok := s.ask(h, act, form); ok && !s.breaksOff(o) {
-			all = append(all, o)
+		// What breaks off with all that is bright enough may stand with less: only its brightest parts are asked for then.
+		for _, s.faint = range []float64{faint, 1.5 * faint, 2.2 * faint} {
+			if o, ok := s.ask(h, act, form); ok && !s.breaksOff(o) && !s.holed(o) {
+				all = append(all, o)
+				break
+			}
 		}
+		s.faint = faint
 	}
 	var out []Said
 	first := 0.0
@@ -673,6 +732,9 @@ func (w *Web) Tell(lens Lens, long int, by Weights, f *Forms, written func(bubbl
 				if at, ok := w.find(u); ok && !s.t.said[uint32(at)] {
 					fresh += max(s.bright(strings.ToLower(u)), thrown*float64(s.t.back[uint32(at)]))
 				}
+			}
+			if len(out) == 0 {
+				fresh *= s.news(o)
 			}
 			if light[i] *= fresh; light[i] > 0 && s.unnamed(o) {
 				if points < 0 || light[i] > most {

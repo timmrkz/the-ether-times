@@ -258,11 +258,20 @@ func (f *Forms) ends(word string) bool {
 	return by[0] >= 2 && by[0] > 3*by[1]
 }
 
-// misread says the grammar took an act of l for a thing, "the budget omits taxes" for taxes of some kind.
+// misread says the grammar took an act of l for a thing, "the budget omits taxes" for taxes of some kind. One that stands
+// behind the act it hangs on, "Vaultco pauses withdrawals after odd moves", is the thing it was taken for.
 func (f *Forms) misread(l *hung) bool {
 	return slices.ContainsFunc(l.words, func(x grammar.Hung) bool {
 		key := strings.ToLower(x.Text)
-		return x.Kind != "VERB" && x.Kind != "AUX" && strings.HasSuffix(key, "s") && f.of[key] > 3 && f.of[key] > f.things[key]
+		if x.Kind == "VERB" || x.Kind == "AUX" || !strings.HasSuffix(key, "s") || f.of[key] <= 3 || f.of[key] <= f.things[key] {
+			return false
+		}
+		for at := x.On; at >= 0; at = l.words[at].On {
+			if l.words[at].Kind == "VERB" && slices.ContainsFunc(l.kids[at], func(y int) bool { return strings.HasPrefix(l.words[y].As, "nsubj") }) {
+				return !slices.ContainsFunc(l.words[at:], func(y grammar.Hung) bool { return y == x })
+			}
+		}
+		return true
 	})
 }
 

@@ -1,9 +1,12 @@
 package lens
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"ethertimes/internal/grammar"
 )
 
 // A headline Writes Every Word Large, and the grammar takes it for one long name. So memory writes it again the way
@@ -150,4 +153,43 @@ func (c cases) near(words []string, i int) (out [2]float64) {
 		out[0], out[1] = out[0]+by[0], out[1]+by[1]
 	}
 	return out
+}
+
+// recast is a headline with the small word it leaves out of its act: "Vaultco hacked" was hacked, and "Vaultco to close" will
+// close. It is none where the headline says its act whole.
+func (f *Forms) recast(words []grammar.Hung) string {
+	n := len(words)
+	act := slices.IndexFunc(words, func(w grammar.Hung) bool { return w.On < 0 })
+	if act <= 0 || words[act].Kind != "VERB" || strings.Contains(".?!", words[n-1].Text) {
+		return ""
+	}
+	kids := kidsOf(words)[act]
+	who := slices.IndexFunc(kids, func(x int) bool { return strings.HasPrefix(words[x].As, "nsubj") && x < act })
+	if who < 0 || slices.ContainsFunc(kids, func(x int) bool { return strings.HasPrefix(words[x].As, "aux") }) {
+		return ""
+	}
+	at, small := act, ""
+	key := strings.ToLower(words[act].Text)
+	switch {
+	case words[act-1].As == "mark" && words[act-1].On == act && strings.EqualFold(words[act-1].Text, "to"):
+		at, small = act-1, "will"
+	case f.passive(key) > .5 && !slices.ContainsFunc(kids, func(x int) bool { return core(words[x].As) }):
+		small = "was"
+		if x := words[kids[who]]; x.Kind == "NOUN" && strings.HasSuffix(x.Text, "s") {
+			small = "were"
+		}
+	default:
+		return ""
+	}
+	var out []string
+	for i, w := range words {
+		if i == at {
+			out = append(out, small)
+			if small == "will" {
+				continue
+			}
+		}
+		out = append(out, w.Text)
+	}
+	return lined(out)
 }

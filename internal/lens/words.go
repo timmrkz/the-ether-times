@@ -155,7 +155,10 @@ func (w *Web) speaker(lens Lens, by Weights, f *Forms, written func(bubbles.Tell
 	t := w.begin(lens, by.behavior)
 	s := &speaker{w: w, by: by, at: map[uint32]int{}, t: t, lens: lens, forms: f, faint: faint, rounds: map[uint32]float64{}, ties: map[uint32][]uint32{}}
 	for _, l := range t.evidence() {
-		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(max(t.light[l], t.names[l])), words: grammar.Hang(f.read(written(w.lines[l].Telling)))}
+		h := hung{Telling: w.lines[l].Telling, line: l, light: float64(max(t.light[l], t.names[l])), words: mended(grammar.Hang(f.read(written(w.lines[l].Telling))))}
+		if as := f.recast(h.words); w.title(l) && as != "" {
+			h.words = mended(grammar.Hang(as))
+		}
 		h.kids = kidsOf(h.words)
 		if w.by != nil {
 			h.done()
@@ -213,6 +216,9 @@ func (l *hung) slot(k int) string {
 			if r := l.words[x].As; r == "case" || r == "mark" || r == "cc" && l.keys[x] == "rather" {
 				if whole, ok := l.whole[x]; ok {
 					return as + " " + strings.ToLower(whole) // "according to"
+				}
+				if l.keys[x] == "based" && x+1 < len(l.keys) && l.keys[x+1] == "on" {
+					return as + " based on"
 				}
 				return as + " " + l.keys[x]
 			}
@@ -290,7 +296,7 @@ func lined(words []string) string {
 	for i, word := range words[:max(len(words)-1, 0)] {
 		if word == "a" || word == "an" {
 			words[i] = "a"
-			if strings.ContainsAny(words[i+1][:1], "aeioAEIO") && !strings.HasPrefix(strings.ToLower(words[i+1]), "one") {
+			if next := strings.ToLower(words[i+1]); (strings.ContainsAny(next[:1], "aeio") || strings.HasPrefix(next, "un") && !strings.HasPrefix(next, "uni") || strings.HasPrefix(next, "hour")) && !strings.HasPrefix(strings.ToLower(words[i+1]), "one") {
 				words[i] = "an"
 			}
 		}
@@ -313,6 +319,9 @@ func lined(words []string) string {
 		return ""
 	}
 	r := []rune(line)
+	if first, _, _ := strings.Cut(line, " "); digit(strings.TrimLeft(first, "abcdefghijklmnopqrstuvwxyz")) {
+		return strings.TrimRight(line, ",:; ") + "." // "x402" is written small
+	}
 	return strings.ToUpper(string(r[:1])) + strings.TrimRight(string(r[1:]), ",:; ") + "."
 }
 

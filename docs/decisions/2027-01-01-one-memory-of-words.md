@@ -165,6 +165,13 @@ So all of it is built together, kept off main, and tried in the Laboratory on br
   it hangs on. Which words do is learned from all lines. A line that lost the word joining two things, "83 % North Korea" of
   "83 % by North Korea", is left out, and so is one that stops before the second thing given. Of 207 lines 16 changed, and each
   reads the same or better, by the builder's eye.
+- **A story opens with what its headline says happened,** `news` in `own.go`, in the words memory has for it. Of 30 stories of
+  16 to 22 December, drawn by lot, the web had the main news of all, and the light lay on it in 29. Most that missed it had no way
+  to say it: an act was taken for a thing, a headline left out its "was", a sentence hung on no act. `mends.go` and `recast` put
+  those right. By the builder's eye about 10 opened with their news before and about 22 after, and no agent read them.
+- **A line with a hole is told shorter, or not at all,** `holes.go`. It is laid over the line it has the most words of, and a
+  small word it can't stand without, "between January" or "fell $45" for "fell below $45", stops it. Then it asks only
+  the brighter questions. Another agent had called 47 of 146 lines broken, and 20 of those are no longer told.
 - **No page decides what belongs,** `ties` in `again.go`. A page is where a line was read, for its link and to check it. A
   line is connected to the lines that share its rarest words, wherever they stand, and to the two said right before and after it. How bright
   those are says how much it belongs to the story, whether the story goes on with it, which "team" is meant and when "the protocol"
