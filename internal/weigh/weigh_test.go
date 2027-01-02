@@ -71,3 +71,37 @@ func TestCasesThatTeachNothingLeaveTheStart(t *testing.T) {
 		}
 	}
 }
+
+// The good cases a Mac shows are few among the bad, like the pages that pay off
+// among those research could open. Learned from 15 good cases in 2015, a case just
+// like the good ones was said to come out right once in ten million, issue 794:
+// each step of the learning went past the answer, and the next one farther.
+func TestRareGoodCasesTeachWhatMakesThemGood(t *testing.T) {
+	for name, c := range map[string]struct {
+		bad, good  int
+		like, lone []float64
+		// over is the least chance of a case like the good ones, and under the
+		// most of one like the bad.
+		over, under float64
+	}{
+		"few of many":             {bad: 2000, good: 15, like: []float64{0, 1}, lone: []float64{1, 0}, over: 0.4, under: 0.01},
+		"what it began with errs": {bad: 2000, good: 15, like: []float64{-3, 1}, lone: []float64{3, 0}, over: 0.4, under: 0.01},
+		"the bad ones are rare":   {bad: 15, good: 2000, like: []float64{0, 1}, lone: []float64{1, 0}, over: 0.99, under: 0.7},
+	} {
+		var cases []Case
+		for range c.bad {
+			cases = append(cases, Case{Hints: c.lone})
+		}
+		for range c.good {
+			cases = append(cases, Case{Hints: c.like, Right: true})
+		}
+		for _, hold := range []bool{false, true} {
+			from := began()
+			from.HoldUsual = hold
+			got := from.Learn(cases)
+			if good, bad := got.Chance(c.like), got.Chance(c.lone); !(good > c.over && bad < c.under) {
+				t.Errorf("%s, Usual held %v: one like the good cases comes out right with a chance of %.7f, want over %v, one like the bad with %.7f, want under %v", name, hold, good, c.over, bad, c.under)
+			}
+		}
+	}
+}

@@ -7,7 +7,10 @@
 // Trial says when what was learned is used in place of what it began with.
 package weigh
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // Case is one that was decided: what was known of it before, each hint a
 // number, and how it came out. Counts is how many cases it stands for, since
@@ -61,8 +64,16 @@ type Start struct {
 	HoldUsual bool
 }
 
-// steps is how many of Newton's steps are taken, more than it ever needed.
-const steps = 12
+// steps is how many of Newton's steps are taken at most, and halvings how often one
+// that makes it worse is cut in half before it is the last. Far from the answer a step
+// goes past it, and the next one farther: 15 good cases in 2015 came out upside down,
+// issue 794. A step that gains less than least of what is missed is the last, since the
+// weights have stopped moving by then.
+const (
+	steps    = 50
+	halvings = 20
+	least    = 1e-13
+)
 
 // Learn is the weights the cases teach. Without a case that came out right and
 // one that did not, or with hints no number can hold, they are the ones it
@@ -94,6 +105,7 @@ func (s Start) Learn(cases []Case) Weights {
 	}
 	x := make([]float64, n+1)
 	x[n] = 1
+	miss := s.miss(w, cases)
 	for range steps {
 		for i := range curve {
 			slope[i] = 0
@@ -124,12 +136,54 @@ func (s Start) Learn(cases []Case) Weights {
 		if !solve(curve, slope) {
 			return s.Weights
 		}
-		for i := range n {
-			w.Of[i] -= slope[i]
+		next, missed, better := s.step(w, slope, miss, cases)
+		gained := miss - missed
+		w, miss = next, missed
+		if !better || gained <= least*miss {
+			break
 		}
-		w.Usual -= slope[n]
 	}
 	return w
+}
+
+// step is w less the step down, or as much of it as misses less than miss, and what
+// that misses. It is false where no part of it does: then w is as good as it gets.
+func (s Start) step(w Weights, down []float64, miss float64, cases []Case) (Weights, float64, bool) {
+	part := 1.0
+	for range halvings {
+		next := Weights{Of: slices.Clone(w.Of), Usual: w.Usual - part*down[len(w.Of)]}
+		for i := range next.Of {
+			next.Of[i] -= part * down[i]
+		}
+		if missed := s.miss(next, cases); missed < miss {
+			return next, missed, true
+		}
+		part /= 2
+	}
+	return w, miss, false
+}
+
+// miss is what learning makes small: how far w is from how the cases came out, and
+// from where it started.
+func (s Start) miss(w Weights, cases []Case) float64 {
+	sum := 0.0
+	for i, of := range w.Of {
+		off := s.Spread[i] * (of - s.Weights.Of[i])
+		sum += s.Pull * off * off / 2
+	}
+	if s.HoldUsual {
+		off := w.Usual - s.Weights.Usual
+		sum += s.Pull * off * off / 8
+	}
+	for _, c := range cases {
+		against := w.Sum(c.Hints) + w.Usual
+		if c.Right {
+			against = -against
+		}
+		// The logarithm of 1+e^against, which a large one would overflow.
+		sum += c.counts() * (max(against, 0) + math.Log1p(math.Exp(-math.Abs(against))))
+	}
+	return sum
 }
 
 // solve puts x of a*x = b into b by elimination, and says false where there is
