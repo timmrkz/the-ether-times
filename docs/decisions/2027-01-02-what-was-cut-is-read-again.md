@@ -12,11 +12,12 @@ user chose so on 2 January 2027.
 
 What was counted, once, on the report of 1 January 2027, 23 briefs:
 
-- 4,156 texts are cut, each counted once in a brief: 2,664 articles, 693 pull
-  requests and issues, 559 pages research read, 220 topics of forums, 10 releases and 10
-  posts. A report has the pages of the last seven briefs alone, so there are more.
-- 2,007 of them, 48 %, are of one site, and 733, 18 %, of GitHub. The rest are of
-  143 other sites.
+- 4,195 texts are cut, each counted once in a brief, of 3,607 links. Most are
+  articles, 2,664, then pull requests and issues, 693, pages research read, 559,
+  topics of forums, 220, and 50 pages a link led to, which were cut at 600
+  letters. A report has the pages of the last seven briefs alone, so there are more.
+- 2,007 of them, 48 %, are of one site, and some 18 % of GitHub. The rest are of
+  some 140 other sites.
 - Reading the sources took 13.7 s in the Collect of that evening, the whole
   Collect 165 s.
 
@@ -30,7 +31,9 @@ What was counted, once, on the report of 1 January 2027, 23 briefs:
 2. **Where work that can wait goes.** Each collection reads some of it beside
    its sources within its `sources.Room`, as the links left over are. What is
    left is worked out from the brief and its texts, and one place in
-   `ethertimes.json` says where the next goes on. Names crossing: `Reread`.
+   `ethertimes.json` says where the next goes on. Names crossing: `Reread`. One
+   place cannot say that a page is still to be asked for, so the end has to be told
+   by what comes back.
 3. **The source's own reader.** A feed is asked for its older pages, as some
    blogs let one, and gives ten articles an answer, with their HTML. It is the
    cheapest for the one site that has half of all. But few feeds can, each in its own
@@ -66,23 +69,33 @@ internal/store       Texts and AddTexts, as before, and Data.Reread, the place t
 
 - **A Collect takes no longer for it.** It runs while the sources are read and is
   ended with them. A page it was at then is asked for again by the next one.
-- **Every brief is gone through twice,** since a site may be down the first time.
-  After that nothing is asked for again, and a Collect pays nothing for it.
-- **A page is kept only when it says more than the app has.** The start before a
-  paywall or a page that asks for cookies says less.
-- **A site that refused twice** is asked for none of its other pages in that
-  Collect.
+- **It ends once nothing comes back any more.** All briefs gone through is a pass,
+  and a day after one began at the soonest the next asks for what is still cut.
+  After three in a row that brought nothing, nothing is asked for again. So a site
+  that takes few requests a Collect still gives all it has, over more days, and a
+  page that is gone is asked for once a day. A first build stopped after two passes,
+  and with a site that answers 20 pages a Collect 1,145 texts never came back.
+- **A page is kept only when it holds the start the app has** and goes on: at least
+  half of its runs of five words. On 214 items whose page research read in December
+  too it was 78 to 100 %, and 20 real pages read on 2 January 2027 all held it. A
+  front page, a page of cookies or a teaser among other stories does not.
+- **A site that refused twice,** or said it takes no more for now, is asked for none
+  of its other pages in that Collect.
+- **A brief that cannot be read or written** holds up none of the others.
 - **It shows as the Collect it is part of,** and the log's line of a Collect says
   how many were read, `reread`, and how many could not be, `reread_unread`.
 
 ## What follows
 
-- It takes 42 Collects or more, two weeks at three a day, and 13 ms of each to work
-  out what is next, both by that report.
+- It takes 42 Collects or more by that report. The user collected 25 times in the 12
+  days before it, so three weeks or more. Working out what is next took 16 ms of
+  each, 38 at most.
+- A link that stands cut in two briefs is read for each, 588 of the 4,195. Finding
+  the other brief would read all of them at every Collect.
 - A page says what it says today. Its text has the day it was read, `Text.At`, so
   who replays a day of December sees that it is from after it.
 - What a site took away or hides behind a paywall stays cut.
-- The code has done its work once `reread.times` in `ethertimes.json` is 2, and
+- The code has done its work once `reread.idle` in `ethertimes.json` is 3, and
   can be taken out then, with its place.
 - It would be wrong if Collects got longer, or if a site that is a source began
   to refuse the app.

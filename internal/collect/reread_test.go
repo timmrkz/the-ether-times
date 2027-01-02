@@ -2,12 +2,17 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/spf13/afero"
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -46,9 +51,18 @@ func (w *theWeb) take() []string {
 }
 
 var (
-	wholeText = strings.Repeat("A long article. ", 400) + "Its last words."
+	wholeText = article()
 	startText = sources.Cut(wholeText, sources.MaxText)
 )
+
+// article is a long one that never says the same twice.
+func article() string {
+	var b strings.Builder
+	for i := range 800 {
+		fmt.Fprintf(&b, "Its word number %d. ", i)
+	}
+	return b.String() + "Its last words."
+}
 
 // cutBrief is a brief of the day at, with an article cut at each of links.
 func cutBrief(t *testing.T, st *store.Store, at time.Time, links ...string) string {
@@ -95,10 +109,10 @@ func rereadTo(st *store.Store) (at store.Reread) {
 func TestWhatWasCutIsReadAgainWhole(t *testing.T) {
 	t.Parallel()
 	st, _ := open(t)
-	const a, linked, read, had, short = "https://a.example/1", "https://b.example/2", "https://c.example/3", "https://d.example/4", "https://e.example/5"
-	id := cutBrief(t, st, start, a, had)
+	const a, linked, read, had, short, plainHTTP = "https://a.example/1", "https://b.example/2", "https://c.example/3", "https://d.example/4", "https://e.example/5", "http://f.example/6"
+	id := cutBrief(t, st, start, a, had, plainHTTP)
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
-		b.Items = append(b.Items, store.Item{ID: "s", URL: short, Text: "A summary…", Linked: []store.Linked{{URL: linked, Followed: true, Text: startText}}})
+		b.Items = append(b.Items, store.Item{ID: "s", URL: short, Text: "A summary…", Linked: []store.Linked{{URL: linked, Followed: true, Text: sources.Cut(wholeText, sources.MaxLinked)}}})
 		b.Stories = append(b.Stories, store.Story{ID: "story", Items: []string{"s"}})
 		return nil
 	}); err != nil {
@@ -124,28 +138,150 @@ func TestWhatWasCutIsReadAgainWhole(t *testing.T) {
 	}
 }
 
-// The newest brief comes first, each collection carries on where the last stopped,
-// what could not be read or says no more is asked for once more after all the
-// others, and then nothing is ever again.
+// days makes n collections a day each of one page, and gives what each day asked for.
+func (w *theWeb) days(col *Collector, c *clock, n, aDay int) (out [][]string) {
+	for range n {
+		var day []string
+		for range aDay {
+			col.reread(context.Background(), sources.NewRoom(0, c.now), 1)
+			day = append(day, w.take()...)
+		}
+		out = append(out, day)
+		c.move(rereadEvery)
+	}
+	return out
+}
+
+// The newest brief comes first and each collection carries on where the last
+// stopped. What did not come back is asked for once a day, and after three days
+// that brought nothing never again.
 func TestReadingAgainCarriesOnAndEnds(t *testing.T) {
 	t.Parallel()
-	st, _ := open(t)
+	st, c := open(t)
 	const old, gone, teaser, newest = "https://a.example/old", "https://b.example/gone", "https://c.example/teaser", "https://d.example/new"
 	cutBrief(t, st, start.Add(-24*time.Hour), old, gone)
 	cutBrief(t, st, start, teaser, newest)
 	web := &theWeb{pages: map[string]string{old: wholeText, newest: wholeText, teaser: "Subscribe to read on."}, fails: map[string]error{gone: sources.ErrMissing}}
 	col := &Collector{Store: st, Look: web.look}
-	// No room is one page a collection.
-	var asked []string
-	for range 8 {
-		col.reread(context.Background(), sources.NewRoom(0, st.Now), 1)
-		asked = append(asked, web.take()...)
+	left := []string{teaser, gone}
+	got := web.days(col, c, 6, 5)
+	if want := [][]string{{teaser, newest, old, gone}, left, left, left, nil, nil}; !reflect.DeepEqual(got, want) {
+		t.Errorf("it asked for\n%v, want\n%v", got, want)
 	}
-	if want := []string{teaser, newest, old, gone, teaser, gone}; !slices.Equal(asked, want) {
-		t.Errorf("it asked for\n%v, want\n%v", asked, want)
+}
+
+// A site that takes only so many requests a collection still gives all it has, over
+// more days: a pass that brought something is never the last.
+func TestABusySiteGivesAllItHasInTheEnd(t *testing.T) {
+	t.Parallel()
+	st, c := open(t)
+	var links []string
+	pages := map[string]string{}
+	for i := range 12 {
+		l := fmt.Sprintf("https://busy.example/%02d", i)
+		links, pages[l] = append(links, l), wholeText
 	}
-	if at := rereadTo(st); at.Times != Rereads || at.Brief != "" || at.After != "" {
-		t.Errorf("it stands at %+v, want the end", at)
+	id := cutBrief(t, st, start, links...)
+	answered := 0
+	web := &theWeb{pages: pages, on: func(context.Context, string) error {
+		if answered++; answered > 2 {
+			return plain{"the site takes no more requests for now", sources.ErrLimited}
+		}
+		return nil
+	}}
+	col := &Collector{Store: st, Look: web.look}
+	for range 6 + RereadsIdle {
+		answered = 0
+		col.reread(context.Background(), sources.NewRoom(time.Minute, st.Now), 1)
+		if n := len(web.take()); n > 2+refusedMost {
+			t.Errorf("it asked %d times, want no more once the site refused %d", n, refusedMost)
+		}
+		c.move(rereadEvery)
+	}
+	if kept := keptWhole(t, st, id); !slices.Equal(kept, links) {
+		t.Errorf("%d are whole, want %d", len(kept), len(links))
+	}
+}
+
+// A longer page is no article by its length: a front page, or the start of it among
+// other stories, is not kept, and is asked for again.
+func TestAnotherPageIsNotKeptForTheArticle(t *testing.T) {
+	t.Parallel()
+	st, c := open(t)
+	const front, teaser, moved = "https://a.example/1", "https://b.example/2", "https://c.example/3"
+	id := cutBrief(t, st, start, front, teaser, moved)
+	others := strings.Repeat("Read our other stories of today about many other things. ", 200)
+	web := &theWeb{pages: map[string]string{front: others, teaser: sources.Cut(wholeText, 300) + others, moved: others + "# " + wholeText}}
+	col := &Collector{Store: st, Look: web.look}
+	got := col.reread(context.Background(), sources.NewRoom(time.Minute, st.Now), 2)
+	texts, err := st.Texts(id)
+	if err != nil || got.Read != 1 || got.Unread != 2 || len(texts) != 1 || texts[0].Link != moved {
+		t.Errorf("it gives %+v and keeps %d texts, %v, want %s alone", got, len(texts), err, moved)
+	}
+	web.take()
+	c.move(rereadEvery)
+	col.reread(context.Background(), sources.NewRoom(time.Minute, st.Now), 2)
+	if asked := web.take(); !slices.Equal(asked, []string{front, teaser}) {
+		t.Errorf("the next day it asked for %v", asked)
+	}
+}
+
+// badDisk cannot read the file unread, nor write the file unwritten.
+type badDisk struct {
+	afero.Fs
+	unread, unwritten string
+}
+
+var errDisk = errors.New("the disk has a bad day")
+
+func (d *badDisk) Open(name string) (afero.File, error) {
+	if name == d.unread {
+		return nil, errDisk
+	}
+	return d.Fs.Open(name)
+}
+
+func (d *badDisk) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
+	if name == d.unwritten {
+		return nil, errDisk
+	}
+	return d.Fs.OpenFile(name, flag, perm)
+}
+
+// A brief that is damaged, or whose texts cannot be read or written, holds up none
+// of the others, and one collection looks through no more than briefsReread.
+func TestABriefThatCannotBeReadHoldsUpNoOther(t *testing.T) {
+	t.Parallel()
+	files := &badDisk{Fs: afero.NewMemMapFs()}
+	c := &clock{at: start}
+	st, err := store.Open(files, "/app", c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids, links []string
+	for i := range briefsReread + 1 {
+		l := fmt.Sprintf("https://a.example/%d", i)
+		links = append(links, l)
+		ids = append(ids, cutBrief(t, st, start.Add(time.Duration(i)*24*time.Hour), l))
+	}
+	n := len(ids)
+	if err := afero.WriteFile(files, "/app/briefs/"+ids[n-1]+"/brief.json", []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files.unread = "/app/briefs/" + ids[n-2] + "/" + store.TextsFile
+	files.unwritten = "/app/briefs/" + ids[n-3] + "/" + store.TextsFile
+	web := &theWeb{pages: map[string]string{}}
+	for _, l := range links {
+		web.pages[l] = wholeText
+	}
+	col := &Collector{Store: st, Look: web.look}
+	first := col.reread(context.Background(), sources.NewRoom(time.Minute, st.Now), 1)
+	if asked, want := web.take(), links[1:n-2]; !slices.Equal(asked, want) || first.Read != 2 || first.Unread != 1 || first.Failed == "" {
+		t.Errorf("it asked for %v and says %+v, want %v, two of them kept, and why not the third", asked, first, want)
+	}
+	col.reread(context.Background(), sources.NewRoom(time.Minute, st.Now), 1)
+	if asked := web.take(); !slices.Equal(asked, links[:1]) {
+		t.Errorf("the next asked for %v, want the oldest brief's", asked)
 	}
 }
 
@@ -251,7 +387,7 @@ func TestAStopLeavesWhatWasCutForTheNext(t *testing.T) {
 	web := &theWeb{on: func(ctx context.Context, _ string) error { stop(); return ctx.Err() }}
 	col := &Collector{Store: st, Look: web.look}
 	got := col.reread(ctx, sources.NewRoom(time.Minute, st.Now), 1)
-	if at := rereadTo(st); got.Unread != 0 || at.Times != 0 || at.After != "" {
+	if at := rereadTo(st); got.Unread != 0 || at.Brief == "" || at.After != "" {
 		t.Errorf("a stop gave %+v and stands at %+v, want the page left", got, at)
 	}
 }

@@ -243,14 +243,17 @@ type Where struct {
 	Newer  Newer  `json:",embed"`
 }
 
-// Reread is a place among the texts that were cut: how often all briefs were gone
-// through, and in which brief the next collection goes on, after the link After. No
-// Brief is the newest, and no After its first.
+// Reread is a pass through the texts that were cut: when it began, whether it has
+// brought one back whole, and in which brief the next collection goes on, after the
+// link After. No Brief is the newest, and no After its first. Idle is how many
+// passes in a row before it brought none.
 type Reread struct {
-	Times int    `json:"times,omitempty"`
-	Brief string `json:"brief,omitempty"`
-	After string `json:"after,omitempty"`
-	Newer Newer  `json:",embed"`
+	Began time.Time `json:"began,omitzero"`
+	Got   bool      `json:"got,omitempty"`
+	Brief string    `json:"brief,omitempty"`
+	After string    `json:"after,omitempty"`
+	Idle  int       `json:"idle,omitempty"`
+	Newer Newer     `json:",embed"`
 }
 
 // CollectionEnd is how one collection of every source ended.

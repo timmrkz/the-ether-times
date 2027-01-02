@@ -435,6 +435,11 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	rest, sourcesRead := context.WithCancelCause(ctx)
 	defer sourcesRead(nil)
 	late.Go(func() {
+		defer func() {
+			if raised := recover(); raised != nil {
+				w.result.Reread.faults = append(w.result.Reread.faults, Faulted{Fault: sources.Caught(raised)})
+			}
+		}()
 		w.result.Reread = c.reread(rest, sources.NewRoom(longest, c.Store.Now), perHost)
 	})
 	for try := 0; len(round) > 0 && ctx.Err() == nil; try++ {
@@ -553,7 +558,7 @@ type pass struct {
 // that may pass, while waits are left and MostRetried allows, see again.
 func (c *Collector) readAll(ctx context.Context, p *pass, round []store.Source, try, parallel, perHost int) []store.Source {
 	var later []store.Source
-	l := newLine(round, perHost)
+	l := newLine(round, perHost, addressOf)
 	rooms, start := rooms(round), c.Store.Now()
 	// The waits for a source that hangs end with the round.
 	ctx, over := context.WithCancel(ctx)
@@ -705,57 +710,61 @@ func rooms(round []store.Source) map[int64]time.Duration {
 	return out
 }
 
-// line is the sources of a round still to read, in order, and how many
-// are being read from each host, so a host is asked by at most perHost
+// line is the work still to do, the sources of a round or the pages read again,
+// in order, and how many are being read from each host, so a host is asked by at most perHost
 // at once and the readers go on to other hosts meanwhile.
-type line struct {
+type line[T any] struct {
 	mu      sync.Mutex
 	free    *sync.Cond
-	left    []store.Source
+	left    []T
 	busy    map[string]int
 	perHost int
+	// address is where a piece is read.
+	address func(T) string
 }
 
-func newLine(round []store.Source, perHost int) *line {
-	l := &line{left: slices.Clone(round), busy: map[string]int{}, perHost: perHost}
+func addressOf(s store.Source) string { return s.Address }
+
+func newLine[T any](round []T, perHost int, address func(T) string) *line[T] {
+	l := &line[T]{left: slices.Clone(round), busy: map[string]int{}, perHost: perHost, address: address}
 	l.free = sync.NewCond(&l.mu)
 	return l
 }
 
-// take gives the next source to read, the first whose host is asked by
+// take gives the next piece to read, the first whose host is asked by
 // fewer than perHost, and waits while every one left is on a host that
 // many read. It gives none once the round is read or ctx is done.
-func (l *line) take(ctx context.Context) (store.Source, bool) {
+func (l *line[T]) take(ctx context.Context) (none T, ok bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for {
 		if ctx.Err() != nil || len(l.left) == 0 {
-			return store.Source{}, false
+			return none, false
 		}
 		if s, ok := l.next(); ok {
 			return s, true
 		}
-		// A source being read ends, with ctx done too, and says so.
+		// A piece being read ends, with ctx done too, and says so.
 		l.free.Wait()
 	}
 }
 
-// next takes the first source left whose host has room, l.mu held.
-func (l *line) next() (store.Source, bool) {
+// next takes the first piece left whose host has room, l.mu held.
+func (l *line[T]) next() (none T, ok bool) {
 	for i, s := range l.left {
-		if h := hostOf(s.Address); l.busy[h] < l.perHost {
+		if h := hostOf(l.address(s)); l.busy[h] < l.perHost {
 			l.left = slices.Delete(l.left, i, i+1)
 			l.busy[h]++
 			return s, true
 		}
 	}
-	return store.Source{}, false
+	return none, false
 }
 
-// done says src is read, so its host has room again.
-func (l *line) done(src store.Source) {
+// done says s is read, so its host has room again.
+func (l *line[T]) done(s T) {
 	l.mu.Lock()
-	l.busy[hostOf(src.Address)]--
+	l.busy[hostOf(l.address(s))]--
 	l.mu.Unlock()
 	l.free.Broadcast()
 }
