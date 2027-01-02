@@ -150,9 +150,14 @@ who asks them.
   choice gather into a step of its own, a bubble of the behavior space holding
   the two in order, four at most, so behavior grows its own steps. Its connections say which step goes on from
   which.
-- **Causation** has a node for every bubble of information. Its connections
-  say, from the bubble around a word seen and how far it stood, which bubbles
-  the missing thing was in.
+- **Causation** has a node for every bubble of information, and is poured
+  with every text as information is, each word swapped for its kind: the
+  bubble of the commonest word among those that stand in for it. So it is the
+  same space one level up, with connections between kinds and bubbles of
+  kinds, and its own learner. Asked from the kind of a word seen and how far
+  it stood, it answers which kinds the missing thing is of. The first build
+  filled a side table from the gym's corrections alone, which prototype 2 of
+  the same design did not, and it was right.
 
 **Who talks to whom.** The gym talks to information alone. It asks what stands
 at a covered place and tells the truth after. Information asks behavior which
@@ -169,7 +174,8 @@ every time it was asked since the node joined, and the node leaves once that is
 no more yes than no: so a member asked about often, where the space is dense,
 settles, and one asked about seldom, where it is thin, keeps moving. Nothing is corrected then. Asking a covered word tests the spaces, and the
 truth corrects them: behavior's ways grow by how much of their light was on the
-truth, causation is told which bubble the truth was around, and the learner is
+truth, causation's learner is corrected as information's is, on the kinds, and
+information's learner is
 told that the connections to the truth should have grown and those to a wrong
 guess should not. Where a connection grows as a text is poured, the learner is
 also asked whether it should reach the two nodes that stand in surest for its

@@ -87,7 +87,7 @@ func TestAStoppedMemoryLosesNothing(t *testing.T) {
 	}
 }
 
-// same says whether two memories hold the same, their spaces and learner, as
+// same says whether two memories hold the same, their spaces and learners, as
 // a file holds them.
 func same(a, b *Memory) bool {
 	for _, pair := range [][2]*graph.Graph{{a.Space, b.Space}, {a.Behavior, b.Behavior}, {a.Causation, b.Causation}} {
@@ -98,15 +98,20 @@ func same(a, b *Memory) bool {
 			return false
 		}
 	}
-	// A learner with room of its own to work in is told by its file alone.
-	if x, ok := a.Rule.(gob.GobEncoder); ok {
+	return sameRule(a.Rule, b.Rule) && sameRule(a.Asks, b.Asks)
+}
+
+// sameRule says whether two learners hold the same. A learner with room of
+// its own to work in is told by its file alone.
+func sameRule(a, b graph.Rule) bool {
+	if x, ok := a.(gob.GobEncoder); ok {
 		ab, _ := x.GobEncode()
-		bb, _ := b.Rule.(gob.GobEncoder).GobEncode()
+		bb, _ := b.(gob.GobEncoder).GobEncode()
 		if bytes.Equal(ab, bb) {
 			return true
 		}
 	}
-	return reflect.DeepEqual(a.Rule, b.Rule)
+	return reflect.DeepEqual(a, b)
 }
 
 // A memory poured full in parts holds what one poured full at once holds, and

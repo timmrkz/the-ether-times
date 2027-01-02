@@ -2,6 +2,7 @@ package graph
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 )
 
@@ -17,8 +18,8 @@ const (
 	// light stays as far from the place asked as it was.
 	Into
 	// Ask asks the causation space what kind of thing is missing at the place
-	// asked, from the bubble around a lit node and how far it stands: it
-	// answers with bubbles, and the light goes to all they hold, at the place.
+	// asked, from the kind of a lit node and how far it stands: it answers
+	// with kinds, and the light goes to all they hold, at the place.
 	Ask
 	// Lens keeps the light in its story: of the light at the place asked,
 	// only what stands on the words of the text asked, or on the words that
@@ -228,13 +229,18 @@ func (g *Graph) step(s Node, l Light, causation *Graph, lens map[Node]float32) L
 				next[spot{to, 0}] += v * w / sum
 			}
 		case Ask:
-			b := g.around[sp.n]
+			b := g.Kind(sp.n)
 			if sp.away == 0 || b < 0 || int(b) >= causation.Nodes() {
 				continue
 			}
 			sum := causation.nodes[b].sums[sp.away]
-			for kind, w := range causation.nodes[b].by[sp.away] {
-				g.spread(next, kind, 0, v*w/sum)
+			by := causation.nodes[b].by[sp.away]
+			// In the order of the kinds, since they share members and what
+			// is added up must come out the same every time.
+			for _, kind := range slices.Sorted(maps.Keys(by)) {
+				if int(kind) < g.Nodes() {
+					g.spread(next, kind, 0, v*by[kind]/sum)
+				}
 			}
 		case Into:
 			b := g.around[sp.n]
@@ -283,21 +289,21 @@ func (g *Graph) spread(l Light, b Node, away Label, v float32) {
 	}
 }
 
-// Asked tells the causation space what kind of thing was missing at the place
-// at: from the bubble around each node seen within reach, as far as it stood,
-// the connection to the bubble around the truth grows stronger.
-func Asked(g, causation *Graph, line []Node, seen func(int) bool, at, reach int, truth Node) {
-	kind := g.Around(truth)
-	for i := max(0, at-reach); i <= min(len(line)-1, at+reach); i++ {
-		if i == at || !seen(i) {
-			continue
-		}
-		from := g.Around(line[i])
-		for causation.Nodes() < g.Nodes() {
-			causation.Add()
-		}
-		causation.Connect(from, kind, Label(at-i), 1)
+// Kinds is line as causation hears it: each node swapped for its kind in g,
+// see Graph.Kind, and causation grown to hold every node of g, so its nodes
+// are g's bubbles.
+func Kinds(g, causation *Graph, line []Node) []Node {
+	for causation.Nodes() < g.Nodes() {
+		causation.Add()
 	}
+	out := make([]Node, len(line))
+	for i, n := range line {
+		out[i] = g.Kind(n)
+		if out[i] < 0 {
+			out[i] = g.Around(n)
+		}
+	}
+	return out
 }
 
 // spots are the spots of l in their order.

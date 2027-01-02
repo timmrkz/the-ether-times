@@ -189,6 +189,26 @@ func (g *Graph) Around(n Node) Node {
 	return b
 }
 
+// Kind is the bubble that stands for what kind of node n is, shared by the
+// nodes that stand in for each other: the bubble of the commonest node in n's
+// own bubble, the lower node among equals, and -1 where n has no bubble yet.
+func (g *Graph) Kind(n Node) Node {
+	b := g.around[n]
+	if b < 0 {
+		return -1
+	}
+	rep := n
+	for _, m := range g.members[b] {
+		if t, r := g.nodes[m.n].total, g.nodes[rep].total; t > r || t == r && m.n < rep {
+			rep = m.n
+		}
+	}
+	if k := g.around[rep]; k >= 0 {
+		return k
+	}
+	return b
+}
+
 // Center is the node the bubble b is around, and whether b is a bubble.
 func (g *Graph) Center(b Node) (Node, bool) { return g.center[b], g.center[b] >= 0 }
 

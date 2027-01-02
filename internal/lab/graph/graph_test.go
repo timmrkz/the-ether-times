@@ -306,23 +306,30 @@ func (t *tally) Correct(_ Belongs, yes bool) {
 	}
 }
 
-// What causation was told was missing beside a bubble, asking it gives light
-// to, at the place asked.
-func TestCausationAnswersWhatWasMissing(t *testing.T) {
+// Causation hears a line as the kinds of its nodes, and asking it gives light
+// to what the kind that stood at the place asked holds.
+func TestCausationAnswersWhatKindWasMissing(t *testing.T) {
 	t.Parallel()
 	g := New()
-	l := line(g, 3)
+	l := line(g, 5)
+	// 1 and 3 both stand between 0 and 2, so they are of one kind.
+	for _, x := range [][]Node{{0, 1, 2}, {0, 3, 2}, {0, 1, 2}, {0, 3, 2}} {
+		g.Pour(x, 1, always(true))
+	}
+	if g.Kind(1) != g.Kind(3) || g.Kind(1) == g.Kind(0) {
+		t.Fatalf("1 is of kind %d, 3 of %d and 0 of %d", g.Kind(1), g.Kind(3), g.Kind(0))
+	}
 	c := New()
-	seen := func(i int) bool { return i != 1 }
-	Asked(g, c, l, seen, 1, 1, 1)
+	c.Pour(Kinds(g, c, []Node{0, 1, 2}), 1, always(true))
 	b := New()
 	for range Steps {
 		b.Add()
 	}
 	b.Connect(Start, Ask, 0, 1)
 	b.Connect(Ask, Stop, 0, 1)
-	ways := Walk(g, b, c, l, seen, 1, 1)
-	if len(ways) != 1 || ways[0].Gave[1] != 2 {
+	seen := func(i int) bool { return i != 1 }
+	ways := Walk(g, b, c, l[:3], seen, 1, 1)
+	if len(ways) != 1 || ways[0].Gave[1] == 0 || ways[0].Gave[3] == 0 {
 		t.Errorf("asking causation went %+v", ways)
 	}
 }

@@ -14,10 +14,14 @@ import (
 type Memory struct {
 	Space    *graph.Graph
 	Behavior *graph.Graph
-	// Causation holds, of each bubble of information, which bubbles the
-	// thing missing beside it was in, by how far it stood.
+	// Causation is poured with the texts too, each word swapped for its kind
+	// in information, so it is the same space one level up: it holds which
+	// kinds stand beside which, and its bubbles are kinds of kinds. Asking it
+	// says what kind of thing is missing. Asks is the learner of its rules,
+	// as Rule is of information's.
 	Causation *graph.Graph
 	Rule      graph.Rule
+	Asks      graph.Rule
 	reach     int
 	ways      []graph.Way
 }
@@ -30,10 +34,10 @@ const memoryReach = 2
 const bubbleMost = 32
 
 // NewMemory is a space of as many nodes as the corpus has words, shaped by
-// rule.
-func NewMemory(words int, rule graph.Rule) *Memory {
-	m := &Memory{Space: graph.New(), Behavior: graph.Behavior(), Causation: graph.New(), Rule: rule, reach: memoryReach}
-	m.Space.Most = bubbleMost
+// rule, and causation shaped by asks.
+func NewMemory(words int, rule, asks graph.Rule) *Memory {
+	m := &Memory{Space: graph.New(), Behavior: graph.Behavior(), Causation: graph.New(), Rule: rule, Asks: asks, reach: memoryReach}
+	m.Space.Most, m.Causation.Most = bubbleMost, bubbleMost
 	for range words {
 		m.Space.Add()
 	}
@@ -48,8 +52,12 @@ func nodes(text []int32) []graph.Node {
 	return out
 }
 
-// Pour takes a text into the space.
-func (m *Memory) Pour(text []int32) { m.Space.Pour(nodes(text), m.reach, m.Rule) }
+// Pour takes a text into information, and its kinds into causation.
+func (m *Memory) Pour(text []int32) {
+	line := nodes(text)
+	m.Space.Pour(line, m.reach, m.Rule)
+	m.Causation.Pour(graph.Kinds(m.Space, m.Causation, line), m.reach, m.Asks)
+}
 
 // Expect adds to scores how bright each word guessed stands at the gap.
 func (m *Memory) Expect(g *Gym, gap Gap, scores []float32) {
@@ -68,6 +76,8 @@ func (m *Memory) Correct(g *Gym, gap Gap, guess int) {
 	truth := graph.Node(g.target[gap.Truth])
 	graph.Reward(m.Behavior, m.ways, truth)
 	seen := func(i int) bool { return !gap.covered(i) }
-	graph.Asked(m.Space, m.Causation, nodes(gap.Text), seen, gap.At, m.reach, truth)
-	m.Space.Taught(nodes(gap.Text), seen, gap.At, m.reach, truth, graph.Node(g.target[guess]), m.Rule)
+	line, wrong := nodes(gap.Text), graph.Node(g.target[guess])
+	m.Space.Taught(line, seen, gap.At, m.reach, truth, wrong, m.Rule)
+	kinds := graph.Kinds(m.Space, m.Causation, line)
+	m.Causation.Taught(kinds, seen, gap.At, m.reach, m.Space.Kind(truth), m.Space.Kind(wrong), m.Asks)
 }

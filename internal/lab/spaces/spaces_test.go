@@ -74,7 +74,8 @@ func TestALineIsSplitIntoWords(t *testing.T) {
 	}
 }
 
-// The gym covers the word it asks for, no text that was taught is judged,
+// The gym covers the word it asks for, in the text it is asked for, no text
+// that was taught is judged,
 // and what the memory expects does not change with the words covered.
 func TestTheGymKeepsWhatItCovers(t *testing.T) {
 	t.Parallel()
