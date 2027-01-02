@@ -13,6 +13,7 @@
 package lab
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"ethertimes/engine/trace"
+	"ethertimes/internal/lab/memory"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -55,10 +57,13 @@ type Words struct {
 	Whole string `json:"whole,omitempty"`
 }
 
-// Case is a story a test is tried on.
+// Case is a story a test is tried on, or, with a Name, a trial of its own that
+// is about no story.
 type Case struct {
 	No           int
 	Brief, Story string
+	// Name is what the page calls a case without a story.
+	Name string
 }
 
 // What came of a case.
@@ -82,18 +87,28 @@ type Outcome struct {
 	Came string `json:"came"`
 	Why  string `json:"why,omitempty"`
 	Ms   int64  `json:"ms"`
+	// Live is how the memories of the case learned, drawn as curves.
+	Live *memory.Live `json:"live,omitempty"`
 }
 
 // Kept is the last run, as it is kept: the build it ran on, and what came of
 // the cases of each test, by its key. Before are the runs before it, the latest
 // first, since an answer that comes and goes shows only over several.
 type Kept struct {
-	Build  string               `json:"build"`
-	Began  time.Time            `json:"began"`
-	Ended  time.Time            `json:"ended,omitzero"`
-	Came   map[string][]Outcome `json:"came"`
-	Before []Kept               `json:"before,omitempty"`
+	Build string               `json:"build"`
+	Began time.Time            `json:"began"`
+	Ended time.Time            `json:"ended,omitzero"`
+	Came  map[string][]Outcome `json:"came"`
+	// Running is how the memories of the case running learned so far, kept
+	// every few seconds, so a run stopped, a quit or a report has its curves.
+	// The case's Outcome carries them once it ends.
+	Running *memory.Live `json:"running,omitempty"`
+	Before  []Kept       `json:"before,omitempty"`
 }
+
+// checkpoint is how often the curves of the case running are kept, as Tim
+// asked on 2 January 2027, after a report of two runs he stopped held none.
+const checkpoint = 5 * time.Second
 
 // keptBefore is how many runs before the last are kept.
 const keptBefore = 4
@@ -123,9 +138,28 @@ type Lab struct {
 	// Turn waits for the turn of the next case and gives it back, so the
 	// user's own research is never held up by more than one. Nil never waits.
 	Turn func(ctx context.Context) (func(), error)
+	// Texts are the texts a test learns from that are not the user's news,
+	// fetched once and kept in the Mac's caches.
+	Texts memory.Library
+	// Live hears how the memories of a case learn while it runs. Nil hears
+	// nothing.
+	Live func(memory.Live)
+	// keeping keeps the curves of the case running, set by Run while it runs.
+	keeping func(memory.Live)
 }
 
-// Asked is the story of a case.
+// Heard is how a case tells how its memories learn: Live hears it, and the run
+// keeps it every checkpoint.
+func (l *Lab) Heard(v memory.Live) {
+	if l.Live != nil {
+		l.Live(v)
+	}
+	if l.keeping != nil {
+		l.keeping(v)
+	}
+}
+
+// Asked is the story of a case, none for a case with a Name.
 type Asked struct {
 	Case Case
 	// Day is when the collection of its brief ended.
@@ -148,6 +182,19 @@ func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept))
 		came[key] = slices.Clone(had)
 	}
 	kept.Came = came
+	// A case tells its curves from its own goroutines, one at a time, while
+	// the loop below waits on it, so nothing else touches kept meanwhile.
+	var last time.Time
+	var latest *memory.Live
+	l.keeping = func(v memory.Live) {
+		latest = &v
+		if now := l.Store.Now(); now.Sub(last) >= checkpoint {
+			last, kept.Running = now, &v
+			// A checkpoint that cannot be written is tried again at the next.
+			_ = l.keep(kept)
+		}
+	}
+	defer func() { l.keeping = nil }()
 	for _, t := range tests {
 		for _, c := range t.Cases {
 			if slices.ContainsFunc(came[t.Key], func(o Outcome) bool { return o.No == c.No }) {
@@ -155,8 +202,16 @@ func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept))
 			}
 			o, err := l.one(ctx, t, c)
 			if err != nil {
+				// A run stopped keeps its curves as they stood at the stop.
+				if latest != nil {
+					kept.Running = latest
+					if kerr := l.keep(kept); kerr != nil {
+						return errors.Join(err, kerr)
+					}
+				}
 				return err
 			}
+			kept.Running, last, latest = nil, time.Time{}, nil
 			came[t.Key] = append(came[t.Key], o)
 			if err := l.keep(kept); err != nil {
 				return err
@@ -174,7 +229,9 @@ func (l *Lab) Run(ctx context.Context, tests []Test, kept Kept, told func(Kept))
 
 // one tries the case c of t. Its error is that of a run that was stopped.
 func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
-	if l.Turn != nil {
+	// A case without a story asks no language model, so it takes no turn
+	// from research.
+	if l.Turn != nil && c.Name == "" {
 		give, err := l.Turn(ctx)
 		if err != nil {
 			return Outcome{}, err
@@ -183,7 +240,10 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	}
 	ctx, step := trace.Start(ctx, "try a case", trace.Word("test", t.Key), trace.Int("case", c.No))
 	began := l.Store.Now()
-	s, err := l.find(c)
+	s, err := Asked{Case: c}, error(nil)
+	if c.Name == "" {
+		s, err = l.find(c)
+	}
 	o := Outcome{Came: Gone}
 	if err == nil {
 		if o, err = t.Try(ctx, l, s); err != nil {
@@ -197,7 +257,7 @@ func (l *Lab) one(ctx context.Context, t Test, c Case) (Outcome, error) {
 	if err != nil {
 		o.Why = err.Error()
 	}
-	o.No, o.Headline, o.Ms = c.No, s.Story.Headline, l.Store.Now().Sub(began).Milliseconds()
+	o.No, o.Headline, o.Ms = c.No, cmp.Or(c.Name, s.Story.Headline), l.Store.Now().Sub(began).Milliseconds()
 	return o, nil
 }
 

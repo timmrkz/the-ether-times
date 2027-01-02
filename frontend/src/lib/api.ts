@@ -1156,6 +1156,33 @@ export interface Laboratory {
   seconds: number;
   ended: string | null;
   error: string;
+  // How the memories of the case running learn, null while none does.
+  live: LabLive | null;
+}
+
+// How the memories of a case learn, see internal/lab/memory/trial.go.
+export interface LabLive {
+  curves: LabCurve[] | null;
+}
+
+// One memory in one order of chance: texts of of poured, the biggest part the
+// gym covers now, and the share found, in percent, of a covered word of each
+// text just before it went in, asked, and of texts it never learns from, held.
+export interface LabCurve {
+  name: string;
+  key: string;
+  order: number;
+  texts: number;
+  of: number;
+  size: string;
+  asked: LabPoint[] | null;
+  held: LabPoint[] | null;
+  done: boolean;
+}
+
+export interface LabPoint {
+  texts: number;
+  found: number;
 }
 
 // What came of a case in a test's words.
@@ -1190,6 +1217,8 @@ export interface LabOutcome {
   came: "told" | "whole" | "gone" | "failed";
   why?: string;
   ms: number;
+  // How the memories of the case learned.
+  live?: LabLive;
 }
 
 export function onLaboratory(fn: (l: Laboratory) => void): () => void {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ethertimes/internal/lab"
+	"ethertimes/internal/lab/memory"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -137,5 +138,18 @@ func TestTheLaboratoryIsPressedFromEverywhere(t *testing.T) {
 	s.laboratory.runs.Wait()
 	if st := s.Laboratory(); st.Running || st.Stopping || st.Error != "" {
 		t.Errorf("after all of it the page says %+v", st)
+	}
+}
+
+// The time left of a memory's run comes from how fast it poured, once it
+// poured a hundredth of its texts.
+func TestTheLaboratorySaysTheTimeLeftFromHowFastItPours(t *testing.T) {
+	t.Parallel()
+	v := memory.Live{Curves: []memory.Curve{{Texts: 300, Of: 1000}, {Texts: 100, Of: 1000}}}
+	if left, ok := leftOf(v, 40*time.Second); !ok || left != 160 {
+		t.Errorf("%d s left, %v", left, ok)
+	}
+	if _, ok := leftOf(memory.Live{Curves: []memory.Curve{{Texts: 9, Of: 1000}}}, time.Second); ok {
+		t.Error("told a time left before a hundredth was poured")
 	}
 }

@@ -4,15 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
+	"github.com/spf13/afero"
 
 	"ethertimes/engine"
 	"ethertimes/engine/trace"
 	"ethertimes/internal/lab"
+	"ethertimes/internal/lab/memory"
+	"ethertimes/internal/sources"
 )
 
 // Laboratory is the page of the same name: the tests of this build, what came
@@ -33,6 +37,9 @@ type Laboratory struct {
 	Ended *time.Time `json:"ended"`
 	// Error is why the last run did not go on.
 	Error string `json:"error"`
+	// Live is how the memories of the case running learn, or of the case a
+	// run was stopped in, null while there is none.
+	Live *memory.Live `json:"live"`
 }
 
 // LabTest is a test, how many cases it has and what came of those tried.
@@ -95,7 +102,8 @@ func (l *laboratory) view(st Laboratory, kept lab.Kept) Laboratory {
 func (l *laboratory) atStart(kept lab.Kept) {
 	l.mu.Lock()
 	l.kept = kept
-	l.state = l.view(Laboratory{}, kept)
+	// A run that was stopped shows its curves as they were last kept.
+	l.state = l.view(Laboratory{Live: kept.Running}, kept)
 	l.mu.Unlock()
 }
 
@@ -147,6 +155,23 @@ func (l *laboratory) run(ctx context.Context, cancel context.CancelFunc, on *lab
 		defer l.waits(false)
 		return turn(ctx)
 	}
+	// The curves are told about once a second, since a memory tells each
+	// point it draws.
+	// The time left comes from how fast the memories pour, so it is right
+	// on this Mac and not a guess made in the cloud.
+	var told time.Time
+	began := time.Now()
+	on.Live = func(v memory.Live) {
+		if now := time.Now(); now.Sub(told) >= time.Second || allDone(v) {
+			told = now
+			l.mu.Lock()
+			l.state.Live = &v
+			if left, ok := leftOf(v, now.Sub(began)); ok {
+				l.state.Seconds = left
+			}
+			l.unlockTell()
+		}
+	}
 	theLog.line(zerolog.InfoLevel, "laboratory").Int("left", from.Left(l.tests)).Msg("the tests start")
 	err := on.Run(engine.Behind(ctx), l.tests, from, func(k lab.Kept) {
 		l.mu.Lock()
@@ -161,13 +186,40 @@ func (l *laboratory) run(ctx context.Context, cancel context.CancelFunc, on *lab
 	theLog.line(zerolog.InfoLevel, "laboratory").Bool("stopped", ctx.Err() != nil).Msg("the tests ended")
 }
 
+// leftOf is how many seconds the memories of v still take, had they poured
+// for so long, once they poured enough to tell.
+func leftOf(v memory.Live, so time.Duration) (int, bool) {
+	texts, of := 0, 0
+	for _, c := range v.Curves {
+		texts, of = texts+c.Texts, of+c.Of
+	}
+	if of == 0 || texts*100 < of {
+		return 0, false
+	}
+	return int(so.Seconds() * float64(of-texts) / float64(texts)), true
+}
+
+// allDone says whether every memory of v is judged.
+func allDone(v memory.Live) bool {
+	for _, c := range v.Curves {
+		if !c.Done {
+			return false
+		}
+	}
+	return true
+}
+
 func (l *laboratory) waits(on bool) {
 	l.mu.Lock()
 	l.state.Waiting = on
 	l.unlockTell()
 }
 
-// newLab is the app's own parts for a run, its models.
+// textsWait is how long one text to learn from may take to fetch, 9 MB.
+const textsWait = 5 * time.Minute
+
+// newLab is the app's own parts for a run: its models, and the folder of the
+// Mac's caches where the texts to learn from stay, whatever build runs.
 func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	if blocks := s.lookAtSetup().blocks(); len(blocks) > 0 {
 		return nil, errors.New("Set this up in Settings first: " + strings.Join(blocks, ", ") + ".") //nolint:staticcheck // shown as it is.
@@ -176,10 +228,14 @@ func (s *EtherTimes) newLab() (*lab.Lab, error) {
 	if e.Model == nil {
 		return nil, errors.New("The tests need the language model, which Settings fetches.") //nolint:staticcheck // shown as it is.
 	}
+	texts := memory.Library{Files: afero.NewOsFs(), Client: sources.PublicClient(textsWait)}
+	if caches := cachesDir(); caches != "" {
+		texts.Dir = filepath.Join(caches, "The Ether Times", "texts")
+	}
 	embed, stop := e.Asking()
 	return &lab.Lab{
 		Store: s.store.data, Build: runningVersion(), Model: e.Model,
-		Embed: embed, Close: stop,
+		Embed: embed, Close: stop, Texts: texts,
 		Turn: func(ctx context.Context) (func(), error) {
 			return s.researchTurn.takeBehind(ctx, func(int) {})
 		},
