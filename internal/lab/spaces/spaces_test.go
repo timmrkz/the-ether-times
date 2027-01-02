@@ -83,11 +83,26 @@ func TestTheGymKeepsWhatItCovers(t *testing.T) {
 		t.Errorf("%d texts are judged with the taught ones beside them, and %d without", len(c.Judge), len(only.Judge))
 	}
 	g := NewGym(c, c.Train, Sizes{Guessed: 100})
-	m := NewMemory(len(c.Word), learn.NewCounting())
+	m := NewMemory(len(c.Word), learn.NewCounting(), learn.NewCounting())
 	for _, text := range c.Train {
 		m.Pour(text)
 	}
 	r := rand.New(rand.NewPCG(1, 1))
+	// A gap asked in a text is of that text, the one about to be poured.
+	asked := 0
+	for i, text := range c.Train {
+		gap, ok := g.GapIn(r, i%exercises, i)
+		if !ok {
+			continue
+		}
+		asked++
+		if &gap.Text[0] != &text[0] || g.target[gap.Truth] != text[gap.At] {
+			t.Fatalf("a gap asked in text %d is %+v", i, gap)
+		}
+	}
+	if asked == 0 {
+		t.Error("no text was asked about")
+	}
 	a, b := make([]float32, 100), make([]float32, 100)
 	for i := range 300 {
 		gap := g.Gap(r, i%exercises)

@@ -193,7 +193,8 @@ Counting counts the answers of each set of steps, and the control lets every
 connection grow and keeps no bubbles, so no learner is asked anything.
 
 **What is tried.** All of the text is poured into one memory for each learner,
-in two orders of chance, with a covered word asked after every fourth text.
+in two orders of chance, with a covered word asked in every fourth text just
+before it is poured, so what is asked was never seen.
 The Laboratory reports after an eighth of the text, after half and after all of
 it, each part going on from the memories the one before kept, so the first
 report comes within minutes, as the user asked. A memory is kept every 4,096

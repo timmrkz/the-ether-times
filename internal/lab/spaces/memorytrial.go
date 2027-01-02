@@ -157,17 +157,20 @@ func (r *taught) learn(ctx context.Context, c *Corpus, gym *Gym, judged [exercis
 				return err
 			}
 		}
-		r.memory.Pour(c.Train[order[i]])
-		if i%plan.PourEvery == 0 && len(gym.spots) > 0 {
-			gap := gym.Gap(chance, chance.IntN(exercises))
-			clear(scores)
-			r.memory.Expect(gym, gap, scores)
-			last = append(last, above(scores, int(gap.Truth)) < found)
-			if len(last) > asked {
-				last = last[1:]
+		// A text is asked about before it is poured in, so what is asked
+		// was never seen and the answer is not already connected.
+		if i%plan.PourEvery == 0 {
+			if gap, ok := gym.GapIn(chance, chance.IntN(exercises), order[i]); ok {
+				clear(scores)
+				r.memory.Expect(gym, gap, scores)
+				last = append(last, above(scores, int(gap.Truth)) < found)
+				if len(last) > asked {
+					last = last[1:]
+				}
+				r.memory.Correct(gym, gap, best(scores))
 			}
-			r.memory.Correct(gym, gap, best(scores))
 		}
+		r.memory.Pour(c.Train[order[i]])
 		if watch != nil && (i+1)%watchEvery == 0 && len(last) > 0 {
 			watch(Point{Line: r.name(), Texts: i + 1, Of: len(order), Found: float64(count(last)) / float64(len(last))})
 		}

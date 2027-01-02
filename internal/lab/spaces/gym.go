@@ -41,9 +41,12 @@ func (g Gap) covered(i int) bool { return i >= g.Lo && i <= g.Hi || g.beside && 
 // Gym hands out gaps from texts, each covering a word that is among the words
 // guessed.
 type Gym struct {
-	c      *Corpus
-	texts  [][]int32
-	spots  [][2]int32
+	c     *Corpus
+	texts [][]int32
+	spots [][2]int32
+	// from is where the spots of each text start among spots, and the end
+	// of the last.
+	from   []int
 	guess  []int32 // the index among the words guessed of each word id, -1 for none
 	target []int32 // the word id of each word guessed
 	sizes  Sizes
@@ -62,18 +65,33 @@ func NewGym(c *Corpus, texts [][]int32, sizes Sizes) *Gym {
 		}
 	}
 	for t, text := range texts {
+		g.from = append(g.from, len(g.spots))
 		for i, id := range text {
 			if g.guess[id] >= 0 {
 				g.spots = append(g.spots, [2]int32{int32(t), int32(i)})
 			}
 		}
 	}
+	g.from = append(g.from, len(g.spots))
 	return g
 }
 
 // Gap is a gap of the size asked, drawn by r.
 func (g *Gym) Gap(r *rand.Rand, size int) Gap {
-	sp := g.spots[r.IntN(len(g.spots))]
+	return g.gap(r, size, g.spots[r.IntN(len(g.spots))])
+}
+
+// GapIn is a gap of the size asked in the text t, drawn by r, and false where
+// t holds no word guessed.
+func (g *Gym) GapIn(r *rand.Rand, size, t int) (Gap, bool) {
+	lo, hi := g.from[t], g.from[t+1]
+	if lo == hi {
+		return Gap{}, false
+	}
+	return g.gap(r, size, g.spots[lo+r.IntN(hi-lo)]), true
+}
+
+func (g *Gym) gap(r *rand.Rand, size int, sp [2]int32) Gap {
 	text, at := g.texts[sp[0]], int(sp[1])
 	gap := Gap{Text: text, At: at, Lo: at, Hi: at, Truth: g.guess[text[at]], Size: size}
 	switch size {
