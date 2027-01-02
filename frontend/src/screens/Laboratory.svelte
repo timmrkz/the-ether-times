@@ -207,7 +207,8 @@
     cursor: crosshair;
   }
 
-  .area svg {
+  /* Only the drawing fills the chart, not the small lines of the readout. */
+  .area > svg {
     display: block;
     width: 100%;
     height: 100%;
@@ -349,6 +350,7 @@
   .swatch {
     width: 24px;
     height: 8px;
+    flex: none;
   }
 
   .bad {
