@@ -293,15 +293,16 @@ func (g *Graph) spread(l Light, b Node, away Label, v float32) {
 // see Graph.Kind, and causation grown to hold every node of g, so its nodes
 // are g's bubbles.
 func Kinds(g, causation *Graph, line []Node) []Node {
-	for causation.Nodes() < g.Nodes() {
-		causation.Add()
-	}
 	out := make([]Node, len(line))
 	for i, n := range line {
 		out[i] = g.Kind(n)
 		if out[i] < 0 {
 			out[i] = g.Around(n)
 		}
+	}
+	// After the kinds, since a bubble made for one is a node of g too.
+	for causation.Nodes() < g.Nodes() {
+		causation.Add()
 	}
 	return out
 }

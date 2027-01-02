@@ -15,16 +15,32 @@ import (
 	"ethertimes/internal/lab/graph"
 )
 
+// few are the first texts of teach, enough to pour full and judge a memory of
+// each learner, as the tests of a whole run need, in seconds.
+var few = func() []byte {
+	n, i := 0, 0
+	for i < len(teach) && n < fewTexts {
+		if teach[i] == '\n' {
+			n++
+		}
+		i++
+	}
+	return teach[:i]
+}()
+
+// fewTexts is how many lines of teach few holds.
+const fewTexts = 60
+
 // The memory is poured full with each learner of its rules, judged, and says
 // the same the second time, however many learn at once.
 func TestTheMemorySaysWhatCameOfIt(t *testing.T) {
 	t.Parallel()
 	plan := MemoryPlan{Guessed: 100, PourEvery: 2, Judged: 40}
-	said, err := RunMemory(t.Context(), teach, held, Shapers, plan, 1, 8, Shelf{}, nil)
+	said, err := RunMemory(t.Context(), few, held, Shapers, plan, 1, 8, Shelf{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := RunMemory(t.Context(), teach, held, Shapers, plan, 1, 1, Shelf{}, nil)
+	again, err := RunMemory(t.Context(), few, held, Shapers, plan, 1, 1, Shelf{}, nil)
 	if err != nil || again != said {
 		t.Errorf("a second time it says, with %v:\n%s\nand not\n%s", err, again, said)
 	}
@@ -45,7 +61,7 @@ func TestTheMemorySaysWhatCameOfIt(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
-	if _, err := RunMemory(ctx, teach, held, Shapers, plan, 1, 8, Shelf{}, nil); !errors.Is(err, context.Canceled) {
+	if _, err := RunMemory(ctx, few, held, Shapers, plan, 1, 8, Shelf{}, nil); !errors.Is(err, context.Canceled) {
 		t.Errorf("stopped, it gave %v", err)
 	}
 }
@@ -55,7 +71,7 @@ func TestTheMemorySaysWhatCameOfIt(t *testing.T) {
 func TestAStoppedMemoryLosesNothing(t *testing.T) {
 	t.Parallel()
 	plan := MemoryPlan{Guessed: 100, PourEvery: 2, Judged: 40}
-	c := Read(teach, held)
+	c := Read(few, held)
 	gym := NewGym(c, c.Train, Sizes{Guessed: plan.Guessed})
 	judged := NewGym(c, c.Judge, Sizes{Guessed: plan.Guessed}).Gaps(7, plan.Judged)
 	for _, s := range Shapers {
@@ -119,7 +135,7 @@ func sameRule(a, b graph.Rule) bool {
 func TestAMemoryPouredInPartsIsTheSame(t *testing.T) {
 	t.Parallel()
 	plan := MemoryPlan{Guessed: 100, PourEvery: 2, Judged: 40}
-	c := Read(teach, held)
+	c := Read(few, held)
 	gym := NewGym(c, c.Train, Sizes{Guessed: plan.Guessed})
 	judged := NewGym(c, c.Judge, Sizes{Guessed: plan.Guessed}).Gaps(7, plan.Judged)
 	s := Shapers[1]

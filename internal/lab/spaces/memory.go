@@ -78,6 +78,7 @@ func (m *Memory) Correct(g *Gym, gap Gap, guess int) {
 	seen := func(i int) bool { return !gap.covered(i) }
 	line, wrong := nodes(gap.Text), graph.Node(g.target[guess])
 	m.Space.Taught(line, seen, gap.At, m.reach, truth, wrong, m.Rule)
-	kinds := graph.Kinds(m.Space, m.Causation, line)
-	m.Causation.Taught(kinds, seen, gap.At, m.reach, m.Space.Kind(truth), m.Space.Kind(wrong), m.Asks)
+	kinds := graph.Kinds(m.Space, m.Causation, append(line, truth, wrong))
+	n := len(line)
+	m.Causation.Taught(kinds[:n], seen, gap.At, m.reach, kinds[n], kinds[n+1], m.Asks)
 }
