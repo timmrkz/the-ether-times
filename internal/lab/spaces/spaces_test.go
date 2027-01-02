@@ -112,84 +112,6 @@ func TestTheGymKeepsWhatItCovers(t *testing.T) {
 	}
 }
 
-// Rules learn a case where no single bit tells the answer: the words are told
-// apart only by two bits that hold together.
-func TestRulesLearnWhatHoldsTogether(t *testing.T) {
-	t.Parallel()
-	sizes := Sizes{Known: 8, Guessed: 2}
-	l := NewRules(sizes, []int32{1, 2}, [][views]bool{{Information: true}}, 1)
-	r := rand.New(rand.NewPCG(1, 1))
-	at := func(x, y int) Bits { return Bits{Information: {uint32(x), uint32(2 + y)}} }
-	for range 2 * window {
-		x, y := r.IntN(2), r.IntN(2)
-		truth := int32(x ^ y)
-		l.Correct(at(x, y), truth, []int32{1 - truth})
-	}
-	for x := range 2 {
-		for y := range 2 {
-			scores := make([]float32, 2)
-			l.Expect(at(x, y), scores)
-			if scores[x^y] <= scores[1-x^y] {
-				t.Errorf("with %d and %d the scores are %v, want word %d ahead", x, y, scores, x^y)
-			}
-		}
-	}
-}
-
-// A rare bit that alone decides the word is found, for each of a few hundred of
-// them, among bits that say nothing. With the truths mixed up nothing is found,
-// so it is the lesson that teaches and not the setup. The first rules tried
-// failed here, and no run on real text says anything of a learner that does.
-func TestRulesFindWhatARareBitSays(t *testing.T) {
-	t.Parallel()
-	const answers, telling = 100, 200
-	for _, mixed := range []bool{false, true} {
-		r := rand.New(rand.NewPCG(3, 3))
-		means := make([]int32, telling)
-		for i := range means {
-			means[i] = int32(r.IntN(answers))
-		}
-		sizes := Sizes{Known: 1000, Guessed: answers}
-		l := NewRules(sizes, make([]int32, answers), each, 1)
-		ask := func() (Bits, int32) {
-			var b Bits
-			for range 8 {
-				b[Information] = append(b[Information], uint32(r.IntN(sizes.Known)))
-			}
-			slices.Sort(b[Information])
-			b[Information] = slices.Compact(b[Information])
-			w := r.IntN(telling)
-			b[Behavior] = []uint32{sizes.behavior() + uint32(w)}
-			return b, means[w]
-		}
-		for range 50000 {
-			b, truth := ask()
-			if mixed {
-				truth = int32(r.IntN(answers))
-			}
-			var against []int32
-			for len(against) < Against {
-				if w := int32(r.IntN(answers)); w != truth {
-					against = append(against, w)
-				}
-			}
-			l.Correct(b, truth, against)
-		}
-		found := 0
-		for range 500 {
-			b, truth := ask()
-			scores := make([]float32, answers)
-			l.Expect(b, scores)
-			if slices.Index(scores, slices.Max(scores)) == int(truth) {
-				found++
-			}
-		}
-		if !mixed && found < 475 || mixed && found > 25 {
-			t.Errorf("with the truths mixed up %v it found %d of 500", mixed, found)
-		}
-	}
-}
-
 // A trial says the same of the same text every time, names each learner in
 // both orders, and ends at once when it is stopped.
 func TestATrialSaysWhatCameOfIt(t *testing.T) {
@@ -210,7 +132,7 @@ func TestATrialSaysWhatCameOfIt(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(said, "Without causation against Rules, three pools: ") {
+	if !strings.Contains(said, "Without causation against Tsetlin, three pools: ") {
 		t.Errorf("the rules without a space are not held against those with all:\n%s", said)
 	}
 	ctx, stop := context.WithCancel(t.Context())

@@ -130,10 +130,11 @@ func (j *Judge) Train(ctx context.Context, v Variant, plan Plan, seed uint64) (T
 			}
 		}
 		l.Correct(plan.Sizes.words(gap), gap.Truth, against)
-		if (i+1)%window == 0 {
+		// Only a learner that grows needs its loss on the way.
+		if (i+1)%window == 0 && grows != nil {
 			now := j.loss(l, plan)
 			out.Losses = append(out.Losses, now)
-			if grows != nil && law.tick(now) {
+			if law.tick(now) {
 				grows.Grow()
 			}
 		}
@@ -333,7 +334,7 @@ func (j *Judge) Bubbles(l *Rules, n int) []string {
 	}
 	lv := l.levels[len(l.levels)-1]
 	var out []string
-	for b, rule := range lv.rules {
+	for b, rule := range lv.clauses {
 		if len(lv.Bubbles[b]) < 4 || len(out) >= n {
 			continue
 		}

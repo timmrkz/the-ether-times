@@ -1,6 +1,7 @@
 package tsetlin
 
 import (
+	"math"
 	"math/rand/v2"
 	"slices"
 )
@@ -21,11 +22,14 @@ import (
 type Pool struct {
 	set     PoolSettings
 	clauses []sparse
-	// weight[a][j] is what clause j counts for answer a.
+	// weight[j][a] is what clause j counts for answer a.
 	weight [][]int32
 	// active[a] are the active literals of answer a.
 	active [][]uint32
 	fired  []bool
+	// firing are the clauses that fired, and sum is room to add their votes.
+	firing []int32
+	sum    []int32
 	seen   []uint32
 	stamp  []uint32
 	now    uint32
@@ -55,13 +59,13 @@ type sparse struct {
 // for or against each answer at random, as the coalesced machine's code
 // starts them.
 func NewPool(set PoolSettings, r *rand.Rand) *Pool {
-	p := &Pool{set: set, clauses: make([]sparse, set.Clauses), fired: make([]bool, set.Clauses), stamp: make([]uint32, set.Features), r: r}
-	p.weight = make([][]int32, set.Answers)
+	p := &Pool{set: set, clauses: make([]sparse, set.Clauses), fired: make([]bool, set.Clauses), sum: make([]int32, set.Answers), stamp: make([]uint32, set.Features), r: r}
+	p.weight = make([][]int32, set.Clauses)
 	p.active = make([][]uint32, set.Answers)
-	for a := range p.weight {
-		p.weight[a] = make([]int32, set.Clauses)
-		for j := range p.weight[a] {
-			p.weight[a][j] = 1 - 2*int32(r.IntN(2))
+	for j := range p.weight {
+		p.weight[j] = make([]int32, set.Answers)
+		for a := range p.weight[j] {
+			p.weight[j][a] = 1 - 2*int32(r.IntN(2))
 		}
 	}
 	return p
@@ -80,8 +84,12 @@ func (p *Pool) See(on []uint32, learning bool) {
 	for _, f := range on {
 		p.stamp[f] = p.now
 	}
+	p.firing = p.firing[:0]
 	for j := range p.clauses {
 		p.fired[j] = p.fires(&p.clauses[j], learning)
+		if p.fired[j] {
+			p.firing = append(p.firing, int32(j))
+		}
 	}
 }
 
@@ -103,23 +111,22 @@ func (p *Pool) fires(c *sparse, learning bool) bool {
 // Sum is what the clauses that fired count for answer a.
 func (p *Pool) Sum(a int) int {
 	v := 0
-	for j, w := range p.weight[a] {
-		if p.fired[j] {
-			v += int(w)
-		}
+	for _, j := range p.firing {
+		v += int(p.weight[j][a])
 	}
 	return v
 }
 
 // Scores adds what the clauses that fired count for every answer.
 func (p *Pool) Scores(scores []float32) {
-	for a, ws := range p.weight {
-		v := int32(0)
-		for j, w := range ws {
-			if p.fired[j] {
-				v += w
-			}
+	sum := p.sum[:len(scores)]
+	clear(sum)
+	for _, j := range p.firing {
+		for a, w := range p.weight[j] {
+			sum[a] += w
 		}
+	}
+	for a, v := range sum {
 		scores[a] += float32(v)
 	}
 }
@@ -136,11 +143,8 @@ func (p *Pool) Scores(scores []float32) {
 // clause's, so they are put there once for all the clauses.
 func (p *Pool) Teach(a int, yes bool, chance float64) {
 	noticed := false
-	for j := range p.clauses {
-		if p.r.Float64() >= chance {
-			continue
-		}
-		w := &p.weight[a][j]
+	for j := p.skip(-1, chance); j < len(p.clauses); j = p.skip(j, chance) {
+		w := &p.weight[j][a]
 		votesFor := *w >= 0
 		fired := p.fired[j]
 		if votesFor == yes {
@@ -165,6 +169,20 @@ func (p *Pool) Teach(a int, yes bool, chance float64) {
 			}
 		}
 	}
+}
+
+// skip is the next clause after j that gets feedback, when each gets it with
+// the chance given, drawn once for the clauses it passes over rather than once
+// for each, which is the same chance.
+func (p *Pool) skip(j int, chance float64) int {
+	switch {
+	case chance >= 1:
+		return j + 1
+	case chance <= 0:
+		return len(p.clauses)
+	}
+	gap := math.Floor(math.Log(1-p.r.Float64()) / math.Log(1-chance))
+	return j + 1 + int(min(gap, float64(len(p.clauses))))
 }
 
 // recognise is Type I feedback. A clause that fired holds what is on here more
@@ -298,13 +316,9 @@ func (p *Pool) Held(j int) []uint32 {
 	return out
 }
 
-// Weights are what clause j counts for each answer.
+// Weights are what clause j counts for each answer, not to be changed.
 func (p *Pool) Weights(j int) []int32 {
-	out := make([]int32, len(p.weight))
-	for a := range p.weight {
-		out[a] = p.weight[a][j]
-	}
-	return out
+	return p.weight[j]
 }
 
 // Clauses is how many clauses the pool has.

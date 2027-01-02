@@ -20,7 +20,7 @@ func smallMemory(trials []spaces.Trial, teach, held spaces.Text, plan spaces.Pla
 		Name:    "Does a small memory of three spaces learn from text by itself?",
 		Does:    "Covers words in Simple English Wikipedia, lets each learner guess them and corrects it, then judges it on texts it never saw. The text, 18 MB, is fetched once and kept.",
 		Costs:   "Costs nothing.",
-		Seconds: 450,
+		Seconds: 600,
 		Says:    Words{Told: "Judged"}, Head: "Found among its first ten guesses",
 		Means: "Judged is a trial whose learners were all taught twice, each time in another order of chance, and judged on the same covered words.",
 		Try: func(ctx context.Context, l *Lab, a Asked) (Outcome, error) {

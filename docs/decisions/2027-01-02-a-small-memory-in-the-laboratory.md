@@ -117,23 +117,24 @@ engine/fileio/            a file replaced in one step
 
 ## How a rule learns
 
-The first rules learned which bits they hold as the Tsetlin Machine of the
-papers does, by a small state for each bit. An agent that did none of it checked
-the setup before a result was drawn, and gave them a task with a planted answer:
-one rare bit alone says the word. They found 43 % of the answers at best, where
-counting found 91 % and the network all. What they had right came apart faster
-than it was built, since a rule for a rare bit hardly ever fires, and their size
-was set by luck in the loss.
+A rule is a clause of the Tsetlin Machine, learned only the papers' way. The
+first try here invented its own way, rules born from mistakes, and the user
+rejected it: the test is of the papers' machine, not of a new one. So
+`internal/lab/tsetlin/` holds the machine of the first paper, ported from the
+user's own getlin at the commit that follows it, then the coalesced machine,
+whose clauses all answers share with a weight each, and its sparse form, whose
+clauses hold only the features they took up. A flaw found on the way is fixed
+where it is, and said.
 
-So a rule is now born from a mistake. A surprise makes a pool take up a bit that
-was on, alone at first, later joined to a rule that fired. Each rule is held to
-what it earns: how much worse the guess would have been without it, counted
-before it learns from the case. What earns nothing sure is let go. The weights of
-each rule for each word and the one loss are still those of the papers. It finds
-every planted answer, and none once the lessons are mixed up, which a test
-holds. The same check made the practice of every learner equal, held them all
-against counting which word stands where, the stronger floor, and let the
-network's size be judged on the same kept gaps each time.
+The sparse form is needed for size alone. A gap has about 40,000 bits and about
+60 of them on. A clause of the dense machine keeps an automaton for each bit, so
+6,000 clauses would hold 240 million, where the sparse clauses hold a few each.
+
+Each space has a pool of its own, the same code three times, and the pools vote
+together as one machine. One pool for all three spaces is the test beside it.
+The words a clause counts for most are its bubble, and the bubbles of one level
+are bits of causation on the next. The rules of the machine hold noisy XOR and
+a planted rare feature as the paper's machine does, which tests hold.
 
 ## What follows
 
